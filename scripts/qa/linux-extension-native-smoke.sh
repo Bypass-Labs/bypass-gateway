@@ -6,11 +6,14 @@ usage() {
   cat <<'EOF'
 Usage: linux-extension-native-smoke.sh OPTIONS
 
+The native-browser mode is also used by the macOS package qualification with
+an isolated Google Chrome executable and disposable profiles.
+
 Required:
   --browser-mode MODE        native or snap
   --extension-zip FILE       Release-shaped wcf-sensor-chrome.zip
   --corpus FILE              51-case managed rule corpus
-  --desktop-report FILE      59-case desktop policy oracle
+  --desktop-report FILE      121-case desktop policy oracle
   --evidence-dir DIR         Existing evidence output directory
   --state-parent DIR         Existing directory for disposable browser state
   --gateway-url URL          Enrollment smoke gateway origin
@@ -20,6 +23,8 @@ Native mode:
 
 Optional:
   --browser-arg ARG          Safe local diagnostic browser argument (repeatable)
+  --extension-install-mode MODE
+                             command-line (Chromium) or macos-ui (Google Chrome)
   --app-id ID                Extension enrollment App ID (smoke-new-app)
   --profile-prefix NAME      Synthetic profile/evidence prefix
   --expected-version VERSION Expected extension manifest version
@@ -43,6 +48,7 @@ require_value() {
 browser_mode=''
 browser=''
 browser_extra_args=()
+extension_install_mode='command-line'
 extension_zip=''
 corpus=''
 desktop_report=''
@@ -59,6 +65,7 @@ while (($#)); do
     --browser-mode) require_value "$@"; browser_mode="$2"; shift 2 ;;
     --browser) require_value "$@"; browser="$2"; shift 2 ;;
     --browser-arg) require_value "$@"; browser_extra_args+=("$2"); shift 2 ;;
+    --extension-install-mode) require_value "$@"; extension_install_mode="$2"; shift 2 ;;
     --extension-zip) require_value "$@"; extension_zip="$2"; shift 2 ;;
     --corpus) require_value "$@"; corpus="$2"; shift 2 ;;
     --desktop-report) require_value "$@"; desktop_report="$2"; shift 2 ;;
@@ -77,9 +84,11 @@ done
 for required in browser_mode extension_zip corpus desktop_report evidence_dir state_parent gateway_url; do
   [[ -n "${!required}" ]] || { usage >&2; die "${required//_/-} is required"; }
 done
-python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' || \
-  die 'Python 3.10 or newer is required'
+python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' || \
+  die 'Python 3.9 or newer is required'
 [[ "$browser_mode" == native || "$browser_mode" == snap ]] || die 'browser mode must be native or snap'
+[[ "$extension_install_mode" == command-line || "$extension_install_mode" == macos-ui ]] || \
+  die 'extension install mode must be command-line or macos-ui'
 if [[ "$browser_mode" == native ]]; then
   [[ -n "$browser" ]] || die '--browser is required in native mode'
   browser="$(canonical_existing "$browser")" || die 'native browser path does not exist'
@@ -87,6 +96,11 @@ if [[ "$browser_mode" == native ]]; then
 else
   command -v snap >/dev/null || die 'snap command is required in snap mode'
   snap list chromium >/dev/null 2>&1 || die 'the chromium snap is not installed'
+fi
+if [[ "$extension_install_mode" == macos-ui ]]; then
+  [[ "$browser_mode" == native && "$(uname -s)" == Darwin ]] || \
+    die 'macos-ui extension installation requires native mode on Darwin'
+  [[ -x /usr/bin/osascript ]] || die 'macos-ui extension installation requires osascript'
 fi
 
 [[ ! -L "$extension_zip" ]] || die 'extension ZIP must not be a symlink'
@@ -101,6 +115,7 @@ evidence_dir="$(canonical_existing "$evidence_dir")" || die 'evidence directory 
 state_parent="$(canonical_existing "$state_parent")" || die 'state parent path does not exist'
 script_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 cdp_helper="$script_dir/linux-extension-cdp.py"
+macos_install_helper="$script_dir/macos-chrome-extension-install.py"
 
 [[ -f "$extension_zip" && ! -L "$extension_zip" ]] || die 'extension ZIP must be a regular non-symlink file'
 [[ -f "$corpus" && ! -L "$corpus" ]] || die 'corpus must be a regular non-symlink file'
@@ -108,6 +123,10 @@ cdp_helper="$script_dir/linux-extension-cdp.py"
 [[ -d "$evidence_dir" && ! -L "$evidence_dir" ]] || die 'evidence directory is invalid'
 [[ -d "$state_parent" && ! -L "$state_parent" ]] || die 'state parent is invalid'
 [[ -f "$cdp_helper" && ! -L "$cdp_helper" ]] || die 'CDP helper is missing'
+if [[ "$extension_install_mode" == macos-ui ]]; then
+  [[ -f "$macos_install_helper" && ! -L "$macos_install_helper" ]] || \
+    die 'macOS Chrome extension installation helper is missing'
+fi
 gateway_url="$(python3 - "$gateway_url" <<'PY'
 import sys
 import urllib.parse
@@ -161,8 +180,16 @@ evidence_outputs=(
   "$evidence_dir/${profile_prefix}-gateway-report-failure.json"
   "$evidence_dir/${profile_prefix}-gateway-report.json"
   "$evidence_dir/${profile_prefix}-summary.json"
+  "$evidence_dir/retained-evidence-sanitization.json"
 )
 for number in 1 2; do
+  if [[ "$extension_install_mode" == macos-ui ]]; then
+    evidence_outputs+=(
+      "$evidence_dir/${profile_prefix}-profile-$number-install.json"
+      "$evidence_dir/${profile_prefix}-profile-$number-install.stdout.log"
+      "$evidence_dir/${profile_prefix}-profile-$number-install.stderr.log"
+    )
+  fi
   for phase in initial restart; do
     evidence_outputs+=(
       "$evidence_dir/${profile_prefix}-profile-$number-$phase.json"
@@ -176,7 +203,7 @@ for output_path in "${evidence_outputs[@]}"; do
     die "refusing to replace existing evidence output: $output_path"
 done
 
-run_token="$(printf '%s-%s-%s' "$(id -u)" "$$" "$(date +%s%N)" | sha256sum | awk '{print substr($1,1,16)}')"
+run_token="$(python3 -c 'import secrets; print(secrets.token_hex(8))')"
 run_root="$(mktemp -d "$state_parent/wcf-extension-smoke.${run_token}.XXXXXX")"
 owner_marker="$run_root/.wcf-extension-smoke-owner"
 printf '%s\n' "$run_token" >"$owner_marker"
@@ -333,19 +360,69 @@ PY
 curl --noproxy '*' --silent --show-error --fail --max-time 10 \
   "$gateway_url/report" >"$evidence_dir/${profile_prefix}-gateway-report-before.json"
 
+prepare_profile() {
+  local number="$1" profile profile_marker
+  profile="$run_root/profile-$number"
+  mkdir -p -- "$profile"
+  profile_marker="$profile/.wcf-extension-smoke-owner"
+  if [[ -e "$profile_marker" || -L "$profile_marker" ]]; then
+    [[ -f "$profile_marker" && ! -L "$profile_marker" && "$(<"$profile_marker")" == "$run_token" ]] || \
+      die "browser profile ownership marker changed: $profile"
+  else
+    printf '%s\n' "$run_token" >"$profile_marker"
+  fi
+  printf '%s\n' "$profile"
+}
+
+install_macos_ui_extensions() {
+  local number profile stdout_log stderr_log pid
+  for number in 1 2; do
+    profile="$(prepare_profile "$number")"
+    rm -f -- "$profile/DevToolsActivePort"
+    stdout_log="$evidence_dir/${profile_prefix}-profile-$number-install.stdout.log"
+    stderr_log="$evidence_dir/${profile_prefix}-profile-$number-install.stderr.log"
+    env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u ALL_PROXY -u all_proxy \
+      -u NO_PROXY -u no_proxy "$browser" \
+      --password-store=basic \
+      --allow-chrome-scheme-url \
+      --remote-debugging-port=0 \
+      --remote-allow-origins=http://127.0.0.1 \
+      --disable-background-networking \
+      --disable-component-update \
+      --disable-default-apps \
+      --disable-sync \
+      --no-first-run \
+      --no-default-browser-check \
+      --user-data-dir="$profile" \
+      "${browser_extra_args[@]}" \
+      --no-proxy-server \
+      about:blank >"$stdout_log" 2>"$stderr_log" &
+    pid="$!"
+    browser_pids=("$pid")
+    env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u ALL_PROXY -u all_proxy \
+      -u NO_PROXY -u no_proxy python3 "$macos_install_helper" \
+      --browser "$browser" \
+      --browser-pid "$pid" \
+      --profile-dir "$profile" \
+      --extension-dir "$extension_dir" \
+      --expected-version "$expected_version" \
+      --output "$evidence_dir/${profile_prefix}-profile-$number-install.json"
+    stop_browsers
+  done
+}
+
 launch_browsers() {
-  local phase="$1" number profile profile_marker stdout_log stderr_log
+  local phase="$1" number profile stdout_log stderr_log
+  local -a extension_launch_args=()
+  if [[ "$extension_install_mode" == command-line ]]; then
+    extension_launch_args=(
+      --disable-extensions-except="$extension_dir"
+      --load-extension="$extension_dir"
+    )
+  fi
   browser_pids=()
   for number in 1 2; do
-    profile="$run_root/profile-$number"
-    mkdir -p -- "$profile"
-    profile_marker="$profile/.wcf-extension-smoke-owner"
-    if [[ -e "$profile_marker" || -L "$profile_marker" ]]; then
-      [[ -f "$profile_marker" && ! -L "$profile_marker" && "$(<"$profile_marker")" == "$run_token" ]] || \
-        die "browser profile ownership marker changed: $profile"
-    else
-      printf '%s\n' "$run_token" >"$profile_marker"
-    fi
+    profile="$(prepare_profile "$number")"
     rm -f -- "$profile/DevToolsActivePort"
     stdout_log="$evidence_dir/${profile_prefix}-profile-$number-$phase.stdout.log"
     stderr_log="$evidence_dir/${profile_prefix}-profile-$number-$phase.stderr.log"
@@ -364,8 +441,7 @@ launch_browsers() {
       --disable-sync
       --no-first-run
       --no-default-browser-check
-      --disable-extensions-except="$extension_dir"
-      --load-extension="$extension_dir"
+      "${extension_launch_args[@]}"
       --user-data-dir="$profile"
       "${browser_extra_args[@]}"
       --no-proxy-server
@@ -381,6 +457,10 @@ launch_browsers() {
     browser_pids+=("$!")
   done
 }
+
+if [[ "$extension_install_mode" == macos-ui ]]; then
+  install_macos_ui_extensions
+fi
 
 launch_browsers initial
 for number in 1 2; do
@@ -422,7 +502,8 @@ curl --noproxy '*' --silent --show-error --fail --max-time 10 \
 
 remove_run_root || die 'disposable extension/browser state cleanup was not exact'
 
-python3 - "$evidence_dir" "$profile_prefix" "$expected_version" >"$evidence_dir/${profile_prefix}-summary.json" <<'PY'
+python3 - "$evidence_dir" "$profile_prefix" "$expected_version" "$extension_install_mode" \
+  >"$evidence_dir/${profile_prefix}-summary.json" <<'PY'
 import base64
 import collections
 import json
@@ -430,7 +511,7 @@ import os
 import sys
 import uuid
 
-evidence, prefix, expected_extension_version = sys.argv[1:]
+evidence, prefix, expected_extension_version, extension_install_mode = sys.argv[1:]
 phase_names = ["monitor", "denylist", "allowlist", "rule-controls"]
 
 
@@ -541,10 +622,21 @@ bundle_by_identity = {}
 expected_sensor_events = collections.Counter()
 expected_usage = {}
 for number in (1, 2):
+    if extension_install_mode == "macos-ui":
+        installation = load(f"{prefix}-profile-{number}-install.json")
+        installed = installation.get("extension") or {}
+        if not installation.get("ok") or \
+                installation.get("installation_method") != \
+                "chrome_developer_mode_load_unpacked_file_picker" or \
+                installed.get("name") != "webcook Sensor" or \
+                installed.get("version") != expected_extension_version or \
+                installed.get("location") != "UNPACKED" or \
+                installed.get("state") != "ENABLED":
+            fail(f"profile {number} lacks exact Google Chrome UI installation evidence")
     initial = load(f"{prefix}-profile-{number}-initial.json")
     restart = load(f"{prefix}-profile-{number}-restart.json")
-    if not initial.get("ok") or len(initial.get("cases", [])) != 59:
-        fail(f"profile {number} did not complete all 59 cases")
+    if not initial.get("ok") or len(initial.get("cases", [])) != 121:
+        fail(f"profile {number} did not complete all 121 cases")
     if [item.get("phase") for item in initial.get("application_policy_phases", [])] != phase_names:
         fail(f"profile {number} did not complete every application/rule-control phase")
     if not restart.get("ok") or not restart.get("resumed") or restart.get("cases") != [] or \
@@ -563,7 +655,7 @@ for number in (1, 2):
         fail(f"profile {number} joined the wrong organization")
     if initial.get("final_queue_length") != 0 or restart.get("final_queue_length") != 0:
         fail(f"profile {number} retained telemetry after flush")
-    if initial.get("gateway_device_counts") != {"usage": 24, "sensor": 129} or \
+    if initial.get("gateway_device_counts") != {"usage": 85, "sensor": 192} or \
             restart.get("gateway_device_counts") is not None:
         fail(f"profile {number} did not cross the exact gateway telemetry barrier")
     if initial.get("permissions", {}).get("granted_this_run") is not True or \
@@ -663,15 +755,15 @@ for number in (1, 2):
     profiles.append({
         "profile": number,
         "device_id": device,
-        "cases": 59,
+        "cases": 121,
         "application_policy_phases": phase_names,
         "restart_ok": True,
     })
 
-if len(expected_usage) != 48:
-    fail(f"expected 48 extension usage events, built {len(expected_usage)}")
-if sum(expected_sensor_events.values()) != 258:
-    fail(f"expected 258 extension sensor events, built {sum(expected_sensor_events.values())}")
+if len(expected_usage) != 170:
+    fail(f"expected 170 extension usage events, built {len(expected_usage)}")
+if sum(expected_sensor_events.values()) != 384:
+    fail(f"expected 384 extension sensor events, built {sum(expected_sensor_events.values())}")
 
 usage_events = [
     event for event in after.get("usage_events", [])
@@ -766,7 +858,7 @@ for device, item in devices.items():
             item.get("policy_phase") != "rule-controls" or item.get("enrollment_count") != 1 or \
             item.get("refresh_count", 0) < 1 or item.get("generation") != 1 + item.get("refresh_count", 0) or \
             item.get("bundle_not_modified", 0) < 1 or item.get("usage_events") != device_usage or \
-            item.get("sensor_events") != device_sensor or device_usage != 24 or device_sensor != 129:
+            item.get("sensor_events") != device_sensor or device_usage != 85 or device_sensor != 192:
         fail(f"gateway extension lifecycle counters are wrong for {device}")
 
 enrollments = [item for item in after.get("extension_enrollments") or [] if item.get("device_id") in device_ids]
@@ -797,8 +889,8 @@ before_counters = before.get("extension_counters") or {}
 after_counters = after.get("extension_counters") or {}
 delta = {key: after_counters.get(key, 0) - before_counters.get(key, 0) for key in after_counters}
 if delta.get("enrollments") != 2 or delta.get("refreshes", 0) < 2 or \
-        delta.get("policy_phase_changes") != 8 or delta.get("sensor_events_accepted") != 258 or \
-        delta.get("usage_events_accepted") != 48 or delta.get("event_batches_rejected") != 0 or \
+        delta.get("policy_phase_changes") != 8 or delta.get("sensor_events_accepted") != 384 or \
+        delta.get("usage_events_accepted") != 170 or delta.get("event_batches_rejected") != 0 or \
         delta.get("event_batches_accepted", 0) < 2 or delta.get("bundle_not_modified", 0) < 2:
     fail(f"gateway aggregate extension counters are wrong: {delta}")
 
@@ -808,19 +900,88 @@ for forbidden in ("access_token", "auth_token", "refresh_token"):
 
 summary = {
     "ok": True,
-    "qualification_contract": "linux_extension_parity_v1",
+    "qualification_contract": "extension_full_rule_parity_v2",
+    "extension_install_mode": extension_install_mode,
     "profile_count": 2,
-    "case_count": 118,
+    "case_count": 242,
     "application_policy_phases": phase_names,
     "telemetry_verified": True,
     "evidence_proof_verified": True,
     "refresh_verified": True,
     "cleanup_verified": True,
-    "extension_usage_events": 48,
-    "sensor_events": 258,
+    "extension_usage_events": 170,
+    "sensor_events": 384,
     "profiles": profiles,
 }
 print(json.dumps(summary, indent=2, sort_keys=True))
 PY
 
-printf 'linux-extension-native-smoke: PASS (%s, two profiles, 118 policy cases, four policy phases, exact telemetry, restart, cleanup)\n' "$browser_mode"
+python3 - "$evidence_dir" "$app_id" "$gateway_url" <<'PY'
+import json
+import os
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+expected_app_id = sys.argv[2]
+expected_gateway_url = sys.argv[3].rstrip("/")
+changed_files = 0
+changed_fields = 0
+
+
+def sanitize(value):
+    global changed_fields
+    if isinstance(value, list):
+        return [sanitize(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    output = {}
+    for key, item in value.items():
+        if key == "app_id":
+            if item != expected_app_id:
+                raise SystemExit("retained extension evidence contains an unexpected App ID")
+            output["app_id_matches_expected"] = True
+            changed_fields += 1
+        elif key == "gateway_url":
+            if not isinstance(item, str) or item.rstrip("/") != expected_gateway_url:
+                raise SystemExit("retained extension evidence contains an unexpected gateway URL")
+            output["gateway_url_matches_expected"] = True
+            changed_fields += 1
+        else:
+            output[key] = sanitize(item)
+    return output
+
+
+for path in sorted(root.glob("*.json")):
+    if path.name in {"extension-package.json", "retained-evidence-sanitization.json"}:
+        continue
+    with path.open(encoding="utf-8") as stream:
+        original = json.load(stream)
+    sanitized = sanitize(original)
+    encoded = json.dumps(sanitized, indent=2, sort_keys=True) + "\n"
+    if expected_app_id in encoded:
+        raise SystemExit(f"App ID survived retained evidence sanitization: {path.name}")
+    temporary = path.with_name("." + path.name + ".sanitized")
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+        stream.write(encoded)
+    os.replace(temporary, path)
+    changed_files += 1
+
+output = root / "retained-evidence-sanitization.json"
+descriptor = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+    json.dump({
+        "ok": True,
+        "app_id_absent": True,
+        "gateway_url_replaced_by_match_witness": True,
+        "json_files_sanitized": changed_files,
+        "identity_fields_replaced": changed_fields,
+    }, stream, indent=2, sort_keys=True)
+    stream.write("\n")
+PY
+! rg -lF -- "$app_id" "$evidence_dir" >/dev/null || \
+  die 'extension App ID survived retained evidence sanitization'
+
+printf 'linux-extension-native-smoke: PASS (%s/%s, two profiles, 242 policy cases, four policy phases, exact telemetry, restart, cleanup)\n' \
+  "$browser_mode" "$extension_install_mode"

@@ -68,6 +68,8 @@ type PolicyEnforcer struct {
 	syncError            string
 	lastSyncedAt         time.Time
 	policySource         string
+	routingReconcilerMu  sync.RWMutex
+	routingReconciler    func(systemProxyPolicy) error
 	cfg                  *Config
 	stopCh               chan struct{}
 	stopOnce             sync.Once
@@ -88,6 +90,25 @@ func NewPolicyEnforcer(cfg *Config) *PolicyEnforcer {
 		cfg:    cfg,
 		stopCh: make(chan struct{}),
 	}
+}
+
+// SetSystemProxyPolicyReconciler installs the synchronous OS-routing boundary
+// used before a newly authenticated policy is published. If reconciliation
+// fails, the old policy remains active and the sync is reported failed.
+func (pe *PolicyEnforcer) SetSystemProxyPolicyReconciler(reconcile func(systemProxyPolicy) error) {
+	pe.routingReconcilerMu.Lock()
+	pe.routingReconciler = reconcile
+	pe.routingReconcilerMu.Unlock()
+}
+
+func (pe *PolicyEnforcer) reconcileSystemProxyPolicy(policy systemProxyPolicy) error {
+	pe.routingReconcilerMu.RLock()
+	reconcile := pe.routingReconciler
+	pe.routingReconcilerMu.RUnlock()
+	if reconcile == nil {
+		return nil
+	}
+	return reconcile(policy.clone())
 }
 
 // Start begins periodic policy sync. Call after enrollment.
@@ -134,8 +155,7 @@ func (pe *PolicyEnforcer) RestoreLastKnownGood() error {
 	if err != nil {
 		return err
 	}
-	pe.applyPolicyBundleAt(bundle, syncedAt, "persisted_lkg")
-	return nil
+	return pe.applyPolicyBundleAt(bundle, syncedAt, "persisted_lkg")
 }
 
 func (pe *PolicyEnforcer) recordSyncFailure(err error) {
@@ -246,7 +266,10 @@ func (pe *PolicyEnforcer) syncOnce() {
 			pe.recordSyncFailure(fmt.Errorf("persist authenticated policy bundle: %w", err))
 			return
 		}
-		pe.applyPolicyBundleAt(bundle, syncedAt, "gateway")
+		if err := pe.applyPolicyBundleAt(bundle, syncedAt, "gateway"); err != nil {
+			pe.recordSyncFailure(fmt.Errorf("reconcile native routing policy: %w", err))
+			return
+		}
 		slog.Debug("policy_bundle_synced", "bundle_version", bundle.BundleVersion, "policy_version", bundle.PolicyVersion, "roles", len(bundle.Policies), "applications", len(bundle.ApplicationPolicy.Services), "custom_rules", len(bundle.CustomRules))
 		return
 	}
@@ -274,7 +297,10 @@ func (pe *PolicyEnforcer) syncOnce() {
 		pe.recordSyncFailure(fmt.Errorf("decode legacy policy response: %w", err))
 		return
 	}
-	pe.applyLegacyPolicies(legacy)
+	if err := pe.applyLegacyPolicies(legacy); err != nil {
+		pe.recordSyncFailure(fmt.Errorf("reconcile legacy native routing policy: %w", err))
+		return
+	}
 	slog.Debug("legacy_policy_synced", "count", len(legacy.Policies), "assigned_role", legacy.AssignedRole)
 }
 
@@ -554,10 +580,15 @@ func decodeStrictPolicyJSON(raw []byte, target any) error {
 }
 
 func (pe *PolicyEnforcer) applyPolicyBundle(bundle clientPolicyBundleV2) {
-	pe.applyPolicyBundleAt(bundle, time.Now().UTC(), "gateway")
+	if err := pe.applyPolicyBundleAt(bundle, time.Now().UTC(), "gateway"); err != nil {
+		pe.recordSyncFailure(fmt.Errorf("reconcile native routing policy: %w", err))
+	}
 }
 
-func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, syncedAt time.Time, source string) {
+func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, syncedAt time.Time, source string) error {
+	if err := pe.reconcileSystemProxyPolicy(systemProxyPolicyForBundle(bundle)); err != nil {
+		return err
+	}
 	pe.mu.Lock()
 	defer pe.mu.Unlock()
 	pe.roles = bundle.Policies
@@ -593,9 +624,13 @@ func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, synce
 	pe.syncError = ""
 	pe.lastSyncedAt = syncedAt.UTC()
 	pe.policySource = source
+	return nil
 }
 
-func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) {
+func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) error {
+	if err := pe.reconcileSystemProxyPolicy(systemProxyPolicy{TrafficMode: "ai_only"}); err != nil {
+		return err
+	}
 	pe.mu.Lock()
 	defer pe.mu.Unlock()
 	pe.roles = body.Policies
@@ -617,6 +652,7 @@ func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) {
 	pe.syncError = ""
 	pe.lastSyncedAt = time.Now().UTC()
 	pe.policySource = "legacy_gateway"
+	return nil
 }
 
 func validateClientRoles(roles []ClientRole) error {

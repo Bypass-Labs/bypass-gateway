@@ -85,9 +85,9 @@
         <div class="card">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5.5" width="12" height="9" rx="1.5"/><path d="M4 18.5h16"/><path class="acc" d="M10.5 18.5h3"/></svg>
           <h3>macOS</h3>
-          <p>Универсальный бинарь (Intel + Apple Silicon). Устанавливается как LaunchAgent и направляет настроенные ИИ-направления через локальный прокси.</p>
-          <button class="btn btn-primary" style="margin-top:16px" data-notify="✓ Команда получила ваш запрос">Запросить ранний доступ</button>
-          <p class="note" style="margin-top:14px">macOS 12+ · universal. Сборка выдаётся участникам раннего доступа.</p>
+          <p>Универсальный клиент для Intel и Apple silicon. Новые релизы устанавливаются защищённым пакетом; регистрация, маршрутизация и LaunchAgent остаются пользовательскими.</p>
+          <a class="btn btn-primary" style="margin-top:16px" href="/get-started?lang=ru#downloads">Проверить и скачать для macOS</a>
+          <p class="note" style="margin-top:14px">macOS 12, 13, 14, 15 или 26 · Intel или Apple silicon. Старые релизы схемы v2/v3 могут предлагать только резервный оценочный бинарник.</p>
         </div>
         <div class="card">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path class="acc" d="m14.6 14.6 4.9 4.9"/></svg>
@@ -151,34 +151,39 @@
         <ol class="steps">
           <li>
             <div>
-              <h3>Скачайте бинарь</h3>
-              <p>Кнопкой выше или через curl:</p>
-              <pre class="code">curl -fsSL https://gateway.webcook.app/downloads/wcf-client-macos -o wcf-client
-chmod +x wcf-client</pre>
+              <h3>Проверьте и установите пакет</h3>
+              <p>На странице проверки загрузки полностью сверьте опубликованный SHA-256. Перед production-развёртыванием пакет также должен пройти указанные в метаданных проверки подписи Apple, Gatekeeper и нативной квалификации. Не обходите Gatekeeper.</p>
+              <pre class="code">shasum -a 256 wcf-client-macos-universal.pkg
+pkgutil --check-signature wcf-client-macos-universal.pkg
+spctl --assess --type install --verbose=2 wcf-client-macos-universal.pkg
+sudo /usr/sbin/installer -pkg ./wcf-client-macos-universal.pkg -target /</pre>
+              <p class="note">Установщик размещает защищённый клиент в /usr/local/bin/wcf-client. Он не регистрирует пользователя, не меняет Связку ключей или прокси и не создаёт LaunchAgent.</p>
             </div>
           </li>
           <li>
             <div>
-              <h3>Установите как сервис (по желанию)</h3>
-              <p>Зарегистрируйте LaunchAgent, чтобы клиент стартовал при входе:</p>
-              <pre class="code">./wcf-client --install</pre>
-              <p class="note">Создаёт ~/Library/LaunchAgents/ai.webcook.wcf-client.plist с RunAtLoad + KeepAlive.</p>
+              <h3>Зарегистрируйтесь в локальном дашборде</h3>
+              <p>Запустите клиент от вошедшего пользователя, никогда через sudo. Откройте <span class="mono">http://127.0.0.1:8401</span>, выберите «Подключиться к организации» и вставьте Tenant URL и App ID там. Не помещайте App ID в команду, журнал или LaunchAgent.</p>
+              <pre class="code">/usr/local/bin/wcf-client</pre>
+              <p class="note">До включения маршрутизации дождитесь ожидаемых организации и роли, состояния «Политика организации активна» и непустых версий политики и пакета.</p>
             </div>
           </li>
           <li>
             <div>
-              <h3>Или запустите вручную</h3>
-              <pre class="code"><span class="cm"># Личный режим:</span>
-./wcf-client --mode selfserve
-
-<span class="cm"># Режим организации:</span>
-./wcf-client --tenant-url https://wcf.company.com --app-id YOUR_APP_ID</pre>
+              <h3>Включите маршрутизацию и автозапуск</h3>
+              <p>Выберите «Включить системный прокси» в дашборде и разблокируйте текущую Связку ключей, если macOS запросит это. Установленный корневой брокер проверяет владельца установки и применяет PAC через SystemConfiguration без отдельного разрешения networksetup. Когда дашборд сообщит о готовности контроля, зарегистрируйте пользовательский LaunchAgent без sudo:</p>
+              <pre class="code">/usr/local/bin/wcf-client --install</pre>
+              <p class="note">LaunchAgent использует RunAtLoad + KeepAlive. После первого изменения маршрутизации или доверия закройте и снова откройте браузеры и терминалы.</p>
             </div>
           </li>
           <li>
             <div>
-              <h3>Откройте дашборд</h3>
-              <p>Перейдите на <span class="mono">http://localhost:8401</span>, чтобы завершить настройку и видеть трафик.</p>
+              <h3>Учитывайте старый резервный бинарник</h3>
+              <p>Если проверенные метаданные называют <span class="mono">wcf-client-macos-universal</span> вместо <span class="mono">.pkg</span>, это старый вариант только для оценки. Сверьте его SHA-256 и запустите напрямую, но не считайте такой файл установленным или production-квалифицированным клиентом.</p>
+              <pre class="code">shasum -a 256 wcf-client-macos-universal
+chmod +x wcf-client-macos-universal
+./wcf-client-macos-universal</pre>
+              <p class="note">Старый файл может быть без подписи и нотариального подтверждения. Не обходите отказ Gatekeeper и не развёртывайте его во всей организации.</p>
             </div>
           </li>
         </ol>

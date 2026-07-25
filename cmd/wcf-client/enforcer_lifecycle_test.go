@@ -186,7 +186,8 @@ func TestDashboardModeSwitchSaveFailureRestoresStateAndEnforcer(t *testing.T) {
 	proxy := NewProxy(cfg, nil)
 	oldEnforcer := NewPolicyEnforcer(cfg)
 	proxy.SetEnforcer(oldEnforcer)
-	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+	routingHarness := &dashboardRoutingHarness{routing: readyDashboardRoutingHealth(), trusted: true}
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy, routingHooks: routingHarness.hooks()}
 
 	req := httptest.NewRequest(http.MethodPost, "/api/mode", strings.NewReader(`{"mode":"selfserve"}`))
 	rec := httptest.NewRecorder()
@@ -316,7 +317,8 @@ func TestDashboardEnrollmentSaveFailureRestoresPriorTenantFailClosed(t *testing.
 	oldEnforcer.mu.Unlock()
 	proxy.SetEnforcer(oldEnforcer)
 	t.Cleanup(proxy.ClearEnforcer)
-	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+	routingHarness := &dashboardRoutingHarness{routing: readyDashboardRoutingHealth(), trusted: true}
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy, routingHooks: routingHarness.hooks()}
 
 	body := fmt.Sprintf(`{"tenant_url":%q,"app_id":"new-app"}`, gateway.URL)
 	recorder := httptest.NewRecorder()
@@ -424,7 +426,7 @@ func TestUserServiceInstallersPersistBeforeStarting(t *testing.T) {
 		startToken string
 	}{
 		{file: "service_linux.go", startToken: `deps.systemctl("enable", systemdUnit)`},
-		{file: "service_darwin.go", startToken: `"launchctl", "load"`},
+		{file: "service_darwin.go", startToken: `deps.launchctl("bootstrap", domainTarget, plistPath)`},
 	} {
 		data, err := os.ReadFile(filepath.Join(dir, tc.file))
 		if err != nil {
@@ -655,9 +657,10 @@ func TestDashboardStatusAndGuideExposePerProcessCATrust(t *testing.T) {
 
 	html := string(dashboardHTML)
 	for _, required := range []string{
-		"They do not install system-wide CA trust",
+		"System routing is the default.",
+		"these variables do not change system-wide trust",
 		"NODE_EXTRA_CA_CERTS",
-		"python -m certifi",
+		"python3 -m certifi",
 		"SSL_CERT_FILE",
 		"REQUESTS_CA_BUNDLE",
 		"--cacert",
@@ -895,7 +898,7 @@ func TestDashboardPolicySyncDiagnosticsAreSafeAndKeepDisableAvailable(t *testing
 		"var syncBlocked = e.code === 'policy_sync_required'",
 		"var routingActive = !!s.system_proxy_set || !!s.routing_partial",
 		"Routing partially active",
-		"Use Disable below to remove WCF-owned routing",
+		"Use Disable below to remove client-owned routing",
 	} {
 		if !strings.Contains(html, required) {
 			t.Errorf("dashboard policy readiness contract is missing %q", required)

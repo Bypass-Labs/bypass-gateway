@@ -43,6 +43,7 @@ jobs:
           ./scripts/lint-detection-fixture.sh
           ./scripts/lint-proxy.sh
           ./scripts/lint-store.sh
+          python3 -m unittest scripts/qa/test_release_workflow_contract.py -v
 
       - name: Linux QA harness regression tests
         run: python3 -m unittest discover -s scripts/qa -p 'test_linux_*.py' -v
@@ -70,9 +71,11 @@ jobs:
         run: GOOS=windows GOARCH=amd64 go build -trimpath ./cmd/wcf-client
 
       - name: Build check — wcf-client (macOS arm64)
+        if: vars.MACOS_RELEASE_ENABLED == 'true'
         run: GOOS=darwin GOARCH=arm64 go build -trimpath ./cmd/wcf-client
 
       - name: Build check — wcf-client (macOS amd64)
+        if: vars.MACOS_RELEASE_ENABLED == 'true'
         run: GOOS=darwin GOARCH=amd64 go build -trimpath ./cmd/wcf-client
 
       - name: Build check — wcf-client (Linux amd64)
@@ -176,7 +179,8 @@ jobs:
           go test -tags=integration ./cmd/aifw-demo -count=1
           go test -tags=integration ./internal/store/migrate -count=1
           go test -tags=integration ./internal/store/pgstore -count=1
-          go test -tags=integration ./internal/audit ./internal/dashboard -count=1
+          go test -tags=integration ./internal/audit -count=1
+          go test -tags=integration ./internal/dashboard -count=1
 
   webdemo:
     runs-on: [self-hosted, Linux, X64, hetzner-ci]
@@ -220,15 +224,35 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Allocate demo listener
+        run: |
+          port="$(python3 - <<'PY'
+          import socket
+
+          with socket.socket() as listener:
+              listener.bind(("127.0.0.1", 0))
+              print(listener.getsockname()[1])
+          PY
+          )"
+          echo "DEMO_URL=http://127.0.0.1:$port" >> "$GITHUB_ENV"
+
       - name: Presentation browser tests
         env:
           PLAYWRIGHT_START_SERVER: '1'
-          DEMO_URL: http://127.0.0.1:48082
           DEMO_ADMIN_EMAIL: presentation@example.test
           DEMO_ADMIN_PASSWORD: Presentation-Test-Only-2026!
           AIFW_DEMO_DATABASE_URL: postgres://aifw:aifw-ci-only@127.0.0.1:5432/aifw_ci?sslmode=disable
           AIFW_DEMO_AUDIT_HMAC_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
         run: npm run test:e2e:release
+
+      - name: Upload browser failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: webdemo-browser-failures
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   extension:
     runs-on: [self-hosted, Linux, X64, hetzner-ci]

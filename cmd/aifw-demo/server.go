@@ -1088,7 +1088,7 @@ func wcfDownloadBase() (string, error) {
 }
 
 func (s *demoServer) handleMacOSDownload(w http.ResponseWriter, r *http.Request) {
-	s.redirectDownload(w, r, "wcf-client-macos-universal")
+	s.redirectDownload(w, r, macOSDownloadAlias)
 }
 
 func (s *demoServer) handleMSIDownload(w http.ResponseWriter, r *http.Request) {

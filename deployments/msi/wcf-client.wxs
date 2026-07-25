@@ -3,7 +3,7 @@
      xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
 
   <Product Id="*"
-           Name="WebCook Firewall Client"
+           Name="WebCook Client"
            Language="1033"
            Version="$(var.Version)"
            Manufacturer="WebCook Technologies"
@@ -13,8 +13,8 @@
              Compressed="yes"
              InstallScope="perMachine"
              Platform="x64"
-             Description="WCF Client - local AI traffic proxy for policy enforcement"
-             Comments="Installs the WCF Client application" />
+             Description="WebCook Client - local AI traffic visibility and gateway connection"
+             Comments="Installs WebCook Client" />
 
     <Media Id="1" Cabinet="wcf.cab" EmbedCab="yes" />
 
@@ -37,15 +37,15 @@
          identities before the execute sequence (and before CloseApplication
          can stop a protected user process). Executable guards below also prove
          the impersonated custom action has an interactive, non-service token. -->
-    <Condition Message="WebCook Firewall Client must be installed, upgraded, or removed from the signed-in WCF user's interactive session. SYSTEM/service deployment is not supported.">
+    <Condition Message="WebCook Client must be installed, upgraded, or removed from the signed-in user's interactive session. SYSTEM/service deployment is not supported.">
       (UserSID &lt;&gt; "S-1-5-18") AND (UserSID &lt;&gt; "S-1-5-19") AND (UserSID &lt;&gt; "S-1-5-20")
     </Condition>
-    <Condition Message="WebCook Firewall Client belongs to a different Windows user. Sign in as the original WCF user before changing or removing it.">
+    <Condition Message="WebCook Client belongs to a different Windows user. Sign in as the original user before changing or removing it.">
       ((NOT Installed) AND (NOT WIX_UPGRADE_DETECTED)) OR
       (WCFOWNERSID AND (WCFOWNERSID = UserSID)) OR
       (WIX_UPGRADE_DETECTED AND (NOT WCFOWNERSID))
     </Condition>
-    <Condition Message="WebCook Firewall Client cannot be removed while Windows Installer rollback is disabled. Enable rollback and retry so WCF can restore routing, trust, and enrollment if removal fails.">
+    <Condition Message="WebCook Client cannot be removed while Windows Installer rollback is disabled. Enable rollback and retry so the client can restore routing, trust, and enrollment if removal fails.">
       (NOT (REMOVE~="ALL")) OR UPGRADINGPRODUCTCODE OR (NOT RollbackDisabled)
     </Condition>
 
@@ -106,18 +106,19 @@
            keep its Start Menu convenience component wholly per-user. Security,
            executable, and ownership state remain in separate HKLM components. -->
       <Directory Id="ProgramMenuFolder">
-        <Directory Id="WCFMenuFolder" Name="WCF Client">
-          <!-- v1.0.9 used a different shortcut and HKCU key path. Keep the new
-               component identity and marker so the late major-upgrade schedule
-               can install this shortcut before removing the legacy component. -->
-          <Component Id="StartMenuShortcuts" Guid="5E95740D-4E1D-4ED0-B1B9-AB10D14718F1" Win64="yes">
+        <Directory Id="WCFMenuFolder" Name="WebCook Client">
+          <!-- The WebCook Client product rename moves the shortcut out of the
+               legacy WCF Client folder. A new component identity and key path
+               let the late major upgrade install this shortcut before safely
+               removing either legacy shortcut component. -->
+          <Component Id="StartMenuShortcuts" Guid="4D4FBCA5-EDCC-43F6-B169-AF73BA48D3FB" Win64="yes">
             <Shortcut Id="DashboardShortcut"
-                      Name="WebCook Firewall Dashboard"
-                      Description="Open WCF Client Dashboard"
+                      Name="WebCook Client"
+                      Description="Open the WebCook Client dashboard"
                       Target="[INSTALLDIR]wcf-client.exe"
                       WorkingDirectory="INSTALLDIR" />
             <RemoveFolder Id="RemoveWCFMenuFolder" On="uninstall" />
-            <RegistryValue Root="HKCU" Key="Software\WCF" Name="start_menu_installed"
+            <RegistryValue Root="HKCU" Key="Software\WCF" Name="start_menu_v2_installed"
                            Type="integer" Value="1" KeyPath="yes" />
           </Component>
         </Directory>
@@ -273,7 +274,7 @@
       <Custom Action="LaunchApp" After="InstallFinalize">(NOT REMOVE~="ALL") AND (WCF_SKIP_LAUNCH &lt;&gt; "1")</Custom>
     </InstallExecuteSequence>
 
-    <Feature Id="MainFeature" Title="WCF Client" Level="1">
+    <Feature Id="MainFeature" Title="WebCook Client" Level="1">
       <ComponentRef Id="MainExecutable" />
       <ComponentRef Id="InstallationOwner" />
       <ComponentRef Id="StartMenuShortcuts" />

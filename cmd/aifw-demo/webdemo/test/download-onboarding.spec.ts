@@ -65,8 +65,30 @@ function legacyPublishedMetadata() {
   return metadata;
 }
 
+function packagedMacOSPublishedMetadata() {
+  const metadata = publishedMetadata();
+  metadata.schema_version = 4;
+  metadata.artifacts = metadata.artifacts.map(artifact => artifact.filename === 'wcf-client-macos-universal'
+    ? {
+      ...artifact,
+      filename: 'wcf-client-macos-universal.pkg',
+      signing_state: 'apple_notarized',
+      native_validation_state: 'production_e2e_upgrade_passed',
+    }
+    : artifact);
+  return metadata;
+}
+
+function stablePublishedMetadataWithoutMacOS() {
+  const metadata = packagedMacOSPublishedMetadata();
+  metadata.artifacts = metadata.artifacts.filter(
+    artifact => artifact.filename !== 'wcf-client-macos-universal.pkg',
+  );
+  return metadata;
+}
+
 async function serveDownloadPage(page: Page, metadata: unknown = publishedMetadata()) {
-  await page.route('**/get-started', route => route.fulfill({
+  await page.route(/\/get-started(?:\?.*)?$/, route => route.fulfill({
     status: 200,
     contentType: 'text/html',
     path: getStartedPath,
@@ -88,7 +110,7 @@ async function closeAuxiliaryPages(context: BrowserContext, primary: Page) {
 }
 
 test.describe('download-to-organization handoff', () => {
-  test('a complete nine-artifact manifest atomically binds every platform download', async ({ page }) => {
+  test('a complete schema-v3 manifest binds the legacy macOS fallback and every platform download', async ({ page }) => {
     await serveDownloadPage(page);
 
     await page.goto('/get-started');
@@ -102,11 +124,75 @@ test.describe('download-to-organization handoff', () => {
       'href',
       '/downloads/wcf-client-linux-amd64.deb?version=1.2.3',
     );
+    const macOSLink = page.getByRole('link', { name: 'Download for macOS' });
+    await expect(macOSLink).toHaveAttribute('data-download-artifact', 'wcf-client-macos-universal.pkg');
+    await expect(macOSLink).toHaveAttribute('data-download-artifact-fallback', 'wcf-client-macos-universal');
+    await expect(macOSLink).toHaveAttribute('data-release-bound', 'true');
+    await expect(macOSLink).toHaveAttribute('href', '/downloads/wcf-client-macos?version=1.2.3');
+    const macOSMetadata = page.locator('[data-release-artifact="wcf-client-macos-universal.pkg"]');
+    await expect(macOSMetadata.locator('[data-release-filename]')).toHaveText('wcf-client-macos-universal');
+    await expect(macOSMetadata.locator('[data-release-checksum]')).toHaveText('a'.repeat(64));
+    await expect(macOSMetadata.locator('xpath=..').locator('[data-release-signing]')).toContainText('unsigned');
     await expect(page.locator('[data-release-artifact="wcf-client-linux-arm64.rpm"]')
       .locator('xpath=..').locator('[data-release-validation]')).toContainText('not covered');
     await expect(page.getByRole('link', { name: 'Open the complete published checksum file' })).toHaveAttribute(
       'href',
       '/downloads/checksums.txt?version=1.2.3',
+    );
+  });
+
+  test('schema-v4 binds the macOS package and renders the dashboard-first lifecycle in both languages', async ({ page }) => {
+    await serveDownloadPage(page, packagedMacOSPublishedMetadata());
+
+    await page.goto('/get-started');
+    const macOSLink = page.getByRole('link', { name: 'Download for macOS' });
+    await expect(macOSLink).toHaveAttribute('data-release-bound', 'true');
+    await expect(macOSLink).toHaveAttribute('href', '/downloads/wcf-client-macos?version=1.2.3');
+    const macOSMetadata = page.locator('[data-release-artifact="wcf-client-macos-universal.pkg"]');
+    await expect(macOSMetadata.locator('[data-release-filename]')).toHaveText('wcf-client-macos-universal.pkg');
+    await expect(macOSMetadata.locator('xpath=..').locator('[data-release-signing]')).toContainText('Apple signing and notarization');
+    await expect(macOSMetadata.locator('xpath=..').locator('[data-release-validation]')).toContainText('exact signed and notarized macOS package');
+    await expect(page.locator('[data-i18n="dl.mac.reqs"]')).toHaveText(
+      'Target: macOS 12, 13, 14, 15, or 26 · Intel or Apple silicon',
+    );
+    const macOSPanel = page.locator('#panel-macos');
+    await expect(macOSPanel).toContainText('Verify and install the package');
+    await expect(macOSPanel).toContainText('shasum -a 256 wcf-client-macos-universal.pkg');
+    await expect(macOSPanel).toContainText('/usr/local/bin/wcf-client');
+    await expect(macOSPanel).toContainText('Join Organization');
+    await expect(macOSPanel).toContainText('Legacy raw-binary fallback');
+    await expect(macOSPanel).not.toContainText('--app-id');
+    await expect(macOSPanel).not.toContainText('curl -fsSL');
+
+    await page.goto('/get-started?lang=ru');
+    await expect(page.locator('[data-i18n="dl.mac.reqs"]')).toHaveText(
+      'Целевая система: macOS 12, 13, 14, 15 или 26 · Intel или Apple silicon',
+    );
+    await expect(macOSPanel).toContainText('Проверьте и установите пакет');
+    await expect(macOSPanel).toContainText('Подключиться к организации');
+    await expect(macOSPanel).toContainText('Старый резервный бинарник');
+    await expect(macOSPanel).not.toContainText('--app-id');
+  });
+
+  test('schema-v4 keeps stable downloads available while macOS is alpha and unpublished', async ({ page }) => {
+    await serveDownloadPage(page, stablePublishedMetadataWithoutMacOS());
+
+    await page.goto('/get-started');
+    await expect(page.locator('#releaseMetadataStatus')).not.toHaveClass(/error/);
+    await expect(page.locator('[data-download-artifact][data-release-bound="true"]')).toHaveCount(8);
+    const macOSLink = page.getByRole('link', { name: 'Download for macOS' });
+    await expect(macOSLink).toHaveAttribute('aria-disabled', 'true');
+    await expect(macOSLink).not.toHaveAttribute('data-release-bound', 'true');
+    await expect(macOSLink).toHaveAttribute('href', '/downloads/wcf-client-macos');
+    const macOSMetadata = page.locator('[data-release-artifact="wcf-client-macos-universal.pkg"]');
+    await expect(macOSMetadata.locator('[data-release-version]')).toHaveText('Not published in this release');
+    await expect(page.getByRole('link', { name: 'Download for Windows' })).toHaveAttribute(
+      'data-release-bound',
+      'true',
+    );
+    await expect(page.getByRole('link', { name: 'Download AMD64 .deb' })).toHaveAttribute(
+      'data-release-bound',
+      'true',
     );
   });
 

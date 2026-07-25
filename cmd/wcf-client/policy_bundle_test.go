@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -995,5 +996,49 @@ func TestRequestPolicyEvaluationSnapshotStaysAtomicAcrossRefresh(t *testing.T) {
 	}
 	if quota := enforcer.EffectiveRoleQuota(); quota.RPM != 19 || quota.PolicyVersion != bundleB.PolicyVersion {
 		t.Fatalf("published quota did not advance: %+v", quota)
+	}
+}
+
+func TestPolicyPublicationWaitsForNativeRoutingReconciliation(t *testing.T) {
+	bundleA := validDesktopPolicyBundle()
+	bundleA.TrafficModes = map[string]string{clientTrafficOS(): "all"}
+	resealDesktopPolicyBundle(&bundleA)
+	signDesktopTestBundle(&bundleA)
+	validatedA, err := validateClientPolicyBundle(bundleA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enforcer := NewPolicyEnforcer(nil)
+	enforcer.applyPolicyBundle(validatedA)
+
+	var reconciled systemProxyPolicy
+	enforcer.SetSystemProxyPolicyReconciler(func(policy systemProxyPolicy) error {
+		reconciled = policy.clone()
+		return errors.New("injected native routing rotation failure")
+	})
+	bundleB := validDesktopPolicyBundle()
+	bundleB.PolicyVersion = "pv_2_0123456789abcdef"
+	bundleB.ApplicationPolicy.Version = bundleB.PolicyVersion + ".apps_0123456789ab"
+	bundleB.TrafficModes = map[string]string{clientTrafficOS(): "all_plus_exclusions"}
+	bundleB.TrafficExclusions = map[string][]clientTrafficExclusion{clientTrafficOS(): {
+		{Type: "host", Value: "new.example"},
+	}}
+	resealDesktopPolicyBundle(&bundleB)
+	signDesktopTestBundle(&bundleB)
+	validatedB, err := validateClientPolicyBundle(bundleB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enforcer.applyPolicyBundle(validatedB)
+
+	if reconciled.TrafficMode != "all_plus_exclusions" || len(reconciled.HostExclusions) != 1 ||
+		reconciled.HostExclusions[0].Value != "new.example" {
+		t.Fatalf("native reconciler received %+v", reconciled)
+	}
+	if got := enforcer.TrafficMode(); got != "all" {
+		t.Fatalf("failed routing rotation published new policy mode %q", got)
+	}
+	if status := enforcer.Status(); !strings.Contains(status.SyncError, "native routing rotation failure") {
+		t.Fatalf("routing rotation failure was not surfaced in policy status: %+v", status)
 	}
 }
