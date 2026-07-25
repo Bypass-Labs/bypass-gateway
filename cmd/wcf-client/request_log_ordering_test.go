@@ -90,7 +90,7 @@ func TestPolicyBlocksAreLoggedBeforeResponseCommit(t *testing.T) {
 		proxy := newRequestLogOrderingProxy(t)
 		request := httptest.NewRequest(http.MethodConnect, "http://claude.ai:443", nil)
 		writer := &responseCommitObserver{onCommit: func() { assertBlockedRequestLogged(t, proxy) }}
-		proxy.blockUnavailableInspection(writer, request, "claude.ai", "Claude", nil, "bundle-1")
+		proxy.blockUnavailableInspection(writer, request, "claude.ai", "Claude", nil, "", "bundle-1", nil)
 		if writer.status != http.StatusServiceUnavailable {
 			t.Fatalf("status = %d, want %d", writer.status, http.StatusServiceUnavailable)
 		}
@@ -121,7 +121,7 @@ func TestPolicyBlocksAreLoggedBeforeResponseCommit(t *testing.T) {
 				bundle := validDesktopPolicyBundle()
 				bundle.CustomRules = []clientCustomRule{{
 					ID: "block-board-secret", Version: 1, Status: "active",
-					ConfiguredAction: clientRuleBlock, EffectiveAction: clientRuleBlock,
+					ConfiguredAction: clientRuleBlock, EffectiveAction: clientRuleBlock, Priority: 10,
 					Conditions: clientRuleConditions{Keywords: []string{"board secret"}},
 				}}
 				resealDesktopPolicyBundle(&bundle)

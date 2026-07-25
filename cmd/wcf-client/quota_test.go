@@ -512,7 +512,8 @@ func TestRoleQuotaFallbackAccountingUsesFullTrafficVolume(t *testing.T) {
 		t.Fatalf("aborted relay charge = %+v, want full reservation", abortedRelay)
 	}
 	if quotaResponseNeedsReservation("gzip", true) || !quotaResponseNeedsReservation("gzip", false) ||
-		!quotaResponseNeedsReservation("br", true) || quotaResponseNeedsReservation("identity", false) {
+		quotaResponseNeedsReservation("br", true) || quotaResponseNeedsReservation("zstd", true) ||
+		!quotaResponseNeedsReservation("snappy", true) || quotaResponseNeedsReservation("identity", false) {
 		t.Fatal("content-encoding fallback did not distinguish measurable and unmeasurable bodies")
 	}
 }
@@ -563,7 +564,7 @@ func TestRoleQuotaRetainsReservationWhenDecodedResponseIsIncomplete(t *testing.T
 	if complete || !bytes.Equal(decoded, malformed) {
 		t.Fatalf("malformed decoded capture = (%q, complete=%t)", decoded, complete)
 	}
-	if _, complete = decompressBodyForCapture([]byte("unsupported"), "br"); complete {
+	if _, complete = decompressBodyForCapture([]byte("unsupported"), "snappy"); complete {
 		t.Fatal("unsupported content encoding was treated as measurable")
 	}
 }

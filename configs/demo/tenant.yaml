@@ -18,7 +18,7 @@ api_keys:
   - id: james-okafor
     hash_sha256: "2ce9ac8e1764326164b12e2365d30bd0ed6a77ecd19f0d2bd450e136be240830"
     sub: "james.okafor@meridian.bank"
-    roles: ["frontier_model_access"]
+    roles: ["temporary_exception_override"]
   - id: sunita-rao
     hash_sha256: "bc2242b10186b0d791c49019d32f2a7af2f4195fe3d6daaf20837aea19821c7d"
     sub: "sunita.rao@meridian.bank"
@@ -38,7 +38,7 @@ api_keys:
   - id: maria-gonzalez
     hash_sha256: "63020bf61c799fb0cfd45fcc5ecd48c629cbc6f83e5959d78badb073997ed3d9"
     sub: "maria.gonzalez@meridian.bank"
-    roles: ["default_model_tier"]
+    roles: ["department_budget_caps"]
   - id: tamika-jefferson
     hash_sha256: "70b01de427e9445361421e10f333d8404ab4664134976a511e487ce76869e870"
     sub: "tamika.jefferson@meridian.bank"
@@ -66,7 +66,7 @@ api_keys:
   - id: hannah-grant
     hash_sha256: "e6132f7714d7102b6100365712d9a7fab7e0b1b47f3f7dc2b3445cb27edbd6b4"
     sub: "hannah.grant@meridian.bank"
-    roles: ["default_model_tier"]
+    roles: ["read_only_mode"]
   - id: victor-lawrence
     hash_sha256: "173016abda83592eec2910fe4407b49209674992bfa2c0f698217d794ca81fc7"
     sub: "victor.lawrence@meridian.bank"
@@ -278,15 +278,15 @@ api_keys:
   - id: tracy-lane
     hash_sha256: "35ac01d9e4529fca688e6c592fba8397c15dce3e36c94c304b0841deaa49c72e"
     sub: "tracy.lane@meridian.bank"
-    roles: ["privileged_secrets_block"]
+    roles: ["use_case_model_routing"]
   - id: jose-ramirez
     hash_sha256: "21a266f708371b23758192de9f567fdcbb5409237d4699e4ab0d6a80d4089dde"
     sub: "jose.ramirez@meridian.bank"
-    roles: ["privileged_secrets_block"]
+    roles: ["use_case_model_routing"]
   - id: amber-stewart
     hash_sha256: "12b5551c55a8f0d7785485f9a7d6fac246e943d8c65af49ffa90b0ae9319252d"
     sub: "amber.stewart@meridian.bank"
-    roles: ["privileged_secrets_block"]
+    roles: ["use_case_model_routing"]
   - id: leonard-craft
     hash_sha256: "5bec37bf3d154af88011e6982d5104d52a1d04dd0b08c2552a47e3daba765b30"
     sub: "leonard.craft@meridian.bank"
@@ -402,7 +402,7 @@ api_keys:
   - id: samantha-webb
     hash_sha256: "0c2b34f0d9ffcdf9ad87b4e164b300ee1b45fbfc7fa3afdad460dd226f13a1d6"
     sub: "samantha.webb@meridian.bank"
-    roles: ["customer_data_boundary"]
+    roles: ["no_code_exfil"]
   - id: roger-pennington
     hash_sha256: "c841ab1fa61140f36f963b01ec97a4d40293f4b9f1e5031c69c6a9788a6af4c1"
     sub: "roger.pennington@meridian.bank"

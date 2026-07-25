@@ -2,17 +2,20 @@ name: CI
 
 on:
   push:
-    branches: ['**']
-    tags-ignore: ['v*']
+    branches: [main]
   pull_request:
     branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   ci:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, hetzner-ci]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -40,6 +43,10 @@ jobs:
           ./scripts/lint-detection-fixture.sh
           ./scripts/lint-proxy.sh
           ./scripts/lint-store.sh
+          python3 -m unittest scripts/qa/test_release_workflow_contract.py -v
+
+      - name: Linux QA harness regression tests
+        run: python3 -m unittest discover -s scripts/qa -p 'test_linux_*.py' -v
 
       - name: Legacy UI isolation
         run: |
@@ -64,9 +71,11 @@ jobs:
         run: GOOS=windows GOARCH=amd64 go build -trimpath ./cmd/wcf-client
 
       - name: Build check — wcf-client (macOS arm64)
+        if: vars.MACOS_RELEASE_ENABLED == 'true'
         run: GOOS=darwin GOARCH=arm64 go build -trimpath ./cmd/wcf-client
 
       - name: Build check — wcf-client (macOS amd64)
+        if: vars.MACOS_RELEASE_ENABLED == 'true'
         run: GOOS=darwin GOARCH=amd64 go build -trimpath ./cmd/wcf-client
 
       - name: Build check — wcf-client (Linux amd64)
@@ -75,8 +84,69 @@ jobs:
       - name: Build check — wcf-client (Linux arm64)
         run: GOOS=linux GOARCH=arm64 go build -trimpath ./cmd/wcf-client
 
+      - name: Install Linux package build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y cpio rpm
+
+      - name: Linux native build and package smoke
+        run: |
+          set -euo pipefail
+          source_date_epoch="$(git log -1 --format=%ct)"
+          make wcf-client-linux-packages \
+            WCF_CLIENT_PACKAGE_VERSION=0.0.0 \
+            SOURCE_DATE_EPOCH="$source_date_epoch"
+
+          test ! -e "$HOME/.wcf"
+          test ! -e "$HOME/.config/systemd/user/wcf-client.service"
+          for arch in amd64 arm64; do
+            test -x "bin/wcf-client-linux-$arch"
+            test -s "bin/packages/wcf-client-linux-$arch.deb"
+            test -s "bin/packages/wcf-client-linux-$arch.rpm"
+            test "$(stat -c '%a' "bin/wcf-client-linux-$arch")" = 755
+            test "$(stat -c '%a' "bin/packages/wcf-client-linux-$arch.deb")" = 644
+            test "$(stat -c '%a' "bin/packages/wcf-client-linux-$arch.rpm")" = 644
+            dpkg-deb --info "bin/packages/wcf-client-linux-$arch.deb" >/dev/null
+            rpm -qpl "bin/packages/wcf-client-linux-$arch.rpm" >/dev/null
+            rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' \
+              "bin/packages/wcf-client-linux-$arch.rpm" \
+              | grep -Fxq 'drwxr-xr-x /usr/share/doc/wcf-client'
+            if [[ -n "$(rpm -qp --scripts "bin/packages/wcf-client-linux-$arch.rpm")" ]]; then
+              echo "Linux rpm for $arch unexpectedly contains lifecycle scripts" >&2
+              exit 1
+            fi
+          done
+
+          smoke_root="$(mktemp -d)"
+          trap 'rm -rf -- "$smoke_root"' EXIT
+          for arch in amd64 arm64; do
+            deb_root="$smoke_root/deb-$arch"
+            deb_control="$smoke_root/deb-control-$arch"
+            rpm_root="$smoke_root/rpm-$arch"
+            mkdir -p "$deb_root" "$deb_control" "$rpm_root"
+            dpkg-deb --extract "bin/packages/wcf-client-linux-$arch.deb" "$deb_root"
+            dpkg-deb --control "bin/packages/wcf-client-linux-$arch.deb" "$deb_control"
+            for script in preinst postinst prerm postrm; do
+              test ! -e "$deb_control/$script"
+            done
+            (
+              cd "$rpm_root"
+              rpm2cpio "$GITHUB_WORKSPACE/bin/packages/wcf-client-linux-$arch.rpm" | cpio -idmu --quiet
+            )
+            cmp "bin/wcf-client-linux-$arch" "$deb_root/usr/bin/wcf-client"
+            cmp "bin/wcf-client-linux-$arch" "$rpm_root/usr/bin/wcf-client"
+            test -f "$deb_root/usr/lib/systemd/user/wcf-client.service"
+            test -f "$deb_root/usr/share/applications/wcf-client.desktop"
+            test -f "$rpm_root/usr/lib/systemd/user/wcf-client.service"
+            test -f "$rpm_root/usr/share/applications/wcf-client.desktop"
+          done
+          test "$("$smoke_root/deb-amd64/usr/bin/wcf-client" --version)" = "wcf-client 0.0.0"
+          file "$smoke_root/deb-arm64/usr/bin/wcf-client" | grep -F 'ARM aarch64'
+          test ! -e "$HOME/.wcf"
+          test ! -e "$HOME/.config/systemd/user/wcf-client.service"
+
   integration:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, hetzner-ci]
     timeout-minutes: 30
     services:
       postgres:
@@ -109,10 +179,11 @@ jobs:
           go test -tags=integration ./cmd/aifw-demo -count=1
           go test -tags=integration ./internal/store/migrate -count=1
           go test -tags=integration ./internal/store/pgstore -count=1
-          go test -tags=integration ./internal/audit ./internal/dashboard -count=1
+          go test -tags=integration ./internal/audit -count=1
+          go test -tags=integration ./internal/dashboard -count=1
 
   webdemo:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, hetzner-ci]
     timeout-minutes: 30
     services:
       postgres:
@@ -153,18 +224,38 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Allocate demo listener
+        run: |
+          port="$(python3 - <<'PY'
+          import socket
+
+          with socket.socket() as listener:
+              listener.bind(("127.0.0.1", 0))
+              print(listener.getsockname()[1])
+          PY
+          )"
+          echo "DEMO_URL=http://127.0.0.1:$port" >> "$GITHUB_ENV"
+
       - name: Presentation browser tests
         env:
           PLAYWRIGHT_START_SERVER: '1'
-          DEMO_URL: http://127.0.0.1:48082
           DEMO_ADMIN_EMAIL: presentation@example.test
           DEMO_ADMIN_PASSWORD: Presentation-Test-Only-2026!
           AIFW_DEMO_DATABASE_URL: postgres://aifw:aifw-ci-only@127.0.0.1:5432/aifw_ci?sslmode=disable
           AIFW_DEMO_AUDIT_HMAC_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
         run: npm run test:e2e:release
 
+      - name: Upload browser failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: webdemo-browser-failures
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   extension:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, hetzner-ci]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0

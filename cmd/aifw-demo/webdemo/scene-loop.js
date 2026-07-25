@@ -124,7 +124,10 @@ export function startSceneLoop({
       }
     }, timeoutMs);
     try {
-      const result = unwrapScenarioResult(await runScenario(emp, scn.prompt, { signal: controller.signal }));
+      const result = unwrapScenarioResult(await runScenario(emp, scn.prompt, {
+        signal: controller.signal,
+        model: scn.model,
+      }));
       if (stopped || myGen !== gen) return; // superseded by a newer beat
       awaitingRetry = false;
       callbacks.onResponse?.({

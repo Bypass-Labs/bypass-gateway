@@ -18,6 +18,20 @@ const _storedTenant = (() => {
 })();
 export let TENANT = _qTenant || _storedTenant || 'meridian';
 
+// PUBLIC_DEMO is the no-account "View demo" mode: the dashboard is opened at
+// /app?tenant=meridian&demo=1 with no session. Only the public meridian read
+// endpoints (Overview / Compliance / Audit chain) work; every other call 401s.
+// In this mode a 401 must NOT bounce to /login — the app gates non-public views
+// to a "sign in for the full demo" panel instead.
+export const PUBLIC_DEMO = (() => {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('demo') === '1' && (normalizeTenantID(params.get('tenant')) === 'meridian' || TENANT === 'meridian');
+  } catch (_) {
+    return false;
+  }
+})();
+
 export function setConfirmedTenant(value, persist = true) {
   const tenantID = normalizeTenantID(value);
   if (!tenantID) throw new Error('Invalid workspace context');
@@ -56,10 +70,117 @@ function apiHeaders(extra = {}, json = true) {
   return headers;
 }
 
+// Short-lived GET cache shared with app.html's adminFetch (same Map instance),
+// so switching back to a recently visited dashboard tab renders instantly
+// instead of refetching everything. Any non-GET through either fetch layer
+// clears the whole cache, and entries expire after WCF_GET_CACHE_TTL_MS, so
+// staleness is bounded. Only JSON responses are cached (never blobs/streams).
+// Fresh per module instance (so test module resets start clean); registered
+// globally so a mutation through EITHER fetch layer clears every layer's cache.
+const WCF_GET_CACHE = new Map();
+(globalThis.__wcfGetCaches ||= new Set()).add(WCF_GET_CACHE);
+function wcfClearAllGetCaches() { for (const cache of globalThis.__wcfGetCaches) cache.clear(); }
+const WCF_GET_CACHE_TTL_MS = 30000;
+
+// Never cache auth/session state or enrollment secrets.
+function wcfCacheable(path) {
+  return !path.includes('/api/auth/') && !path.includes('enrollment-credentials');
+}
+
+function wcfCacheKey(path) {
+  try {
+    const url = new URL(path, window.location.origin);
+    // Rolling from/to windows change every call; a <=30s-old window is
+    // visually identical, so they are not part of the cache identity.
+    url.searchParams.delete('from');
+    url.searchParams.delete('to');
+    return url.pathname + '?' + url.searchParams.toString();
+  } catch (_) {
+    return path;
+  }
+}
+
+// After serving a cached body we always revalidate in the background; if the
+// backend answer changed (or now fails), the current view re-renders so an
+// explicit refresh or re-navigation is never stuck on stale data.
+function wcfScheduleViewRefresh() {
+  if (globalThis.__wcfViewRefreshTimer) return;
+  globalThis.__wcfViewRefreshTimer = setTimeout(() => {
+    globalThis.__wcfViewRefreshTimer = null;
+    try { globalThis.refreshView?.(); } catch (_) {}
+  }, 60);
+}
+
+function wcfRevalidate(cache, cacheKey, path, headers, servedBody) {
+  const entry = cache.get(cacheKey);
+  if (!entry) return;
+  if (entry.inflight) {
+    // A cache hit is still a demand for fresh data. Preserve the latest
+    // request while another revalidation is active instead of silently
+    // dropping it and leaving an explicit navigation on stale data.
+    entry.queuedRevalidation = { path, headers };
+    return;
+  }
+  entry.inflight = true;
+  fetch(path, { headers }).then(async res => {
+    const type = res.headers.get('Content-Type') || '';
+    if (res.ok && type.includes('application/json')) {
+      const body = await res.text();
+      const changed = body !== servedBody;
+      const previous = cache.get(cacheKey);
+      // skipOnce: the repaint this change triggers consumes the fresh entry
+      // without another revalidation, keeping explicit-refresh fetch counts
+      // exact (one click -> one network load).
+      cache.set(cacheKey, {
+        t: Date.now(),
+        body,
+        type,
+        skipOnce: changed || previous?.skipOnce === true,
+      });
+      if (changed) wcfScheduleViewRefresh();
+    } else {
+      cache.delete(cacheKey);
+      wcfScheduleViewRefresh();
+    }
+  }).catch(() => {
+    cache.delete(cacheKey);
+    wcfScheduleViewRefresh();
+  }).finally(() => {
+    const queued = entry.queuedRevalidation;
+    entry.queuedRevalidation = null;
+    const current = cache.get(cacheKey);
+    if (!current) return;
+    current.inflight = false;
+    if (queued) {
+      wcfRevalidate(cache, cacheKey, queued.path, queued.headers, current.body);
+    }
+  });
+}
+
 async function apiFetch(path, opts = {}) {
+  const method = String(opts.method || 'GET').toUpperCase();
+  const cacheKey = method === 'GET' && wcfCacheable(path) ? wcfCacheKey(path) : '';
+  if (cacheKey) {
+    const hit = WCF_GET_CACHE.get(cacheKey);
+    if (hit && Date.now() - hit.t < WCF_GET_CACHE_TTL_MS) {
+      if (hit.skipOnce) {
+        hit.skipOnce = false;
+        return new Response(hit.body, { status: 200, headers: { 'Content-Type': hit.type } });
+      }
+      wcfRevalidate(WCF_GET_CACHE, cacheKey, path, apiHeaders(opts.headers || {}, false), hit.body);
+      return new Response(hit.body, { status: 200, headers: { 'Content-Type': hit.type } });
+    }
+  }
   const headers = apiHeaders(opts.headers || {}, opts.body !== undefined);
   const res = await fetch(path, { ...opts, headers });
-  if (res.status === 401) redirectAfterUnauthorized();
+  if (method !== 'GET') wcfClearAllGetCaches();
+  if (cacheKey && res.ok) {
+    const type = res.headers.get('Content-Type') || '';
+    if (type.includes('application/json')) {
+      try { WCF_GET_CACHE.set(cacheKey, { t: Date.now(), body: await res.clone().text(), type }); } catch (_) {}
+    }
+  }
+  if (res.status === 401 && !PUBLIC_DEMO) redirectAfterUnauthorized();
   if (!res.ok) {
     let detail = '';
     let errorBody = null;
@@ -83,6 +204,24 @@ async function apiFetch(path, opts = {}) {
   return res;
 }
 
+// The demo server emits this boot-time value before serving this module. Keep
+// the legacy/default behavior when static assets are hosted outside the demo
+// server (for example, focused browser fixtures), but never probe optional
+// durable-dashboard routes when the server explicitly says they are absent.
+export function dashboardAvailable() {
+  return globalThis.__AIFW_DEMO_CAPABILITIES__?.dashboard !== false;
+}
+
+function dashboardUnavailableError() {
+  return Object.assign(new Error('The durable dashboard is unavailable in this demo mode.'), {
+    code: 'dashboard_unavailable',
+  });
+}
+
+async function requireDashboard() {
+  if (!dashboardAvailable()) throw dashboardUnavailableError();
+}
+
 const ADMIN_READ_TIMEOUT_MS = 10000;
 const POLICY_AI_AUTHORING_TIMEOUT_MS = 25000;
 
@@ -104,10 +243,29 @@ export async function getAuthSession() {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
-    const res = await apiFetch('/api/auth/session', {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
+    let res;
+    try {
+      res = await apiFetch('/api/auth/session', {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+    } catch (error) {
+      // No-account demo: synthesize a read-only meridian workspace so the public
+      // views (Overview / Compliance / Audit chain) render without a session.
+      if (PUBLIC_DEMO && error?.status === 401) {
+        return {
+          tenant_id: 'meridian',
+          demo: true,
+          workspace_type: 'organization_admin',
+          role: 'viewer',
+          needs_onboarding: false,
+          can_join_organization: false,
+          token: '',
+          public_demo: true,
+        };
+      }
+      throw error;
+    }
     const session = await res.json();
 	const workspaceType = String(session?.workspace_type || '');
 	if (!['pending', 'individual', 'organization_admin', 'organization_member'].includes(workspaceType)) {
@@ -149,6 +307,7 @@ export async function getHealth() {
 // ── Dashboard ────────────────────────────────────────────────────────────────
 
 export async function getDashboardStats({ from, to } = {}) {
+  await requireDashboard();
   const f = from || daysAgo(30);
   const t = to   || new Date().toISOString();
   const res = await apiFetch(
@@ -158,6 +317,7 @@ export async function getDashboardStats({ from, to } = {}) {
 }
 
 export async function getDashboardDecisions({ from, to, verdict, role, search, page = 1, size = 50 } = {}) {
+  await requireDashboard();
   const f = from || daysAgo(30);
   const t = to   || new Date().toISOString();
   const params = new URLSearchParams({
@@ -188,6 +348,11 @@ export function openDashboardFeed() {
     },
   };
 
+  if (!dashboardAvailable()) {
+    queueMicrotask(() => stream.onerror?.(dashboardUnavailableError()));
+    return stream;
+  }
+
   const connect = async () => {
     controller = new AbortController();
     try {
@@ -197,7 +362,7 @@ export function openDashboardFeed() {
       });
       if (res.status === 401) {
         closed = true;
-        redirectAfterUnauthorized();
+        if (!PUBLIC_DEMO) redirectAfterUnauthorized();
         return;
       }
       if (!res.ok || !res.body) throw new Error('feed returned HTTP ' + res.status);
@@ -233,16 +398,19 @@ export function openDashboardFeed() {
 }
 
 export async function getDashboardCompliance(framework) {
+  await requireDashboard();
   const res = await apiFetch(`/api/dashboard/compliance/${framework}?tenant=${TENANT}`);
   return res.json();
 }
 
 export async function getDashboardChainStatus() {
+  await requireDashboard();
   const res = await apiFetch(`/api/dashboard/chain/status?tenant=${TENANT}`);
   return res.json();
 }
 
 export async function generateComplianceReport(framework, format = 'pdf') {
+  await requireDashboard();
   const from = new Date(Date.now() - 30 * 86400 * 1000).toISOString();
   const to   = new Date().toISOString();
   const res = await apiFetch('/api/dashboard/report/generate', {
@@ -253,6 +421,7 @@ export async function generateComplianceReport(framework, format = 'pdf') {
 }
 
 export async function downloadReport(id) {
+  await requireDashboard();
   const res = await apiFetch(`/api/dashboard/report/download/${id}`);
   return res.blob();
 }
@@ -260,6 +429,7 @@ export async function downloadReport(id) {
 // ── Role-level audit evidence ────────────────────────────────────────────────
 
 export async function getDashboardRoleEvidence({ from, to } = {}) {
+  await requireDashboard();
   const f = from || daysAgo(30);
   const t = to   || new Date().toISOString();
   const res = await apiFetch(
@@ -269,6 +439,7 @@ export async function getDashboardRoleEvidence({ from, to } = {}) {
 }
 
 export async function exportAuditMetadata({ role, from, to } = {}) {
+  await requireDashboard();
   const body = { tenant: TENANT };
   if (role) body.role = role;
   if (from) body.from = from;
@@ -297,10 +468,10 @@ export async function getRole(id) {
   return res.json();
 }
 
-export async function runScenario({ employeeSlug, prompt, lang = 'en' }) {
+export async function runScenario({ employeeSlug, prompt, lang = 'en', model = '' }) {
   const res = await apiFetch('/api/run', {
     method: 'POST',
-    body: JSON.stringify({ employee_slug: employeeSlug, prompt, lang, session_id: DEMO_SESSION_ID }),
+    body: JSON.stringify({ employee_slug: employeeSlug, prompt, lang, session_id: DEMO_SESSION_ID, ...(model ? { model } : {}) }),
   });
   return res.json();
 }
@@ -552,6 +723,14 @@ export async function setDeviceTrafficMode(os, mode) {
   const res = await apiFetch('/api/admin/device-config?tenant_id=' + encodeURIComponent(TENANT), {
     method: 'PUT',
     body: JSON.stringify({ traffic_modes: { [os]: mode } }),
+  });
+  return res.json();
+}
+
+export async function setDeviceTrafficExclusions(os, exclusions) {
+  const res = await apiFetch('/api/admin/device-config?tenant_id=' + encodeURIComponent(TENANT), {
+    method: 'PUT',
+    body: JSON.stringify({ traffic_exclusions: { [os]: exclusions } }),
   });
   return res.json();
 }

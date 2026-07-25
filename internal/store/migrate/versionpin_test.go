@@ -228,6 +228,103 @@ func TestGatewayBudgetMigrationProtectsDurableCounters(t *testing.T) {
 	}
 }
 
+func TestPolicyRuleBulkPublishActionMigrationUpgradesBothAuditConstraints(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0037_policy_rule_bulk_publish_action.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 37 has no Down section")
+	}
+	if strings.Count(up, "'policy.rule_bulk_publish'") != 2 ||
+		!strings.Contains(up, "policy_versions_action_check") ||
+		!strings.Contains(up, "audit_admin_action_check") {
+		t.Fatal("migration 37 Up must extend both immutable history and admin audit constraints")
+	}
+	if strings.Count(down, "'policy.rule_bulk_publish'") != 2 ||
+		!strings.Contains(down, "migration 37 downgrade refused") {
+		t.Fatal("migration 37 Down must retain staged publication history before restoring old constraints")
+	}
+}
+
+func TestFleetEnrollmentVersionMigrationDoesNotTrustExistingTelemetry(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0038_fleet_enrollment_version.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 38 has no Down section")
+	}
+	if !strings.Contains(up, "ADD COLUMN IF NOT EXISTS enrollment_version TEXT") {
+		t.Fatal("migration 38 Up must add nullable trusted enrollment provenance")
+	}
+	if strings.Contains(up, "UPDATE demo.fleet_devices") || strings.Contains(up, "SET enrollment_version") || strings.Contains(up, "NOT NULL") {
+		t.Fatal("migration 38 must leave existing enrollment provenance NULL instead of backfilling telemetry")
+	}
+	if strings.Contains(down, "DROP COLUMN") || !strings.Contains(down, "Retain this additive nullable column") {
+		t.Fatal("migration 38 Down must retain additive enrollment provenance for rollback safety")
+	}
+}
+
+func TestDeviceRoutingConfigMigrationIsDurableAndRollbackSafe(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0039_device_routing_config.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 39 has no Down section")
+	}
+	for _, statement := range []string{
+		"CREATE TABLE IF NOT EXISTS demo.device_routing_configs",
+		"traffic_modes JSONB NOT NULL",
+		"traffic_exclusions JSONB NOT NULL",
+		"revision BIGINT NOT NULL DEFAULT 1",
+		"traffic_modes - 'windows' - 'macos' - 'linux'",
+		"traffic_modes->>'windows' IN ('all','ai_only','all_plus_exclusions')",
+		"GRANT SELECT, INSERT, UPDATE ON demo.device_routing_configs",
+	} {
+		if !strings.Contains(up, statement) {
+			t.Fatalf("migration 39 Up is missing %q", statement)
+		}
+	}
+	if strings.Contains(down, "DROP TABLE") ||
+		!strings.Contains(down, "Retain enforcement state across binary rollback") {
+		t.Fatal("migration 39 Down must retain durable routing enforcement state")
+	}
+}
+
+func TestFleetActivityMigrationIsSharedBoundedAndRollbackSafe(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0040_fleet_activity_events.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 40 has no Down section")
+	}
+	for _, statement := range []string{
+		"CREATE TABLE IF NOT EXISTS demo.fleet_activity_events",
+		"PRIMARY KEY (tenant_id, request_id)",
+		"event_payload JSONB NOT NULL",
+		"jsonb_typeof(event_payload) = 'object'",
+		"fleet_activity_events_tenant_observed",
+		"GRANT SELECT, INSERT, DELETE ON demo.fleet_activity_events",
+	} {
+		if !strings.Contains(up, statement) {
+			t.Fatalf("migration 40 Up is missing %q", statement)
+		}
+	}
+	lock := strings.Index(down, "LOCK TABLE demo.fleet_activity_events")
+	guard := strings.Index(down, "migration 40 downgrade refused")
+	drop := strings.Index(down, "DROP TABLE IF EXISTS demo.fleet_activity_events")
+	if lock < 0 || guard < 0 || drop < 0 || lock > guard || guard > drop {
+		t.Fatal("migration 40 Down must lock writes, protect durable Activity, then drop the table")
+	}
+}
+
 func TestShippedFleetRevocationMigrationRemainsImmutable(t *testing.T) {
 	migration, err := fs.ReadFile(FS(), "sql/0025_fleet_device_revocation.sql")
 	if err != nil {
