@@ -56,16 +56,13 @@ func seedRuleTelemetry(db *sql.DB, now time.Time) {
 	_, _ = db.ExecContext(ctx, `INSERT INTO demo.policy_rule_evidence (tenant_id, request_id, device_id, policy_version, bundle_version, rule_id, rule_version, configured_action, effective_action, outcome, override_applied, evidence_trust, observed_at) VALUES `+strings.Join(rows, ","), args...)
 }
 
-// seedFleetActivity populates the fleet buffer with representative device usage
-// for the meridian demo tenant so the Activity and Devices screens show data
-// before any real browser extension has enrolled. Without it the demo reads
-// 0 devices / "No provider traffic yet" even though the audit store is richly
-// seeded, which makes the demo look broken. The activity list is a process-local
-// in-memory buffer, so it is seeded directly (SeedActivityEvents) on every
-// startup; real extension traffic still adds to the same buffer.
-func seedFleetActivity(fs *FleetStore, employees []demoEmployee) {
+// seedFleetActivity populates representative device usage for the meridian demo
+// tenant so the Activity and Devices screens show data before a real client has
+// enrolled. PostgreSQL keeps these events in the same durable tenant history as
+// client traffic; the in-memory fallback keeps them in its bounded ring.
+func seedFleetActivity(fs *FleetStore, employees []demoEmployee) error {
 	if fs == nil || len(employees) == 0 {
-		return
+		return nil
 	}
 	const tenant = "meridian"
 	providers := []struct{ name, host, model string }{
@@ -164,6 +161,9 @@ func seedFleetActivity(fs *FleetStore, employees []demoEmployee) {
 	for l, r := 0, len(events)-1; l < r; l, r = l+1, r-1 {
 		events[l], events[r] = events[r], events[l]
 	}
-	fs.SeedActivityEvents(events)
+	if err := fs.SeedActivityEvents(events); err != nil {
+		return err
+	}
 	seedRuleTelemetry(fs.db, now)
+	return nil
 }
