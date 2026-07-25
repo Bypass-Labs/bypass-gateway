@@ -3,10 +3,22 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      candidate_run_id:
+        description: Successful tagged candidate workflow run ID
+        required: true
+        type: string
+      release_tag:
+        description: Exact vMAJOR.MINOR.PATCH tag built by the candidate run
+        required: true
+        type: string
 
-# Never cancel a tagged release once its build has started.
+# Never cancel a tagged release or protected publication once it has started.
 concurrency:
-  group: release-${{ github.ref }}
+  # All manual publications serialize globally across versions. Tag candidates
+  # remain independent, but vN and vN+1 can never race writes to latest/.
+  group: ${{ github.event_name == 'workflow_dispatch' && 'release-publication' || format('release-{0}', github.ref) }}
   cancel-in-progress: false
 
 permissions:
@@ -14,6 +26,7 @@ permissions:
 
 jobs:
   test:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
@@ -63,22 +76,66 @@ jobs:
             exit 1
           fi
 
-      - name: Require release tag at current main head
+      - name: Bind tagged pre-merge candidate source
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           set -euo pipefail
-          main_ref='refs/remotes/origin/main'
-          if ! git show-ref --verify --quiet "$main_ref"; then
-            echo "Release validation cannot resolve origin/main from the full checkout." >&2
-            exit 1
-          fi
-          main_sha="$(git rev-parse "${main_ref}^{commit}")"
           tag_sha="$(git rev-parse "${GITHUB_SHA}^{commit}")"
-          if [[ "$tag_sha" != "$main_sha" ]]; then
-            echo "Release tag $GITHUB_REF_NAME must point exactly at the current main head." >&2
-            echo "tag=$tag_sha main=$main_sha" >&2
+          checkout_sha="$(git rev-parse 'HEAD^{commit}')"
+          if [[ "$tag_sha" != "$checkout_sha" ]]; then
+            echo "Release tag $GITHUB_REF_NAME and the candidate checkout differ." >&2
+            echo "tag=$tag_sha checkout=$checkout_sha" >&2
             exit 1
           fi
+          echo 'Tagged candidates are immutable pre-merge artifacts; exact current-main promotion is checked only after protected production qualification.'
+
+      - name: Validate candidate against all release authorities
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ENABLED: ${{ vars.R2_ENABLED }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$R2_ENABLED" == 'true' ]] || {
+            echo 'Tagged candidates require the authoritative R2 release state.' >&2
+            exit 1
+          }
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY CF_ACCOUNT_ID; do
+            [[ -n "${!name:-}" ]] || {
+              echo "Tagged candidate authority validation is missing $name." >&2
+              exit 1
+            }
+          done
+          authority_dir="$(mktemp -d)"
+          trap 'rm -rf "$authority_dir"' EXIT
+          gh api --paginate --slurp \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            > "$authority_dir/github-releases.json"
+          endpoint="https://${CF_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          r2_args=()
+          if aws s3api get-object --bucket wcf-releases --key latest/version.json \
+              "$authority_dir/r2-latest-version.json" --endpoint-url "$endpoint" \
+              > /dev/null 2> "$authority_dir/r2-error.log"; then
+            r2_args=(--r2-latest "$authority_dir/r2-latest-version.json")
+          elif grep -Eq '\((NoSuchKey|404)\)' "$authority_dir/r2-error.log"; then
+            r2_args=(--r2-latest-absent)
+          else
+            echo 'Cannot read authoritative R2 latest state; details are suppressed.' >&2
+            exit 1
+          fi
+          python3 deployments/macos/validate-release-authorities.py \
+            --candidate-tag "$GITHUB_REF_NAME" \
+            --candidate-commit "$GITHUB_SHA" \
+            --repo . \
+            --github-releases "$authority_dir/github-releases.json" \
+            "${r2_args[@]}" \
+            --phase candidate
 
       - name: Current-tree secret scan
         run: ./scripts/scan-release-secrets.sh
@@ -97,6 +154,7 @@ jobs:
           ./scripts/lint-detection-fixture.sh
           ./scripts/lint-proxy.sh
           ./scripts/lint-store.sh
+          python3 -m unittest scripts/qa/test_release_workflow_contract.py -v
 
       - name: Legacy UI isolation
         run: |
@@ -116,6 +174,17 @@ jobs:
 
       - name: Go tests
         run: go test -short -count=1 -race ./...
+
+      - name: Portable macOS qualification evidence validator tests
+        if: vars.MACOS_RELEASE_ENABLED == 'true'
+        run: |
+          python3 -m unittest \
+            deployments/macos/test_validate_qualification.py \
+            deployments/macos/test_validate_candidate_provenance.py \
+            deployments/macos/test_validate_alpha_candidate_provenance.py \
+            deployments/macos/test_validate_prior_release_bootstrap.py \
+            deployments/macos/test_validate_release_authorities.py \
+            deployments/macos/test_aggregate_qualification.py
 
       - name: Web demo unit tests
         run: npm ci && npm audit --audit-level=high && npm run test:unit
@@ -201,6 +270,32 @@ jobs:
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
             -ldflags "-s -w -H windowsgui -X main.version=$VER -X main.buildID=$GITHUB_SHA" \
             -o bin/wcf-client.exe ./cmd/wcf-client
+
+      - name: Require Azure release credentials for tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          SIGNING_ENABLED: ${{ vars.AZURE_SIGNING_ENABLED }}
+          SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ "$SIGNING_ENABLED" != 'true' ]]; then
+            echo "Tagged candidates require AZURE_SIGNING_ENABLED=true" >&2
+            exit 1
+          fi
+          for required_name in \
+            SIGNING_ENDPOINT SIGNING_ACCOUNT SIGNING_PROFILE \
+            AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET; do
+            if [[ -z "${!required_name}" ]]; then
+              echo "Tagged candidates require ${required_name}" >&2
+              exit 1
+            fi
+          done
 
       - name: Sign executable with Azure Trusted Signing
         if: ${{ vars.AZURE_SIGNING_ENABLED == 'true' }}
@@ -327,10 +422,10 @@ jobs:
           $userProgramMenuRoot = [Environment]::GetFolderPath(
             [Environment+SpecialFolder]::Programs
           )
-          $startMenuFolder = Join-Path $programMenuRoot 'WCF Client'
-          $currentShortcutPath = Join-Path $startMenuFolder 'WebCook Firewall Dashboard.lnk'
+          $startMenuFolder = Join-Path $programMenuRoot 'WebCook Client'
+          $currentShortcutPath = Join-Path $startMenuFolder 'WebCook Client.lnk'
           $userCurrentShortcutPath = Join-Path $userProgramMenuRoot `
-            'WCF Client\WebCook Firewall Dashboard.lnk'
+            'WebCook Client\WebCook Client.lnk'
           $startMenuFolderPreexisted = Test-Path $startMenuFolder -PathType Container
           $installLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-install.log'
           $uninstallLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-uninstall.log'
@@ -430,9 +525,9 @@ jobs:
                 (Test-Path $userCurrentShortcutPath -PathType Leaf)) {
               throw "$Phase created a per-user duplicate instead of using ProgramMenuFolder: $userCurrentShortcutPath"
             }
-            $marker = Get-WCFUserMarker 'start_menu_installed'
+            $marker = Get-WCFUserMarker 'start_menu_v2_installed'
             if ($null -eq $marker -or [int] $marker -ne 1) {
-              throw "$Phase did not set HKCU:\Software\WCF start_menu_installed=1"
+              throw "$Phase did not set HKCU:\Software\WCF start_menu_v2_installed=1"
             }
           }
 
@@ -440,8 +535,8 @@ jobs:
             if (Test-Path $currentShortcutPath) {
               throw "$Phase left the Start Menu shortcut behind: $currentShortcutPath"
             }
-            if ($null -ne (Get-WCFUserMarker 'start_menu_installed')) {
-              throw "$Phase left HKCU:\Software\WCF start_menu_installed behind"
+            if ($null -ne (Get-WCFUserMarker 'start_menu_v2_installed')) {
+              throw "$Phase left HKCU:\Software\WCF start_menu_v2_installed behind"
             }
             if (-not $startMenuFolderPreexisted -and (Test-Path $startMenuFolder)) {
               throw "$Phase left its newly created Start Menu folder behind: $startMenuFolder"
@@ -946,6 +1041,17 @@ jobs:
             # Execute the exact PAC emitted by the installed client. WSH does
             # not preload PAC helpers, so provide the one standard helper used
             # by WCF before calling FindProxyForURL.
+            function ConvertTo-PACText([object] $PACContent) {
+              # PowerShell returns byte[] for the PAC MIME type on Windows.
+              # An implicit [string] parameter conversion renders that as the
+              # literal "System.Byte[]", which is not executable JavaScript.
+              if ($PACContent -is [byte[]]) {
+                [Text.Encoding]::UTF8.GetString($PACContent)
+              } else {
+                [string] $PACContent
+              }
+            }
+
             function Invoke-PACDecision(
               [object] $PACContent,
               [string] $URL,
@@ -965,14 +1071,7 @@ jobs:
                 '  WScript.Arguments.Item(1)'
                 '));'
               ) -join "`r`n"
-              # PowerShell returns byte[] for the PAC MIME type on Windows.
-              # An implicit [string] parameter conversion renders that as the
-              # literal "System.Byte[]", which is not executable JavaScript.
-              $pacText = if ($PACContent -is [byte[]]) {
-                [Text.Encoding]::UTF8.GetString($PACContent)
-              } else {
-                [string] $PACContent
-              }
+              $pacText = ConvertTo-PACText $PACContent
               try {
                 Set-Content -LiteralPath $pacRunner `
                   -Value ($shim + "`r`n" + $pacText + "`r`n" + $entrypoint) `
@@ -1080,13 +1179,18 @@ jobs:
             for ($attempt = 0; $attempt -lt 120; $attempt++) {
               $candidatePAC = (Invoke-WebRequest "$clientDashboardURL/proxy.pac" `
                 -TimeoutSec 5 -NoProxy).Content
-              if ($candidatePAC -match [regex]::Escape('direct-token')) {
-                $initialPAC = $candidatePAC
+              $candidatePACText = ConvertTo-PACText $candidatePAC
+              if ($candidatePACText -match [regex]::Escape('direct-token')) {
+                $initialPAC = $candidatePACText
                 break
               }
               Start-Sleep -Milliseconds 250
             }
             if (-not $initialPAC) {
+              $refreshFailure = [InvalidOperationException]::new(
+                "Installed client did not refresh Windows all-plus-exclusions routing without restart"
+              )
+              Write-NativeRoutingDiagnostics 'all-plus-exclusions policy refresh' $refreshFailure
               throw 'Installed client did not refresh Windows all-plus-exclusions routing without restart'
             }
             foreach ($excluded in @(
@@ -1111,14 +1215,19 @@ jobs:
             for ($attempt = 0; $attempt -lt 120; $attempt++) {
               $candidatePAC = (Invoke-WebRequest "$clientDashboardURL/proxy.pac" `
                 -TimeoutSec 5 -NoProxy).Content
-              if ($candidatePAC -match [regex]::Escape('/replacement') -and
-                  $candidatePAC -notmatch [regex]::Escape('direct-token')) {
-                $replacementPAC = $candidatePAC
+              $candidatePACText = ConvertTo-PACText $candidatePAC
+              if ($candidatePACText -match [regex]::Escape('/replacement') -and
+                  $candidatePACText -notmatch [regex]::Escape('direct-token')) {
+                $replacementPAC = $candidatePACText
                 break
               }
               Start-Sleep -Milliseconds 250
             }
             if (-not $replacementPAC) {
+              $refreshFailure = [InvalidOperationException]::new(
+                "Installed client did not refresh replacement traffic exclusions without restart"
+              )
+              Write-NativeRoutingDiagnostics 'replacement exclusions policy refresh' $refreshFailure
               throw 'Installed client did not refresh replacement traffic exclusions without restart'
             }
             Assert-PACDecision $replacementPAC `
@@ -1136,13 +1245,18 @@ jobs:
             for ($attempt = 0; $attempt -lt 120; $attempt++) {
               $candidatePAC = (Invoke-WebRequest "$clientDashboardURL/proxy.pac" `
                 -TimeoutSec 5 -NoProxy).Content
-              if ($candidatePAC -notmatch [regex]::Escape('/replacement')) {
-                $removedPAC = $candidatePAC
+              $candidatePACText = ConvertTo-PACText $candidatePAC
+              if ($candidatePACText -notmatch [regex]::Escape('/replacement')) {
+                $removedPAC = $candidatePACText
                 break
               }
               Start-Sleep -Milliseconds 250
             }
             if (-not $removedPAC) {
+              $refreshFailure = [InvalidOperationException]::new(
+                "Installed client did not remove traffic exclusions without restart"
+              )
+              Write-NativeRoutingDiagnostics 'removed exclusions policy refresh' $refreshFailure
               throw 'Installed client did not remove traffic exclusions without restart'
             }
             Assert-PACDecision $removedPAC `
@@ -1567,25 +1681,51 @@ jobs:
             }
           }
 
+      - name: Stage native Windows smoke failure diagnostics
+        if: failure()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $staging = Join-Path $env:RUNNER_TEMP 'wcf-windows-smoke-failure'
+          New-Item -ItemType Directory -Path $staging -Force | Out-Null
+          $diagnosticPaths = @(
+            (Join-Path $env:RUNNER_TEMP 'wcf-native-routing-diagnostics.txt'),
+            (Join-Path $env:RUNNER_TEMP 'wcf-*.log'),
+            (Join-Path $env:RUNNER_TEMP 'wcf-*.stdout.log'),
+            (Join-Path $env:RUNNER_TEMP 'wcf-*.stderr.log'),
+            (Join-Path $env:RUNNER_TEMP 'wcf-native-enrollment\*\WCF\wcf-client.log'),
+            (Join-Path $env:RUNNER_TEMP 'wcf-native-enrollment\*\WCF\ca-trust-identity.json'),
+            (Join-Path $env:RUNNER_TEMP 'wcf-native-enrollment\*\WCF\ca-trust-cleanup-required.json'),
+            (Join-Path $env:APPDATA 'WCF\wcf-client.log'),
+            (Join-Path $env:APPDATA 'WCF\ca-trust-identity.json'),
+            (Join-Path $env:APPDATA 'WCF\ca-trust-cleanup-required.json')
+          )
+          $seen = @{}
+          foreach ($path in $diagnosticPaths) {
+            foreach ($file in @(Get-ChildItem -Path $path -File -ErrorAction SilentlyContinue)) {
+              if ($seen.ContainsKey($file.FullName)) { continue }
+              $seen[$file.FullName] = $true
+              $destination = Join-Path $staging (
+                "$($seen.Count.ToString('D2'))-$($file.Name)"
+              )
+              Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
+            }
+          }
+          foreach ($file in @(Get-ChildItem -LiteralPath $staging -File -ErrorAction SilentlyContinue)) {
+            Write-Host "=== $($file.Name) ==="
+            Get-Content -LiteralPath $file.FullName -Tail 300 -ErrorAction Continue
+          }
+
       - name: Upload native Windows smoke failure diagnostics
         if: failure()
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: windows-native-smoke-failure-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: warn
           retention-days: 7
-          path: |
-            ${{ runner.temp }}/wcf-native-routing-diagnostics.txt
-            ${{ runner.temp }}/wcf-*.log
-            ${{ runner.temp }}/wcf-*.stdout.log
-            ${{ runner.temp }}/wcf-*.stderr.log
-            ${{ runner.temp }}/wcf-native-enrollment/**/WCF/wcf-client.log
-            ${{ runner.temp }}/wcf-native-enrollment/**/WCF/ca-trust-identity.json
-            ${{ runner.temp }}/wcf-native-enrollment/**/WCF/ca-trust-cleanup-required.json
-            ~/AppData/Roaming/WCF/wcf-client.log
-            ~/AppData/Roaming/WCF/ca-trust-identity.json
-            ~/AppData/Roaming/WCF/ca-trust-cleanup-required.json
+          path: ${{ runner.temp }}/wcf-windows-smoke-failure
 
       - name: Native Windows v1.0.9 MSI upgrade preserves enrollment
         if: steps.upgrade-fixture.outputs.available == 'true'
@@ -1610,13 +1750,15 @@ jobs:
           $userProgramMenuRoot = [Environment]::GetFolderPath(
             [Environment+SpecialFolder]::Programs
           )
-          $startMenuFolder = Join-Path $programMenuRoot 'WCF Client'
-          $legacyShortcutPath = Join-Path $startMenuFolder 'WCF Dashboard.lnk'
-          $currentShortcutPath = Join-Path $startMenuFolder 'WebCook Firewall Dashboard.lnk'
+          $legacyStartMenuFolder = Join-Path $programMenuRoot 'WCF Client'
+          $currentStartMenuFolder = Join-Path $programMenuRoot 'WebCook Client'
+          $legacyShortcutPath = Join-Path $legacyStartMenuFolder 'WCF Dashboard.lnk'
+          $currentShortcutPath = Join-Path $currentStartMenuFolder 'WebCook Client.lnk'
           $userLegacyShortcutPath = Join-Path $userProgramMenuRoot 'WCF Client\WCF Dashboard.lnk'
           $userCurrentShortcutPath = Join-Path $userProgramMenuRoot `
-            'WCF Client\WebCook Firewall Dashboard.lnk'
-          $startMenuFolderPreexisted = Test-Path $startMenuFolder -PathType Container
+            'WebCook Client\WebCook Client.lnk'
+          $legacyStartMenuFolderPreexisted = Test-Path $legacyStartMenuFolder -PathType Container
+          $currentStartMenuFolderPreexisted = Test-Path $currentStartMenuFolder -PathType Container
           # Use the actual roaming profile so the native test observes the same
           # profile resolution as impersonated Windows Installer custom actions.
           $profileRoot = $env:APPDATA
@@ -1717,8 +1859,8 @@ jobs:
             if ($null -eq $legacyMarker -or [int] $legacyMarker -ne 1) {
               throw "$Phase did not set its HKCU:\Software\WCF installed=1 marker"
             }
-            if ($null -ne (Get-WCFUserMarker 'start_menu_installed')) {
-              throw "$Phase unexpectedly set the post-v1.0.9 Start Menu marker"
+            if ($null -ne (Get-WCFUserMarker 'start_menu_v2_installed')) {
+              throw "$Phase unexpectedly set the WebCook Client Start Menu marker"
             }
           }
 
@@ -1726,9 +1868,9 @@ jobs:
             Assert-ShortcutTarget $currentShortcutPath $Phase
             Assert-ShortcutAbsent $legacyShortcutPath $Phase
             Assert-NoPerUserShortcutDuplicates $Phase
-            $marker = Get-WCFUserMarker 'start_menu_installed'
+            $marker = Get-WCFUserMarker 'start_menu_v2_installed'
             if ($null -eq $marker -or [int] $marker -ne 1) {
-              throw "$Phase did not preserve HKCU:\Software\WCF start_menu_installed=1"
+              throw "$Phase did not set HKCU:\Software\WCF start_menu_v2_installed=1"
             }
             if ($null -ne (Get-WCFUserMarker 'installed')) {
               throw "$Phase left the v1.0.9 HKCU:\Software\WCF installed marker behind"
@@ -1738,13 +1880,16 @@ jobs:
           function Assert-CurrentStartMenuRemoved([string] $Phase) {
             Assert-ShortcutAbsent $currentShortcutPath $Phase
             Assert-ShortcutAbsent $legacyShortcutPath $Phase
-            foreach ($markerName in @('start_menu_installed', 'installed')) {
+            foreach ($markerName in @('start_menu_v2_installed', 'start_menu_installed', 'installed')) {
               if ($null -ne (Get-WCFUserMarker $markerName)) {
                 throw "$Phase left HKCU:\Software\WCF $markerName behind"
               }
             }
-            if (-not $startMenuFolderPreexisted -and (Test-Path $startMenuFolder)) {
-              throw "$Phase left its newly created Start Menu folder behind: $startMenuFolder"
+            if (-not $legacyStartMenuFolderPreexisted -and (Test-Path $legacyStartMenuFolder)) {
+              throw "$Phase left its newly created legacy Start Menu folder behind: $legacyStartMenuFolder"
+            }
+            if (-not $currentStartMenuFolderPreexisted -and (Test-Path $currentStartMenuFolder)) {
+              throw "$Phase left its newly created Start Menu folder behind: $currentStartMenuFolder"
             }
           }
 
@@ -1996,9 +2141,34 @@ jobs:
               $lastStatus = if ($status) { $status | ConvertTo-Json -Depth 5 -Compress } else { '<unavailable>' }
               throw "Upgraded client did not retain enrollment and accept policy; status=$lastStatus"
             }
-            if ($status.system_proxy_set -or $status.routing_state -ne 'inactive' -or
-                $status.routing_partial -or $status.tls_trusted) {
-              throw "Upgrade unexpectedly enabled routing or CA trust: $($status | ConvertTo-Json -Depth 5 -Compress)"
+            # Enrolled clients automatically restore protection after startup.
+            # Policy sync can become ready while the serialized routing/trust
+            # operation is still in flight, so qualify the completed state
+            # instead of sampling that transition.
+            $startupProtectionReady = $false
+            for ($attempt = 0; $attempt -lt 100; $attempt++) {
+              try {
+                $status = Invoke-RestMethod "$dashboardURL/api/status" -WebSession $session `
+                  -Headers @{ 'X-WCF-CSRF' = $csrf.Value } -TimeoutSec 2 -NoProxy
+                if (-not $status.routing_busy -and $status.system_proxy_set -and
+                    $status.routing_state -eq 'ready' -and -not $status.routing_partial -and
+                    $status.tls_trusted -and -not $status.tls_trust_cleanup_required -and
+                    $status.enforcement_ready) {
+                  $startupProtectionReady = $true
+                  break
+                }
+              } catch {
+                # The dashboard remains responsive while startup protection
+                # completes; transient status reads are retried.
+              }
+              Start-Sleep -Milliseconds 200
+            }
+            if (-not $startupProtectionReady) {
+              if (Test-Path $clientStdout) { Get-Content $clientStdout }
+              if (Test-Path $clientStderr) { Get-Content $clientStderr }
+              if (Test-Path $clientLog) { Get-Content $clientLog }
+              $lastStatus = if ($status) { $status | ConvertTo-Json -Depth 5 -Compress } else { '<unavailable>' }
+              throw "Upgraded client did not finish automatic startup protection; status=$lastStatus"
             }
 
             $null = Invoke-RestMethod "$dashboardURL/api/shutdown" -Method Post -WebSession $session `
@@ -2066,19 +2236,29 @@ jobs:
             throw "Tagged Windows release $env:CURRENT_VERSION did not run the pinned v1.0.9 upgrade test"
           }
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: windows-artifacts
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
           path: |
             bin/wcf-client.exe
             bin/wcf-client.msi
 
   build-macos:
-    needs: test
-    runs-on: macos-latest
-    timeout-minutes: 30
+    # macOS remains an alpha, opt-in release platform. Stable candidate runs
+    # must not consume macOS runners or depend on Apple release credentials.
+    if: ${{ github.event_name == 'push' && vars.MACOS_RELEASE_ENABLED == 'true' }}
+    # An ad-hoc alpha is useful when it qualifies, but it must never prevent
+    # the signed Windows and Linux candidate from becoming publishable.
+    continue-on-error: ${{ vars.APPLE_SIGNING_ENABLED != 'true' }}
+    needs: [test, build-extension]
+    runs-on: ${{ startsWith(github.ref, 'refs/tags/v') && vars.MACOS_RELEASE_RUNNER != '' && vars.MACOS_RELEASE_RUNNER || 'macos-latest' }}
+    timeout-minutes: 60
+    env:
+      # Exact-package qualification rejects every untracked source input.
+      # Keep earlier Python validators from contaminating the checkout.
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -2088,62 +2268,356 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Native macOS startup trust policy check
-        run: go test -count=1 ./cmd/wcf-client -run '^TestDarwinStartupMayInstallCATrust$'
+      - name: Download exact extension candidate for native browser qualification
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: extension-artifacts
+          path: ${{ runner.temp }}/wcf-extension-candidate
+
+      - name: Install native macOS test dependencies
+        run: |
+          brew install ripgrep
+          command -v rg
+
+      - name: Native macOS client tests
+        run: |
+          go test -race -count=1 -timeout 10m ./cmd/wcf-client
+          ./deployments/macos/test-derive-package-version.sh
+          ./deployments/macos/test-postinstall-policy.sh
+          ./deployments/macos/test-app-launcher.sh
+          ./deployments/macos/test-postinstall-lifecycle.sh
+          ./deployments/macos/test-uninstall-retry.sh
+          ./deployments/macos/test-install-latest-resolution.sh
+          ./deployments/macos/test-install-team-pinning.sh
+          ./deployments/macos/test-install-transaction.sh
+          ./deployments/macos/test-pkgutil-receipt-contract.sh
+          ./deployments/macos/test-smoke-cleanup-recovery.sh
+          ./deployments/macos/test-smoke-pristine-refusal.sh
+          python3 deployments/macos/test-smoke-safety-contract.py
+
+      - name: Native macOS qualification harness tests
+        run: |
+          python3 -m unittest \
+            scripts/qa/test_macos_production_extension_evidence.py \
+            scripts/qa/test_macos_chrome_extension_install.py \
+            scripts/qa/test_macos_hosts_owned_block.py \
+            scripts/qa/test_macos_safari_webdriver.py \
+            scripts/qa/test_macos_routing_watchdog.py
 
       - name: Compute version
         id: ver
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VER="${GITHUB_REF_NAME#v}"
-          else
-            BUILD_NUM=$(git rev-list --count HEAD)
-            VER="1.0.${BUILD_NUM}"
-          fi
+          set -euo pipefail
+          VER="$(./deployments/macos/derive-package-version.sh)"
           echo "VER=$VER" >> "$GITHUB_OUTPUT"
           echo "Version: $VER"
 
       - name: Build universal binary
         run: |
           VER="${{ steps.ver.outputs.VER }}"
-          CGO_ENABLED=0 GOARCH=arm64 go build -trimpath \
+          MACOSX_DEPLOYMENT_TARGET=12.0 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath \
             -ldflags "-s -w -X main.version=$VER -X main.buildID=$GITHUB_SHA" \
             -o wcf-client-darwin-arm64 ./cmd/wcf-client
-          CGO_ENABLED=0 GOARCH=amd64 go build -trimpath \
+          MACOSX_DEPLOYMENT_TARGET=12.0 CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath \
             -ldflags "-s -w -X main.version=$VER -X main.buildID=$GITHUB_SHA" \
             -o wcf-client-darwin-amd64 ./cmd/wcf-client
           lipo -create -output wcf-client-macos \
             wcf-client-darwin-arm64 wcf-client-darwin-amd64
           rm wcf-client-darwin-arm64 wcf-client-darwin-amd64
 
-      # Phase 2: Apple codesigning + notarization steps would go here.
-      # - name: Import signing certificate
-      #   env:
-      #     APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
-      #     APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-      #   run: |
-      #     echo "$APPLE_CERTIFICATE_P12" | base64 -d > /tmp/cert.p12
-      #     security create-keychain -p "" build.keychain
-      #     security import /tmp/cert.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-      #     security set-key-partition-list -S apple-tool:,apple: -s -k "" build.keychain
-      #     security default-keychain -s build.keychain
-      # - name: Codesign
-      #   run: codesign --force --options runtime --sign "Developer ID Application: ..." --timestamp wcf-client-macos
-      # - name: Notarize
-      #   env:
-      #     APPLE_ID: ${{ secrets.APPLE_ID }}
-      #     APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-      #     APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      #   run: |
-      #     zip wcf-client-macos.zip wcf-client-macos
-      #     xcrun notarytool submit wcf-client-macos.zip --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+      - name: Require Apple release credentials for notarized tags
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && vars.APPLE_SIGNING_ENABLED == 'true' }}
+        env:
+          APPLE_SIGNING_ENABLED: ${{ vars.APPLE_SIGNING_ENABLED }}
+          MACOS_SAFARI_QUALIFICATION_ENABLED: ${{ vars.MACOS_SAFARI_QUALIFICATION_ENABLED }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_APPLICATION_IDENTITY: ${{ vars.APPLE_APPLICATION_IDENTITY }}
+          APPLE_INSTALLER_IDENTITY: ${{ vars.APPLE_INSTALLER_IDENTITY }}
+          APPLE_APPLICATION_P12_B64: ${{ secrets.APPLE_APPLICATION_P12_B64 }}
+          APPLE_APPLICATION_P12_PASSWORD: ${{ secrets.APPLE_APPLICATION_P12_PASSWORD }}
+          APPLE_INSTALLER_P12_B64: ${{ secrets.APPLE_INSTALLER_P12_B64 }}
+          APPLE_INSTALLER_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_P12_PASSWORD }}
+          APPLE_NOTARY_KEY_P8_B64: ${{ secrets.APPLE_NOTARY_KEY_P8_B64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$APPLE_SIGNING_ENABLED" == 'true' ]] || {
+            echo 'Tagged macOS releases require APPLE_SIGNING_ENABLED=true.' >&2
+            exit 1
+          }
+          [[ "$MACOS_SAFARI_QUALIFICATION_ENABLED" == 'true' ]] || {
+            echo 'Tagged macOS candidates require explicit shipping Safari qualification enablement.' >&2
+            exit 1
+          }
+          for name in \
+            APPLE_TEAM_ID APPLE_APPLICATION_IDENTITY APPLE_INSTALLER_IDENTITY \
+            APPLE_APPLICATION_P12_B64 APPLE_APPLICATION_P12_PASSWORD \
+            APPLE_INSTALLER_P12_B64 APPLE_INSTALLER_P12_PASSWORD \
+            APPLE_NOTARY_KEY_P8_B64 APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID; do
+            [[ -n "${!name:-}" ]] || {
+              echo "Tagged macOS release is missing $name." >&2
+              exit 1
+            }
+          done
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - name: Build ad-hoc macOS alpha package
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') || vars.APPLE_SIGNING_ENABLED != 'true' }}
+        run: |
+          ./deployments/macos/build-package.sh \
+            --binary wcf-client-macos \
+            --version "${{ steps.ver.outputs.VER }}" \
+            --output wcf-client-macos-universal.pkg \
+            --adhoc
+
+      - name: Sign, notarize, and staple release package
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && vars.APPLE_SIGNING_ENABLED == 'true' }}
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_APPLICATION_IDENTITY: ${{ vars.APPLE_APPLICATION_IDENTITY }}
+          APPLE_INSTALLER_IDENTITY: ${{ vars.APPLE_INSTALLER_IDENTITY }}
+          APPLE_APPLICATION_P12_B64: ${{ secrets.APPLE_APPLICATION_P12_B64 }}
+          APPLE_APPLICATION_P12_PASSWORD: ${{ secrets.APPLE_APPLICATION_P12_PASSWORD }}
+          APPLE_INSTALLER_P12_B64: ${{ secrets.APPLE_INSTALLER_P12_B64 }}
+          APPLE_INSTALLER_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_P12_PASSWORD }}
+          APPLE_NOTARY_KEY_P8_B64: ${{ secrets.APPLE_NOTARY_KEY_P8_B64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          signing_keychain="$RUNNER_TEMP/wcf-signing.keychain-db"
+          application_p12="$RUNNER_TEMP/wcf-application.p12"
+          installer_p12="$RUNNER_TEMP/wcf-installer.p12"
+          notary_key="$RUNNER_TEMP/AuthKey_${APPLE_NOTARY_KEY_ID}.p8"
+          keychain_password="$(openssl rand -hex 32)"
+          cleanup_signing() {
+            security delete-keychain "$signing_keychain" >/dev/null 2>&1 || true
+            rm -f "$application_p12" "$installer_p12" "$notary_key"
+          }
+          trap cleanup_signing EXIT
+          printf '%s' "$APPLE_APPLICATION_P12_B64" | /usr/bin/base64 -D > "$application_p12"
+          printf '%s' "$APPLE_INSTALLER_P12_B64" | /usr/bin/base64 -D > "$installer_p12"
+          printf '%s' "$APPLE_NOTARY_KEY_P8_B64" | /usr/bin/base64 -D > "$notary_key"
+          chmod 0600 "$application_p12" "$installer_p12" "$notary_key"
+          security create-keychain -p "$keychain_password" "$signing_keychain"
+          security set-keychain-settings -lut 21600 "$signing_keychain"
+          security unlock-keychain -p "$keychain_password" "$signing_keychain"
+          security import "$application_p12" -k "$signing_keychain" \
+            -P "$APPLE_APPLICATION_P12_PASSWORD" -T /usr/bin/codesign
+          security import "$installer_p12" -k "$signing_keychain" \
+            -P "$APPLE_INSTALLER_P12_PASSWORD" -T /usr/bin/productsign
+          security set-key-partition-list -S apple-tool:,apple: -s \
+            -k "$keychain_password" "$signing_keychain"
+          ./deployments/macos/build-package.sh \
+            --binary wcf-client-macos \
+            --version "${{ steps.ver.outputs.VER }}" \
+            --output wcf-client-macos-universal.pkg \
+            --developer-id \
+            --team-id "$APPLE_TEAM_ID" \
+            --application-identity "$APPLE_APPLICATION_IDENTITY" \
+            --installer-identity "$APPLE_INSTALLER_IDENTITY" \
+            --keychain "$signing_keychain"
+          notary_result="$RUNNER_TEMP/wcf-notary-result.json"
+          xcrun notarytool submit wcf-client-macos-universal.pkg \
+            --key "$notary_key" --key-id "$APPLE_NOTARY_KEY_ID" \
+            --issuer "$APPLE_NOTARY_ISSUER_ID" --wait --output-format json \
+            > "$notary_result"
+          python3 - "$notary_result" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              result = json.load(stream)
+          if result.get("status") != "Accepted" or not result.get("id"):
+              raise SystemExit("Apple notarization did not return an Accepted result")
+          PY
+          xcrun stapler staple wcf-client-macos-universal.pkg
+          xcrun stapler validate wcf-client-macos-universal.pkg
+          pkgutil --check-signature wcf-client-macos-universal.pkg
+          spctl --assess --type install --verbose=4 wcf-client-macos-universal.pkg
+          python3 - "$notary_result" wcf-client-macos-universal.pkg \
+            macos-candidate-provenance.json "${{ steps.ver.outputs.VER }}" <<'PY'
+          import hashlib, json, os, pathlib, sys, uuid
+          notary_path, package_path, output_path = map(pathlib.Path, sys.argv[1:4])
+          version = sys.argv[4]
+          with notary_path.open(encoding="utf-8") as stream:
+              notary = json.load(stream)
+          submission_id = str(notary.get("id", ""))
+          try:
+              uuid.UUID(submission_id)
+          except ValueError as error:
+              raise SystemExit("Apple notarization returned an invalid submission ID") from error
+          package_sha256 = hashlib.sha256(package_path.read_bytes()).hexdigest()
+          provenance = {
+              "schema_version": 1,
+              "candidate_run_id": int(os.environ["GITHUB_RUN_ID"]),
+              "candidate_run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+              "source_commit": os.environ["GITHUB_SHA"],
+              "version": version,
+              "build": os.environ["GITHUB_SHA"],
+              "package_filename": package_path.name,
+              "package_sha256": package_sha256,
+              "package_trust": "developer_id_notarized",
+              "apple_team_id": os.environ["APPLE_TEAM_ID"],
+              "application_identity": os.environ["APPLE_APPLICATION_IDENTITY"],
+              "installer_identity": os.environ["APPLE_INSTALLER_IDENTITY"],
+              "notarization_id": submission_id,
+              "notarization_status": "Accepted",
+          }
+          with output_path.open("x", encoding="utf-8") as stream:
+              json.dump(provenance, stream, indent=2, sort_keys=True)
+              stream.write("\n")
+          output_path.chmod(0o644)
+          PY
+
+      - name: Bind tagged ad-hoc alpha candidate provenance
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && vars.APPLE_SIGNING_ENABLED != 'true' }}
+        env:
+          EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
+        run: |
+          set -euo pipefail
+          python3 - wcf-client-macos-universal.pkg \
+            macos-candidate-provenance.json "$EXPECTED_VERSION" <<'PY'
+          import hashlib, json, os, pathlib, sys
+          package_path, output_path = map(pathlib.Path, sys.argv[1:3])
+          provenance = {
+              "schema_version": 1,
+              "candidate_run_id": int(os.environ["GITHUB_RUN_ID"]),
+              "candidate_run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+              "source_commit": os.environ["GITHUB_SHA"],
+              "version": sys.argv[3],
+              "build": os.environ["GITHUB_SHA"],
+              "package_filename": package_path.name,
+              "package_sha256": hashlib.sha256(package_path.read_bytes()).hexdigest(),
+              "package_trust": "local_adhoc",
+              "distribution": "alpha",
+              "notarized": False,
+              "gatekeeper": "manual_override_required",
+          }
+          with output_path.open("x", encoding="utf-8") as stream:
+              json.dump(provenance, stream, indent=2, sort_keys=True)
+              stream.write("\n")
+          output_path.chmod(0o644)
+          PY
+          python3 deployments/macos/validate-alpha-candidate-provenance.py \
+            --provenance macos-candidate-provenance.json \
+            --package wcf-client-macos-universal.pkg \
+            --expected-run-id "$GITHUB_RUN_ID" \
+            --expected-run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --expected-source "$GITHUB_SHA" \
+            --expected-version "$EXPECTED_VERSION" > /dev/null
+
+      - name: Exact-package native macOS qualification
+        env:
+          WCF_MACOS_SMOKE_DISPOSABLE: '1'
+          WCF_MACOS_SMOKE_ALLOW_ADHOC: ${{ vars.APPLE_SIGNING_ENABLED != 'true' && '1' || '0' }}
+          WCF_MACOS_SAFARI_WEBDRIVER: ${{ startsWith(github.ref, 'refs/tags/v') && vars.APPLE_SIGNING_ENABLED == 'true' && '1' || '0' }}
+          EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
+          EXPECTED_BUILD: ${{ github.sha }}
+        run: |
+          sudo -n true
+          extension_zip="$RUNNER_TEMP/wcf-extension-candidate/wcf-sensor-chrome.zip"
+          extension_sha256="$(shasum -a 256 "$extension_zip" | awk '{print $1}')"
+          extension_version="$(python3 - "$extension_zip" <<'PY'
+          import json, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as bundle:
+              print(json.loads(bundle.read('manifest.json'))['version'])
+          PY
+          )"
+          ./scripts/qa/macos-client-smoke.sh \
+            --package "$PWD/wcf-client-macos-universal.pkg" \
+            --extension-zip "$extension_zip" \
+            --extension-sha256 "$extension_sha256" \
+            --expected-extension-version "$extension_version" \
+            --expected-version "$EXPECTED_VERSION" \
+            --expected-build "$EXPECTED_BUILD" \
+            --evidence-dir "$RUNNER_TEMP/wcf-macos-smoke-evidence"
+
+      - name: Validate exact-package macOS qualification claim
+        env:
+          APPLE_SIGNING_ENABLED: ${{ vars.APPLE_SIGNING_ENABLED }}
+          EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
+          EXPECTED_BUILD: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          qualification_level=native
+          attestation_name=native-qualification.json
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$APPLE_SIGNING_ENABLED" == true ]]; then
+            qualification_level=candidate
+            attestation_name=candidate-qualification.json
+          fi
+          extension_zip="$RUNNER_TEMP/wcf-extension-candidate/wcf-sensor-chrome.zip"
+          extension_version="$(python3 - "$extension_zip" <<'PY'
+          import json, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as bundle:
+              print(json.loads(bundle.read('manifest.json'))['version'])
+          PY
+          )"
+          python3 deployments/macos/validate-qualification.py \
+            --evidence-dir "$RUNNER_TEMP/wcf-macos-smoke-evidence" \
+            --package "$PWD/wcf-client-macos-universal.pkg" \
+            --extension-zip "$extension_zip" \
+            --expected-version "$EXPECTED_VERSION" \
+            --expected-extension-version "$extension_version" \
+            --expected-build "$EXPECTED_BUILD" \
+            --source-commit "$GITHUB_SHA" \
+            --level "$qualification_level" \
+            --write-attestation \
+              "$RUNNER_TEMP/wcf-macos-smoke-evidence/$attestation_name"
+
+      - name: Bind tagged candidate provenance before retention
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && vars.APPLE_SIGNING_ENABLED == 'true' }}
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_APPLICATION_IDENTITY: ${{ vars.APPLE_APPLICATION_IDENTITY }}
+          APPLE_INSTALLER_IDENTITY: ${{ vars.APPLE_INSTALLER_IDENTITY }}
+          EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
+        run: |
+          set -euo pipefail
+          python3 deployments/macos/validate-candidate-provenance.py \
+            --provenance macos-candidate-provenance.json \
+            --package wcf-client-macos-universal.pkg \
+            --expected-run-id "$GITHUB_RUN_ID" \
+            --expected-run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --expected-source "$GITHUB_SHA" \
+            --expected-version "$EXPECTED_VERSION" \
+            --expected-team-id "$APPLE_TEAM_ID" \
+            --expected-application-identity "$APPLE_APPLICATION_IDENTITY" \
+            --expected-installer-identity "$APPLE_INSTALLER_IDENTITY" \
+            --write-validated \
+              "$RUNNER_TEMP/wcf-macos-smoke-evidence/validated-candidate-provenance.json" \
+            > /dev/null
+
+      - name: Retain native macOS qualification evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-native-qualification-evidence
+          path: ${{ runner.temp }}/wcf-macos-smoke-evidence
+          # Earlier harness/build failures legitimately produce no exact-package
+          # evidence; preserve the original failure instead of adding a second
+          # artifact-upload error. Successful builds still validate and consume
+          # this artifact in the candidate gate.
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Retain tagged immutable macOS candidate
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: macos-artifacts
-          path: wcf-client-macos
+          path: |
+            wcf-client-macos-universal.pkg
+            macos-candidate-provenance.json
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
+
+      - name: Retain local macOS QA package
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-artifacts
+          path: wcf-client-macos-universal.pkg
+          if-no-files-found: error
+          retention-days: 30
 
   build-linux:
     needs: test
@@ -2269,11 +2743,11 @@ jobs:
           test ! -e "$HOME/.wcf"
           test ! -e "$HOME/.config/systemd/user/wcf-client.service"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: linux-artifacts
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
           path: |
             wcf-client-linux-amd64
             wcf-client-linux-arm64
@@ -2311,43 +2785,801 @@ jobs:
           cp -r icons pkg/
           cd pkg && zip -r ../wcf-sensor-chrome.zip . && cd ..
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: extension-artifacts
           path: extension/wcf-sensor-chrome.zip
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
+
+  qualify-release-candidate:
+    # Stable publication always validates the immutable candidate independently
+    # of optional platform qualification. This gate is intentionally Linux-only
+    # and has no Apple credential or runner dependency.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.RELEASE_PUBLISH_ENABLED == 'true' && vars.AZURE_SIGNING_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      candidate_sha: ${{ steps.candidate.outputs.candidate_sha }}
+      candidate_run_attempt: ${{ steps.candidate.outputs.candidate_run_attempt }}
+      candidate_release_date: ${{ steps.candidate.outputs.candidate_release_date }}
+      include_macos: ${{ steps.candidate.outputs.include_macos }}
+    steps:
+      - name: Validate immutable stable candidate workflow run
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_RUN_ID" =~ ^[1-9][0-9]*$ ]] || {
+            echo 'candidate_run_id must be a positive numeric workflow run ID.' >&2
+            exit 1
+          }
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+            echo 'release_tag must be strict vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          }
+          current_main_sha="$(gh api \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          [[ "$GITHUB_SHA" == "$current_main_sha" ]] || {
+            echo 'Stable publication must be dispatched from the current main commit.' >&2
+            exit 1
+          }
+          run_metadata="$RUNNER_TEMP/candidate-run.json"
+          gh api \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GITHUB_REPOSITORY}/actions/runs/${CANDIDATE_RUN_ID}" \
+            > "$run_metadata"
+          artifact_metadata="$RUNNER_TEMP/candidate-artifacts.json"
+          gh api \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GITHUB_REPOSITORY}/actions/runs/${CANDIDATE_RUN_ID}/artifacts?per_page=100" \
+            > "$artifact_metadata"
+          python3 - "$run_metadata" "$artifact_metadata" \
+            "$CANDIDATE_RUN_ID" "$GITHUB_REPOSITORY" \
+            "$RELEASE_TAG" "$current_main_sha" "$GITHUB_OUTPUT" <<'PY'
+          import datetime, json, re, sys
+          (
+              path,
+              artifact_path,
+              expected_id,
+              repository,
+              release_tag,
+              current_main,
+              output_path,
+          ) = sys.argv[1:]
+          with open(path, encoding="utf-8") as stream:
+              run = json.load(stream)
+          expected = {
+              "id": int(expected_id),
+              "event": "push",
+              "status": "completed",
+              "conclusion": "success",
+              "head_branch": release_tag,
+              "path": ".github/workflows/release.yml",
+          }
+          for field, wanted in expected.items():
+              if type(run.get(field)) is not type(wanted) or run.get(field) != wanted:
+                  raise SystemExit(
+                      f"candidate workflow {field}={run.get(field)!r}, expected {wanted!r}"
+                  )
+          for field in ("repository", "head_repository"):
+              value = run.get(field)
+              if not isinstance(value, dict) or value.get("full_name") != repository:
+                  raise SystemExit(f"candidate workflow {field} is not {repository}")
+          candidate_sha = run.get("head_sha")
+          run_attempt = run.get("run_attempt")
+          if not isinstance(candidate_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", candidate_sha):
+              raise SystemExit("candidate workflow has an invalid source commit")
+          if candidate_sha != current_main:
+              raise SystemExit("candidate source is not the current main commit")
+          if type(run_attempt) is not int or run_attempt <= 0:
+              raise SystemExit("candidate workflow has an invalid run attempt")
+          created_at = run.get("created_at")
+          if not isinstance(created_at, str) or not re.fullmatch(
+              r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", created_at
+          ):
+              raise SystemExit("candidate workflow has an invalid creation timestamp")
+          try:
+              release_date = datetime.datetime.strptime(
+                  created_at, "%Y-%m-%dT%H:%M:%SZ"
+              ).date().isoformat()
+          except ValueError as error:
+              raise SystemExit("candidate workflow creation timestamp is not a real date") from error
+          with open(artifact_path, encoding="utf-8") as stream:
+              artifact_response = json.load(stream)
+          artifacts = artifact_response.get("artifacts")
+          if not isinstance(artifacts, list):
+              raise SystemExit("candidate workflow artifacts response is invalid")
+          artifact_names = {
+              artifact.get("name")
+              for artifact in artifacts
+              if isinstance(artifact, dict)
+              and artifact.get("expired") is False
+              and isinstance(artifact.get("name"), str)
+          }
+          required_artifacts = {
+              "extension-artifacts",
+              "linux-artifacts",
+              "windows-artifacts",
+          }
+          missing = sorted(required_artifacts - artifact_names)
+          if missing:
+              raise SystemExit(
+                  "candidate workflow is missing required artifacts: "
+                  + ", ".join(missing)
+              )
+          include_macos = "macos-artifacts" in artifact_names
+          if include_macos and "macos-native-qualification-evidence" not in artifact_names:
+              raise SystemExit(
+                  "candidate macOS artifact has no native qualification evidence"
+              )
+          with open(output_path, "a", encoding="utf-8") as output:
+              output.write(f"candidate_sha={candidate_sha}\n")
+              output.write(f"candidate_run_attempt={run_attempt}\n")
+              output.write(f"candidate_release_date={release_date}\n")
+              output.write(
+                  f"include_macos={'true' if include_macos else 'false'}\n"
+              )
+          PY
+
+  qualify-macos-release:
+    # This is phase two. The protected environment must require a human
+    # reviewer who has completed production enrollment and true prior-version
+    # upgrade QA against the exact candidate artifact from candidate_run_id.
+    # It remains fail-closed when the alpha platform is explicitly enabled.
+    if: ${{ needs.qualify-release-candidate.outputs.include_macos == 'true' && vars.APPLE_SIGNING_ENABLED == 'true' }}
+    needs: qualify-release-candidate
+    environment: macos-production-qualification
+    runs-on: ${{ vars.MACOS_RELEASE_RUNNER != '' && vars.MACOS_RELEASE_RUNNER || 'macos-latest' }}
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      candidate_sha: ${{ steps.candidate.outputs.candidate_sha }}
+      candidate_run_attempt: ${{ steps.candidate.outputs.candidate_run_attempt }}
+      candidate_release_date: ${{ steps.candidate.outputs.candidate_release_date }}
+    steps:
+      - name: Validate immutable candidate workflow run
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_RUN_ID" =~ ^[1-9][0-9]*$ ]] || {
+            echo 'candidate_run_id must be a positive numeric workflow run ID.' >&2
+            exit 1
+          }
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+            echo 'release_tag must be strict vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          }
+          current_main_sha="$(gh api \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          [[ "$GITHUB_SHA" == "$current_main_sha" ]] || {
+            echo 'Protected publication must be dispatched from the current main commit.' >&2
+            exit 1
+          }
+          run_metadata="$RUNNER_TEMP/candidate-run.json"
+          gh api \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GITHUB_REPOSITORY}/actions/runs/${CANDIDATE_RUN_ID}" \
+            > "$run_metadata"
+          python3 - "$run_metadata" "$CANDIDATE_RUN_ID" "$GITHUB_REPOSITORY" \
+            "$RELEASE_TAG" "$current_main_sha" "$GITHUB_OUTPUT" <<'PY'
+          import datetime, json, re, sys
+          path, expected_id, repository, release_tag, current_main, output_path = sys.argv[1:]
+          with open(path, encoding="utf-8") as stream:
+              run = json.load(stream)
+          expected = {
+              "id": int(expected_id),
+              "event": "push",
+              "status": "completed",
+              "conclusion": "success",
+              "head_branch": release_tag,
+              "path": ".github/workflows/release.yml",
+          }
+          for field, wanted in expected.items():
+              if type(run.get(field)) is not type(wanted) or run.get(field) != wanted:
+                  raise SystemExit(
+                      f"candidate workflow {field}={run.get(field)!r}, expected {wanted!r}"
+                  )
+          for field in ("repository", "head_repository"):
+              value = run.get(field)
+              if not isinstance(value, dict) or value.get("full_name") != repository:
+                  raise SystemExit(f"candidate workflow {field} is not {repository}")
+          candidate_sha = run.get("head_sha")
+          run_attempt = run.get("run_attempt")
+          if not isinstance(candidate_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", candidate_sha):
+              raise SystemExit("candidate workflow has an invalid source commit")
+          if candidate_sha != current_main:
+              raise SystemExit("candidate source is not the current main commit")
+          if type(run_attempt) is not int or run_attempt <= 0:
+              raise SystemExit("candidate workflow has an invalid run attempt")
+          created_at = run.get("created_at")
+          if not isinstance(created_at, str) or not re.fullmatch(
+              r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", created_at
+          ):
+              raise SystemExit("candidate workflow has an invalid creation timestamp")
+          try:
+              release_date = datetime.datetime.strptime(
+                  created_at, "%Y-%m-%dT%H:%M:%SZ"
+              ).date().isoformat()
+          except ValueError as error:
+              raise SystemExit("candidate workflow creation timestamp is not a real date") from error
+          with open(output_path, "a", encoding="utf-8") as output:
+              output.write(f"candidate_sha={candidate_sha}\n")
+              output.write(f"candidate_run_attempt={run_attempt}\n")
+              output.write(f"candidate_version={release_tag[1:]}\n")
+              output.write(f"candidate_release_date={release_date}\n")
+          PY
+
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ steps.candidate.outputs.candidate_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify release tag still names the candidate source
+        env:
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.candidate_sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          tag_sha="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
+          checkout_sha="$(git rev-parse 'HEAD^{commit}')"
+          [[ "$tag_sha" == "$CANDIDATE_SHA" && "$checkout_sha" == "$CANDIDATE_SHA" ]] || {
+            echo 'release tag moved or candidate checkout differs from the qualified source.' >&2
+            exit 1
+          }
+
+      - name: Revalidate candidate release authorities before protected QA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ENABLED: ${{ vars.R2_ENABLED }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.candidate_sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          [[ "$R2_ENABLED" == 'true' ]] || {
+            echo 'Protected qualification requires authoritative R2 release state.' >&2
+            exit 1
+          }
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY CF_ACCOUNT_ID; do
+            [[ -n "${!name:-}" ]] || {
+              echo "Protected authority validation is missing $name." >&2
+              exit 1
+            }
+          done
+          command -v aws >/dev/null 2>&1 || {
+            echo 'Protected macOS runner is missing the AWS CLI required for R2 authority checks.' >&2
+            exit 1
+          }
+          authority_dir="$(mktemp -d)"
+          trap 'rm -rf "$authority_dir"' EXIT
+          gh api --paginate --slurp \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            > "$authority_dir/github-releases.json"
+          endpoint="https://${CF_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          r2_args=()
+          if aws s3api get-object --bucket wcf-releases --key latest/version.json \
+              "$authority_dir/r2-latest-version.json" --endpoint-url "$endpoint" \
+              > /dev/null 2> "$authority_dir/r2-error.log"; then
+            r2_args=(--r2-latest "$authority_dir/r2-latest-version.json")
+          elif grep -Eq '\((NoSuchKey|404)\)' "$authority_dir/r2-error.log"; then
+            r2_args=(--r2-latest-absent)
+          else
+            echo 'Cannot read authoritative R2 latest state; details are suppressed.' >&2
+            exit 1
+          fi
+          python3 deployments/macos/validate-release-authorities.py \
+            --candidate-tag "$RELEASE_TAG" \
+            --candidate-commit "$CANDIDATE_SHA" \
+            --repo . \
+            --github-releases "$authority_dir/github-releases.json" \
+            "${r2_args[@]}" \
+            --phase candidate
+
+      - name: Download immutable macOS candidate package
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: macos-artifacts
+          path: candidate/macos
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.candidate_run_id }}
+
+      - name: Download immutable Chrome extension candidate
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: extension-artifacts
+          path: candidate/extension
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.candidate_run_id }}
+
+      - name: Download candidate native and Safari attestations
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: macos-native-qualification-evidence
+          path: candidate/native
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.candidate_run_id }}
+
+      - name: Reverify one-time v1.0.223 raw-binary upgrade bootstrap
+        if: steps.candidate.outputs.candidate_version == '1.0.224'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_VERSION: ${{ steps.candidate.outputs.candidate_version }}
+        run: |
+          set -euo pipefail
+          bootstrap_dir="$RUNNER_TEMP/wcf-prior-release-bootstrap"
+          mkdir -m 0700 "$bootstrap_dir"
+          gh api \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            '/repos/drawrowfly/walter/releases/tags/v1.0.223' \
+            > "$bootstrap_dir/release.json"
+          gh release download v1.0.223 \
+            --repo drawrowfly/walter \
+            --pattern wcf-client-macos-universal \
+            --dir "$bootstrap_dir"
+          prior="$bootstrap_dir/wcf-client-macos-universal"
+          python3 deployments/macos/validate-prior-release-bootstrap.py \
+            --config deployments/macos/prior-release-bootstrap.json \
+            --candidate-version "$CANDIDATE_VERSION" \
+            --expected-repository "$GITHUB_REPOSITORY" \
+            --release-metadata "$bootstrap_dir/release.json" \
+            --asset "$prior" \
+            --repo .
+          python3 - "$(lipo -archs "$prior")" <<'PY'
+          import sys
+          architectures = sys.argv[1].split()
+          if len(architectures) != 2 or set(architectures) != {"arm64", "x86_64"}:
+              raise SystemExit(f"v1.0.223 bootstrap architectures differ: {architectures!r}")
+          PY
+          chmod 0500 "$prior"
+          if codesign --verify --strict --verbose=2 "$prior" \
+              > "$bootstrap_dir/codesign.txt" 2>&1; then
+            echo 'v1.0.223 bootstrap unexpectedly has a valid code signature.' >&2
+            exit 1
+          fi
+          if codesign --display --verbose=4 "$prior" \
+              > "$bootstrap_dir/codesign-display.txt" 2>&1; then
+            echo 'v1.0.223 bootstrap unexpectedly contains signing authority.' >&2
+            exit 1
+          fi
+          if spctl --assess --type execute --verbose=4 "$prior" \
+              > "$bootstrap_dir/gatekeeper.txt" 2>&1; then
+            echo 'v1.0.223 bootstrap unexpectedly passes Gatekeeper.' >&2
+            exit 1
+          fi
+          mkdir -m 0700 "$bootstrap_dir/home" "$bootstrap_dir/tmp"
+          reported_version="$(env -i \
+            PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+            HOME="$bootstrap_dir/home" \
+            TMPDIR="$bootstrap_dir/tmp" \
+            "$prior" --version)"
+          [[ "$reported_version" == 'wcf-client 1.0.223' ]] || {
+            echo 'v1.0.223 bootstrap binary reports a different version.' >&2
+            exit 1
+          }
+          echo 'Verified exact unsigned, Gatekeeper-rejected v1.0.223 bootstrap bytes.'
+
+      - name: Decode protected external QA evidence
+        id: evidence
+        env:
+          PRODUCTION_ATTESTATION_B64: ${{ secrets.MACOS_PRODUCTION_ATTESTATION_B64 }}
+          PRODUCTION_SIGNATURE_B64: ${{ secrets.MACOS_PRODUCTION_ATTESTATION_SIG_B64 }}
+          PRODUCTION_PUBLIC_KEY_B64: ${{ vars.MACOS_PRODUCTION_QA_PUBLIC_KEY_B64 }}
+          PRODUCTION_EVIDENCE_MANIFEST_B64: ${{ secrets.MACOS_PRODUCTION_EVIDENCE_MANIFEST_B64 }}
+          PRODUCTION_EVIDENCE_CASES_GZIP_B64: ${{ secrets.MACOS_PRODUCTION_EVIDENCE_CASES_GZIP_B64 }}
+          PRODUCTION_DESKTOP_IMPORT_B64: ${{ secrets.MACOS_PRODUCTION_DESKTOP_IMPORT_B64 }}
+          PRODUCTION_EXTENSION_IMPORT_B64: ${{ secrets.MACOS_PRODUCTION_EXTENSION_IMPORT_B64 }}
+          PRODUCTION_WATCHDOG_SUMMARY_B64: ${{ secrets.MACOS_PRODUCTION_WATCHDOG_SUMMARY_B64 }}
+          UPGRADE_ATTESTATION_B64: ${{ secrets.MACOS_PRIOR_UPGRADE_ATTESTATION_B64 }}
+          UPGRADE_SIGNATURE_B64: ${{ secrets.MACOS_PRIOR_UPGRADE_ATTESTATION_SIG_B64 }}
+          UPGRADE_PUBLIC_KEY_B64: ${{ vars.MACOS_UPGRADE_QA_PUBLIC_KEY_B64 }}
+          UPGRADE_EVIDENCE_MANIFEST_B64: ${{ secrets.MACOS_PRIOR_UPGRADE_EVIDENCE_MANIFEST_B64 }}
+          UPGRADE_EVIDENCE_LIFECYCLE_B64: ${{ secrets.MACOS_PRIOR_UPGRADE_EVIDENCE_LIFECYCLE_B64 }}
+          LAB_MATRIX_ATTESTATION_B64: ${{ secrets.MACOS_LAB_MATRIX_ATTESTATION_B64 }}
+          LAB_MATRIX_SIGNATURE_B64: ${{ secrets.MACOS_LAB_MATRIX_ATTESTATION_SIG_B64 }}
+          LAB_MATRIX_PUBLIC_KEY_B64: ${{ vars.MACOS_LAB_MATRIX_QA_PUBLIC_KEY_B64 }}
+          LAB_MATRIX_EVIDENCE_MANIFEST_B64: ${{ secrets.MACOS_LAB_MATRIX_EVIDENCE_MANIFEST_B64 }}
+          LAB_MATRIX_EVIDENCE_CASES_GZIP_B64: ${{ secrets.MACOS_LAB_MATRIX_EVIDENCE_CASES_GZIP_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          evidence_dir="$RUNNER_TEMP/macos-release-qualification"
+          mkdir -m 0700 "$evidence_dir"
+          mkdir -m 0700 "$evidence_dir/production-evidence" \
+            "$evidence_dir/prior-upgrade-evidence" \
+            "$evidence_dir/lab-matrix-evidence"
+          for name in \
+            PRODUCTION_ATTESTATION_B64 PRODUCTION_SIGNATURE_B64 PRODUCTION_PUBLIC_KEY_B64 \
+            PRODUCTION_EVIDENCE_MANIFEST_B64 PRODUCTION_EVIDENCE_CASES_GZIP_B64 \
+            PRODUCTION_DESKTOP_IMPORT_B64 PRODUCTION_EXTENSION_IMPORT_B64 \
+            PRODUCTION_WATCHDOG_SUMMARY_B64 \
+            UPGRADE_ATTESTATION_B64 UPGRADE_SIGNATURE_B64 UPGRADE_PUBLIC_KEY_B64 \
+            UPGRADE_EVIDENCE_MANIFEST_B64 UPGRADE_EVIDENCE_LIFECYCLE_B64 \
+            LAB_MATRIX_ATTESTATION_B64 LAB_MATRIX_SIGNATURE_B64 \
+            LAB_MATRIX_PUBLIC_KEY_B64 LAB_MATRIX_EVIDENCE_MANIFEST_B64 \
+            LAB_MATRIX_EVIDENCE_CASES_GZIP_B64; do
+            [[ -n "${!name:-}" ]] || {
+              echo "Protected macOS qualification is missing $name." >&2
+              exit 1
+            }
+          done
+          decode() {
+            local encoded="$1" output="$2"
+            printf '%s' "$encoded" | /usr/bin/base64 -D > "$output" || {
+              echo "Protected macOS qualification contains invalid base64 for $(basename "$output")." >&2
+              exit 1
+            }
+            [[ -s "$output" ]] || {
+              echo "Protected macOS qualification decoded an empty $(basename "$output")." >&2
+              exit 1
+            }
+          }
+          decode_gzip_bounded() {
+            local encoded="$1" output="$2" maximum="$3"
+            ENCODED_INPUT="$encoded" OUTPUT_PATH="$output" MAXIMUM_BYTES="$maximum" \
+              python3 <<'PY'
+          import base64, binascii, gzip, io, os, pathlib
+          output = pathlib.Path(os.environ["OUTPUT_PATH"])
+          maximum = int(os.environ["MAXIMUM_BYTES"])
+          try:
+              compressed = base64.b64decode(os.environ["ENCODED_INPUT"], validate=True)
+          except (binascii.Error, ValueError) as error:
+              raise SystemExit(f"invalid base64 for {output.name}: {error}")
+          # 33 KiB base64-encodes to at most 45,056 bytes, below the 48 KiB
+          # GitHub Actions secret limit. Decoded JSON has its own tighter cap.
+          if not compressed or len(compressed) > 33 * 1024:
+              raise SystemExit(f"compressed {output.name} is empty or oversized")
+          try:
+              with gzip.GzipFile(fileobj=io.BytesIO(compressed), mode="rb") as stream:
+                  payload = stream.read(maximum + 1)
+                  trailing = stream.read(1)
+          except (OSError, EOFError) as error:
+              raise SystemExit(f"invalid gzip for {output.name}: {error}")
+          if not payload or len(payload) > maximum or trailing:
+              raise SystemExit(f"decoded {output.name} is empty or exceeds {maximum} bytes")
+          with output.open("xb") as stream:
+              stream.write(payload)
+          PY
+          }
+          decode_bounded() {
+            local encoded="$1" output="$2" maximum="$3"
+            ENCODED_INPUT="$encoded" OUTPUT_PATH="$output" MAXIMUM_BYTES="$maximum" \
+              python3 <<'PY'
+          import base64, binascii, os, pathlib
+          output = pathlib.Path(os.environ["OUTPUT_PATH"])
+          maximum = int(os.environ["MAXIMUM_BYTES"])
+          try:
+              payload = base64.b64decode(os.environ["ENCODED_INPUT"], validate=True)
+          except (binascii.Error, ValueError) as error:
+              raise SystemExit(f"invalid base64 for {output.name}: {error}")
+          if not payload or len(payload) > maximum:
+              raise SystemExit(f"decoded {output.name} is empty or exceeds {maximum} bytes")
+          with output.open("xb") as stream:
+              stream.write(payload)
+          PY
+          }
+          decode "$PRODUCTION_ATTESTATION_B64" "$evidence_dir/production-attestation.json"
+          decode "$PRODUCTION_SIGNATURE_B64" "$evidence_dir/production-attestation.sig"
+          decode "$PRODUCTION_PUBLIC_KEY_B64" "$evidence_dir/production-qa-public.pem"
+          decode "$PRODUCTION_EVIDENCE_MANIFEST_B64" \
+            "$evidence_dir/production-evidence/manifest.json"
+          decode_gzip_bounded "$PRODUCTION_EVIDENCE_CASES_GZIP_B64" \
+            "$evidence_dir/production-evidence/cases.json" 262144
+          decode_bounded "$PRODUCTION_DESKTOP_IMPORT_B64" \
+            "$evidence_dir/production-evidence/desktop-activity-import.json" 16384
+          decode_bounded "$PRODUCTION_EXTENSION_IMPORT_B64" \
+            "$evidence_dir/production-evidence/macos-production-extension-import-receipt.json" 32768
+          decode_bounded "$PRODUCTION_WATCHDOG_SUMMARY_B64" \
+            "$evidence_dir/production-evidence/routing-watchdog-summary.json" 16384
+          decode "$UPGRADE_ATTESTATION_B64" "$evidence_dir/prior-upgrade-attestation.json"
+          decode "$UPGRADE_SIGNATURE_B64" "$evidence_dir/prior-upgrade-attestation.sig"
+          decode "$UPGRADE_PUBLIC_KEY_B64" "$evidence_dir/upgrade-qa-public.pem"
+          decode "$UPGRADE_EVIDENCE_MANIFEST_B64" \
+            "$evidence_dir/prior-upgrade-evidence/manifest.json"
+          decode "$UPGRADE_EVIDENCE_LIFECYCLE_B64" \
+            "$evidence_dir/prior-upgrade-evidence/lifecycle.json"
+          decode "$LAB_MATRIX_ATTESTATION_B64" "$evidence_dir/lab-matrix-attestation.json"
+          decode "$LAB_MATRIX_SIGNATURE_B64" "$evidence_dir/lab-matrix-attestation.sig"
+          decode "$LAB_MATRIX_PUBLIC_KEY_B64" "$evidence_dir/lab-matrix-qa-public.pem"
+          decode "$LAB_MATRIX_EVIDENCE_MANIFEST_B64" \
+            "$evidence_dir/lab-matrix-evidence/manifest.json"
+          decode_gzip_bounded "$LAB_MATRIX_EVIDENCE_CASES_GZIP_B64" \
+            "$evidence_dir/lab-matrix-evidence/cases.json" 65536
+          echo "evidence_dir=$evidence_dir" >> "$GITHUB_OUTPUT"
+
+      - name: Reverify candidate identity, Apple signatures, and notarization
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_APPLICATION_IDENTITY: ${{ vars.APPLE_APPLICATION_IDENTITY }}
+          APPLE_INSTALLER_IDENTITY: ${{ vars.APPLE_INSTALLER_IDENTITY }}
+          APPLE_NOTARY_KEY_P8_B64: ${{ secrets.APPLE_NOTARY_KEY_P8_B64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+          CANDIDATE_RUN_ATTEMPT: ${{ steps.candidate.outputs.candidate_run_attempt }}
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.candidate_sha }}
+          CANDIDATE_VERSION: ${{ steps.candidate.outputs.candidate_version }}
+          EVIDENCE_DIR: ${{ steps.evidence.outputs.evidence_dir }}
+        run: |
+          set -euo pipefail
+          for name in APPLE_TEAM_ID APPLE_APPLICATION_IDENTITY APPLE_INSTALLER_IDENTITY \
+            APPLE_NOTARY_KEY_P8_B64 APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID; do
+            [[ -n "${!name:-}" ]] || {
+              echo "macOS candidate reverification is missing $name." >&2
+              exit 1
+            }
+          done
+          package="$PWD/candidate/macos/wcf-client-macos-universal.pkg"
+          provenance="$PWD/candidate/macos/macos-candidate-provenance.json"
+          python3 deployments/macos/validate-candidate-provenance.py \
+            --provenance "$provenance" \
+            --package "$package" \
+            --expected-run-id "$CANDIDATE_RUN_ID" \
+            --expected-run-attempt "$CANDIDATE_RUN_ATTEMPT" \
+            --expected-source "$CANDIDATE_SHA" \
+            --expected-version "$CANDIDATE_VERSION" \
+            --expected-team-id "$APPLE_TEAM_ID" \
+            --expected-application-identity "$APPLE_APPLICATION_IDENTITY" \
+            --expected-installer-identity "$APPLE_INSTALLER_IDENTITY" \
+            --write-validated "$EVIDENCE_DIR/validated-candidate-provenance.json" \
+            > /dev/null
+          notarization_id="$(python3 - "$EVIDENCE_DIR/validated-candidate-provenance.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              print(json.load(stream)["notarization_id"])
+          PY
+          )"
+          package_signature="$EVIDENCE_DIR/package-signature.txt"
+          pkgutil --check-signature "$package" > "$package_signature"
+          sed -E 's/^[[:space:]]+//' "$package_signature" | \
+            grep -Fqx "1. $APPLE_INSTALLER_IDENTITY" || {
+              echo 'Candidate package is not signed by the exact approved Installer identity.' >&2
+              exit 1
+            }
+          spctl --assess --type install --verbose=4 "$package"
+          xcrun stapler validate "$package"
+          expanded="$RUNNER_TEMP/expanded-macos-candidate"
+          pkgutil --expand-full "$package" "$expanded"
+          installed="$expanded/wcf-client-component.pkg/Payload/Library/Application Support/WebCook/WCF Client/wcf-client"
+          python3 - "$expanded/wcf-client-component.pkg/PackageInfo" \
+            "$expanded/Distribution" "$CANDIDATE_VERSION" <<'PY'
+          import pathlib, sys, xml.etree.ElementTree as ET
+          package_info_path, distribution_path = map(pathlib.Path, sys.argv[1:3])
+          expected_version = sys.argv[3]
+          for path in (package_info_path, distribution_path):
+              if not path.is_file() or path.is_symlink() or path.stat().st_size > 64 * 1024:
+                  raise SystemExit(f"unsafe or oversized package metadata: {path}")
+          package_info = ET.parse(package_info_path).getroot()
+          expected_attributes = {
+              "identifier": "ai.webcook.wcf-client",
+              "version": expected_version,
+              "minimumSystemVersion": "12.0",
+          }
+          for field, expected in expected_attributes.items():
+              if package_info.get(field) != expected:
+                  raise SystemExit(f"component {field} differs from {expected!r}")
+          distribution = ET.parse(distribution_path).getroot()
+          options = distribution.findall("./options")
+          if len(options) != 1 or set(options[0].get("hostArchitectures", "").split(",")) != {"arm64", "x86_64"}:
+              raise SystemExit("package architecture requirement is not exactly arm64+x86_64")
+          os_versions = distribution.findall("./volume-check/allowed-os-versions/os-version")
+          if len(os_versions) != 1 or os_versions[0].attrib != {"min": "12.0.0"}:
+              raise SystemExit("package minimum OS requirement is not exactly macOS 12.0")
+          PY
+          codesign --verify --strict --verbose=2 "$installed"
+          codesign --display --verbose=4 "$installed" \
+            2> "$EVIDENCE_DIR/application-signature.txt"
+          grep -Fqx "Authority=$APPLE_APPLICATION_IDENTITY" \
+            "$EVIDENCE_DIR/application-signature.txt" || {
+              echo 'Candidate application identity differs from the approved identity.' >&2
+              exit 1
+            }
+          grep -Fqx "TeamIdentifier=$APPLE_TEAM_ID" \
+            "$EVIDENCE_DIR/application-signature.txt" || {
+              echo 'Candidate application team differs from the approved Apple team.' >&2
+              exit 1
+            }
+          grep -Eq '^Timestamp=.+$' "$EVIDENCE_DIR/application-signature.txt" || {
+              echo 'Candidate application is missing its trusted timestamp.' >&2
+              exit 1
+            }
+          architectures="$(lipo -archs "$installed")"
+          [[ "$(wc -w <<< "$architectures" | tr -d ' ')" == '2' && \
+              " $architectures " == *' arm64 '* && " $architectures " == *' x86_64 '* ]] || {
+            echo "Candidate application architectures are invalid: $architectures" >&2
+            exit 1
+          }
+          [[ "$(xcrun vtool -show-build "$installed" | grep -c '^[[:space:]]*minos 12\.0$')" == '2' ]] || {
+            echo 'Candidate application slices do not both target macOS 12.0.' >&2
+            exit 1
+          }
+          [[ "$("$installed" --version)" == "wcf-client $CANDIDATE_VERSION" ]] || {
+            echo 'Candidate application version differs from package provenance.' >&2
+            exit 1
+          }
+          notary_key="$RUNNER_TEMP/AuthKey_${APPLE_NOTARY_KEY_ID}.p8"
+          cleanup_notary() { rm -f "$notary_key"; }
+          trap cleanup_notary EXIT
+          printf '%s' "$APPLE_NOTARY_KEY_P8_B64" | /usr/bin/base64 -D > "$notary_key"
+          chmod 0600 "$notary_key"
+          xcrun notarytool info "$notarization_id" \
+            --key "$notary_key" --key-id "$APPLE_NOTARY_KEY_ID" \
+            --issuer "$APPLE_NOTARY_ISSUER_ID" --output-format json \
+            > "$EVIDENCE_DIR/notarization-info.json"
+          python3 - "$EVIDENCE_DIR/notarization-info.json" "$notarization_id" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              result = json.load(stream)
+          if (result.get("id") != sys.argv[2] or result.get("status") != "Accepted" or
+                  result.get("name") != "wcf-client-macos-universal.pkg"):
+              raise SystemExit("Apple no longer reports the exact candidate submission as Accepted")
+          PY
+          cp "$provenance" "$EVIDENCE_DIR/macos-candidate-provenance.json"
+
+      - name: Aggregate signed full-parity release qualification
+        env:
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.candidate_sha }}
+          CANDIDATE_VERSION: ${{ steps.candidate.outputs.candidate_version }}
+          EVIDENCE_DIR: ${{ steps.evidence.outputs.evidence_dir }}
+        run: |
+          set -euo pipefail
+          package="$PWD/candidate/macos/wcf-client-macos-universal.pkg"
+          extension_zip="$PWD/candidate/extension/wcf-sensor-chrome.zip"
+          extension_version="$(python3 - <<'PY'
+          import json
+          with open("extension/manifest.json", encoding="utf-8") as source:
+              print(json.load(source)["version"])
+          PY
+          )"
+          bootstrap_args=()
+          if [[ "$CANDIDATE_VERSION" == '1.0.224' ]]; then
+            bootstrap_args=(
+              --prior-release-bootstrap
+              "$PWD/deployments/macos/prior-release-bootstrap.json"
+            )
+          fi
+          cp candidate/native/candidate-qualification.json \
+            "$EVIDENCE_DIR/candidate-qualification.json"
+          cp candidate/native/safari-attestation.json \
+            "$EVIDENCE_DIR/safari-attestation.json"
+          python3 deployments/macos/aggregate-qualification.py \
+            --package "$package" \
+            --expected-version "$CANDIDATE_VERSION" \
+            --extension-zip "$extension_zip" \
+            --expected-extension-version "$extension_version" \
+            --expected-build "$CANDIDATE_SHA" \
+            --source-commit "$CANDIDATE_SHA" \
+            --native-attestation "$EVIDENCE_DIR/candidate-qualification.json" \
+            --safari-attestation "$EVIDENCE_DIR/safari-attestation.json" \
+            --production-attestation "$EVIDENCE_DIR/production-attestation.json" \
+            --production-signature "$EVIDENCE_DIR/production-attestation.sig" \
+            --production-public-key "$EVIDENCE_DIR/production-qa-public.pem" \
+            --production-evidence-dir "$EVIDENCE_DIR/production-evidence" \
+            --prior-upgrade-attestation "$EVIDENCE_DIR/prior-upgrade-attestation.json" \
+            --prior-upgrade-signature "$EVIDENCE_DIR/prior-upgrade-attestation.sig" \
+            --prior-upgrade-public-key "$EVIDENCE_DIR/upgrade-qa-public.pem" \
+            --prior-upgrade-evidence-dir "$EVIDENCE_DIR/prior-upgrade-evidence" \
+            --lab-matrix-attestation "$EVIDENCE_DIR/lab-matrix-attestation.json" \
+            --lab-matrix-signature "$EVIDENCE_DIR/lab-matrix-attestation.sig" \
+            --lab-matrix-public-key "$EVIDENCE_DIR/lab-matrix-qa-public.pem" \
+            --lab-matrix-evidence-dir "$EVIDENCE_DIR/lab-matrix-evidence" \
+            --authority-pins "$PWD/deployments/macos/qa-authority-pins.json" \
+            --support-matrix "$PWD/deployments/macos/macos-support-matrix.json" \
+            --managed-rule-corpus \
+              "$PWD/internal/detection/rules/builtin/testdata/managed-rule-corpus.json" \
+            "${bootstrap_args[@]}" \
+            --write-attestation "$EVIDENCE_DIR/release-qualification.json" \
+            > /dev/null
+          cp deployments/macos/qa-authority-pins.json \
+            "$EVIDENCE_DIR/qa-authority-pins.json"
+          cp deployments/macos/macos-support-matrix.json \
+            "$EVIDENCE_DIR/macos-support-matrix.json"
+          shasum -a 256 "$package" | \
+            sed 's# .*/#  #' > "$EVIDENCE_DIR/package.sha256"
+          find "$EVIDENCE_DIR" -type d -exec chmod 0755 {} +
+          find "$EVIDENCE_DIR" -type f -exec chmod 0644 {} +
+
+      - name: Retain signed macOS release qualification evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-release-qualification-evidence
+          path: ${{ steps.evidence.outputs.evidence_dir }}
+          if-no-files-found: error
+          retention-days: 30
 
   release:
-    # Public publication is an explicit operator opt-in while platform signing
-    # remains a documented external prerequisite. Tag builds still produce the
-    # internal workflow artifacts when this job is skipped.
-    if: ${{ startsWith(github.ref, 'refs/tags/') && vars.RELEASE_PUBLISH_ENABLED == 'true' && vars.AZURE_SIGNING_ENABLED == 'true' }}
+    # Publication is a separate, manually dispatched workflow run. It consumes
+    # immutable artifacts from the exact successful candidate run; it never
+    # rebuilds or publishes directly from a tag-push candidate job.
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.RELEASE_PUBLISH_ENABLED == 'true' && vars.AZURE_SIGNING_ENABLED == 'true' && needs.qualify-release-candidate.result == 'success' && (needs.qualify-release-candidate.outputs.include_macos != 'true' || vars.APPLE_SIGNING_ENABLED != 'true' || needs.qualify-macos-release.result == 'success') }}
     runs-on: ubuntu-latest
-    needs: [test, build-windows, build-macos, build-linux, build-extension]
+    needs: [qualify-release-candidate, qualify-macos-release]
     permissions:
+      actions: read
       contents: write
+    env:
+      CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+      CANDIDATE_SHA: ${{ needs.qualify-release-candidate.outputs.candidate_sha }}
+      RELEASE_DATE: ${{ needs.qualify-release-candidate.outputs.candidate_release_date }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
+          ref: ${{ needs.qualify-release-candidate.outputs.candidate_sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Compute version
+      - name: Revalidate candidate tag and source identity
         id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VER="${GITHUB_REF_NAME#v}"
-            TAG="$GITHUB_REF_NAME"
-          else
-            BUILD_NUM=$(git rev-list --count HEAD)
-            VER="1.0.${BUILD_NUM}"
-            TAG=""
-          fi
+          set -euo pipefail
+          [[ "$CANDIDATE_RUN_ID" =~ ^[1-9][0-9]*$ ]] || {
+            echo 'candidate_run_id must be a positive numeric workflow run ID.' >&2
+            exit 1
+          }
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+            echo 'release_tag must be strict vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          }
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo 'qualified candidate source is not a full Git commit.' >&2
+            exit 1
+          }
+          tag_sha="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
+          checkout_sha="$(git rev-parse 'HEAD^{commit}')"
+          [[ "$tag_sha" == "$CANDIDATE_SHA" && "$checkout_sha" == "$CANDIDATE_SHA" ]] || {
+            echo 'release tag, qualified candidate, and checked-out source differ.' >&2
+            exit 1
+          }
+          current_main_sha="$(gh api \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          [[ "$CANDIDATE_SHA" == "$current_main_sha" ]] || {
+            echo 'Qualified candidate is no longer the current main commit.' >&2
+            exit 1
+          }
+          [[ "$RELEASE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
+            echo 'Qualified candidate has no stable release date.' >&2
+            exit 1
+          }
+          VER="${RELEASE_TAG#v}"
+          TAG="$RELEASE_TAG"
           echo "VER=$VER" >> "$GITHUB_OUTPUT"
           echo "TAG=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Version: $VER (tag: ${TAG:-none})"
+          echo "Version: $VER (tag: $TAG, candidate run: $CANDIDATE_RUN_ID)"
 
       - name: Require public release storage configuration
         env:
@@ -2367,17 +3599,55 @@ jobs:
               exit 1
             fi
           done
+          aws s3api put-object --generate-cli-skeleton input \
+            > "$RUNNER_TEMP/aws-put-object-schema.json"
+          python3 - "$RUNNER_TEMP/aws-put-object-schema.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as source:
+              fields = json.load(source)
+          if "IfMatch" not in fields or "IfNoneMatch" not in fields:
+              raise SystemExit(
+                  "Installed AWS CLI lacks conditional PutObject support; no release was published."
+              )
+          PY
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - name: Download immutable candidate-run artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           path: artifacts
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.candidate_run_id }}
+
+      - name: Download current-run macOS release qualification
+        if: ${{ needs.qualify-release-candidate.outputs.include_macos == 'true' && vars.APPLE_SIGNING_ENABLED == 'true' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: macos-release-qualification-evidence
+          path: artifacts/macos-release-qualification-evidence
 
       - name: Flatten artifacts
+        env:
+          MACOS_RELEASE_ENABLED: ${{ needs.qualify-release-candidate.outputs.include_macos }}
+          APPLE_SIGNING_ENABLED: ${{ vars.APPLE_SIGNING_ENABLED }}
         run: |
+          set -euo pipefail
           mkdir -p release
           cp artifacts/windows-artifacts/wcf-client.exe release/wcf-client-windows-amd64.exe
           cp artifacts/windows-artifacts/wcf-client.msi release/wcf-client-windows-amd64.msi
-          cp artifacts/macos-artifacts/wcf-client-macos release/wcf-client-macos-universal
+          if [[ "$MACOS_RELEASE_ENABLED" == 'true' ]]; then
+            cp artifacts/macos-artifacts/wcf-client-macos-universal.pkg \
+              release/wcf-client-macos-universal.pkg
+            if [[ "$APPLE_SIGNING_ENABLED" == 'true' ]]; then
+              cp artifacts/macos-release-qualification-evidence/release-qualification.json \
+                release/wcf-client-macos-universal.pkg.qualification.json
+            else
+              cp artifacts/macos-native-qualification-evidence/native-qualification.json \
+                release/wcf-client-macos-universal.pkg.qualification.json
+              cp artifacts/macos-artifacts/macos-candidate-provenance.json \
+                release/wcf-client-macos-universal.pkg.provenance.json
+            fi
+          fi
           cp artifacts/linux-artifacts/wcf-client-linux-amd64 release/wcf-client-linux-amd64
           cp artifacts/linux-artifacts/wcf-client-linux-arm64 release/wcf-client-linux-arm64
           cp artifacts/linux-artifacts/wcf-client-linux-amd64.deb release/wcf-client-linux-amd64.deb
@@ -2386,62 +3656,269 @@ jobs:
           cp artifacts/linux-artifacts/wcf-client-linux-arm64.rpm release/wcf-client-linux-arm64.rpm
           cp artifacts/extension-artifacts/wcf-sensor-chrome.zip release/wcf-sensor-chrome.zip
 
-      - name: Write version manifest (tagged releases only)
-        if: startsWith(github.ref, 'refs/tags/')
-        working-directory: release
+      - name: Revalidate exact macOS artifact and release evidence
+        if: ${{ needs.qualify-release-candidate.outputs.include_macos == 'true' && vars.APPLE_SIGNING_ENABLED == 'true' }}
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_APPLICATION_IDENTITY: ${{ vars.APPLE_APPLICATION_IDENTITY }}
+          APPLE_INSTALLER_IDENTITY: ${{ vars.APPLE_INSTALLER_IDENTITY }}
+          CANDIDATE_RUN_ATTEMPT: ${{ needs.qualify-release-candidate.outputs.candidate_run_attempt }}
         run: |
-          python3 - "${{ steps.ver.outputs.VER }}" "$GITHUB_SHA" > version.json <<'PY'
-          import datetime, json, sys
+          set -euo pipefail
+          evidence=artifacts/macos-release-qualification-evidence
+          bootstrap_args=()
+          if [[ "${{ steps.ver.outputs.VER }}" == '1.0.224' ]]; then
+            bootstrap_args=(
+              --prior-release-bootstrap
+              "$PWD/deployments/macos/prior-release-bootstrap.json"
+            )
+          fi
+          revalidated="$RUNNER_TEMP/revalidated-macos-qualification.json"
+          validated_provenance="$RUNNER_TEMP/revalidated-candidate-provenance.json"
+          extension_version="$(python3 - <<'PY'
+          import json
+          with open("extension/manifest.json", encoding="utf-8") as source:
+              print(json.load(source)["version"])
+          PY
+          )"
+          rm -f "$revalidated"
+          rm -f "$validated_provenance"
+          python3 deployments/macos/validate-candidate-provenance.py \
+            --provenance artifacts/macos-artifacts/macos-candidate-provenance.json \
+            --package release/wcf-client-macos-universal.pkg \
+            --expected-run-id "$CANDIDATE_RUN_ID" \
+            --expected-run-attempt "$CANDIDATE_RUN_ATTEMPT" \
+            --expected-source "$CANDIDATE_SHA" \
+            --expected-version "${{ steps.ver.outputs.VER }}" \
+            --expected-team-id "$APPLE_TEAM_ID" \
+            --expected-application-identity "$APPLE_APPLICATION_IDENTITY" \
+            --expected-installer-identity "$APPLE_INSTALLER_IDENTITY" \
+            --write-validated "$validated_provenance" > /dev/null
+          cmp "$validated_provenance" "$evidence/validated-candidate-provenance.json"
+          cmp deployments/macos/qa-authority-pins.json \
+            "$evidence/qa-authority-pins.json"
+          cmp deployments/macos/macos-support-matrix.json \
+            "$evidence/macos-support-matrix.json"
+          python3 deployments/macos/aggregate-qualification.py \
+            --package release/wcf-client-macos-universal.pkg \
+            --expected-version "${{ steps.ver.outputs.VER }}" \
+            --extension-zip release/wcf-sensor-chrome.zip \
+            --expected-extension-version "$extension_version" \
+            --expected-build "$CANDIDATE_SHA" \
+            --source-commit "$CANDIDATE_SHA" \
+            --native-attestation "$evidence/candidate-qualification.json" \
+            --safari-attestation "$evidence/safari-attestation.json" \
+            --production-attestation "$evidence/production-attestation.json" \
+            --production-signature "$evidence/production-attestation.sig" \
+            --production-public-key "$evidence/production-qa-public.pem" \
+            --production-evidence-dir "$evidence/production-evidence" \
+            --prior-upgrade-attestation "$evidence/prior-upgrade-attestation.json" \
+            --prior-upgrade-signature "$evidence/prior-upgrade-attestation.sig" \
+            --prior-upgrade-public-key "$evidence/upgrade-qa-public.pem" \
+            --prior-upgrade-evidence-dir "$evidence/prior-upgrade-evidence" \
+            --lab-matrix-attestation "$evidence/lab-matrix-attestation.json" \
+            --lab-matrix-signature "$evidence/lab-matrix-attestation.sig" \
+            --lab-matrix-public-key "$evidence/lab-matrix-qa-public.pem" \
+            --lab-matrix-evidence-dir "$evidence/lab-matrix-evidence" \
+            --authority-pins "$PWD/deployments/macos/qa-authority-pins.json" \
+            --support-matrix "$PWD/deployments/macos/macos-support-matrix.json" \
+            --managed-rule-corpus \
+              "$PWD/internal/detection/rules/builtin/testdata/managed-rule-corpus.json" \
+            "${bootstrap_args[@]}" \
+            --write-attestation "$revalidated" > /dev/null
+          cmp "$revalidated" "$evidence/release-qualification.json"
+          cmp \
+            "$revalidated" \
+            release/wcf-client-macos-universal.pkg.qualification.json
+          python3 - release/wcf-sensor-chrome.zip "$revalidated" <<'PY'
+          import hashlib, json, pathlib, sys, zipfile
+          extension = pathlib.Path(sys.argv[1])
+          qualification = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+          digest = hashlib.sha256(extension.read_bytes()).hexdigest()
+          with zipfile.ZipFile(extension) as bundle:
+              manifest = json.loads(bundle.read("manifest.json"))
+          if (
+              extension.name != qualification.get("extension_filename")
+              or digest != qualification.get("extension_zip_sha256")
+              or manifest.get("manifest_version") != 3
+              or manifest.get("name") != "webcook Sensor"
+              or manifest.get("version") != qualification.get("extension_version")
+              or qualification.get("chrome_extension_full_rule_parity") is not True
+          ):
+              raise SystemExit(
+                  "published extension bytes differ from the native qualification"
+              )
+          PY
+
+      - name: Revalidate exact ad-hoc macOS alpha artifact and evidence
+        if: ${{ needs.qualify-release-candidate.outputs.include_macos == 'true' && vars.APPLE_SIGNING_ENABLED != 'true' }}
+        env:
+          CANDIDATE_RUN_ATTEMPT: ${{ needs.qualify-release-candidate.outputs.candidate_run_attempt }}
+        run: |
+          set -euo pipefail
+          package=release/wcf-client-macos-universal.pkg
+          provenance=release/wcf-client-macos-universal.pkg.provenance.json
+          qualification=release/wcf-client-macos-universal.pkg.qualification.json
+          extension=release/wcf-sensor-chrome.zip
+          validated_provenance="$RUNNER_TEMP/validated-alpha-candidate-provenance.json"
+          revalidated_qualification="$RUNNER_TEMP/revalidated-alpha-qualification.json"
+          extension_version="$(python3 - "$extension" <<'PY'
+          import json, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as bundle:
+              print(json.loads(bundle.read("manifest.json"))["version"])
+          PY
+          )"
+          rm -f "$validated_provenance" "$revalidated_qualification"
+          python3 deployments/macos/validate-alpha-candidate-provenance.py \
+            --provenance "$provenance" \
+            --package "$package" \
+            --expected-run-id "$CANDIDATE_RUN_ID" \
+            --expected-run-attempt "$CANDIDATE_RUN_ATTEMPT" \
+            --expected-source "$CANDIDATE_SHA" \
+            --expected-version "${{ steps.ver.outputs.VER }}" \
+            --write-validated "$validated_provenance" > /dev/null
+          cmp "$validated_provenance" "$provenance"
+          python3 deployments/macos/validate-qualification.py \
+            --evidence-dir artifacts/macos-native-qualification-evidence \
+            --package "$package" \
+            --extension-zip "$extension" \
+            --expected-version "${{ steps.ver.outputs.VER }}" \
+            --expected-extension-version "$extension_version" \
+            --expected-build "$CANDIDATE_SHA" \
+            --source-commit "$CANDIDATE_SHA" \
+            --level native \
+            --write-attestation "$revalidated_qualification" > /dev/null
+          cmp "$revalidated_qualification" "$qualification"
+
+      - name: Write version manifest
+        working-directory: release
+        env:
+          MACOS_RELEASE_ENABLED: ${{ needs.qualify-release-candidate.outputs.include_macos }}
+          APPLE_SIGNING_ENABLED: ${{ vars.APPLE_SIGNING_ENABLED }}
+        run: |
+          python3 - "${{ steps.ver.outputs.VER }}" "$CANDIDATE_SHA" "$RELEASE_DATE" \
+            wcf-sensor-chrome.zip > version.json <<'PY'
+          import datetime, hashlib, json, os, pathlib, sys
+          extension = pathlib.Path(sys.argv[4])
+          try:
+              stable_date = datetime.date.fromisoformat(sys.argv[3]).isoformat()
+          except ValueError as error:
+              raise SystemExit("candidate release date is invalid") from error
+          extension_sha256 = hashlib.sha256(extension.read_bytes()).hexdigest()
+          artifacts = {
+              "wcf-client-windows-amd64.exe": {
+                  "signing": "authenticode_verified",
+                  "native_validation": "upgrade_smoke_passed",
+              },
+              "wcf-client-windows-amd64.msi": {
+                  "signing": "authenticode_verified",
+                  "native_validation": "upgrade_smoke_passed",
+              },
+              "wcf-client-linux-amd64": {
+                  "signing": "unsigned",
+                  "native_validation": "build_smoke_passed",
+              },
+              "wcf-client-linux-arm64": {
+                  "signing": "unsigned",
+                  "native_validation": "build_smoke_passed",
+              },
+              "wcf-client-linux-amd64.deb": {
+                  "signing": "unsigned",
+                  "native_validation": "install_smoke_passed",
+              },
+              "wcf-client-linux-arm64.deb": {
+                  "signing": "unsigned",
+                  "native_validation": "package_smoke_passed",
+              },
+              "wcf-client-linux-amd64.rpm": {
+                  "signing": "unsigned",
+                  "native_validation": "package_smoke_passed",
+              },
+              "wcf-client-linux-arm64.rpm": {
+                  "signing": "unsigned",
+                  "native_validation": "package_smoke_passed",
+              },
+              "wcf-sensor-chrome.zip": {
+                  "signing": "unpublished",
+                  "native_validation": "not_run",
+                  "sha256": extension_sha256,
+              },
+          }
+          if os.environ.get("MACOS_RELEASE_ENABLED") == "true":
+              package = pathlib.Path("wcf-client-macos-universal.pkg")
+              qualification = pathlib.Path(
+                  "wcf-client-macos-universal.pkg.qualification.json"
+              )
+              package_sha256 = hashlib.sha256(package.read_bytes()).hexdigest()
+              qualification_sha256 = hashlib.sha256(
+                  qualification.read_bytes()
+              ).hexdigest()
+              qualification_data = json.loads(
+                  qualification.read_text(encoding="utf-8")
+              )
+              if (
+                  qualification_data.get("extension_filename") != extension.name
+                  or qualification_data.get("extension_zip_sha256") != extension_sha256
+                  or qualification_data.get("chrome_extension_full_rule_parity") is not True
+              ):
+                  raise SystemExit("extension artifact is not bound to macOS qualification")
+              artifacts[extension.name]["native_validation"] = "passed"
+              if os.environ.get("APPLE_SIGNING_ENABLED") == "true":
+                  artifacts[package.name] = {
+                      "signing": "apple_notarized",
+                      "native_validation": "production_e2e_upgrade_passed",
+                      "sha256": package_sha256,
+                      "qualification": {
+                          "filename": qualification.name,
+                          "sha256": qualification_sha256,
+                      },
+                  }
+              else:
+                  provenance = pathlib.Path(
+                      "wcf-client-macos-universal.pkg.provenance.json"
+                  )
+                  provenance_sha256 = hashlib.sha256(
+                      provenance.read_bytes()
+                  ).hexdigest()
+                  provenance_data = json.loads(
+                      provenance.read_text(encoding="utf-8")
+                  )
+                  if (
+                      qualification_data.get("qualification_level") != "native"
+                      or qualification_data.get("package_trust") != "local_adhoc"
+                      or provenance_data.get("package_sha256") != package_sha256
+                      or provenance_data.get("package_trust") != "local_adhoc"
+                      or provenance_data.get("distribution") != "alpha"
+                      or provenance_data.get("notarized") is not False
+                      or provenance_data.get("gatekeeper")
+                          != "manual_override_required"
+                  ):
+                      raise SystemExit("macOS alpha trust metadata is inconsistent")
+                  artifacts[package.name] = {
+                      "signing": "adhoc",
+                      "distribution": "alpha",
+                      "notarized": False,
+                      "gatekeeper": "manual_override_required",
+                      "native_validation": "native_alpha_smoke_passed",
+                      "sha256": package_sha256,
+                      "qualification": {
+                          "filename": qualification.name,
+                          "sha256": qualification_sha256,
+                      },
+                      "provenance": {
+                          "filename": provenance.name,
+                          "sha256": provenance_sha256,
+                      },
+                  }
           print(json.dumps({
-              "schema_version": 3,
+              "schema_version": 4,
               "version": sys.argv[1],
               "tag": "v" + sys.argv[1],
               "commit": sys.argv[2],
               "channel": "evaluation",
               "notes": "See the release notes for details.",
-              "published": datetime.date.today().isoformat(),
-              "artifacts": {
-                  "wcf-client-windows-amd64.exe": {
-                      "signing": "authenticode_verified",
-                      "native_validation": "upgrade_smoke_passed",
-                  },
-                  "wcf-client-windows-amd64.msi": {
-                      "signing": "authenticode_verified",
-                      "native_validation": "upgrade_smoke_passed",
-                  },
-                  "wcf-client-macos-universal": {
-                      "signing": "unsigned",
-                      "native_validation": "not_run",
-                  },
-                  "wcf-client-linux-amd64": {
-                      "signing": "unsigned",
-                      "native_validation": "build_smoke_passed",
-                  },
-                  "wcf-client-linux-arm64": {
-                      "signing": "unsigned",
-                      "native_validation": "build_smoke_passed",
-                  },
-                  "wcf-client-linux-amd64.deb": {
-                      "signing": "unsigned",
-                      "native_validation": "install_smoke_passed",
-                  },
-                  "wcf-client-linux-arm64.deb": {
-                      "signing": "unsigned",
-                      "native_validation": "package_smoke_passed",
-                  },
-                  "wcf-client-linux-amd64.rpm": {
-                      "signing": "unsigned",
-                      "native_validation": "package_smoke_passed",
-                  },
-                  "wcf-client-linux-arm64.rpm": {
-                      "signing": "unsigned",
-                      "native_validation": "package_smoke_passed",
-                  },
-                  "wcf-sensor-chrome.zip": {
-                      "signing": "unpublished",
-                      "native_validation": "not_run",
-                  },
-              },
+              "published": stable_date,
+              "artifacts": artifacts,
           }))
           PY
 
@@ -2450,6 +3927,104 @@ jobs:
         run: |
           sha256sum -- * > checksums.txt
           sha256sum --check checksums.txt
+
+      - name: Revalidate current main and all authorities immediately before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          authority_dir="$(mktemp -d)"
+          trap 'rm -rf "$authority_dir"' EXIT
+          current_main_sha="$(gh api \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          [[ "$CANDIDATE_SHA" == "$current_main_sha" ]] || {
+            echo 'Candidate stopped being current main before publication.' >&2
+            exit 1
+          }
+          tag_ref="$authority_dir/remote-tag-ref.json"
+          gh api \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" \
+            > "$tag_ref"
+          tag_identity="$(python3 - "$tag_ref" "$RELEASE_TAG" <<'PY'
+          import json, re, sys
+
+          with open(sys.argv[1], encoding="utf-8") as source:
+              reference = json.load(source)
+          target = reference.get("object") or {}
+          target_type, target_sha = target.get("type"), target.get("sha")
+          if (
+              reference.get("ref") != "refs/tags/" + sys.argv[2]
+              or target_type not in ("commit", "tag")
+              or not isinstance(target_sha, str)
+              or re.fullmatch(r"[0-9a-f]{40}", target_sha) is None
+          ):
+              raise SystemExit("remote release tag identity is invalid")
+          print(target_type, target_sha)
+          PY
+          )"
+          read -r tag_type tag_sha <<< "$tag_identity"
+          remote_tag_commit="$tag_sha"
+          if [[ "$tag_type" == tag ]]; then
+            tag_object="$authority_dir/remote-tag-object.json"
+            gh api \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "/repos/${GITHUB_REPOSITORY}/git/tags/${tag_sha}" \
+              > "$tag_object"
+            remote_tag_commit="$(python3 - "$tag_object" <<'PY'
+          import json, re, sys
+
+          with open(sys.argv[1], encoding="utf-8") as source:
+              target = (json.load(source).get("object") or {})
+          sha = target.get("sha")
+          if (
+              target.get("type") != "commit"
+              or not isinstance(sha, str)
+              or re.fullmatch(r"[0-9a-f]{40}", sha) is None
+          ):
+              raise SystemExit("remote annotated release tag target is not a commit")
+          print(sha)
+          PY
+            )"
+          fi
+          [[ "$CANDIDATE_SHA" == "$remote_tag_commit" ]] || {
+            echo 'Remote release tag stopped naming the candidate before immutable publication.' >&2
+            exit 1
+          }
+          gh api --paginate --slurp \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            > "$authority_dir/github-releases.json"
+          endpoint="https://${CF_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          r2_args=()
+          if aws s3api get-object --bucket wcf-releases --key latest/version.json \
+              "$authority_dir/r2-latest-version.json" --endpoint-url "$endpoint" \
+              > /dev/null 2> "$authority_dir/r2-error.log"; then
+            r2_args=(--r2-latest "$authority_dir/r2-latest-version.json")
+          elif grep -Eq '\((NoSuchKey|404)\)' "$authority_dir/r2-error.log"; then
+            r2_args=(--r2-latest-absent)
+          else
+            echo 'Cannot re-read authoritative R2 latest state; details are suppressed.' >&2
+            exit 1
+          fi
+          python3 deployments/macos/validate-release-authorities.py \
+            --candidate-tag "$RELEASE_TAG" \
+            --candidate-commit "$CANDIDATE_SHA" \
+            --repo . \
+            --github-releases "$authority_dir/github-releases.json" \
+            "${r2_args[@]}" \
+            --phase publication \
+            --candidate-manifest release/version.json \
+            --release-dir release
 
       - name: Publish immutable release to Cloudflare R2
         env:
@@ -2472,23 +4047,6 @@ jobs:
             fi
           }
 
-          object_exists() {
-            local key="$1"
-            local listing="$verify_dir/listing.json"
-            aws_checked s3api list-objects-v2 \
-              --bucket "$BUCKET" \
-              --prefix "$key" \
-              --max-keys 1000 \
-              --endpoint-url "$ENDPOINT" \
-              --output json > "$listing"
-            python3 - "$listing" "$key" <<'PY'
-          import json, sys
-          with open(sys.argv[1], encoding="utf-8") as source:
-              listing = json.load(source)
-          raise SystemExit(0 if any(item.get("Key") == sys.argv[2] for item in listing.get("Contents", [])) else 1)
-          PY
-          }
-
           verify_object() {
             local file="$1"
             local key="$2"
@@ -2509,15 +4067,24 @@ jobs:
           publish_immutable() {
             local file="$1"
             local key="$2"
-            if object_exists "$key"; then
+            # Conditional create is the write-side authority. A competing or
+            # prior writer can never be overwritten; an idempotent retry is
+            # accepted only after downloading and hashing the existing bytes.
+            if aws s3api put-object \
+                --bucket "$BUCKET" \
+                --key "$key" \
+                --body "$file" \
+                --if-none-match '*' \
+                --endpoint-url "$ENDPOINT" \
+                > /dev/null 2> "$verify_dir/aws-error.log"; then
               verify_object "$file" "$key"
-              echo "Verified existing immutable R2 object: $key"
+              echo "Conditionally created and verified immutable R2 object: $key"
               return
             fi
-            aws_checked s3 cp "$file" "s3://${BUCKET}/${key}" \
-              --endpoint-url "$ENDPOINT" --only-show-errors
+            # Do not infer why the conditional write failed from mutable
+            # listings. Exact existing bytes are the only safe retry state.
             verify_object "$file" "$key"
-            echo "Published and verified immutable R2 object: $key"
+            echo "Verified existing immutable R2 object after conditional-create refusal: $key"
           }
 
           verify_immutable_object_set() {
@@ -2528,12 +4095,15 @@ jobs:
             aws_checked s3api list-objects-v2 \
               --bucket "$BUCKET" \
               --prefix "${TAG}/" \
+              --max-keys 1000 \
               --endpoint-url "$ENDPOINT" \
               --output json > "$listing"
             python3 - "$listing" <<'PY' | LC_ALL=C sort > "$remote"
           import json, sys
           with open(sys.argv[1], encoding="utf-8") as source:
               listing = json.load(source)
+          if listing.get("IsTruncated") is not False:
+              raise SystemExit("R2 immutable tag listing is missing or truncated")
           for item in listing.get("Contents", []):
               print(item.get("Key", ""))
           PY
@@ -2553,9 +4123,11 @@ jobs:
           verify_immutable_object_set
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
+        id: github_release_draft
         env:
           GH_TOKEN: ${{ github.token }}
+          MACOS_RELEASE_ENABLED: ${{ needs.qualify-release-candidate.outputs.include_macos }}
+          APPLE_SIGNING_ENABLED: ${{ vars.APPLE_SIGNING_ENABLED }}
         run: |
           set -euo pipefail
           verify_dir="$(mktemp -d)"
@@ -2564,13 +4136,17 @@ jobs:
           expected_names="$verify_dir/expected-assets.txt"
           remote_names="$verify_dir/remote-assets.txt"
           release_metadata="$verify_dir/release-metadata.json"
-          ownership_marker="<!-- wcf-release-workflow:v1 repo=${GITHUB_REPOSITORY} tag=${GITHUB_REF_NAME} commit=${GITHUB_SHA} -->"
+          ownership_marker="<!-- wcf-release-workflow:v1 repo=${GITHUB_REPOSITORY} tag=${RELEASE_TAG} commit=${CANDIDATE_SHA} candidate_run=${CANDIDATE_RUN_ID} -->"
+          release_notes="$ownership_marker"
+          if [[ "$MACOS_RELEASE_ENABLED" == 'true' && "$APPLE_SIGNING_ENABLED" != 'true' ]]; then
+            release_notes+=$'\n\n> [!WARNING]\n> macOS is an alpha artifact. It is ad-hoc signed, not Apple-notarized, and requires explicit manual Gatekeeper approval. Windows release signing is unchanged.'
+          fi
           find release -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort > "$expected_names"
 
           snapshot_release_assets() {
             local required_set="$1"
             local assets_json="$verify_dir/release-assets.json"
-            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               --json assets > "$assets_json"
             python3 - "$assets_json" "$expected_names" "$remote_names" "$required_set" <<'PY'
           import json, pathlib, sys
@@ -2602,7 +4178,7 @@ jobs:
             if [[ ! -s "$remote_names" ]]; then
               return
             fi
-            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               --dir "$verify_dir/assets"
             while IFS= read -r name; do
               local expected actual
@@ -2621,7 +4197,7 @@ jobs:
           }
 
           validate_owned_draft() {
-            python3 - "$release_metadata" "$GITHUB_REF_NAME" "$ownership_marker" <<'PY'
+            python3 - "$release_metadata" "$RELEASE_TAG" "$ownership_marker" <<'PY'
           import json, sys
 
           metadata_path, expected_tag, ownership_marker = sys.argv[1:]
@@ -2644,7 +4220,7 @@ jobs:
           }
 
           refresh_owned_draft_metadata() {
-            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               --json tagName,name,isDraft,isPrerelease,author,body > "$release_metadata"
             validate_owned_draft
           }
@@ -2654,20 +4230,21 @@ jobs:
             comm -23 "$expected_names" "$remote_names" > "$missing_names"
             while IFS= read -r name; do
               [[ -n "$name" ]] || continue
-              gh release upload "$GITHUB_REF_NAME" "release/$name" \
+              gh release upload "$RELEASE_TAG" "release/$name" \
                 --repo "$GITHUB_REPOSITORY"
             done < "$missing_names"
           }
 
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               --json tagName,name,isDraft,isPrerelease,author,body > "$release_metadata" 2>/dev/null; then
             if [[ "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["isPrerelease"]).lower())' "$release_metadata")" == 'true' ]]; then
-              echo "Existing GitHub release $GITHUB_REF_NAME is a prerelease; refusing to alter it." >&2
+              echo "Existing GitHub release $RELEASE_TAG is a prerelease; refusing to alter it." >&2
               exit 1
             fi
             if [[ "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["isDraft"]).lower())' "$release_metadata")" == 'false' ]]; then
               verify_release_assets
-              echo "Verified existing immutable GitHub release $GITHUB_REF_NAME"
+              echo "Verified existing immutable GitHub release $RELEASE_TAG"
+              echo 'already_public=true' >> "$GITHUB_OUTPUT"
               exit 0
             fi
 
@@ -2677,16 +4254,16 @@ jobs:
             upload_missing_assets
             verify_release_assets
             refresh_owned_draft_metadata
-            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
-            echo "Recovered, verified, and published workflow-owned GitHub draft $GITHUB_REF_NAME"
+            echo 'already_public=false' >> "$GITHUB_OUTPUT"
+            echo "Recovered and verified workflow-owned GitHub draft $RELEASE_TAG"
           else
-            gh release create "$GITHUB_REF_NAME" \
+            gh release create "$RELEASE_TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --verify-tag \
               --draft \
-              --target "$GITHUB_SHA" \
-              --title "$GITHUB_REF_NAME" \
-              --notes "$ownership_marker" \
+              --target "$CANDIDATE_SHA" \
+              --title "$RELEASE_TAG" \
+              --notes "$release_notes" \
               --generate-notes
             refresh_owned_draft_metadata
             snapshot_release_assets subset
@@ -2694,27 +4271,421 @@ jobs:
             upload_missing_assets
             verify_release_assets
             refresh_owned_draft_metadata
-            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+            echo 'already_public=false' >> "$GITHUB_OUTPUT"
+            echo "Created and verified workflow-owned GitHub draft $RELEASE_TAG"
           fi
 
-      - name: Publish verified latest release to Cloudflare R2
+      - name: Revalidate authorities and publish verified GitHub release
+        id: publish_github_release
         env:
+          GH_TOKEN: ${{ github.token }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          RELEASE_ALREADY_PUBLIC: ${{ steps.github_release_draft.outputs.already_public }}
+        run: |
+          set -euo pipefail
+          verify_dir="$(mktemp -d)"
+          trap 'rm -rf "$verify_dir"' EXIT
+          endpoint="https://${CF_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          ownership_marker="<!-- wcf-release-workflow:v1 repo=${GITHUB_REPOSITORY} tag=${RELEASE_TAG} commit=${CANDIDATE_SHA} candidate_run=${CANDIDATE_RUN_ID} -->"
+          published_by_this_run=false
+
+          resolve_remote_tag_commit() {
+            local suffix="$1"
+            local node="$verify_dir/remote-tag-${suffix}-0.json"
+            if ! gh api \
+                -H 'Accept: application/vnd.github+json' \
+                -H 'X-GitHub-Api-Version: 2022-11-28' \
+                "/repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" \
+                > "$node"; then
+              echo 'Cannot re-read the exact remote release tag.' >&2
+              return 1
+            fi
+            local tag_identity tag_type tag_sha
+            if ! tag_identity="$(python3 - "$node" "$RELEASE_TAG" <<'PY'
+          import json, re, sys
+
+          with open(sys.argv[1], encoding="utf-8") as source:
+              reference = json.load(source)
+          target = reference.get("object") or {}
+          target_type, target_sha = target.get("type"), target.get("sha")
+          if (
+              reference.get("ref") != "refs/tags/" + sys.argv[2]
+              or target_type not in ("commit", "tag")
+              or not isinstance(target_sha, str)
+              or re.fullmatch(r"[0-9a-f]{40}", target_sha) is None
+          ):
+              raise SystemExit("remote release tag identity is invalid")
+          print(target_type, target_sha)
+          PY
+            )"; then
+              return 1
+            fi
+            read -r tag_type tag_sha <<< "$tag_identity"
+            local depth
+            for depth in {1..8}; do
+              if [[ "$tag_type" == commit ]]; then
+                printf '%s\n' "$tag_sha"
+                return 0
+              fi
+              [[ "$tag_type" == tag ]] || return 1
+              node="$verify_dir/remote-tag-${suffix}-${depth}.json"
+              if ! gh api \
+                  -H 'Accept: application/vnd.github+json' \
+                  -H 'X-GitHub-Api-Version: 2022-11-28' \
+                  "/repos/${GITHUB_REPOSITORY}/git/tags/${tag_sha}" \
+                  > "$node"; then
+                echo 'Cannot peel the exact remote release tag.' >&2
+                return 1
+              fi
+              if ! tag_identity="$(python3 - "$node" <<'PY'
+          import json, re, sys
+
+          with open(sys.argv[1], encoding="utf-8") as source:
+              target = (json.load(source).get("object") or {})
+          target_type, target_sha = target.get("type"), target.get("sha")
+          if (
+              target_type not in ("commit", "tag")
+              or not isinstance(target_sha, str)
+              or re.fullmatch(r"[0-9a-f]{40}", target_sha) is None
+          ):
+              raise SystemExit("remote annotated tag target is invalid")
+          print(target_type, target_sha)
+          PY
+              )"; then
+                return 1
+              fi
+              read -r tag_type tag_sha <<< "$tag_identity"
+            done
+            echo 'Remote release tag nesting exceeds the validation bound.' >&2
+            return 1
+          }
+
+          snapshot_authorities() {
+            local suffix="$1"
+            local current_main_sha remote_tag_commit
+            if ! current_main_sha="$(gh api \
+                -H 'Accept: application/vnd.github+json' \
+                -H 'X-GitHub-Api-Version: 2022-11-28' \
+                "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"; then
+              echo 'Cannot re-read current main immediately before GitHub publication.' >&2
+              return 1
+            fi
+            [[ "$CANDIDATE_SHA" == "$current_main_sha" ]] || {
+              echo 'Candidate stopped being current main immediately before GitHub publication.' >&2
+              return 1
+            }
+            if ! remote_tag_commit="$(resolve_remote_tag_commit "$suffix")"; then
+              return 1
+            fi
+            [[ "$CANDIDATE_SHA" == "$remote_tag_commit" ]] || {
+              echo 'Remote release tag stopped naming the qualified candidate before GitHub publication.' >&2
+              return 1
+            }
+            if ! gh api --paginate --slurp \
+                -H 'Accept: application/vnd.github+json' \
+                -H 'X-GitHub-Api-Version: 2022-11-28' \
+                "/repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+                > "$verify_dir/github-releases-${suffix}.json"; then
+              echo 'Cannot re-read GitHub release authority immediately before publication.' >&2
+              return 1
+            fi
+            r2_args=()
+            if aws s3api get-object --bucket wcf-releases --key latest/version.json \
+                "$verify_dir/r2-latest-${suffix}.json" --endpoint-url "$endpoint" \
+                > /dev/null 2> "$verify_dir/r2-error-${suffix}.log"; then
+              r2_args=(--r2-latest "$verify_dir/r2-latest-${suffix}.json")
+            elif grep -Eq '\((NoSuchKey|404)\)' "$verify_dir/r2-error-${suffix}.log"; then
+              r2_args=(--r2-latest-absent)
+            else
+              echo 'Cannot re-read authoritative R2 latest state immediately before publication.' >&2
+              return 1
+            fi
+          }
+
+          validate_authorities() {
+            local suffix="$1"
+            python3 deployments/macos/validate-release-authorities.py \
+              --candidate-tag "$RELEASE_TAG" \
+              --candidate-commit "$CANDIDATE_SHA" \
+              --repo . \
+              --github-releases "$verify_dir/github-releases-${suffix}.json" \
+              "${r2_args[@]}" \
+              --phase publication \
+              --candidate-manifest release/version.json \
+              --release-dir release \
+              > "$verify_dir/authority-${suffix}.json"
+          }
+
+          snapshot_release_identity() {
+            gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --json tagName,name,isDraft,isPrerelease,author,body,assets \
+              > "$verify_dir/release-identity.json"
+          }
+
+          validate_release_identity() {
+            local expected_draft="$1"
+            python3 - "$verify_dir/release-identity.json" "$RELEASE_TAG" \
+                "$ownership_marker" "$expected_draft" <<'PY'
+          import json, sys
+
+          metadata_path, expected_tag, ownership_marker, expected_draft = sys.argv[1:]
+          with open(metadata_path, encoding="utf-8") as source:
+              release = json.load(source)
+          author = release.get("author") or {}
+          valid = (
+              release.get("isDraft") is (expected_draft == "true")
+              and release.get("isPrerelease") is False
+              and release.get("tagName") == expected_tag
+              and release.get("name") == expected_tag
+              and author.get("login") == "github-actions[bot]"
+              and ownership_marker in (release.get("body") or "")
+          )
+          if not valid:
+              raise SystemExit(
+                  "GitHub release identity or workflow ownership changed during publication."
+              )
+          PY
+          }
+
+          validate_release_assets() {
+            python3 - "$verify_dir/release-identity.json" release <<'PY'
+          import hashlib, json, pathlib, re, stat, sys
+
+          with open(sys.argv[1], encoding="utf-8") as source:
+              release = json.load(source)
+          release_dir = pathlib.Path(sys.argv[2])
+          if not release_dir.is_dir() or release_dir.is_symlink():
+              raise SystemExit("local release asset directory is unsafe")
+          local = {}
+          for path in release_dir.iterdir():
+              metadata = path.lstat()
+              if (
+                  not stat.S_ISREG(metadata.st_mode)
+                  or path.is_symlink()
+                  or metadata.st_nlink != 1
+                  or path.name in local
+              ):
+                  raise SystemExit("local release asset set is unsafe")
+              digest = hashlib.sha256()
+              with path.open("rb") as stream:
+                  for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                      digest.update(chunk)
+              local[path.name] = (metadata.st_size, digest.hexdigest())
+          assets = release.get("assets")
+          if not isinstance(assets, list):
+              raise SystemExit("GitHub release has no asset authority")
+          remote = {}
+          for asset in assets:
+              if not isinstance(asset, dict):
+                  raise SystemExit("GitHub release asset authority is invalid")
+              name, size, digest = asset.get("name"), asset.get("size"), asset.get("digest")
+              if (
+                  not isinstance(name, str)
+                  or name not in local
+                  or name in remote
+                  or type(size) is not int
+                  or size < 0
+                  or not isinstance(digest, str)
+                  or re.fullmatch(r"sha256:[0-9a-f]{64}", digest) is None
+                  or asset.get("state") != "uploaded"
+              ):
+                  raise SystemExit("GitHub release asset authority is malformed or unexpected")
+              remote[name] = (size, digest.removeprefix("sha256:"))
+          if remote != local:
+              raise SystemExit("GitHub release asset set or digest differs from the candidate")
+          PY
+          }
+
+          validate_source_at_transition() {
+            local current_main_sha remote_tag_commit
+            current_main_sha="$(gh api \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+            remote_tag_commit="$(resolve_remote_tag_commit transition)"
+            [[ "$CANDIDATE_SHA" == "$current_main_sha" && \
+                "$CANDIDATE_SHA" == "$remote_tag_commit" ]] || {
+              echo 'Candidate source authority changed at the GitHub public transition.' >&2
+              return 1
+            }
+          }
+
+          withdraw_owned_public_release() {
+            [[ "$published_by_this_run" == 'true' ]] || return 0
+            if ! snapshot_release_identity || ! validate_release_identity false; then
+              echo 'Authority drift detected, but the public release no longer has the exact workflow-owned identity; refusing to alter it.' >&2
+              return 1
+            fi
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=true
+            echo 'Authority drift detected after publication; returned the workflow-owned GitHub release to draft.' >&2
+          }
+
+          if ! snapshot_authorities pre-public || ! validate_authorities pre-public; then
+            echo 'Final authority validation failed before the GitHub release became public.' >&2
+            exit 1
+          fi
+          snapshot_release_identity
+          if [[ "$RELEASE_ALREADY_PUBLIC" == 'true' ]]; then
+            validate_release_identity false
+            validate_release_assets
+            echo 'published_by_this_run=false' >> "$GITHUB_OUTPUT"
+            echo "Verified existing public GitHub release $RELEASE_TAG after fresh authority validation."
+          else
+            [[ "$RELEASE_ALREADY_PUBLIC" == 'false' ]] || {
+              echo 'GitHub draft preparation did not report a valid publication state.' >&2
+              exit 1
+            }
+            validate_release_identity true
+            validate_release_assets
+            validate_source_at_transition
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+            published_by_this_run=true
+            echo 'published_by_this_run=true' >> "$GITHUB_OUTPUT"
+            echo "Published freshly revalidated GitHub release $RELEASE_TAG."
+          fi
+
+          # Re-read all mutable authorities immediately after the public
+          # transition. If this run made the release public and drift is now
+          # visible, contain it by returning only the exactly owned release to
+          # draft before latest publication can begin.
+          if ! snapshot_release_identity || ! validate_release_identity false || \
+              ! validate_release_assets || \
+              ! snapshot_authorities post-public || ! validate_authorities post-public; then
+            withdraw_owned_public_release || true
+            echo 'Authority drift was detected immediately after GitHub publication; latest was not advanced.' >&2
+            exit 1
+          fi
+
+      - name: Publish verified latest release to Cloudflare R2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          PUBLISHED_BY_THIS_RUN: ${{ steps.publish_github_release.outputs.published_by_this_run }}
         run: |
           set -euo pipefail
           ENDPOINT="https://${CF_ACCOUNT_ID}.r2.cloudflarestorage.com"
           BUCKET="wcf-releases"
           verify_dir="$(mktemp -d)"
           trap 'rm -rf "$verify_dir"' EXIT
+          ownership_marker="<!-- wcf-release-workflow:v1 repo=${GITHUB_REPOSITORY} tag=${RELEASE_TAG} commit=${CANDIDATE_SHA} candidate_run=${CANDIDATE_RUN_ID} -->"
+
+          resolve_remote_tag_commit() {
+            local suffix="$1"
+            local node="$verify_dir/remote-tag-${suffix}-0.json"
+            if ! gh api \
+                -H 'Accept: application/vnd.github+json' \
+                -H 'X-GitHub-Api-Version: 2022-11-28' \
+                "/repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" \
+                > "$node"; then
+              echo 'Cannot re-read the exact remote release tag during latest publication.' >&2
+              return 1
+            fi
+            local tag_identity tag_type tag_sha
+            if ! tag_identity="$(python3 - "$node" "$RELEASE_TAG" <<'PY'
+          import json, re, sys
+
+          with open(sys.argv[1], encoding="utf-8") as source:
+              reference = json.load(source)
+          target = reference.get("object") or {}
+          target_type, target_sha = target.get("type"), target.get("sha")
+          if (
+              reference.get("ref") != "refs/tags/" + sys.argv[2]
+              or target_type not in ("commit", "tag")
+              or not isinstance(target_sha, str)
+              or re.fullmatch(r"[0-9a-f]{40}", target_sha) is None
+          ):
+              raise SystemExit("remote release tag identity is invalid")
+          print(target_type, target_sha)
+          PY
+            )"; then
+              return 1
+            fi
+            read -r tag_type tag_sha <<< "$tag_identity"
+            local depth
+            for depth in {1..8}; do
+              if [[ "$tag_type" == commit ]]; then
+                printf '%s\n' "$tag_sha"
+                return 0
+              fi
+              [[ "$tag_type" == tag ]] || return 1
+              node="$verify_dir/remote-tag-${suffix}-${depth}.json"
+              if ! gh api \
+                  -H 'Accept: application/vnd.github+json' \
+                  -H 'X-GitHub-Api-Version: 2022-11-28' \
+                  "/repos/${GITHUB_REPOSITORY}/git/tags/${tag_sha}" \
+                  > "$node"; then
+                echo 'Cannot peel the exact remote release tag during latest publication.' >&2
+                return 1
+              fi
+              if ! tag_identity="$(python3 - "$node" <<'PY'
+          import json, re, sys
+
+          with open(sys.argv[1], encoding="utf-8") as source:
+              target = (json.load(source).get("object") or {})
+          target_type, target_sha = target.get("type"), target.get("sha")
+          if (
+              target_type not in ("commit", "tag")
+              or not isinstance(target_sha, str)
+              or re.fullmatch(r"[0-9a-f]{40}", target_sha) is None
+          ):
+              raise SystemExit("remote annotated tag target is invalid")
+          print(target_type, target_sha)
+          PY
+              )"; then
+                return 1
+              fi
+              read -r tag_type tag_sha <<< "$tag_identity"
+            done
+            echo 'Remote release tag nesting exceeds the validation bound.' >&2
+            return 1
+          }
 
           aws_checked() {
             if ! aws "$@" 2> "$verify_dir/aws-error.log"; then
               echo 'Cloudflare R2 operation failed; endpoint and credential details are suppressed.' >&2
-              exit 1
+              return 1
             fi
+          }
+
+          validate_owned_public_release() {
+            python3 - "$verify_dir/release-identity.json" "$RELEASE_TAG" \
+                "$ownership_marker" <<'PY'
+          import json, sys
+
+          metadata_path, expected_tag, ownership_marker = sys.argv[1:]
+          with open(metadata_path, encoding="utf-8") as source:
+              release = json.load(source)
+          author = release.get("author") or {}
+          valid = (
+              release.get("isDraft") is False
+              and release.get("isPrerelease") is False
+              and release.get("tagName") == expected_tag
+              and release.get("name") == expected_tag
+              and author.get("login") == "github-actions[bot]"
+              and ownership_marker in (release.get("body") or "")
+          )
+          if not valid:
+              raise SystemExit("public release is no longer exactly workflow-owned")
+          PY
+          }
+
+          withdraw_owned_public_release() {
+            [[ "$PUBLISHED_BY_THIS_RUN" == 'true' ]] || return 0
+            if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+                --json tagName,name,isDraft,isPrerelease,author,body \
+                > "$verify_dir/release-identity.json" || \
+                ! validate_owned_public_release; then
+              echo 'Drift was detected, but the public release no longer has the exact workflow-owned identity; refusing to alter it.' >&2
+              return 1
+            fi
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=true
+            echo 'Returned the workflow-owned GitHub release to draft after authority drift.' >&2
           }
 
           publish_latest() {
@@ -2723,23 +4694,251 @@ jobs:
             local downloaded
             downloaded="$verify_dir/$(basename "$file")"
             aws_checked s3 cp "$file" "s3://${BUCKET}/${key}" \
-              --endpoint-url "$ENDPOINT" --only-show-errors
+              --endpoint-url "$ENDPOINT" --only-show-errors || return 1
             aws_checked s3 cp "s3://${BUCKET}/${key}" "$downloaded" \
-              --endpoint-url "$ENDPOINT" --only-show-errors
+              --endpoint-url "$ENDPOINT" --only-show-errors || return 1
             local expected actual
             expected="$(sha256sum -- "$file" | cut -d' ' -f1)"
             actual="$(sha256sum -- "$downloaded" | cut -d' ' -f1)"
             if [[ "$actual" != "$expected" ]]; then
               echo "R2 latest object checksum mismatch for $key: expected $expected, got $actual" >&2
-              exit 1
+              return 1
             fi
           }
 
+          snapshot_authorities() {
+            local suffix="$1"
+            if ! gh api --paginate --slurp \
+                -H 'Accept: application/vnd.github+json' \
+                -H 'X-GitHub-Api-Version: 2022-11-28' \
+                "/repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+                > "$verify_dir/github-releases-${suffix}.json"; then
+              echo 'Cannot snapshot GitHub release authority during latest publication.' >&2
+              return 1
+            fi
+            marker_etag=''
+            if aws s3api get-object \
+                --bucket "$BUCKET" \
+                --key latest/version.json \
+                "$verify_dir/r2-latest-${suffix}.json" \
+                --endpoint-url "$ENDPOINT" \
+                --output json \
+                > "$verify_dir/r2-get-${suffix}.json" \
+                2> "$verify_dir/r2-error-${suffix}.log"; then
+              if ! marker_etag="$(python3 - "$verify_dir/r2-get-${suffix}.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as source:
+              value = json.load(source).get("ETag")
+          if not isinstance(value, str) or not value:
+              raise SystemExit("R2 get-object did not return an ETag")
+          print(value)
+          PY
+              )"; then
+                echo 'Cannot parse the authoritative R2 latest ETag.' >&2
+                return 1
+              fi
+              r2_args=(--r2-latest "$verify_dir/r2-latest-${suffix}.json")
+            elif grep -Eq '\((NoSuchKey|404)\)' "$verify_dir/r2-error-${suffix}.log"; then
+              r2_args=(--r2-latest-absent)
+            else
+              echo 'Cannot snapshot authoritative R2 latest state; details are suppressed.' >&2
+              return 1
+            fi
+          }
+
+          validate_authorities() {
+            local suffix="$1"
+            local current_main_sha remote_tag_commit
+            if ! current_main_sha="$(gh api \
+                -H 'Accept: application/vnd.github+json' \
+                -H 'X-GitHub-Api-Version: 2022-11-28' \
+                "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"; then
+              echo 'Cannot re-read current main during latest publication.' >&2
+              return 1
+            fi
+            [[ "$CANDIDATE_SHA" == "$current_main_sha" ]] || {
+              echo 'Candidate stopped being current main before latest publication.' >&2
+              return 1
+            }
+            if ! remote_tag_commit="$(resolve_remote_tag_commit "$suffix")"; then
+              return 1
+            fi
+            [[ "$CANDIDATE_SHA" == "$remote_tag_commit" ]] || {
+              echo 'Remote release tag stopped naming the qualified candidate before latest publication.' >&2
+              return 1
+            }
+            python3 deployments/macos/validate-release-authorities.py \
+              --candidate-tag "$RELEASE_TAG" \
+              --candidate-commit "$CANDIDATE_SHA" \
+              --repo . \
+              --github-releases "$verify_dir/github-releases-${suffix}.json" \
+              "${r2_args[@]}" \
+              --phase publication \
+              --candidate-manifest release/version.json \
+              --release-dir release \
+              > "$verify_dir/authority-${suffix}.json"
+          }
+
+          validate_source_at_cas() {
+            local current_main_sha remote_tag_commit
+            current_main_sha="$(gh api \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+            remote_tag_commit="$(resolve_remote_tag_commit cas-transition)"
+            [[ "$CANDIDATE_SHA" == "$current_main_sha" && \
+                "$CANDIDATE_SHA" == "$remote_tag_commit" ]] || {
+              echo 'Candidate source authority changed at the R2 latest commit transition.' >&2
+              return 1
+            }
+          }
+
+          verify_all_latest() {
+            for file in release/*; do
+              verify_file="$file"
+              verify_key="latest/$(basename "$file")"
+              downloaded="$verify_dir/verify-$(basename "$file")"
+              rm -f "$downloaded"
+              aws_checked s3 cp "s3://${BUCKET}/${verify_key}" "$downloaded" \
+                --endpoint-url "$ENDPOINT" --only-show-errors || return 1
+              expected="$(sha256sum -- "$verify_file" | cut -d' ' -f1)"
+              actual="$(sha256sum -- "$downloaded" | cut -d' ' -f1)"
+              [[ "$actual" == "$expected" ]] || {
+                echo "R2 latest object checksum mismatch for $verify_key: expected $expected, got $actual" >&2
+                return 1
+              }
+            done
+          }
+
+          if ! snapshot_authorities before || ! validate_authorities before; then
+            withdraw_owned_public_release || true
+            echo 'Authority drift was detected before latest staging; latest was not advanced.' >&2
+            exit 1
+          fi
+          latest_state="$(python3 - "$verify_dir/authority-before.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as source:
+              print(json.load(source)["r2_latest_state"])
+          PY
+          )"
+          if [[ "$latest_state" == 'equal' ]]; then
+            if ! verify_all_latest; then
+              withdraw_owned_public_release || true
+              echo 'Existing latest bytes failed exact verification.' >&2
+              exit 1
+            fi
+            if ! snapshot_authorities idempotent-final || \
+                ! validate_authorities idempotent-final; then
+              withdraw_owned_public_release || true
+              echo 'Authority drift was detected while verifying an idempotent latest publication.' >&2
+              exit 1
+            fi
+            idempotent_state="$(python3 - "$verify_dir/authority-idempotent-final.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as source:
+              print(json.load(source)["r2_latest_state"])
+          PY
+            )"
+            [[ "$idempotent_state" == 'equal' ]] || {
+              withdraw_owned_public_release || true
+              echo 'R2 latest stopped naming the exact candidate during idempotent verification.' >&2
+              exit 1
+            }
+            echo 'Verified byte-identical idempotent latest publication; no latest object was rewritten.'
+            exit 0
+          fi
+
           # version.json is the latest-prefix commit marker. Publish and verify
-          # every artifact and checksum first, then advance the visible version.
+          # every artifact and checksum first under global workflow
+          # serialization, then compare authorities again and CAS the marker.
           for file in release/*; do
             name=$(basename "$file")
-            [[ "$name" == version.json ]] && continue
+            [[ "$name" == version.json || "$name" == checksums.txt ]] && continue
             publish_latest "$file" "latest/${name}"
           done
-          publish_latest release/version.json 'latest/version.json'
+          previous_etag="$marker_etag"
+          if ! snapshot_authorities commit || ! validate_authorities commit; then
+            withdraw_owned_public_release || true
+            echo 'Authority drift was detected after latest payload staging; the commit marker was not advanced.' >&2
+            exit 1
+          fi
+          current_state="$(python3 - "$verify_dir/authority-commit.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as source:
+              print(json.load(source)["r2_latest_state"])
+          PY
+          )"
+          [[ "$current_state" != 'equal' ]] || {
+            echo 'R2 latest changed to this candidate during publication; refusing an ambiguous commit.' >&2
+            withdraw_owned_public_release || true
+            exit 1
+          }
+          [[ "$marker_etag" == "$previous_etag" ]] || {
+            echo 'R2 latest marker changed while payloads were staged; refusing to advance it.' >&2
+            withdraw_owned_public_release || true
+            exit 1
+          }
+          marker_condition=()
+          if [[ -n "$previous_etag" ]]; then
+            marker_condition=(--if-match "$previous_etag")
+          else
+            marker_condition=(--if-none-match '*')
+          fi
+          # Keep the old marker/checksum pair valid while large payloads and
+          # authority checks run. The new checksum set is the final payload
+          # immediately before the marker compare-and-swap.
+          publish_latest release/checksums.txt latest/checksums.txt
+
+          # This is the final mutable-authority snapshot before the R2 commit
+          # marker CAS. The GitHub release must still be exact and public, main
+          # must still name this candidate, and the marker ETag must be the one
+          # observed before staging.
+          if ! snapshot_authorities pre-cas || ! validate_authorities pre-cas; then
+            withdraw_owned_public_release || true
+            echo 'Authority drift was detected immediately before the latest CAS; the commit marker was not advanced.' >&2
+            exit 1
+          fi
+          pre_cas_state="$(python3 - "$verify_dir/authority-pre-cas.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as source:
+              print(json.load(source)["r2_latest_state"])
+          PY
+          )"
+          [[ "$pre_cas_state" != 'equal' ]] || {
+            echo 'R2 latest changed to this candidate immediately before the CAS; refusing an ambiguous commit.' >&2
+            withdraw_owned_public_release || true
+            exit 1
+          }
+          [[ "$marker_etag" == "$previous_etag" ]] || {
+            echo 'R2 latest marker changed immediately before the CAS; refusing to advance it.' >&2
+            withdraw_owned_public_release || true
+            exit 1
+          }
+          if ! validate_source_at_cas; then
+            withdraw_owned_public_release || true
+            echo 'Candidate source authority drifted immediately before the latest CAS.' >&2
+            exit 1
+          fi
+          if ! aws s3api put-object \
+              --bucket "$BUCKET" \
+              --key latest/version.json \
+              --body release/version.json \
+              "${marker_condition[@]}" \
+              --endpoint-url "$ENDPOINT" \
+              > /dev/null 2> "$verify_dir/latest-marker-error.log"; then
+            echo 'R2 latest marker compare-and-swap failed; staged payloads are not committed.' >&2
+            withdraw_owned_public_release || true
+            exit 1
+          fi
+
+          if ! verify_all_latest; then
+            withdraw_owned_public_release || true
+            echo 'Latest CAS completed, but the committed payload set failed exact verification.' >&2
+            exit 1
+          fi
+          if ! snapshot_authorities post-cas || ! validate_authorities post-cas; then
+            withdraw_owned_public_release || true
+            echo 'Authority drift was detected immediately after the latest CAS. The workflow-owned GitHub release was contained when safe; the R2 marker requires operator reconciliation.' >&2
+            exit 1
+          fi
+          echo 'Published and verified latest payloads with version.json as the CAS commit marker.'

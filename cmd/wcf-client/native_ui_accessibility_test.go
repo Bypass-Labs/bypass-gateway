@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -62,6 +63,40 @@ func TestNativeSetupAndDashboardControlsAreKeyboardAndLabelAccessible(t *testing
 	}
 }
 
+func TestNativeSetupAndDashboardUseWebCookConsoleBrandContract(t *testing.T) {
+	for name, source := range map[string]string{
+		"setup":     string(setupHTML),
+		"dashboard": string(dashboardHTML),
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, required := range []string{
+				`<link rel="icon" type="image/svg+xml" href="/webcook-shield-white.svg">`,
+				`src="/webcook-shield.svg"`,
+				`WebCook Client`,
+				`localStorage.getItem('webcook-client-theme')`,
+				`localStorage.setItem(CLIENT_THEME_STORAGE_KEY, next)`,
+				`data-theme-toggle`,
+				`function toggleClientTheme()`,
+				`--bg: #f5f7f6`,
+				`--text: #0e1420`,
+				`--accent: #007a49`,
+				`"Space Grotesk"`,
+				`"IBM Plex Sans"`,
+				`#12e993`,
+				`#ff4d63`,
+				`@media (prefers-reduced-motion: reduce)`,
+			} {
+				if !strings.Contains(source, required) {
+					t.Errorf("native %s brand contract is missing %q", name, required)
+				}
+			}
+			if strings.Contains(source, "WebCook Firewall") {
+				t.Errorf("native %s still exposes the retired endpoint product name", name)
+			}
+		})
+	}
+}
+
 func TestNativeEnrollmentFeedbackUsesLiveRegionsAndBusyState(t *testing.T) {
 	for name, source := range map[string]string{
 		"setup":     string(setupHTML),
@@ -117,18 +152,18 @@ func TestNativeEnrollmentFeedbackUsesLiveRegionsAndBusyState(t *testing.T) {
 	}
 }
 
-func TestNativeRecentRequestsDefaultsToAIActivityAndKeepsPolicyEvidenceAvailable(t *testing.T) {
+func TestNativeRecentRequestsDefaultsToAllCapturedActivityAndKeepsAIFiltersAvailable(t *testing.T) {
 	dashboard := string(dashboardHTML)
-	aiTraffic := `<option value="ai" selected>AI Traffic</option>`
+	aiTraffic := `<option value="ai">AI requests</option>`
 	conversations := `<option value="conversations">Conversations</option>`
-	allRecorded := `<option value="">All recorded activity</option>`
+	allRecorded := `<option value="" selected>All captured</option>`
 	if !strings.Contains(dashboard, aiTraffic) || !strings.Contains(dashboard, allRecorded) ||
 		strings.Index(dashboard, aiTraffic) > strings.Index(dashboard, conversations) {
-		t.Fatal("Recent AI Activity does not default to AI Traffic")
+		t.Fatal("Recent Activity does not retain AI filters while defaulting to all captured traffic")
 	}
 	for _, required := range []string{
 		`filtered.length + ' of ' + allRequests.length + ' requests'`,
-		`No AI or policy activity has been recorded yet.`,
+		`No activity has been recorded yet.`,
 		`No AI requests match the current filters.`,
 		`No requests match the current filters.`,
 		`Could not load recent requests.`,
@@ -138,8 +173,8 @@ func TestNativeRecentRequestsDefaultsToAIActivityAndKeepsPolicyEvidenceAvailable
 		`<b>Budget decision:</b>`,
 		`.badge-pending`,
 		`<option>pending</option>`,
-		`var totalAI = typeof s.stats.ai_requests === 'number' ? s.stats.ai_requests : 0`,
-		`document.getElementById('sAIReqs').textContent = totalAI`,
+		`var totalRecorded = typeof s.stats.recorded_requests === 'number' ? s.stats.recorded_requests : 0`,
+		`document.getElementById('sRecordedReqs').textContent = totalRecorded`,
 		`id="policySyncBand"`,
 		`'Policy version: ' + s.policy_version`,
 		`'Bundle version: ' + s.bundle_version`,
@@ -152,6 +187,78 @@ func TestNativeRecentRequestsDefaultsToAIActivityAndKeepsPolicyEvidenceAvailable
 	} {
 		if !strings.Contains(dashboard, required) {
 			t.Errorf("Recent Requests visibility contract is missing %q", required)
+		}
+	}
+}
+
+func TestNativeDashboardActivityTimelineSupportsValuesAndDrillDown(t *testing.T) {
+	dashboard := string(dashboardHTML)
+	for _, required := range []string{
+		`role="group" aria-label="Captured request activity by hour"`,
+		`Hover for volume. Select an hour to inspect its captured requests.`,
+		`<button type="button" class="' + cls + '"`,
+		`aria-pressed="' + String(selected) + '"'`,
+		`class="timeline-tooltip"`,
+		`b.count + ' captured request'`,
+		`onclick="selectTimelineBucket(this.dataset.hour)"`,
+		`function requestMatchesSelectedHour(entry)`,
+		`if (!requestMatchesSelectedHour(e)) return false`,
+		`id="activityFilterChips" aria-live="polite"`,
+		`id="clearActivityFilters"`,
+		`function resetActivityFilters()`,
+		`role="search" aria-label="Filter captured activity"`,
+		`class="provider-card"`,
+		`function renderLogPayload(label, raw, limit, detail)`,
+		`class="payload-panel"`,
+		`class="payload-kind"`,
+		`class="structured-log-value"`,
+		`setStatusPill(tlsBadge, 'success', 'Active')`,
+	} {
+		if !strings.Contains(dashboard, required) {
+			t.Errorf("interactive activity contract is missing %q", required)
+		}
+	}
+	for _, id := range []string{
+		"reqSearch", "filterTraffic", "sortBy", "filterProvider", "filterMethod", "filterStatus", "filterAction",
+	} {
+		if !strings.Contains(dashboard, `<label for="`+id+`">`) {
+			t.Errorf("structured activity filter %q has no visible label", id)
+		}
+	}
+	if strings.Contains(dashboard, `class="provider-icon"`) {
+		t.Error("provider activity tiles still render redundant letter icons")
+	}
+}
+
+func TestEndpointPackagePresentationUsesWebCookClientName(t *testing.T) {
+	for name, path := range map[string]string{
+		"Windows installer": "../../deployments/msi/wcf-client.wxs",
+		"Linux launcher":    "../../deployments/linux/wcf-client.desktop",
+		"Linux DEB":         "../../deployments/linux/debian/control.in",
+		"Linux RPM":         "../../deployments/linux/wcf-client.spec",
+	} {
+		source, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s presentation: %v", name, err)
+		}
+		if !strings.Contains(string(source), "WebCook Client") {
+			t.Errorf("%s does not use the WebCook Client product name", name)
+		}
+		if strings.Contains(string(source), "WebCook Firewall") {
+			t.Errorf("%s still exposes the retired endpoint product name", name)
+		}
+	}
+
+	plist, err := os.ReadFile("../../deployments/macos/WebCook Firewall-Info.plist")
+	if err != nil {
+		t.Fatalf("read macOS launcher presentation: %v", err)
+	}
+	for _, required := range []string{
+		"<key>CFBundleDisplayName</key>\n  <string>WebCook Client</string>",
+		"<key>CFBundleName</key>\n  <string>WebCook Client</string>",
+	} {
+		if !strings.Contains(string(plist), required) {
+			t.Errorf("macOS launcher presentation is missing %q", required)
 		}
 	}
 }

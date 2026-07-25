@@ -276,3 +276,212 @@ Files: `cmd/aifw-demo/webdemo/docs.html`, `cmd/aifw-demo/webdemo/ru/docs.html`,
 - [v] Recompose the existing documentation for phones without changing content, destinations, callout meaning, locale parity, or desktop composition.
 - [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1 across four locale/viewport combinations, controls 112/112, presentation 9/9, unit 141/141, and the complete Go demo package passed.
 - [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; then begin—not skip—the requested quiet-window monitoring gate.
+
+## macOS desktop client Windows-parity and production qualification (in progress)
+
+Files:
+- `"deployments/macos/WebCook Firewall-Info.plist"`
+- `Makefile`
+- `README.md`
+- `cmd/aifw-demo/download_metadata.go`
+- `cmd/aifw-demo/download_metadata_test.go`
+- `cmd/aifw-demo/release_workflow_test.go`
+- `cmd/aifw-demo/server.go`
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/docs.html`
+- `cmd/aifw-demo/webdemo/get-started.html`
+- `cmd/aifw-demo/webdemo/ru/get-started.html`
+- `cmd/aifw-demo/webdemo/test/download-onboarding.spec.ts`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`
+- `cmd/aifw-demo/webdemo/test/presentation.spec.ts`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-business-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-compliance-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-engineering-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-overview-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-security-darwin.png`
+- `cmd/enrollment-smoke-gateway/main.go`
+- `cmd/enrollment-smoke-gateway/main_test.go`
+- `cmd/evidence-proof-verifier/main.go`
+- `cmd/evidence-proof-verifier/main_test.go`
+- `cmd/sensor-evidence-verifier/main.go`
+- `cmd/sensor-evidence-verifier/main_test.go`
+- `cmd/wcf-client/auth.go`
+- `cmd/wcf-client/background_service_darwin.go`
+- `cmd/wcf-client/background_service_other.go`
+- `cmd/wcf-client/config.go`
+- `cmd/wcf-client/config_concurrency_test.go`
+- `cmd/wcf-client/darwin_install_transaction.go`
+- `cmd/wcf-client/darwin_install_transaction_test.go`
+- `cmd/wcf-client/darwin_managed_preferences_broker_test.go`
+- `cmd/wcf-client/darwin_routing_broker_auth.go`
+- `cmd/wcf-client/darwin_routing_broker_auth_test.go`
+- `cmd/wcf-client/darwin_routing_broker_client.go`
+- `cmd/wcf-client/darwin_routing_broker_daemon.go`
+- `cmd/wcf-client/darwin_routing_broker_journal.go`
+- `cmd/wcf-client/darwin_routing_broker_journal_test.go`
+- `cmd/wcf-client/darwin_routing_broker_pac.go`
+- `cmd/wcf-client/darwin_routing_broker_pac_test.go`
+- `cmd/wcf-client/darwin_routing_broker_protocol.go`
+- `cmd/wcf-client/darwin_routing_broker_protocol_test.go`
+- `cmd/wcf-client/darwin_routing_broker_server.go`
+- `cmd/wcf-client/darwin_routing_broker_server_test.go`
+- `cmd/wcf-client/darwin_routing_broker_syscall_amd64.s`
+- `cmd/wcf-client/darwin_routing_broker_syscall_arm64.s`
+- `cmd/wcf-client/darwin_routing_env_watchdog.go`
+- `cmd/wcf-client/darwin_routing_env_watchdog_test.go`
+- `cmd/wcf-client/darwin_routing_integration.go`
+- `cmd/wcf-client/darwin_routing_integration_test.go`
+- `cmd/wcf-client/darwin_routing_modes.go`
+- `cmd/wcf-client/darwin_routing_modes_other.go`
+- `cmd/wcf-client/dashboard.go`
+- `cmd/wcf-client/dashboard.html`
+- `cmd/wcf-client/dashboard_routing_transaction_test.go`
+- `cmd/wcf-client/dashboard_security_test.go`
+- `cmd/wcf-client/device_darwin.go`
+- `cmd/wcf-client/enforce.go`
+- `cmd/wcf-client/enforcer_lifecycle_test.go`
+- `cmd/wcf-client/main.go`
+- `cmd/wcf-client/managed_preferences_darwin.go`
+- `cmd/wcf-client/managed_preferences_darwin_test.go`
+- `cmd/wcf-client/policy_bundle.go`
+- `cmd/wcf-client/policy_bundle_test.go`
+- `cmd/wcf-client/policy_bundle_wire_test.go`
+- `cmd/wcf-client/proxy.go`
+- `cmd/wcf-client/proxy_upgrade_test.go`
+- `cmd/wcf-client/proxy_websocket.go`
+- `cmd/wcf-client/proxyenv_darwin.go`
+- `cmd/wcf-client/proxyenv_darwin_ownership.go`
+- `cmd/wcf-client/proxyenv_darwin_test.go`
+- `cmd/wcf-client/proxyenv_policy_other.go`
+- `cmd/wcf-client/routing_lifecycle.go`
+- `cmd/wcf-client/service_darwin.go`
+- `cmd/wcf-client/service_darwin_test.go`
+- `cmd/wcf-client/startup_logging_test.go`
+- `cmd/wcf-client/startup_routing.go`
+- `cmd/wcf-client/startup_routing_test.go`
+- `cmd/wcf-client/startup_trust_bootstrap_darwin_test.go`
+- `cmd/wcf-client/truststore_darwin.go`
+- `cmd/wcf-client/truststore_darwin_test.go`
+- `cmd/wcf-client/truststore_identity_darwin.go`
+- `cmd/wcf-client/update.go`
+- `cmd/wcf-client/update_test.go`
+- `deployments/macos/README.md`
+- `deployments/macos/aggregate-qualification.py`
+- `deployments/macos/ai.webcook.wcf-client.routing-broker.plist`
+- `deployments/macos/build-package.sh`
+- `deployments/macos/derive-package-version.sh`
+- `deployments/macos/macos-support-matrix.json`
+- `deployments/macos/postinstall`
+- `deployments/macos/postinstall-policy`
+- `deployments/macos/preinstall`
+- `deployments/macos/prior-release-bootstrap.json`
+- `deployments/macos/qa-authority-pins.json`
+- `deployments/macos/qualification-evidence-v3.md`
+- `deployments/macos/test-app-launcher.sh`
+- `deployments/macos/test-derive-package-version.sh`
+- `deployments/macos/test-install-latest-resolution.sh`
+- `deployments/macos/test-install-team-pinning.sh`
+- `deployments/macos/test-install-transaction.sh`
+- `deployments/macos/test-pkgutil-receipt-contract.sh`
+- `deployments/macos/test-postinstall-lifecycle.sh`
+- `deployments/macos/test-postinstall-policy.sh`
+- `deployments/macos/test-smoke-cleanup-recovery.sh`
+- `deployments/macos/test-smoke-pristine-refusal.sh`
+- `deployments/macos/test-smoke-safety-contract.py`
+- `deployments/macos/test-uninstall-retry.sh`
+- `deployments/macos/test_aggregate_qualification.py`
+- `deployments/macos/test_validate_candidate_provenance.py`
+- `deployments/macos/test_validate_prior_release_bootstrap.py`
+- `deployments/macos/test_validate_qualification.py`
+- `deployments/macos/test_validate_release_authorities.py`
+- `deployments/macos/uninstall.sh`
+- `deployments/macos/validate-candidate-provenance.py`
+- `deployments/macos/validate-prior-release-bootstrap.py`
+- `deployments/macos/validate-qualification.py`
+- `deployments/macos/validate-release-authorities.py`
+- `deployments/macos/wcf-app-launcher-test-target.c`
+- `deployments/macos/wcf-app-launcher.m`
+- `deployments/macos/wcf-routing-mutator.m`
+- `docs/desktop-enforcement-runtime.md`
+- `docs/linux-client.md`
+- `docs/macos-client-qa-handoff.md`
+- `docs/macos-client.md`
+- `docs/macos-production-desktop-evidence.md`
+- `docs/macos-production-extension-evidence.md`
+- `docs/presentation-readiness-2026-07-09.md`
+- `extension/test/policy-enforcement.test.mjs`
+- `.github/workflows/release.yml`
+- `internal/detection/detector_test.go`
+- `internal/detection/rules/builtin/testdata/managed-rule-corpus.json`
+- `scripts/install.sh`
+- `scripts/qa/linux-client-fedora-smoke.sh`
+- `scripts/qa/linux-client-policy-phases.py`
+- `scripts/qa/linux-client-role-routing-phases.py`
+- `scripts/qa/linux-client-smoke.sh`
+- `scripts/qa/linux-client-traffic.py`
+- `scripts/qa/linux-extension-cdp.py`
+- `scripts/qa/linux-extension-native-smoke.sh`
+- `scripts/qa/linux-fake-ai-upstream.py`
+- `scripts/qa/macos-chrome-extension-install.py`
+- `scripts/qa/macos-chrome-profiles.py`
+- `scripts/qa/macos-client-smoke.sh`
+- `scripts/qa/macos-dashboard-enrollment.py`
+- `scripts/qa/macos-hosts-owned-block.py`
+- `scripts/qa/macos-production-desktop-evidence.py`
+- `scripts/qa/macos-production-extension-evidence.py`
+- `scripts/qa/macos-proxy-env-probe.py`
+- `scripts/qa/macos-root-source-stage.py`
+- `scripts/qa/macos-routing-watchdog.py`
+- `scripts/qa/macos-safari-webdriver.py`
+- `scripts/qa/test_linux_client_traffic.py`
+- `scripts/qa/test_linux_extension_cdp.py`
+- `scripts/qa/test_linux_fake_ai_upstream.py`
+- `scripts/qa/test_linux_fedora_harness.py`
+- `scripts/qa/test_macos_chrome_extension_install.py`
+- `scripts/qa/test_macos_hosts_owned_block.py`
+- `scripts/qa/test_macos_production_desktop_evidence.py`
+- `scripts/qa/test_macos_production_extension_evidence.py`
+- `scripts/qa/test_macos_routing_watchdog.py`
+- `scripts/qa/test_macos_safari_webdriver.py`
+- `scripts/qa/verify-macos-routing-watchdog.py`
+- `tasks/todo.md`
+
+- [v] Recover the isolated `fix/macos-parity-prod-qa` branch, preserve the original dirty checkout, and re-establish the focused macOS client baseline (`go test -count=1 ./cmd/wcf-client`).
+- [v] Fix the release-order contradiction so an immutable signed candidate can undergo production QA before a non-forced exact-commit promotion to `main`; retain exact-current-main checks for protected qualification and publication.
+- [v] Make the five workspace screenshot checks independent of the optional tool database while retaining DB-backed functional coverage; the PostgreSQL-backed visual subset now passes 5/5 without changing baselines.
+- [v] Remove a time-sensitive modal-close height assertion that raced Rules hydration while retaining the real position, width, and scroll invariants; the four-viewport check passed three consecutive DB-backed runs.
+- [v] Run the complete PostgreSQL-backed browser release suite: 193/193 applicable tests passed, with exactly five installed-product cases reserved for the native harness.
+- [v] Reproduce and fix the native harness clearing its committed-source staging helper before first use; the new safety regression, 74 deployment tests, shell syntax, and pristine-refusal contract pass.
+- [ ] Resolve only confirmed macOS service, routing, trust, package, evidence, and release-safety defects with regression coverage.
+- [ ] Build the exact universal, release-shaped package and qualify local install/enrollment, routing and trust, policy/rule enforcement, Chrome/Safari/app traffic, Activity, restart/offline/update, and pristine uninstall without routing OpenAI traffic.
+- [ ] Run production QA only with a dedicated QA identity/organization, reviewed evidence authorities, controlled upstream, and a package whose exact bytes already passed local qualification.
+- [ ] Run the complete pinned-toolchain, web, extension, packaging, native-matrix, evidence, CI, signing/notarization, and guarded-publication gates.
+- [ ] Stage explicit paths only, split reviewable commits, push the named branch, and merge/release only after every preceding gate is proven.
+
+## GitHub issue #61 — durable Fleet Activity across gateway replicas
+
+Files:
+- `cmd/aifw-demo/fleet.go`
+- `cmd/aifw-demo/fleet_seed.go`
+- `cmd/aifw-demo/fleet_tenant_test.go`
+- `cmd/aifw-demo/fleet_usage_integration_test.go`
+- `cmd/aifw-demo/refresh_store_integration_test.go`
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`
+- `cmd/aifw-demo/wiring.go`
+- `internal/store/migrate/sql/0040_fleet_activity_events.sql`
+- `internal/store/migrate/versionpin.go`
+- `internal/store/migrate/versionpin_test.go`
+- `tasks/todo.md`
+- `tasks/lessons.md`
+
+- [v] Reproduce QA's successful-flush/empty-Activity split at the storage boundary: PostgreSQL persisted receipts and counters, but Activity remained in one process-local slice.
+- [v] Add a tenant-scoped durable Activity migration and make accepted usage, evidence, counters, and Activity commit atomically.
+- [v] Make reads shared across replicas, retain exactly the newest 1,000 events per tenant, and preserve explicit errors instead of presenting database failure as empty Activity.
+- [v] Keep demo seed Activity durable and idempotent under PostgreSQL without changing device counters or receipts.
+- [v] Prove cross-replica/restart reads, pre-migration receipt backfill, tenant isolation, filtering, seeding, retention, conflict rejection, and migration down/up against PostgreSQL 16.
+- [v] Run the complete Go race/unit suite and applicable web, architecture, security, vulnerability, workflow, PostgreSQL, and browser release checks — Go race green, 144/144 web unit, 196/196 applicable full browser plus 11/11 focused Activity, all clean-database integration packages green, and pinned-toolchain vulnerability scan clean.
+- [v] Review and commit one focused fix, push the branch, open PR #91, and synchronize #61 as `WIP` + `Pending PR` with exact commit and validation evidence.
+- [ ] Drive protected CI and review to merge, then publish the next qualified release without letting optional macOS alpha block Windows/Linux/extension artifacts.
+- [ ] Wait for the QA watcher; hand WA the exact installed build and issue-specific real-client verification steps without racing it with a manual install.

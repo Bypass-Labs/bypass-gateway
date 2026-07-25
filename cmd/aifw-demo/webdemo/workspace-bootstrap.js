@@ -12,6 +12,12 @@ import { escapeHTML } from './safe-html.js';
 
 const $ = (id) => document.getElementById(id);
 
+// Apply the URL-resolved locale before any asynchronous catalog request. The
+// document language and static/accessibility chrome must remain correct even
+// if the dynamic workspace later enters its recovery state.
+document.documentElement.lang = getLang();
+applyI18n(document);
+
 // Map scene-script beat labels (English, from JSON) → catalog keys.
 const BEAT_LABEL_KEY = {
   'Happy path':    'beat_happy',

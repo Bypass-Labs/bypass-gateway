@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -86,8 +87,9 @@ func downloadURLFor(base, goos, releaseVersion string) string {
 
 // downloadURLForPlatform returns an immutable installer URL derived only from a
 // validated release version and a closed platform/architecture/package set.
-// linuxPackage is "deb", "rpm", or empty for the generic static binary.
-func downloadURLForPlatform(base, goos, goarch, linuxPackage, releaseVersion string) string {
+// packageFormat is "pkg" for the macOS installer, "deb"/"rpm" for Linux, or
+// empty for a legacy/raw platform artifact.
+func downloadURLForPlatform(base, goos, goarch, packageFormat, releaseVersion string) string {
 	major, minor, patch, ok := parseSemver(releaseVersion)
 	if !ok || major < 0 || minor < 0 || patch < 0 {
 		return ""
@@ -108,17 +110,24 @@ func downloadURLForPlatform(base, goos, goarch, linuxPackage, releaseVersion str
 	case "windows":
 		return immutableBase + "/wcf-client-windows-amd64.msi"
 	case "darwin":
-		return immutableBase + "/wcf-client-macos-universal"
+		switch packageFormat {
+		case "":
+			return immutableBase + "/wcf-client-macos-universal"
+		case "pkg":
+			return immutableBase + "/wcf-client-macos-universal.pkg"
+		default:
+			return ""
+		}
 	case "linux":
 		if goarch != "amd64" && goarch != "arm64" {
 			return ""
 		}
 		artifact := "wcf-client-linux-" + goarch
-		switch linuxPackage {
+		switch packageFormat {
 		case "":
 			return immutableBase + "/" + artifact
 		case "deb", "rpm":
-			return immutableBase + "/" + artifact + "." + linuxPackage
+			return immutableBase + "/" + artifact + "." + packageFormat
 		default:
 			return ""
 		}
@@ -133,7 +142,20 @@ func downloadURLForPublishedPlatform(base, goos, goarch, linuxPackage string, ma
 	case "windows":
 		filename = "wcf-client-windows-amd64.msi"
 	case "darwin":
-		filename = "wcf-client-macos-universal"
+		if manifest.SchemaVersion >= 4 {
+			// Schema v4 made the signed/notarized package and its explicit
+			// release qualification mandatory. Never downgrade a v4 update to
+			// the legacy unsigned raw binary merely because it is listed too.
+			filename = "wcf-client-macos-universal.pkg"
+			raw, published := manifest.Artifacts[filename]
+			if !published || !qualifiedMacOSPackageArtifact(raw) {
+				return ""
+			}
+		} else {
+			// Published pre-v4 evaluation releases only had the raw universal
+			// binary. Preserve that bounded legacy discovery path.
+			filename = "wcf-client-macos-universal"
+		}
 	case "linux":
 		if goarch != "amd64" && goarch != "arm64" {
 			return ""
@@ -159,12 +181,45 @@ func downloadURLForPublishedPlatform(base, goos, goarch, linuxPackage string, ma
 	}
 
 	packageFormat := ""
-	if strings.HasSuffix(filename, ".deb") {
+	if strings.HasSuffix(filename, ".pkg") {
+		packageFormat = "pkg"
+	} else if strings.HasSuffix(filename, ".deb") {
 		packageFormat = "deb"
 	} else if strings.HasSuffix(filename, ".rpm") {
 		packageFormat = "rpm"
 	}
 	return downloadURLForPlatform(base, goos, goarch, packageFormat, manifest.Version)
+}
+
+type updateArtifactAssurance struct {
+	Signing          string `json:"signing"`
+	NativeValidation string `json:"native_validation"`
+	SHA256           string `json:"sha256"`
+	Qualification    struct {
+		Filename string `json:"filename"`
+		SHA256   string `json:"sha256"`
+	} `json:"qualification"`
+}
+
+func qualifiedMacOSPackageArtifact(raw json.RawMessage) bool {
+	var assurance updateArtifactAssurance
+	if len(raw) == 0 || json.Unmarshal(raw, &assurance) != nil {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(assurance.Signing), "apple_notarized") &&
+		strings.EqualFold(strings.TrimSpace(assurance.NativeValidation), "production_e2e_upgrade_passed") &&
+		validSHA256Hex(assurance.SHA256) &&
+		strings.TrimSpace(assurance.Qualification.Filename) == "wcf-client-macos-universal.pkg.qualification.json" &&
+		validSHA256Hex(assurance.Qualification.SHA256)
+}
+
+func validSHA256Hex(value string) bool {
+	value = strings.TrimSpace(value)
+	if len(value) != 64 {
+		return false
+	}
+	decoded, err := hex.DecodeString(value)
+	return err == nil && len(decoded) == 32
 }
 
 func downloadURLForManifest(base string, manifest updateReleaseManifest) string {
@@ -334,6 +389,7 @@ func startUpdateChecker(cfg *Config, p *Proxy, stop <-chan struct{}) {
 		slog.Info("update_check_disabled")
 		return
 	}
+	slog.Info("update_check_enabled")
 	go func() {
 		t := time.NewTimer(10 * time.Second)
 		defer t.Stop()
@@ -356,7 +412,7 @@ func parseManifest(data []byte) (updateReleaseManifest, error) {
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		return updateReleaseManifest{}, err
 	}
-	if manifest.SchemaVersion < 0 || manifest.SchemaVersion > 3 {
+	if manifest.SchemaVersion < 0 || manifest.SchemaVersion > 4 {
 		return updateReleaseManifest{}, fmt.Errorf("unsupported manifest schema %d", manifest.SchemaVersion)
 	}
 	manifest.Version = strings.TrimSpace(manifest.Version)

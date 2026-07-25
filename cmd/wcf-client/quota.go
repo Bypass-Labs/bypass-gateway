@@ -778,10 +778,11 @@ func quotaResponseNeedsReservation(contentEncoding string, captureComplete bool)
 	if contentEncoding == "" || contentEncoding == "identity" {
 		return false
 	}
-	// gzip and deflate are decoded by decompressBody when the complete encoded
-	// body was captured. Unsupported encodings and truncated compressed streams
-	// have no trustworthy expanded size, so keep the admission reservation.
-	if captureComplete && (contentEncoding == "gzip" || contentEncoding == "deflate") {
+	// Supported encodings are decoded by decompressBody when the complete
+	// encoded body was captured. Unknown encodings and truncated compressed
+	// streams have no trustworthy expanded size, so keep the reservation.
+	if captureComplete && (contentEncoding == "gzip" || contentEncoding == "deflate" ||
+		contentEncoding == "br" || contentEncoding == "zstd") {
 		return false
 	}
 	return true

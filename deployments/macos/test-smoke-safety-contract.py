@@ -1,0 +1,659 @@
+#!/usr/bin/env python3
+"""Static fail-closed assertions for destructive native-harness boundaries."""
+
+import ast
+import pathlib
+import re
+import subprocess
+
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SMOKE = (ROOT / "scripts/qa/macos-client-smoke.sh").read_text(encoding="utf-8")
+PREINSTALL = (ROOT / "deployments/macos/preinstall").read_text(encoding="utf-8")
+POSTINSTALL = (ROOT / "deployments/macos/postinstall").read_text(encoding="utf-8")
+BUILD_PACKAGE = (ROOT / "deployments/macos/build-package.sh").read_text(encoding="utf-8")
+INSTALLER_WELCOME = (ROOT / "deployments/macos/installer-ui/welcome.html").read_text(
+    encoding="utf-8"
+)
+INSTALLER_CONCLUSION = (ROOT / "deployments/macos/installer-ui/conclusion.html").read_text(
+    encoding="utf-8"
+)
+UNINSTALL = (ROOT / "deployments/macos/uninstall.sh").read_text(encoding="utf-8")
+INSTALL_WRAPPER = (ROOT / "scripts/install.sh").read_text(encoding="utf-8")
+UPSTREAM = (ROOT / "scripts/qa/linux-fake-ai-upstream.py").read_text(encoding="utf-8")
+ROOT_SOURCE_STAGE = (ROOT / "scripts/qa/macos-root-source-stage.py").read_text(encoding="utf-8")
+ROUTING_MUTATOR = (ROOT / "deployments/macos/wcf-routing-mutator.m").read_text(
+    encoding="utf-8"
+)
+INSTALL_TRANSACTION = (ROOT / "cmd/wcf-client/darwin_install_transaction.go").read_text(
+    encoding="utf-8"
+)
+
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit("test-smoke-safety-contract: " + message)
+
+
+require("passwordless sudo" not in SMOKE, "obsolete passwordless-sudo contract remains")
+require(
+    'proxies[@"ProxyAutoConfigEnable"] = [NSNumber numberWithInt:' in ROUTING_MUTATOR
+    and 'proxies[@"ProxyAutoConfigEnable"] = @(' not in ROUTING_MUTATOR,
+    "routing mutator does not persist CFNetwork-compatible numeric PAC enable flags",
+)
+for lifecycle_script_name, lifecycle_script in (
+    ("preinstall", PREINSTALL),
+    ("postinstall", POSTINSTALL),
+    ("uninstaller", UNINSTALL),
+):
+    require(
+        'ps -p "$1" -o comm=' in lifecycle_script
+        and '/usr/sbin/lsof -a -p "$1" -d txt' not in lifecycle_script,
+        f"{lifecycle_script_name} identifies executables from unstable lsof txt mappings",
+    )
+require(
+    '"/bin/ps", "-p", pidText, "-o", "comm="' in INSTALL_TRANSACTION
+    and '"/usr/sbin/lsof", "-a", "-p", pidText, "-d", "txt"' not in INSTALL_TRANSACTION,
+    "receipt reconciler identifies executables from unstable lsof txt mappings",
+)
+payload_version_probe = (
+    'reported_version="$("$install_dir/wcf-client" --version 2>/dev/null)"'
+)
+require(
+    payload_version_probe in BUILD_PACKAGE
+    and '"$binary" --version' not in BUILD_PACKAGE,
+    "package builder does not validate the exact staged payload version",
+)
+require(
+    BUILD_PACKAGE.index(
+        'codesign --verify --strict --verbose=2 "$install_dir/wcf-client"'
+    )
+    < BUILD_PACKAGE.index(payload_version_probe),
+    "package builder executes the lipo-merged client before restoring its signature",
+)
+require("pre-authorized non-interactive sudo" in SMOKE, "pre-authorized sudo contract is absent")
+require("/usr/bin/sudo -n /usr/bin/true" in SMOKE,
+        "initial non-interactive sudo proof is absent")
+require("[sudo, \"-n\", \"-v\"]" in SMOKE and "timeout=10" in SMOKE,
+        "bounded non-interactive sudo keepalive is absent")
+require(SMOKE.index("/usr/bin/sudo -n /usr/bin/true") < SMOKE.index("start_sudo_keepalive\n"),
+        "sudo keepalive starts before initial authorization proof")
+require("stop_sudo_keepalive\n  rm -rf \"$work_dir\"" in SMOKE,
+        "cleanup does not stop the tracked sudo keepalive")
+require(re.search(r"(?m)(?<![/\\w])sudo -n", SMOKE) is None and
+        "$(command -v sudo)" not in SMOKE,
+        "native smoke retains a PATH-resolved privileged sudo invocation")
+for pinned_privileged_boundary in (
+    "/usr/bin/sudo -n /usr/sbin/installer",
+    "/usr/bin/sudo -n /usr/bin/codesign",
+    "/usr/bin/sudo -n /usr/bin/shasum",
+    "/usr/bin/sudo -n /bin/kill",
+    "/usr/bin/sudo -n /usr/bin/python3",
+    '("/usr/bin/sudo", "-n") + args',
+    '("/usr/sbin/networksetup", "-setautoproxystate"',
+    "/usr/bin/python3 \"$watchdog\"",
+    "--networksetup /usr/sbin/networksetup",
+    "--launchctl /bin/launchctl",
+    "--sudo /usr/bin/sudo",
+):
+    require(pinned_privileged_boundary in SMOKE,
+            f"native smoke omits pinned privilege boundary {pinned_privileged_boundary!r}")
+
+require('sudo -n cp "$hosts_before" /etc/hosts' not in SMOKE,
+        "whole-file /etc/hosts restore remains")
+require("hosts.candidate" not in SMOKE, "whole-file /etc/hosts candidate remains")
+require('"$hosts_helper" add --path /etc/hosts' in SMOKE,
+        "owned /etc/hosts add operation is absent")
+require('"$hosts_helper" remove --path /etc/hosts' in SMOKE,
+        "owned /etc/hosts remove operation is absent")
+
+active = SMOKE.index("Invoking the packaged uninstaller from fully active enforcement")
+invoke = SMOKE.index('"$installed_uninstall_link"', active)
+finish = SMOKE.index("finish_routing_watchdog final-safe", invoke)
+require(active < invoke < finish, "packaged uninstall is not completed under the active watchdog")
+require("same-version package reinstall stability (this is not upgrade evidence)" in SMOKE,
+        "same-version reinstall is mislabeled as upgrade evidence")
+require("same_package_reinstall_restart" not in SMOKE,
+        "legacy ambiguous reinstall evidence label remains")
+require("--proxy-env-probe" in SMOKE and "launchctl getenv NO_PROXY" in SMOKE,
+        "watchdog/host NO_PROXY protection is absent")
+require("preserve_client_recovery=1" in SMOKE,
+        "cleanup failure does not enter recovery-preservation mode")
+require("((preserve_client_recovery == 0))" in SMOKE,
+        "package/profile deletion is not gated by cleanup success")
+cleanup_call = SMOKE.index('"$installed_binary" --uninstall-cleanup')
+preserve_after_cleanup = SMOKE.index("preserve_client_recovery=1", cleanup_call)
+broker_recovery = SMOKE.index('"$installed_binary" --darwin-routing-broker-recover', cleanup_call)
+packaged_uninstall = SMOKE.index('"$installed_uninstaller" >/dev/null 2>&1', cleanup_call)
+require(cleanup_call < preserve_after_cleanup < broker_recovery < packaged_uninstall,
+        "cleanup does not preserve recovery assets before invoking the packaged uninstaller")
+require('if ((preserve_client_recovery == 0)) && [[ -x "$installed_uninstaller" ]]' in SMOKE,
+        "packaged uninstaller is not gated on successful product cleanup")
+for forbidden in (
+    'sudo -n rm -f "$installed_link"',
+    'sudo -n rm -f "$installed_uninstall_link"',
+    'sudo -n rm -f "$installed_binary"',
+    'sudo -n rm -rf "$install_dir"',
+    'sudo -n /usr/sbin/pkgutil --forget "$package_id"',
+):
+    require(forbidden not in SMOKE,
+            f"native smoke bypasses the packaged uninstaller with {forbidden!r}")
+require("installed_uninstall_recovery=" in SMOKE and
+        "pre-existing WCF uninstall recovery marker exists" in SMOKE,
+        "native smoke does not fail closed on a retained uninstall recovery marker")
+for lifecycle_path in (
+    "/private/var/db/ai.webcook.wcf-client.install-transaction",
+    "/private/var/db/ai.webcook.wcf-client.install-request",
+):
+    require(lifecycle_path in SMOKE,
+            f"native smoke omits lifecycle path {lifecycle_path!r}")
+require("capture_install_transaction()" in SMOKE and
+        "macos_package_lifecycle_transaction_v1" in SMOKE and
+        '[[ "$marker_name" =~ ^[0-9a-f]{32}\\.marker$ ]]' in SMOKE,
+        "native smoke does not capture canonical sanitized lifecycle evidence")
+require(SMOKE.count("install_exact_package_with_lifecycle_evidence \\\n") == 3 and
+        SMOKE.count('/usr/bin/sudo -n /usr/sbin/installer -verboseR -dumplog') == 1,
+        "package installs do not all use the lifecycle evidence boundary")
+for immutable_stage_boundary in (
+    "assert_source_checkout_exact",
+    '/usr/bin/git -C "$repo_root" show "$source_commit:$dependency"',
+    "/private/var/tmp/wcf-macos-smoke.XXXXXX",
+    "stage_root_file",
+    "create_root_stage",
+    "remove_root_stage",
+    'root_package="$(stage_root_file "$package" candidate.pkg 0444',
+    'hosts_helper="$(stage_root_file "$hosts_helper" hosts-helper.py 0500',
+    'upstream_helper="$(stage_root_file "$upstream_helper" upstream-helper.py 0500',
+    'watchdog="$(stage_root_file "$watchdog" routing-watchdog.py 0555',
+    'root_source_helper="$(stage_root_file "$root_source_helper" root-source-stage.py 0500',
+    '/bin/chmod -N "$root_stage_dir"',
+    '/bin/chmod -N "$destination"',
+    '/bin/ls -lde -- "$path"',
+    '"extended_acl_absent": True',
+    '"verified_use_toctou_closed": True',
+    "package installation attempted outside the immutable root stage",
+    '"$evidence_dir/root-stage.json" "$evidence_dir/root-upstream-stage.json"',
+    'root_stage = json.load(open(sys.argv[27]',
+    '"immutable_root_stage_qualified": True',
+):
+    require(immutable_stage_boundary in SMOKE,
+            f"native smoke omits immutable root stage {immutable_stage_boundary!r}")
+require('/usr/sbin/installer -verboseR -dumplog' in SMOKE and
+        '-pkg "$root_package" -target / >"$installer_log" 2>&1' in SMOKE and
+        'system_installer_log="$evidence_dir/installer-system-$operation.log"' in SMOKE and
+        '/var/log/install.log' in SMOKE and
+        'install_log_delta > 1048576' in SMOKE,
+        "native smoke does not retain bounded package-script diagnostics on Installer failure")
+require(SMOKE.index("create_root_stage\n") < SMOKE.index("pkgutil --expand-full \"$package\"") and
+        SMOKE.index("remove_root_stage >/dev/null 2>&1") < SMOKE.index("stop_sudo_keepalive\n"),
+        "native smoke does not stage before validation/use or clean the stage while sudo is live")
+require('source_hosts_sha256="$commit_hosts_helper_sha256"' in SMOKE and
+        'source_upstream_sha256="$commit_upstream_helper_sha256"' in SMOKE and
+        'source_watchdog_sha256="$commit_watchdog_sha256"' in SMOKE and
+        'source_root_helper_sha256="$commit_root_source_helper_sha256"' in SMOKE and
+        'source_hosts_sha256="$(/usr/bin/shasum' not in SMOKE and
+        'root-staged package hash changed before installation' in SMOKE,
+        "root-stage helper/package expectations are not commit/hash bound")
+for committed_source_boundary in (
+    'invoked_smoke_source="${BASH_SOURCE[0]}"',
+    'running_smoke_source="$(canonical_path "$invoked_smoke_source")"',
+    '"$running_smoke_source" == "$script_dir/macos-client-smoke.sh"',
+    '/usr/bin/git -C "$repo_root" archive --format=tar',
+    '/usr/bin/git get-tar-commit-id <"$archive_source"',
+    '/usr/bin/sudo -n /usr/bin/python3 -I "$root_source_helper"',
+    '"qualification_contract": "macos_committed_source_tree_v1"',
+    'root_source_dir="$root_stage_dir/source"',
+    '/bin/chmod -RN "$root_source_dir"',
+    'assert_root_source_identity',
+    '"source_tree_device": source_dev',
+    '"source_tree_inode": source_ino',
+    '"source_root_extended_acl_absent": True',
+    'traffic_helper="$root_source_dir/scripts/qa/linux-client-traffic.py"',
+    'extension_smoke_helper="$root_source_dir/scripts/qa/linux-extension-native-smoke.sh"',
+    'extension_cdp_helper="$root_source_dir/scripts/qa/linux-extension-cdp.py"',
+    'corpus="$root_source_dir/internal/detection/rules/builtin/testdata/managed-rule-corpus.json"',
+    '"GOTOOLCHAIN=$source_go_toolchain"',
+    "'GOENV=off'",
+    "'GOWORK=off'",
+    "'GOFLAGS=-mod=readonly'",
+    "source_go_version\" == '1.25.12'",
+    'cd "$root_source_dir"',
+    'build -buildvcs=false -trimpath',
+    'enrollment-smoke-gateway 0555',
+    'assert_root_gateway_identity',
+    '"qualification_contract": "macos_committed_source_gateway_v1"',
+    'committed_source = json.load(open(sys.argv[29]',
+    '"immutable_committed_source_tree_qualified": True',
+):
+    require(committed_source_boundary in SMOKE,
+            f"native smoke omits committed source boundary {committed_source_boundary!r}")
+root_source_helper_resolution = SMOKE.index(
+    'root_source_helper="$script_dir/macos-root-source-stage.py"'
+)
+root_stage_function_boundary = SMOKE.index(
+    "\nassert_root_stage_identity() {", root_source_helper_resolution
+)
+require('root_source_helper=""' not in
+        SMOKE[root_source_helper_resolution:root_stage_function_boundary],
+        "native smoke clears the committed-source helper before protected staging")
+require('(cd "$repo_root" && go build' not in SMOKE and
+        SMOKE.count("assert_root_gateway_identity ||") == 2 and
+        SMOKE.count("assert_running_smoke_source_exact ||") >= 7,
+        "mutable source or gateway execution remains in native qualification")
+for extractor_boundary in (
+    "archive.pax_headers.get(\"comment\") != source_commit",
+    'args.archive != args.stage + "/source.tar"',
+    'args.destination != args.stage + "/source"',
+    "member.isdir() or member.isreg()",
+    "source archive contains a non-file object",
+    "root_owned_read_only_tree",
+    "source_inventory_sha256",
+    '"source_tree_device": str(landed.st_dev)',
+    '"source_tree_inode": str(landed.st_ino)',
+):
+    require(extractor_boundary in ROOT_SOURCE_STAGE,
+            f"root source extractor omits {extractor_boundary!r}")
+extractor_base = [
+    "python3", str(ROOT / "scripts/qa/macos-root-source-stage.py"),
+    "--expected-archive-sha256", "0" * 64,
+    "--source-commit", "0" * 40,
+    "--stage", "/private/var/tmp/wcf-macos-smoke.ABCDEF",
+    "--stage-dev", "1", "--stage-ino", "1",
+]
+for extra_args, expected_error in (
+    (["--archive", "/private/var/tmp/wcf-macos-smoke.ABCDEF/not-source.tar",
+      "--destination", "/private/var/tmp/wcf-macos-smoke.ABCDEF/source"],
+     "source archive is outside the exact root stage"),
+    (["--archive", "/private/var/tmp/wcf-macos-smoke.ABCDEF/source.tar",
+      "--destination", "/private/var/tmp/wcf-macos-smoke.ABCDEF/not-source"],
+     "source destination is outside the exact root stage"),
+):
+    result = subprocess.run(extractor_base + extra_args, text=True, capture_output=True,
+                            check=False)
+    require(result.returncode != 0 and expected_error in result.stderr,
+            f"root source extractor does not reject {expected_error!r}")
+require("assert_reconciled_install_transaction" in SMOKE and
+        "package_lifecycle_receipt_reconciliation_verified" in SMOKE,
+        "native smoke does not prove broker receipt reconciliation")
+require("remove_empty_install_transaction_root() {" in SMOKE and
+        'stat -f \'%u:%Lp\' "$install_transaction_root"' in SMOKE and
+        'find "$install_transaction_root"' in SMOKE and
+        '-mindepth 1 -maxdepth 1 -print -quit' in SMOKE and
+        '/bin/rmdir "$install_transaction_root"' in SMOKE,
+        "native smoke does not safely remove its empty lifecycle root")
+require('len(payload) > 4096 or b"\\x00" in payload or b"\\r" in payload' in SMOKE and
+        'item.get(key) != value for key, value in expected_candidate.items()' in SMOKE and
+        '"fresh", "package_with_broker", "package_with_broker"' in SMOKE,
+        "native smoke does not bind canonical lifecycle evidence to the exact package sequence")
+lifecycle_cleanup = SMOKE.index("if install_lifecycle_recovery_present; then")
+product_cleanup = SMOKE.index('"$installed_binary" --remove', lifecycle_cleanup)
+require(lifecycle_cleanup < product_cleanup and
+        "retained the package lifecycle transaction" in SMOKE[lifecycle_cleanup:product_cleanup],
+        "cleanup does not preserve an incomplete package lifecycle before product mutation")
+require("packaged uninstall retained the lifecycle transaction root" in SMOKE and
+        "packaged uninstall retained a protected install owner request" in SMOKE,
+        "native smoke does not require lifecycle cleanup after uninstall")
+
+broker_crash_start = SMOKE.index(
+    "Proving root broker crash recovery from an active durable PAC journal"
+)
+broker_crash_end = SMOKE.index(
+    "Proving LaunchAgent restart, offline LKG enforcement, recovery, and package upgrade restart",
+    broker_crash_start,
+)
+broker_crash = SMOKE[broker_crash_start:broker_crash_end]
+require('sudo -n /bin/launchctl kill SIGKILL "$broker_target"' in broker_crash,
+        "broker crash injection is not bound to the exact launchd service")
+require("sudo -n kill -KILL" not in broker_crash,
+        "broker crash injection retains a privileged PID-reuse race")
+require("automatic client restart after broker crash" in broker_crash and
+        "routing reacquisition after broker crash" in broker_crash,
+        "broker loss does not require automatic client restart and routing reacquisition")
+for durable_check in (
+    '[[ "$(launchagent_pid)" == "$client_after_broker_crash" ]]',
+    '[[ "$(broker_pid)" == "$broker_after_crash" ]]',
+    "broker_ready ||",
+    "broker_journal_present ||",
+    "remote_policy_ready ||",
+):
+    require(durable_check in broker_crash,
+            f"broker recovery dwell omits {durable_check!r}")
+require("--dump-dom https://claude.ai/routing-broker-auto-recovery" in broker_crash,
+        "broker recovery does not exercise native Chrome/PAC traffic")
+require('curl --proxy "$proxy_url"' not in broker_crash,
+        "broker recovery traffic bypasses native PAC routing with an explicit proxy")
+require('"native_pac_routed_chrome": True' in broker_crash and
+        '"broker_loss_native_pac_traffic_verified": True' in SMOKE,
+        "native PAC broker-recovery evidence is not bound into the final result")
+for activity_check in (
+    'event.get("usage_schema_version") != 2',
+    '"application_id": "claude"',
+    '"application_disposition": "monitor"',
+    'for field in ("host", "path", "status_code", "provider", "verdict", "matched_rules",',
+    'event.get("evidence_proof") != proof',
+    'event.get("user_prompt", "")',
+    'event.get("ai_response", "")',
+):
+    require(activity_check in broker_crash,
+            f"broker-recovery Activity proof omits {activity_check!r}")
+require("broker_active_journal_sha256" in broker_crash and
+        '"$broker_journal_after_sha256" != "$broker_journal_before_sha256"' in broker_crash and
+        '"fresh_journal_verified": True' in broker_crash and
+        '"broker_loss_fresh_journal_verified": True' in SMOKE,
+        "broker recovery does not prove and bind a fresh active protected journal")
+require("stability_deadline = time.monotonic() + 6" in broker_crash and
+        "Activity was not exact-once after retry dwell" in broker_crash and
+        '"activity_exact_once_dwell_seconds": 6' in broker_crash and
+        '"post_retry_window_exact_once_verified": True' in broker_crash and
+        'broker_recovery.get("post_retry_window_exact_once_verified") is not True' in SMOKE,
+        "broker recovery can claim exact-once Activity before the retry window closes")
+require("--max-time 1440" in SMOKE,
+        "dashboard mutation client can abandon valid sequential five-minute Keychain operations")
+dashboard_post = SMOKE[SMOKE.index("dashboard_post() {"):SMOKE.index(
+    "Validating pristine disposable host and exact package"
+)]
+dashboard_failure = dashboard_post[dashboard_post.index("  else\n"):dashboard_post.index("  fi\n", dashboard_post.index("  else\n"))]
+require("dashboard_mutation_inflight=1" in dashboard_post and
+        "dashboard_mutation_inflight=0" in dashboard_post,
+        "dashboard mutation does not track whether its handler completion is proven")
+require("dashboard_mutation_inflight=0" not in dashboard_failure and
+        "server completion is unproven; retaining installed recovery assets" in dashboard_failure,
+        "dashboard transport failure can incorrectly authorize destructive cleanup")
+require('local preserve_client_recovery="$dashboard_mutation_inflight"' in SMOKE and
+        "destructive product cleanup is disabled" in SMOKE and
+        "retaining installed recovery assets" in SMOKE,
+        "unproven dashboard mutation can race destructive EXIT cleanup")
+for managed_gate in (
+    "Qualifying the fixed root-managed preferences domain through the installed LaunchAgent",
+    "create_managed_preferences_fixture 0644 full",
+    "create_managed_preferences_fixture 0666 full",
+    "create_managed_preferences_fixture 0600 tenant-only",
+    "create_managed_preferences_fixture 0600 app-only",
+    "create_managed_preferences_fixture 0600 malformed-xml",
+    "create_managed_preferences_fixture 0600 unknown-key",
+    "create_managed_preferences_fixture 0600 type-confused",
+    'sudo -n /bin/chmod +a "$managed_acl_entry" "$managed_preferences_path"',
+    "qualify_managed_preferences_partial_provenance_phase matching-tenant",
+    "qualify_managed_preferences_partial_provenance_phase matching-app",
+    "qualify_managed_preferences_partial_provenance_phase foreign-tenant",
+    "qualify_managed_preferences_partial_provenance_phase foreign-app",
+    "qualify_managed_preferences_partial_provenance_phase credential-partial",
+    "qualify_managed_preferences_safe_variant update-only update-only disabled",
+    "qualify_managed_preferences_explicit_mode_phase guest",
+    "qualify_managed_preferences_explicit_mode_phase selfserve",
+    "qualify_managed_preferences_safe_variant binary binary-full disabled",
+    "qualify_managed_preferences_safe_variant integer-zero integer-zero-full disabled",
+    "qualify_managed_preferences_safe_variant allow-true-permit allow-true-full enabled",
+    "qualify_managed_preferences_safe_variant allow-one-permit allow-one-full enabled",
+    "qualify_managed_preferences_safe_variant allow-true-retain allow-true-full disabled",
+    "qualify_managed_preferences_safe_variant allow-one-retain allow-one-full disabled",
+    "managed_preferences_ignored",
+    "managed_log_event_count_greater_than managed_preferences_ignored",
+    "update_check_disabled",
+    "update_check_enabled",
+    "managed_log_event_count_greater_than update_check_disabled",
+    "managed_log_event_count_delta_is",
+    "valid managed-preferences LaunchAgent restart",
+    '"managed_preferences_native_qualified": True',
+):
+    require(managed_gate in SMOKE,
+            f"native managed-preferences qualification omits {managed_gate!r}")
+require('rm -rf -- "$wcf_dir"' in SMOKE and
+        "managed_preferences_creation_inflight=1" in SMOKE and
+        "interrupted_prefix" not in SMOKE and
+        "managed preferences fixture changed while reading" in SMOKE and
+        "refusing to remove a changed managed preferences fixture" in SMOKE and
+        'managed_preferences_dev=""' in SMOKE and
+        'managed_preferences_ino=""' in SMOKE and
+        'managed_preferences_dir_dev=""' in SMOKE and
+        'managed_preferences_dir_ino=""' in SMOKE and
+        "refusing to remove a replaced managed preferences directory" in SMOKE,
+        "managed-preferences fixture cleanup is not identity-bound")
+managed_parent_guard = SMOKE[SMOKE.index("assert_managed_preferences_parent_protected() {"):
+                             SMOKE.index("ensure_managed_preferences_directory() {")]
+for parent_guard in (
+    '["/bin/ls", "-lde", "--", path]',
+    'if "+" in fields[0]:',
+    "if os.access(path, os.W_OK):",
+    "managed preferences parent identity changed during protection probes",
+):
+    require(parent_guard in managed_parent_guard,
+            f"managed-preferences parent guard omits {parent_guard!r}")
+managed_cleanup = SMOKE[SMOKE.index("remove_managed_preferences_fixture() {"):
+                        SMOKE.index("cleanup() {")]
+require("expected_parent_identity" in managed_cleanup and
+        "parent_before_unlink" in managed_cleanup and
+        managed_cleanup.index("os.unlink(leaf, dir_fd=directory)") <
+        managed_cleanup.index("os.close(descriptor)"),
+        "managed-preferences cleanup is not parent-bound through unlink")
+
+for upstream_stage_boundary in (
+    "stage_upstream_runtime_assets",
+    'upstream.crt 0444',
+    'upstream.key 0400',
+    '/usr/bin/install -o root -g wheel -m 0644 /dev/null',
+    '--require-root-owned-hit-log',
+    '--expected-hit-log-dev "$root_upstream_hits_dev"',
+    '"qualification_contract": "macos_root_upstream_stage_v1"',
+    'root_upstream = json.load(open(sys.argv[28]',
+    '"root_staged_upstream_assets_qualified": True',
+):
+    require(upstream_stage_boundary in SMOKE,
+            f"native upstream stage omits {upstream_stage_boundary!r}")
+for held_log_boundary in (
+    "os.O_NOFOLLOW",
+    "server.hit_log_fd",
+    "fcntl.flock(descriptor, fcntl.LOCK_EX)",
+    "require_root_owned_hit_log",
+    "expected_hit_log_dev",
+    "expected_hit_log_ino",
+):
+    require(held_log_boundary in UPSTREAM,
+            f"upstream helper omits held-log boundary {held_log_boundary!r}")
+require('open(self.server.hit_log' not in UPSTREAM and
+        'with open(self.server.hit_log' not in UPSTREAM,
+        "privileged upstream helper still reopens its hit log by path")
+require("macos_root_managed_preferences_native_v1" not in SMOKE and
+        "macos_root_managed_preferences_native_v2" not in SMOKE and
+        SMOKE.count("macos_root_managed_preferences_native_v3") == 2 and
+        "partial_tuple_rejected_by_unit_contract" not in SMOKE and
+        '\n    "credentials_absent": True,' not in SMOKE,
+        "native managed-preferences emitter/binder contract is stale")
+managed_reset = SMOKE.index("reset_managed_preferences_client_phase valid")
+managed_evidence = SMOKE.index(
+    'python3 - "$evidence_dir/managed-preferences-native.json"', managed_reset
+)
+managed_privacy = SMOKE.index("assert_managed_patterns_absent_from_evidence", managed_evidence)
+require(managed_reset < managed_evidence < managed_privacy,
+        "managed-preferences evidence is published before live/reset/privacy postconditions")
+require(SMOKE.count("\nassert_managed_patterns_absent_from_evidence\n") == 2 and
+        SMOKE.rindex("\nassert_managed_patterns_absent_from_evidence\n") >
+        SMOKE.index('with open(sys.argv[1], "x", encoding="utf-8") as stream:'),
+        "final retained evidence is not rescanned after result generation")
+managed_emitter_match = re.search(
+    r'payload = (\{\n(?:    .*\n)+?\})\ndescriptor = os\.open\(sys\.argv\[1\]',
+    SMOKE[managed_evidence:],
+)
+managed_binder_match = re.search(
+    r'if managed_preferences != (\{\n(?:    .*\n)+?\}):', SMOKE
+)
+require(managed_emitter_match is not None and managed_binder_match is not None and
+        ast.literal_eval(managed_emitter_match.group(1)) ==
+        ast.literal_eval(managed_binder_match.group(1)),
+        "managed-preferences v2 emitter and final binder dictionaries differ")
+for proof in (
+    'LC_ALL=C /usr/bin/profiles status -type enrollment',
+    'sudo -n /usr/bin/profiles show -type configuration -all',
+    "assert_managed_pattern_file_absent",
+    "assert_managed_literal_absent",
+    "assert_managed_patterns_absent_from_evidence",
+    "rg --no-ignore --hidden -a -lF",
+    "case \"$scan_status\" in",
+    "assert_managed_preferences_live_isolation",
+    "assert_managed_runtime_privacy",
+    'ps -p "$pid" -o command=',
+    'launchctl print "$launch_target"',
+    'managed_update_env_owned=1',
+    'launchctl unsetenv WCF_DISABLE_UPDATE_CHECK',
+):
+    require(proof in SMOKE,
+            f"native managed-preferences evidence omits fail-closed proof {proof!r}")
+app_id_lines = [
+    line for line in SMOKE.splitlines()
+    if "managed_native_app_id_value" in line
+]
+require(app_id_lines == [
+    'managed_native_app_id_value="managed-native-smoke-$managed_preferences_fixture_token"',
+    '  printf \'%s\\n\' "$managed_native_app_id_value"',
+    '  printf \'%s\\n\' "$managed_native_app_id_value"',
+    '  printf \'%s\\n\' "$managed_native_app_id_value"',
+    '  printf \'%s\\n\' "$managed_native_app_id_value"',
+    'unset managed_native_app_id_value',
+] and '"$managed_sensitive_patterns" <<\'PY\'' in SMOKE,
+        "managed App ID is not confined to protected shell-builtin pattern-file writes")
+require(
+    'assert_managed_pattern_file_absent "$label removal output"' in SMOKE and
+    '"$managed_sensitive_patterns" "$remove_stdout" "$remove_stderr"' in SMOKE and
+    SMOKE.count('    "$phase_stdout"\n    "$phase_stderr"\n    "$wcf_dir/wcf-client.log"') == 4 and
+    '  "$work_dir/managed-provenance-install.stdout.log"' in SMOKE and
+    '  "$work_dir/managed-valid-install.stdout.log"' in SMOKE,
+    "managed install/remove output and root-log privacy scans are incomplete")
+for exact_field in (
+    '"broker_mediated_secret_retrieval_verified": True',
+    '"remove_path_managed_retrieval_skipped": True',
+    '"locally_readable_mode_domain_rejected_atomically": True',
+    '"world_writable_mode_domain_rejected_atomically": True',
+    '"malformed_xml_domain_rejected_atomically": True',
+    '"unknown_key_domain_rejected_atomically": True',
+    '"type_confused_domain_rejected_atomically": True',
+    '"update_check_only_profile_applied": True',
+    '"guest_mode_preserved": True',
+    '"selfserve_mode_preserved": True',
+    '"binary_plist_enrollment_tuple_applied": True',
+    '"integer_zero_update_opt_out_applied": True',
+    '"true_and_one_permit_updates_without_other_opt_out": True',
+    '"true_and_one_preserve_other_update_opt_out": True',
+    '"matching_partial_targets_completed": True',
+    '"foreign_partial_targets_not_mixed": True',
+    '"credential_bound_partial_target_preserved": True',
+    '"install_and_remove_outputs_scanned": True',
+    '"restricted_values_absent_from_process_launchd_logs_and_evidence": True',
+    '"status_app_ids_tokens_tenant_ids_and_fixed_path_absent": True',
+    '"routing_and_trust_unchanged_while_running_and_after_reset": True',
+):
+    require(SMOKE.count(exact_field) == 2,
+            f"managed-preferences v2 emitter/binder mismatch for {exact_field!r}")
+
+owner_wrapper_start = PREINSTALL.index("run_as_owner() {")
+owner_wrapper_end = PREINSTALL.index("\n}", owner_wrapper_start)
+owner_wrapper = PREINSTALL[owner_wrapper_start:owner_wrapper_end]
+asuser = '/bin/launchctl asuser "$owner_uid"'
+sudo_user = '/usr/bin/sudo -n -H -u "$owner_user"'
+clean_env = '/usr/bin/env -i HOME="$owner_home" USER="$owner_user" LOGNAME="$owner_user"'
+require(asuser in owner_wrapper and sudo_user in owner_wrapper and clean_env in owner_wrapper,
+        "preinstall owner maintenance lacks the exact GUI-domain/UID/environment chain")
+require(owner_wrapper.index(asuser) < owner_wrapper.index(sudo_user) < owner_wrapper.index(clean_env),
+        "preinstall owner maintenance enters the GUI bootstrap namespace in the wrong order")
+require('run_as_owner "$prior_binary" --clear-proxy' in PREINSTALL,
+        "preinstall proxy cleanup bypasses the owner GUI-domain wrapper")
+require('run_as_owner "$prior_binary" --prepare-upgrade' in PREINSTALL,
+        "preinstall upgrade snapshot bypasses the owner GUI-domain wrapper")
+
+target_guard = (
+    '[ "$#" -ge 3 ] || die "Installer package context is required"',
+    '[ "$2" = "/" ] || die "installation location must be the boot-volume root"',
+    '[ "$3" = "/" ] || die "target volume must be the boot-volume root"',
+)
+for script_name, script in (("preinstall", PREINSTALL), ("postinstall", POSTINSTALL)):
+    positions = [script.index(fragment) for fragment in target_guard]
+    require(positions == sorted(positions), f"{script_name} Installer target guard order is invalid")
+    first_package_constant = script.index('label="ai.webcook.wcf-client"')
+    require(positions[-1] < first_package_constant,
+            f"{script_name} validates its target after resolving package paths")
+    result = subprocess.run(
+        ["/bin/sh", str(ROOT / f"deployments/macos/{script_name}"),
+         "/tmp/fixture.pkg", "/", "/Volumes/ForeignSystem"],
+        text=True, capture_output=True, check=False,
+    )
+    require(result.returncode != 0 and
+            "target volume must be the boot-volume root" in result.stderr,
+            f"{script_name} does not fail closed for an alternate target volume")
+
+domains = '<domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>'
+require(domains in BUILD_PACKAGE,
+        "package build does not emit the exact local-system-only domain policy")
+require('installer -dominfo -plist -pkg "$output"' in BUILD_PACKAGE and
+        '"LocalSystem"' in BUILD_PACKAGE,
+        "package build does not verify Installer domain eligibility")
+require('productbuild --distribution "$custom_distribution"' in BUILD_PACKAGE,
+        "package build does not consume its custom Distribution")
+require(
+    'print "    <welcome file=\\"welcome.html\\"/>"' in BUILD_PACKAGE
+    and 'print "    <conclusion file=\\"conclusion.html\\"/>"' in BUILD_PACKAGE,
+    "package build does not declare exact branded Installer pages",
+)
+require(
+    '--resources "$installer_resources"' in BUILD_PACKAGE,
+    "package build does not package its offline Installer resources",
+)
+require(
+    '"Distribution", "Resources", "wcf-client-component.pkg"' in INSTALL_WRAPPER
+    and '{"welcome.html", "conclusion.html"}' in INSTALL_WRAPPER
+    and 'welcome[0].attrib != {"file": "welcome.html"}' in INSTALL_WRAPPER
+    and 'conclusion[0].attrib != {"file": "conclusion.html"}' in INSTALL_WRAPPER,
+    "install wrapper does not verify the exact branded Installer resource surface",
+)
+for installer_page_name, installer_page in (
+    ("welcome", INSTALLER_WELCOME),
+    ("conclusion", INSTALLER_CONCLUSION),
+):
+    require(
+        installer_page.count('<svg class="shield" viewBox="0 0 40 44"') == 1
+        and "#12E993" in installer_page
+        and "#FF4D63" in installer_page,
+        f"{installer_page_name} Installer page does not contain the inline WebCook shield",
+    )
+    require(
+        re.search(r'<script|(?:src|href)="https?://', installer_page, re.IGNORECASE) is None,
+        f"{installer_page_name} Installer page contains executable or remote content",
+    )
+require('chmod 0775 "$applications"' in BUILD_PACKAGE and
+        'new = "./Applications\\t40775\\t0/80"' in BUILD_PACKAGE and
+        'archive[offset + 30 : offset + 36] = b"000120"' in BUILD_PACKAGE,
+        "package payload does not declare canonical root:admin 0775 Applications metadata")
+for script_name, script, variable in (
+    ("install wrapper", INSTALL_WRAPPER, "APPLICATIONS_METADATA_BEFORE"),
+    ("native smoke", SMOKE, "applications_metadata_before"),
+):
+    require("0:80:775|0:0:755" in script and variable in script and
+            f'"${variable}"' in script,
+            f"{script_name} does not preserve both supported safe Applications authorities")
+
+# pkgutil has no supported --verify operation.  Installation qualification and
+# lifecycle reconciliation must instead bind supported receipt metadata, path,
+# and BOM surfaces to the already-authenticated package payload.
+for script_name, script in (
+    ("native smoke", SMOKE),
+    ("install wrapper", INSTALL_WRAPPER),
+    ("preinstall", PREINSTALL),
+    ("postinstall", POSTINSTALL),
+    ("uninstaller", UNINSTALL),
+):
+    require("pkgutil --verify" not in script,
+            f"{script_name} uses the unsupported pkgutil --verify operation")
+for receipt_flag in ("--pkg-info-plist", "--files", "--lsbom"):
+    require(f"/usr/sbin/pkgutil {receipt_flag}" in INSTALL_WRAPPER,
+            f"install wrapper omits supported receipt surface {receipt_flag}")
+    require(f"pkgutil {receipt_flag}" in SMOKE,
+            f"native smoke omits supported receipt surface {receipt_flag}")
+require("installed receipt path inventory is not exact" in SMOKE and
+        "installed receipt path and BOM inventories differ" in SMOKE and
+        'metadata.get("pkgid") != "ai.webcook.wcf-client"' in SMOKE,
+        "native smoke does not bind exact supported receipt metadata and inventories")
+for script_name, script in (("preinstall", PREINSTALL), ("uninstaller", UNINSTALL)):
+    require("/usr/sbin/pkgutil --pkg-info" in script and
+            "/usr/sbin/pkgutil --files" in script and
+            "/usr/sbin/pkgutil --lsbom" in script,
+            f"{script_name} does not bind the supported receipt inventory trio")
+
+print("test-smoke-safety-contract: PASS")
