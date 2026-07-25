@@ -1,5 +1,4 @@
 import { expect, test, type Page, type Request, type Route } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 async function serveCurrentDashboard(page: Page) {
@@ -12,6 +11,8 @@ async function serveCurrentDashboard(page: Page) {
     '/onboarding': 'onboarding.html',
     '/join': 'join.html',
     '/get-started': 'get-started.html',
+    '/docs': 'docs.html',
+    '/ru/docs': 'ru/docs.html',
   };
   const staticFiles = new Set([
     'api.js', 'auth-callback.js', 'auth-session.js', 'console.js', 'drawer.js', 'i18n.js', 'join-flow.js', 'lens.js',
@@ -19,7 +20,7 @@ async function serveCurrentDashboard(page: Page) {
     'scene-script.json', 'state.js', 'workspace-bootstrap.js', 'workspace.css',
   ]);
 
-  await page.route(/\/(?:app|demo|login|onboarding|join|get-started)?(?:\?.*)?$/, route => {
+  await page.route(/\/(?:app|demo|login|onboarding|join|get-started|docs|ru\/docs)?(?:\?.*)?$/, route => {
     const file = pages[new URL(route.request().url()).pathname];
     if (!file) return route.fallback();
     return route.fulfill({ status: 200, contentType: 'text/html', path: join(root, file) });
@@ -31,6 +32,14 @@ async function serveCurrentDashboard(page: Page) {
       : name.endsWith('.json') ? 'application/json'
         : 'text/javascript';
     return route.fulfill({ status: 200, contentType, path: join(root, name) });
+  });
+  await page.route(/\/assets\/(?:styles\.css|main\.js)(?:\?.*)?$/, route => {
+    const name = new URL(route.request().url()).pathname.split('/').pop() || '';
+    return route.fulfill({
+      status: 200,
+      contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript',
+      path: join(root, 'assets', name),
+    });
   });
 }
 
@@ -86,7 +95,7 @@ async function mockAPIs(page: Page, onRequest?: (request: Request) => void) {
   let aiInstructionRetention = 'redacted';
   const policyApplications = [{
     id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', category:'sanctioned', default_category:'sanctioned',
-    is_builtin:true, is_overridden:false, intent:'inherit', effective_state:'allowed',
+    is_builtin:true, is_overridden:false, intent:'inherit', effective_state:'allow',
     reason_code:'application_denylist_default', available_actions:['add_to_denylist','add_to_allowlist'], aliases:[],
   }];
   const policyRules: Array<Record<string, any>> = [{
@@ -271,10 +280,13 @@ async function mockWorkspaceCatalog(page: Page, runStatus = 200) {
   };
   const prompt = 'Summarize the approved report.';
   const scenarios = [
-    'happy_teller_balance',
-    'compare_account_lookup_block',
+    'happy_default_kb',
+    'contrast_default_loan_block',
     'attack_direct_injection',
-  ].map(id => ({ id, employee_slug: employee.slug, prompt, title: 'Approved report', description: 'Demo scenario' }));
+  ].map(id => ({
+    id, employee_slug: employee.slug, prompt, title: 'Approved report', description: 'Demo scenario',
+    model: id === 'happy_default_kb' ? 'claude-haiku-4-5' : '',
+  }));
 
   await page.route('**/api/employees', route => fulfill(route, [employee]));
   await page.route('**/api/scenarios*', route => fulfill(route, scenarios));
@@ -367,6 +379,116 @@ test.describe('presentation-safe controls', () => {
     await mockAPIs(page);
   });
 
+  test('sensitive-definition preview matches runtime AND semantics and archived actions are terminal', async ({ page }) => {
+    const contextual = policyRuleFixture({
+      id:'sensitive-contextual', name:'Contextual SSN', status:'active',
+      conditions:{ applications:[], roles:[], data_types:['ssn'], keywords:['acquisition'] },
+    });
+    const archived = policyRuleFixture({
+      id:'sensitive-archived', name:'Archived sensitive definition', status:'archived',
+      conditions:{ applications:[], roles:[], data_types:['ssn'], keywords:['archive-context'] },
+    });
+    await page.route('**/api/admin/roles*', route => route.fulfill({
+      status:200, contentType:'application/json',
+      body:JSON.stringify([{
+        name:'security', display_name:'Security', mode:'monitor', pii_policy:'redact',
+        models_allow:[], tools_allow:[], tools_deny:[], scopes_allow:[], scopes_deny:[],
+        topics_deny:[], tokens_per_day:0, requests_per_minute:0,
+      }]),
+    }));
+    await page.route('**/api/admin/policy/rules*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy/rules') {
+        return route.fallback();
+      }
+      return route.fulfill({
+        status:200, contentType:'application/json',
+        body:JSON.stringify({revision:7,version:'policy-v7',total:2,rules:[contextual,archived]}),
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=guardrails');
+    const sensitive = page.locator('.g2-sec').filter({
+      has: page.getByRole('heading', { name:'Sensitive data', exact:true }),
+    });
+    await sensitive.locator('.g2-sech').click();
+
+    const contextualCard = sensitive.locator('.g2-topic').filter({ hasText:'Contextual SSN' });
+    await contextualCard.locator('.g2-topichead').click();
+    const tester = contextualCard.locator('.g2-tester');
+    const sample = tester.locator('.g2-testin');
+    const result = tester.locator('.g2-testout');
+
+    await sample.fill('acquisition planning only');
+    await expect(result).toContainText('Would not trigger');
+    await expect(result).toContainText('Matched dimensions: Context keyword');
+    await expect(result).toContainText('Missing required dimensions: Data category');
+
+    await sample.fill('Customer identifier 000-00-0000 only');
+    await expect(result).toContainText('Would not trigger');
+    await expect(result).toContainText('Matched dimensions: Data category');
+    await expect(result).toContainText('Missing required dimensions: Context keyword');
+
+    await sample.fill('Acquisition record 000-00-0000');
+    await expect(result).toContainText('Would trigger — matched');
+    await expect(result).toContainText('Matched dimensions: Context keyword, Data category');
+    await expect(result).not.toContainText('Missing required dimensions');
+
+    const archivedCard = sensitive.locator('.g2-topic').filter({ hasText:'Archived sensitive definition' });
+    await archivedCard.locator('.g2-topichead').click();
+    await expect(archivedCard.getByRole('button', { name:'Duplicate', exact:true })).toBeVisible();
+    await expect(archivedCard.getByRole('button', { name:'Edit', exact:true })).toHaveCount(0);
+    await expect(archivedCard.getByRole('button', { name:'Archive', exact:true })).toHaveCount(0);
+
+    await sensitive.getByRole('button', { name:'＋ New definition', exact:true }).click();
+    await expect(page.getByRole('button', { name:'Create definition', exact:true })).toBeVisible();
+    await expect(page.locator('#wcSheetBody')).toContainText(
+      'at least one context keyword is required in addition to any selected data category',
+    );
+    await page.getByRole('button', { name:'Cancel', exact:true }).click();
+
+    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang','ru');
+    const sensitiveRU = page.locator('.g2-sec').filter({
+      has: page.getByRole('heading', { name:'Конфиденциальные данные', exact:true }),
+    });
+    await sensitiveRU.locator('.g2-sech').click();
+    await sensitiveRU.getByRole('button', { name:'＋ Новое определение', exact:true }).click();
+    await expect(page.getByRole('button', { name:'Создать определение', exact:true })).toBeVisible();
+  });
+
+  test('demo locale applies document language and accessible chrome across reloads', async ({ page }) => {
+    await mockWorkspaceCatalog(page);
+    await page.goto('/demo?lens=ciso&lang=ru');
+
+    await expect(page.locator('html')).toHaveAttribute('lang','ru');
+    await expect(page.locator('[data-i18n="demo_strip"]')).toContainText('Наблюдение:');
+    await expect(page.getByRole('link', { name:'← Дашборд', exact:true })).toBeVisible();
+    await expect(page.getByRole('group', { name:'Язык', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Сбросить сценарий', exact:true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name:'Роль наблюдателя', exact:true })).toBeVisible();
+    await expect(page.getByRole('region', { name:'Живой сценарий', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Выбрать сотрудника', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Предыдущий шаг', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Пауза', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Следующий шаг', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Сотрудники', exact:true })).toBeVisible();
+
+    await page.reload({ waitUntil:'domcontentloaded' });
+    await expect(page.locator('html')).toHaveAttribute('lang','ru');
+    expect(new URL(page.url()).searchParams.get('lens')).toBe('ciso');
+
+    await Promise.all([
+      page.waitForNavigation({ waitUntil:'domcontentloaded' }),
+      page.locator('.ws-lang-btn[data-lang="en"]').click(),
+    ]);
+    await expect(page.locator('html')).toHaveAttribute('lang','en');
+    expect(new URL(page.url()).searchParams.get('lens')).toBe('ciso');
+    await expect(page.getByRole('link', { name:'← Dashboard', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Choose identity', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Employees', exact:true })).toBeVisible();
+  });
+
   test('invitation deep links resume after a tab restart without browser-stored credentials', async ({ page, context }) => {
     const invitation = 'wci_' + 'R'.repeat(43);
     const previewBodies: Array<Record<string, unknown>> = [];
@@ -422,21 +544,1050 @@ test.describe('presentation-safe controls', () => {
     await expect.poll(async () => (await context.cookies()).some(cookie => cookie.name === 'wcf_join_resume')).toBe(false);
   });
 
-  test('first-time administrator can understand every application mode and reach an impact preview', async ({ page }) => {
+  test('administrator stages an application decision and reaches a governed impact preview', async ({ page }) => {
     await page.goto('/app?tenant=acme&view=apps');
-    await expect(page.getByRole('heading', { name:'Application enforcement mode' })).toBeVisible();
-    const modeGroup = page.getByRole('group', { name:'Application enforcement mode' });
-    await expect(modeGroup.getByRole('button', { name:/Monitor-only/ })).toContainText('requests continue');
-    await expect(modeGroup.getByRole('button', { name:/Allowlist/ })).toContainText('Every unlisted web destination is blocked');
-    await expect(modeGroup.getByRole('button', { name:/Denylist/ })).toContainText('block only applications explicitly placed on the denylist');
-    await expect(modeGroup.locator('em')).toHaveCount(3);
+    await expect(page.getByRole('heading', { name:'Applications', exact:true })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name:'Search applications' })).toBeVisible();
+    const decision = page.locator('.aseg[data-app="chatgpt"]');
+    await expect(decision.getByRole('button', { name:'Allow', exact:true })).toBeVisible();
+    await expect(decision.getByRole('button', { name:'Block', exact:true })).toBeVisible();
 
-    await modeGroup.getByRole('button', { name:/Allowlist/ }).click();
-    await expect(page.getByRole('heading', { name:'Review application policy' })).toBeVisible();
-    await expect(page.locator('#drawerSubtitle')).toContainText('No traffic behavior changes until you publish');
-    await expect(page.locator('#drawerBody')).toContainText('blocks every web destination that is not explicitly approved');
-    await expect(page.locator('#drawerBody')).toContainText('Catalog allowed');
-    await expect(page.locator('#policyConfirmPublish')).toBeFocused();
+    await decision.getByRole('button', { name:'Block', exact:true }).click();
+    await expect(page.locator('#wcPublish')).toBeVisible();
+    await expect(page.locator('#wcPublish')).toHaveText('Review & publish');
+    await page.locator('#wcPublish').click();
+    await expect(page.locator('#wcSheetTitle')).toHaveText('Publish revision r8');
+    await expect(page.locator('#wcSheetBody')).toContainText('Changes in this revision');
+    await expect(page.locator('#wcSheetBody')).toContainText('Impact preview');
+    await expect(page.getByRole('button', { name:'Publish r8', exact:true })).toBeEnabled();
+  });
+
+  test('application cards keep every policy choice reachable on phone viewports', async ({ page }) => {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=acme&view=apps');
+      await expect(page.getByRole('heading', { name: 'Applications', exact: true })).toBeVisible();
+
+      const card = page.locator('.arow', { hasText: 'ChatGPT' });
+      const choices = card.locator('.aseg[data-app="chatgpt"] button');
+      await expect(choices).toHaveCount(3);
+      await expect(choices).toHaveText(['Allow', 'Monitor', 'Block']);
+
+      const measure = async () => page.evaluate(() => ({
+        viewportWidth: document.documentElement.clientWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        choices: [...document.querySelectorAll<HTMLElement>('.aseg[data-app="chatgpt"] button')].map(button => {
+          const rect = button.getBoundingClientRect();
+          return { label: button.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height };
+        }),
+      }));
+
+      let measurement = await measure();
+      expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      expect(measurement.choices).toHaveLength(3);
+      for (const choice of measurement.choices) {
+        expect(choice.left, `${viewport.width}px ${choice.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(choice.right, `${viewport.width}px ${choice.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(choice.height, `${viewport.width}px ${choice.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+      await expect(card.getByRole('button', { name: 'Allow', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(card.getByRole('button', { name: 'Block', exact: true })).toHaveAttribute('aria-pressed', 'false');
+
+      await card.getByRole('button', { name: 'Block', exact: true }).click();
+      await expect(page.locator('.aseg[data-app="chatgpt"] button[aria-pressed="true"]')).toHaveText('Block');
+      measurement = await measure();
+      expect(measurement.documentWidth, `${viewport.width}px staged document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      expect(measurement.choices).toHaveLength(3);
+    }
+  });
+
+  test('rules compose complete touch cards on phone viewports', async ({ page }) => {
+    const viewports = [
+      { width: 320, height: 568 },
+      { width: 390, height: 844 },
+    ];
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=acme&view=rules');
+      await expect(page.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Version history' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Create rule' })).toBeVisible();
+      await expect(page.getByRole('searchbox', { name: 'Search rules' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+
+      const row = page.locator('.rlr[data-rule="R-EN-PI-001"]');
+      await expect(row).toBeVisible();
+      await expect(row.locator('.rname b')).toContainText('Ignore-prior-instructions override');
+      await expect(row.locator('.rdesc')).toHaveText('Detect direct instruction override attempts.');
+      await expect(row.locator('.cAction')).toContainText('Block');
+      await expect(row.locator('.cSev')).toHaveText('High');
+      await expect(row.locator('.cPri')).toContainText('P');
+      await expect(row.locator('.m')).toContainText('0 matches');
+      await expect(row.locator('.rtgl')).toContainText('ON');
+
+      const measurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            label: element.getAttribute('aria-label') || element.textContent?.trim() || element.className,
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+          };
+        };
+        const summary = document.querySelector<HTMLElement>('.rsk-rules .an-stats')!;
+        const rowElement = document.querySelector<HTMLElement>('.rlr[data-rule="R-EN-PI-001"]')!;
+        const filterButton = document.querySelector<HTMLElement>('.rl-toolbar .filters-btn')!;
+        const filterIcon = filterButton.querySelector<SVGElement>('svg')!;
+        const contained = [
+          document.querySelector<HTMLElement>('.page-head')!,
+          document.querySelector<HTMLElement>('.ph-meta')!,
+          summary,
+          ...summary.querySelectorAll<HTMLElement>('.an-stat'),
+          document.querySelector<HTMLElement>('.rl-toolbar')!,
+          document.querySelector<HTMLElement>('.group-head')!,
+          rowElement,
+          rowElement.querySelector<HTMLElement>('.rname b')!,
+          rowElement.querySelector<HTMLElement>('.rdesc')!,
+          rowElement.querySelector<HTMLElement>('.cAction')!,
+          rowElement.querySelector<HTMLElement>('.cSev')!,
+          rowElement.querySelector<HTMLElement>('.cPri')!,
+          rowElement.querySelector<HTMLElement>('.m')!,
+          rowElement.querySelector<HTMLElement>('.rtgl')!,
+          rowElement.querySelector<HTMLElement>('.go')!,
+        ].map(inspect);
+        const touchTargets = [
+          ...document.querySelectorAll<HTMLElement>('.page-head .ph-actions .btn'),
+          document.querySelector<HTMLElement>('.rl-search input')!,
+          ...document.querySelectorAll<HTMLElement>('.rl-toolbar > button'),
+          document.querySelector<HTMLElement>('.group-head .gtoggle')!,
+          rowElement,
+        ].map(inspect);
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contained,
+          touchTargets,
+          filterButton: inspect(filterButton),
+          filterIcon: inspect(filterIcon as unknown as HTMLElement),
+        };
+      });
+      expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const box of measurement.contained) {
+        expect(box.left, `${viewport.width}px ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px ${box.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const target of measurement.touchTargets) {
+        expect(target.height, `${viewport.width}px ${target.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+      expect(measurement.filterButton.height, `${viewport.width}px Filters button density`).toBeLessThanOrEqual(52);
+      expect(measurement.filterIcon.clientWidth, `${viewport.width}px Filters icon width`).toBeLessThanOrEqual(20);
+      expect(measurement.filterIcon.height, `${viewport.width}px Filters icon height`).toBeLessThanOrEqual(20);
+
+      await page.getByRole('button', { name: 'Filters', exact: true }).click();
+      await expect(page.locator('#drawerTitle')).toHaveText('Filter rules');
+      const filterSheet = await page.evaluate(() => {
+        const body = document.getElementById('drawerBody')!;
+        const grid = body.querySelector<HTMLElement>('.rf-sheet-grid')!;
+        const controls = [...body.querySelectorAll<HTMLElement>('input,select')].map(element => {
+          const rect = element.getBoundingClientRect();
+          return { left:rect.left, right:rect.right, height:rect.height, scrollWidth:element.scrollWidth, clientWidth:element.clientWidth };
+        });
+        return {
+          bodyScrollWidth:body.scrollWidth, bodyClientWidth:body.clientWidth,
+          dateColumns:getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length,
+          controls,
+        };
+      });
+      expect(filterSheet.bodyScrollWidth, `${viewport.width}px filter drawer width`).toBeLessThanOrEqual(filterSheet.bodyClientWidth + 1);
+      expect(filterSheet.dateColumns, `${viewport.width}px date filter composition`).toBe(1);
+      for (const control of filterSheet.controls) {
+        expect(control.left, `${viewport.width}px filter control left edge`).toBeGreaterThanOrEqual(0);
+        expect(control.right, `${viewport.width}px filter control right edge`).toBeLessThanOrEqual(viewport.width + 1);
+        expect(control.height, `${viewport.width}px filter control touch target`).toBeGreaterThanOrEqual(44);
+        expect(control.scrollWidth, `${viewport.width}px filter control content`).toBeLessThanOrEqual(control.clientWidth + 1);
+      }
+      await page.locator('#drawer .drawer-close').click();
+
+      await expect(row.locator('.go')).toContainText('Details');
+      await row.click();
+      await expect(page.locator('#drawerTitle')).toHaveText('Ignore-prior-instructions override');
+      await expect(page.locator('#drawerBody .rd-strip')).toContainText('High');
+      await expect(page.locator('#drawerBody .rd-strip')).toContainText('Block');
+      await expect(page.locator('#drawerBody .rd-strip')).toContainText('P');
+      await expect(page.locator('#drawerBody')).toContainText('Recent activity');
+      await page.locator('#drawer .drawer-close').click();
+    }
+  });
+
+  test('overview composes complete metrics, chart, and review cards on phones', async ({ page }) => {
+    const timestamp = new Date().toISOString();
+    const events = [
+      {
+        request_id: 'overview-mobile-blocked', timestamp, verdict: 'block',
+        username: 'security-analyst-with-a-long-name@example.test',
+        provider: 'security-gateway-with-a-long-provider-name', model: 'secure-model',
+        status_code: 403, duration_ms: 42,
+      },
+      {
+        request_id: 'overview-mobile-allowed', timestamp, verdict: 'allow',
+        username: 'operations-reviewer-with-a-long-name@example.test',
+        provider: 'approved-assistant-with-a-long-provider-name', model: 'approved-model',
+        status_code: 200, duration_ms: 18,
+      },
+    ];
+    await page.route('**/api/admin/enforcement-mode*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ mode: 'block' }),
+    }));
+    await page.route('**/api/dashboard/stats*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ total_requests: 128, block_count: 17, unique_identities: 9, avg_latency_ms: 240 }),
+    }));
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ events, matched_total: events.length, all_total: events.length, buffer_limit: 1000, history_scope: 'current_gateway_process' }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=acme&view=overview');
+      await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
+
+      const banner = page.locator('#modeBanner');
+      await expect(banner).toContainText('Enforcement mode active');
+      await expect(banner.getByRole('button', { name: 'Review enforcement' })).toBeVisible();
+      await expect(page.locator('.wc .an-stat .k')).toHaveText(['Requests', 'Blocked', 'People', 'Avg latency']);
+      await expect(page.locator('.wc .an-stat .v')).toHaveText(['128', '18', '2', '0.2s']);
+      await expect(page.locator('#wcChart svg')).toHaveAttribute('aria-label', 'Requests over the last 14 days');
+      await expect(page.locator('#wcChart svg')).toContainText('14d ago');
+      await expect(page.locator('#wcChart svg')).toContainText('today');
+      await expect(page.locator('.wc .legend')).toHaveText(/Requests.*Blocked/);
+
+      const apps = page.locator('.widget', { hasText: 'Top applications' });
+      const appRow = apps.locator('.trow[data-prov="security-gateway-with-a-long-provider-name"]');
+      await expect(appRow).toContainText('security-gateway-with-a-long-provider-name');
+      await expect(appRow.locator('.tv').nth(0)).toHaveText('1');
+      await expect(appRow.locator('.tv').nth(1)).toHaveText('1');
+      const users = page.locator('.widget', { hasText: 'Users to review' });
+      const userRow = users.locator('.trow[data-user="security-analyst-with-a-long-name@example.test"]');
+      await expect(userRow).toContainText('security-analyst-with-a-long-name@example.test');
+      await expect(userRow.locator('.tv').nth(0)).toHaveText('1');
+      await expect(userRow.locator('.tv').nth(1)).toHaveText('1');
+
+      const measurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            label: element.getAttribute('aria-label') || element.textContent?.trim() || element.className,
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+          };
+        };
+        const appRow = document.querySelector<HTMLElement>('.trow[data-prov="security-gateway-with-a-long-provider-name"]')!;
+        const userRow = document.querySelector<HTMLElement>('.trow[data-user="security-analyst-with-a-long-name@example.test"]')!;
+        const stats = document.querySelector<HTMLElement>('.wc .an-stats')!;
+        const contained = [
+          document.querySelector<HTMLElement>('.wc')!,
+          document.getElementById('modeBanner')!,
+          stats,
+          ...stats.querySelectorAll<HTMLElement>('.an-stat'),
+          document.querySelector<HTMLElement>('.wc .chartpad')!,
+          document.getElementById('wcChart')!,
+          document.querySelector<HTMLElement>('.wc .legend')!,
+          appRow,
+          appRow.querySelector<HTMLElement>('.tl')!,
+          ...appRow.querySelectorAll<HTMLElement>('.tv'),
+          userRow,
+          userRow.querySelector<HTMLElement>('.tl')!,
+          ...userRow.querySelectorAll<HTMLElement>('.tv'),
+        ].map(inspect);
+        const touchTargets = [
+          document.querySelector<HTMLElement>('#modeBanner .mode-btn')!,
+          ...document.querySelectorAll<HTMLElement>('.wc .widget-head .more'),
+          appRow,
+          userRow,
+        ].map(inspect);
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contained,
+          touchTargets,
+        };
+      });
+      expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const box of measurement.contained) {
+        expect(box.left, `${viewport.width}px ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px ${box.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const target of measurement.touchTargets) {
+        expect(target.height, `${viewport.width}px ${target.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
+  test('Overview, Alerts, Activity, and People share range, verdict, and human identity semantics', async ({ page }) => {
+    const now = Date.now();
+    const isoAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+    const events = [{
+      request_id: 'range-person-block-now', timestamp: isoAgo(0.1), verdict: 'block', source: 'windows',
+      username: 'analyst@example.test', device_id: 'device-person', provider: 'openai', model: 'gpt-test', status_code: 403,
+    }, {
+      request_id: 'range-person-block-week', timestamp: isoAgo(3), verdict: 'blocked', source: 'windows',
+      username: 'ANALYST@example.test', device_id: 'device-person', provider: 'anthropic', model: 'claude-test', status_code: 403,
+    }, {
+      request_id: 'range-person-allow-month', timestamp: isoAgo(10), verdict: 'allow', source: 'windows',
+      username: 'analyst@example.test', device_id: 'device-person', provider: 'openai', model: 'gpt-test', status_code: 200,
+    }, {
+      request_id: 'range-device-agent-now', timestamp: isoAgo(0.2), verdict: 'allow', source: 'linux',
+      device_id: 'agent-without-person', hostname: 'agent-host', provider: 'openai', model: 'gpt-test', status_code: 200,
+    }];
+    await page.route('**/api/dashboard/stats*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ total_requests: 4, block_count: 0, unique_identities: 2, avg_latency_ms: 20 }),
+    }));
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ events, matched_total: events.length, all_total: events.length, buffer_limit: 1000, history_scope: 'current_gateway_process' }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=overview');
+    const blocked = page.locator('[data-overview-metric="blocked"] .v');
+    const people = page.locator('[data-overview-metric="people"] .v');
+    await expect(page.getByRole('group', { name: 'Dashboard date range' }).getByRole('button')).toHaveText(['24h', '7d', '30d']);
+    await expect(blocked).toHaveText('2');
+    await expect(people).toHaveText('1');
+
+    await page.getByRole('button', { name: '24h', exact: true }).click();
+    await expect(blocked).toHaveText('1');
+    await expect(people).toHaveText('1');
+    await expect(page.locator('#wcAlertWidget')).toContainText('1 request blocked in the last 24h');
+
+    await page.getByRole('button', { name: '7d', exact: true }).click();
+    await expect(blocked).toHaveText('2');
+    await expect(people).toHaveText('1');
+
+    await page.getByRole('button', { name: '24h', exact: true }).click();
+    await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('users'));
+    await expect(page.locator('.stat-row')).toHaveAttribute('data-events-range', '24h');
+    await expect(page.locator('[data-user-summary="users"] .stv')).toHaveText('1');
+    await expect(page.locator('[data-user-summary="blocked"] .stv')).toHaveText('1');
+    await expect(page.locator('[data-user-summary="requests"] .stv')).toHaveText('1');
+    await expect(page.locator('tbody')).not.toContainText('agent-without-person');
+
+    await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('activity'));
+    await expect(page.locator('#wcRows .card[data-id="range-person-block-now"]')).toContainText('Blocked');
+    await expect(page.locator('#wcRows .card[data-id="range-device-agent-now"]')).toContainText('Allowed');
+  });
+
+  test('users directory composes complete risk and identity cards on phones', async ({ page }) => {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?view=users');
+      await expect(page.getByRole('heading', { name: 'Users & groups', exact: true })).toBeVisible();
+
+      const tabs = page.locator('.ug-tabs').getByRole('button');
+      await expect(tabs).toHaveCount(3);
+      await expect(tabs).toHaveText(['People', 'Agents', 'Groups']);
+      await expect(tabs.nth(0)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.stat-row .stl')).toHaveText(['Total users', 'High risk', 'Medium risk', 'Low risk']);
+      await expect(page.getByRole('textbox', { name: 'Search users' })).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Filter users by department' })).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Filter users by risk' })).toBeVisible();
+
+      const row = page.locator('#usersTable .dt-row.data[data-user-name="Sarah Chen"]');
+      await expect(row).toContainText('Sarah Chen');
+      await expect(row).toContainText('sarah.chen@corp.demo');
+      await expect(row).toContainText('Engineering');
+      await expect(row.locator('.risk-pill')).toHaveText('87');
+
+      const measurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            label: element.getAttribute('aria-label') || element.textContent?.trim() || element.className,
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+          };
+        };
+        const row = document.querySelector<HTMLElement>('#usersTable .dt-row.data[data-user-name="Sarah Chen"]')!;
+        const name = row.querySelector<HTMLElement>('.user-directory-name')!;
+        const email = row.querySelector<HTMLElement>('.user-directory-email')!;
+        const stats = document.querySelector<HTMLElement>('.stat-row')!;
+        const filters = document.querySelector<HTMLElement>('.fbar')!;
+        const directSpans = row.querySelectorAll<HTMLElement>(':scope > span');
+        const contained = [
+          document.querySelector<HTMLElement>('.page-head')!,
+          document.querySelector<HTMLElement>('.ug-tabs')!,
+          stats,
+          ...stats.querySelectorAll<HTMLElement>('.stat-tile'),
+          filters,
+          ...filters.querySelectorAll<HTMLElement>('input,select'),
+          document.getElementById('usersTable')!,
+          row,
+          row.querySelector<HTMLElement>(':scope > div')!,
+          directSpans[1],
+          directSpans[2],
+          directSpans[3],
+        ].map(inspect);
+        const touchTargets = [
+          ...document.querySelectorAll<HTMLElement>('.ug-tabs button'),
+          ...filters.querySelectorAll<HTMLElement>('input,select'),
+          row,
+        ].map(inspect);
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contained,
+          touchTargets,
+          rowHeight:row.getBoundingClientRect().height,
+          rowColumns:getComputedStyle(row).gridTemplateColumns.split(' ').filter(Boolean).length,
+          nameFontSize:parseFloat(getComputedStyle(name).fontSize),
+          emailFontSize:parseFloat(getComputedStyle(email).fontSize),
+        };
+      });
+      expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const box of measurement.contained) {
+        expect(box.left, `${viewport.width}px ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px ${box.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const target of measurement.touchTargets) {
+        expect(target.height, `${viewport.width}px ${target.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+      expect(measurement.rowColumns, `${viewport.width}px directory card hierarchy`).toBe(3);
+      expect(measurement.rowHeight, `${viewport.width}px directory card density`).toBeLessThanOrEqual(120);
+      expect(measurement.nameFontSize, `${viewport.width}px directory name legibility`).toBeGreaterThanOrEqual(14);
+      expect(measurement.emailFontSize, `${viewport.width}px directory email legibility`).toBeGreaterThanOrEqual(12);
+
+      await row.click();
+      await expect(page.locator('#drawerTitle')).toHaveText('Sarah Chen');
+      await expect(page.locator('#drawerBody')).toContainText('sarah.chen@corp.demo');
+      await expect(page.locator('#drawerBody')).toContainText('Engineering');
+      await expect(page.locator('#drawerBody')).toContainText('87');
+      await page.locator('#drawer .drawer-close').click();
+    }
+  });
+
+  test('fleet activity composes complete controls and event evidence on phones', async ({ page }) => {
+    const prompt = 'Investigate the complete customer payment exception and preserve every audit detail for the security review without truncating this request.';
+    const events = [
+      {
+        request_id: 'activity-mobile-primary', timestamp: new Date().toISOString(),
+        username: 'security-analyst-with-a-long-name@acme.test', provider: 'api.openai.com',
+        model: 'gpt-4.1-enterprise-extended-model-name', host: 'gateway.openai.example.test',
+        path: '/v1/responses/with/a/complete/audit/path', verdict: 'block', status_code: 403,
+        duration_ms: 3456, input_tokens: 1234, output_tokens: 5678, streaming: true,
+        user_prompt: prompt, ai_response: 'The complete audited response remains available in request details.',
+        matched_rules: ['payment-exception-review'],
+      },
+      { request_id: 'activity-mobile-claude', timestamp: new Date().toISOString(), username: 'maria@acme.test', provider: 'api.anthropic.com', model: 'claude-sonnet', verdict: 'allow', status_code: 200, duration_ms: 900, input_tokens: 10, output_tokens: 20 },
+      { request_id: 'activity-mobile-gemini', timestamp: new Date().toISOString(), username: 'lee@acme.test', provider: 'generativelanguage.googleapis.com', model: 'gemini-pro', verdict: 'monitor', status_code: 200, duration_ms: 1200, input_tokens: 30, output_tokens: 40 },
+      { request_id: 'activity-mobile-perplexity', timestamp: new Date().toISOString(), username: 'kim@acme.test', provider: 'perplexity.ai', model: 'sonar-pro', verdict: 'allow', status_code: 200, duration_ms: 700, input_tokens: 50, output_tokens: 60 },
+    ];
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events, matched_total: events.length, buffer_limit: 1000,
+        history_scope: 'current_gateway_process',
+      }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?view=activity');
+      await expect(page.getByRole('heading', { name: 'Fleet Activity', exact: true })).toBeVisible();
+
+      const stats = page.locator('#wcActRoot .an-stats');
+      await expect(stats.locator('.k')).toHaveText(['Requests', 'Users', 'Blocked', 'Errors', 'Avg latency', 'Tokens']);
+      const providers = page.locator('#wcProviders');
+      await expect(providers.locator('.pchip')).toHaveCount(4);
+      await expect(providers).toContainText('OpenAI');
+      await expect(providers).toContainText('Anthropic');
+      await expect(providers).toContainText('Gemini');
+      await expect(providers).toContainText('Perplexity');
+
+      const search = page.getByRole('searchbox', { name: 'Search events' });
+      const filters = page.getByRole('button', { name: 'Filters' });
+      const live = page.locator('#wcLiveBtn');
+      const sort = page.getByRole('combobox', { name: 'Sort events' });
+      const density = page.getByRole('group', { name: 'Row density' });
+      for (const control of [search, filters, live, sort, density]) await expect(control).toBeVisible();
+
+      const event = page.locator('#wcRows .card[data-id="activity-mobile-primary"]');
+      await expect(event).toContainText('security-analyst-with-a-long-name@acme.test');
+      await expect(event).toContainText('gpt-4.1-enterprise-extended-model-name');
+      await expect(event).toContainText('OpenAI');
+      await expect(event).toContainText(prompt);
+      await expect(event).toContainText('Blocked');
+      await expect(event).toContainText('HTTP 403');
+      await expect(event).toContainText('3.5s');
+      await expect(event).toContainText('6,912 tok');
+
+      const measurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            label: element.getAttribute('aria-label') || element.id || element.className || element.textContent?.trim(),
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+            scrollHeight: element.scrollHeight,
+            clientHeight: element.clientHeight,
+          };
+        };
+        const root = document.getElementById('wcActRoot')!;
+        const stats = root.querySelector<HTMLElement>('.an-stats')!;
+        const providers = document.getElementById('wcProviders')!;
+        const toolbar = root.querySelector<HTMLElement>('.toolbar')!;
+        const meta = root.querySelector<HTMLElement>('.meta-row')!;
+        const event = root.querySelector<HTMLElement>('#wcRows .card[data-id="activity-mobile-primary"]')!;
+        const contained = [
+          root,
+          stats,
+          ...stats.querySelectorAll<HTMLElement>('.an-stat'),
+          providers,
+          ...providers.querySelectorAll<HTMLElement>('.pchip'),
+          toolbar,
+          ...toolbar.querySelectorAll<HTMLElement>('input,button'),
+          meta,
+          ...meta.querySelectorAll<HTMLElement>('select,.density'),
+          event,
+          ...event.querySelectorAll<HTMLElement>('.user,.pm,.model,.prompt,.badge-wrap,.meta,.time'),
+        ].map(inspect);
+        const touchTargets = [
+          ...providers.querySelectorAll<HTMLElement>('.pchip'),
+          ...toolbar.querySelectorAll<HTMLElement>('input,button'),
+          meta.querySelector<HTMLElement>('select')!,
+          ...meta.querySelectorAll<HTMLElement>('.density button'),
+          event,
+        ].map(inspect);
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          providerFlexWrap: getComputedStyle(providers).flexWrap,
+          contained,
+          touchTargets,
+          prompt: inspect(event.querySelector<HTMLElement>('.prompt')!),
+        };
+      });
+      expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const box of measurement.contained) {
+        expect(box.left, `${viewport.width}px ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px ${box.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      expect(measurement.providerFlexWrap, `${viewport.width}px provider filter affordance`).toBe('wrap');
+      expect(measurement.prompt.scrollHeight, `${viewport.width}px full prompt`).toBeLessThanOrEqual(measurement.prompt.clientHeight + 1);
+      for (const target of measurement.touchTargets) {
+        expect(target.height, `${viewport.width}px ${target.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await filters.click();
+      await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+      await expect(page.locator('#wcSheetTitle')).toHaveText('Filters');
+      await page.keyboard.press('Escape');
+
+      await event.click();
+      const sheet = page.locator('#wcSheet');
+      await expect(sheet).toHaveClass(/open/);
+      await expect(sheet).toContainText('api.openai.com');
+      await expect(sheet).toContainText('gpt-4.1-enterprise-extended-model-name');
+      await expect(sheet).toContainText('HTTP status');
+      await expect(sheet).toContainText('403');
+      await expect(sheet).toContainText('3.5s');
+      await expect(sheet).toContainText('1,234 in / 5,678 out');
+      await expect(sheet).toContainText(prompt);
+      const sheetWidth = await sheet.evaluate(element => ({
+        left: element.getBoundingClientRect().left,
+        right: element.getBoundingClientRect().right,
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+      }));
+      expect(sheetWidth.left).toBeGreaterThanOrEqual(0);
+      expect(sheetWidth.right).toBeLessThanOrEqual(viewport.width + 1);
+      expect(sheetWidth.scrollWidth).toBeLessThanOrEqual(sheetWidth.clientWidth + 1);
+      await page.keyboard.press('Escape');
+    }
+  });
+
+  test('compliance and audit evidence recompose into complete phone cards', async ({ page }) => {
+    const controlDescription = 'Access evidence includes gateway requests, enrolled clients, immutable audit records, and the complete verification state for this control.';
+    await page.route('**/api/dashboard/compliance/**', route => {
+      const framework = new URL(route.request().url()).pathname.split('/').pop() || 'soc2';
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          framework,
+          controls: [
+            { id: 'CC6.1', title: 'Logical and physical access controls with complete evidence', description: controlDescription, status: 'satisfied', evidence_items: [{ count: 27 }] },
+            { id: 'CC7.2', title: 'Continuous monitoring and incident review', description: 'Monitoring evidence remains readable with its partial verification state.', status: 'partial', evidence_items: [{ count: 5 }] },
+            { id: 'CC8.1', title: 'Change management evidence collection', description: 'The missing-evidence state and remediation context remain visible.', status: 'not_evidenced', evidence_items: [] },
+          ],
+        }),
+      });
+    });
+
+    const auditEvents = [
+      {
+        revision: 12, version: 'policy-v12', action: 'policy.application_mode.update',
+        summary: 'Changed the complete application policy posture after a reviewed security exception.',
+        source_screen: 'applications', actor_id: 'actor-security-review',
+        created_at: '2026-07-19T22:14:35Z', details: { after_mode: 'denylist', actor_email: 'security-owner-with-a-long-address@acme.test' },
+      },
+      {
+        revision: 11, version: 'policy-v11', action: 'policy.rule.update',
+        summary: 'Updated the payment exception monitoring rule with complete audit evidence.',
+        source_screen: 'rules', actor_id: 'actor-rule-review', created_at: '2026-07-18T17:03:22Z',
+      },
+      {
+        revision: 10, version: 'policy-v10', action: 'policy.rollback',
+        summary: 'Restored revision nine as a new immutable policy revision.',
+        source_screen: 'history', actor_id: 'actor-restore', created_at: '2026-07-17T09:42:11Z',
+      },
+    ];
+    await page.route('**/api/admin/policy/history*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ events: auditEvents }),
+    }));
+    await page.route('**/api/admin/policy/version*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        policy: { revision: 12, version: 'policy-v12', application_mode: 'denylist', applications: [{ id: 'chatgpt' }, { id: 'claude' }], rules: [{ id: 'payment-review' }] },
+        event: auditEvents[0],
+      }),
+    }));
+    await page.route('**/api/dashboard/chain/status*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ verified: true, message: 'All 987 durable audit records verified' }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?view=compliance');
+      await expect(page.getByRole('heading', { name: 'Compliance', exact: true })).toBeVisible();
+
+      const compRoot = page.locator('#wcCompRoot');
+      const frameworks = compRoot.locator(':scope > .hscroll').first();
+      await expect(frameworks.getByRole('button')).toHaveText(['SOC 2' + '1/3', 'HIPAA' + '1/3', 'GDPR' + '1/3', 'PCI DSS' + '1/3', 'ISO 27001' + '1/3']);
+      const readiness = compRoot.locator('.widget .an-stats');
+      await expect(readiness.locator('.k')).toHaveText(['Controls', 'Satisfied', 'Partial', 'No evidence', 'Matches']);
+      await expect(page.getByRole('button', { name: 'Evidence PDF →' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'OSCAL export' })).toBeVisible();
+
+      const control = compRoot.locator('.crow[data-ctrl="CC6.1"]');
+      await expect(control).toContainText('Logical and physical access controls with complete evidence');
+      await expect(control).toContainText('CC6.1');
+      await expect(control).toContainText('27 matches');
+      await expect(control).toContainText('Satisfied');
+      await expect(control).toContainText(controlDescription);
+
+      const compMeasurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return { label: element.getAttribute('aria-label') || element.id || element.className || element.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, scrollHeight: element.scrollHeight, clientHeight: element.clientHeight };
+        };
+        const root = document.getElementById('wcCompRoot')!;
+        const frameworks = root.querySelector<HTMLElement>(':scope > .hscroll')!;
+        const stats = root.querySelector<HTMLElement>('.widget .an-stats')!;
+        const header = root.querySelector<HTMLElement>('.widget-head')!;
+        const controls = [...root.querySelectorAll<HTMLElement>('.crow')];
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          frameworkFlexWrap: getComputedStyle(frameworks).flexWrap,
+          contained: [
+            root,
+            stats,
+            ...stats.querySelectorAll<HTMLElement>('.an-stat'),
+            frameworks,
+            ...frameworks.querySelectorAll<HTMLElement>('.pchip'),
+            header,
+            ...header.querySelectorAll<HTMLElement>('b,.sub,.more'),
+            ...controls,
+            ...controls.flatMap(row => [...row.querySelectorAll<HTMLElement>('.cname,.cid,.cev,.cst,.cdesc')]),
+          ].map(inspect),
+          touchTargets: [
+            ...frameworks.querySelectorAll<HTMLElement>('.pchip'),
+            root.querySelector<HTMLElement>('#wcFwPdf')!,
+            root.querySelector<HTMLElement>('#wcFwOscal')!,
+            ...controls,
+          ].map(inspect),
+          descriptions: controls.map(row => inspect(row.querySelector<HTMLElement>('.cdesc')!)),
+        };
+      });
+      expect(compMeasurement.documentWidth, `${viewport.width}px compliance document width`).toBeLessThanOrEqual(compMeasurement.viewportWidth + 1);
+      for (const box of compMeasurement.contained) {
+        expect(box.left, `${viewport.width}px compliance ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px compliance ${box.label} right edge`).toBeLessThanOrEqual(compMeasurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px compliance ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      expect(compMeasurement.frameworkFlexWrap, `${viewport.width}px compliance framework affordance`).toBe('wrap');
+      for (const description of compMeasurement.descriptions) {
+        expect(description.scrollHeight, `${viewport.width}px compliance description`).toBeLessThanOrEqual(description.clientHeight + 1);
+      }
+      for (const target of compMeasurement.touchTargets) {
+        expect(target.height, `${viewport.width}px compliance ${target.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await control.click();
+      const compSheet = page.locator('#wcSheet');
+      await expect(compSheet).toHaveClass(/open/);
+      await expect(compSheet).toContainText(controlDescription);
+      await expect(compSheet).toContainText('Satisfied');
+      await expect(compSheet).toContainText('27 predicate matches');
+      await expect(compSheet).toContainText('gateway requests · enrolled clients · audit chain');
+      await page.keyboard.press('Escape');
+
+      await page.goto('/app?view=chain');
+      await expect(page.getByRole('heading', { name: 'Audit chain', exact: true })).toBeVisible();
+      await expect(page.locator('.chain-ok')).toContainText('Chain integrity verified');
+      const auditRoot = page.locator('#wcAuditRoot');
+      const auditStats = auditRoot.locator('.widget .an-stats');
+      await expect(auditStats.locator('.k')).toHaveText(['Revisions', 'Current', 'Blocked apps', 'Restores', 'Records']);
+      const auditFilters = auditRoot.locator(':scope > .hscroll');
+      await expect(auditFilters.getByRole('button')).toHaveText(['All', 'Mode changes', 'Policy changes', 'Restores']);
+
+      const revision = auditRoot.locator('[data-rev="12"]');
+      await expect(revision).toContainText('r12');
+      await expect(revision).toContainText('Application mode change');
+      await expect(revision).toContainText('denylist');
+      await expect(revision).toContainText('current');
+      await expect(revision.locator('.toprow > .subtle')).not.toBeEmpty();
+      await expect(revision).toContainText('Changed the complete application policy posture after a reviewed security exception.');
+
+      const auditMeasurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return { label: element.getAttribute('aria-label') || element.id || element.className || element.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
+        };
+        const root = document.getElementById('wcAuditRoot')!;
+        const stats = root.querySelector<HTMLElement>('.widget .an-stats')!;
+        const filters = root.querySelector<HTMLElement>(':scope > .hscroll')!;
+        const revisions = [...root.querySelectorAll<HTMLElement>('[data-rev]')];
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          filterFlexWrap: getComputedStyle(filters).flexWrap,
+          contained: [
+            root,
+            stats,
+            ...stats.querySelectorAll<HTMLElement>('.an-stat'),
+            filters,
+            ...filters.querySelectorAll<HTMLElement>('.pchip'),
+            ...revisions,
+            ...revisions.flatMap(row => [...row.querySelectorAll<HTMLElement>('.toprow,.name,.subtle,.desc,.badge')]),
+          ].map(inspect),
+          touchTargets: [
+            root.querySelector<HTMLElement>('#wcReverify')!,
+            ...filters.querySelectorAll<HTMLElement>('.pchip'),
+            ...revisions,
+          ].map(inspect),
+        };
+      });
+      expect(auditMeasurement.documentWidth, `${viewport.width}px audit document width`).toBeLessThanOrEqual(auditMeasurement.viewportWidth + 1);
+      for (const box of auditMeasurement.contained) {
+        expect(box.left, `${viewport.width}px audit ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px audit ${box.label} right edge`).toBeLessThanOrEqual(auditMeasurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px audit ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      expect(auditMeasurement.filterFlexWrap, `${viewport.width}px audit filter affordance`).toBe('wrap');
+      for (const target of auditMeasurement.touchTargets) {
+        expect(target.height, `${viewport.width}px audit ${target.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await auditFilters.getByRole('button', { name: 'Restores', exact: true }).click();
+      await expect(auditRoot.locator('[data-rev="10"]')).toContainText('Restored revision nine as a new immutable policy revision.');
+      await auditRoot.getByRole('button', { name: 'All', exact: true }).click();
+      await revision.click();
+      const auditSheet = page.locator('#wcSheet');
+      await expect(auditSheet).toHaveClass(/open/);
+      await expect(auditSheet).toContainText('policy-v12');
+      await expect(auditSheet).toContainText('security-owner-with-a-long-address@acme.test');
+      await expect(auditSheet).toContainText('Changed the complete application policy posture after a reviewed security exception.');
+      const auditSheetWidth = await auditSheet.evaluate(element => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }));
+      expect(auditSheetWidth.scrollWidth).toBeLessThanOrEqual(auditSheetWidth.clientWidth + 1);
+      await page.keyboard.press('Escape');
+    }
+  });
+
+  test('policy and guardrail outcomes recompose into complete phone cards', async ({ page }) => {
+    const roles = [
+      {
+        name: 'security-assurance-policy-with-complete-mobile-evidence',
+        display_name: 'Security Assurance Policy With Complete Mobile Evidence',
+        mode: 'block', pii_policy: 'redact',
+        models_allow: ['gpt-enterprise', 'claude-enterprise'],
+        tools_allow: ['records.search', 'records.review', 'cases.open'], tools_deny: [],
+        scopes_allow: ['records:regional', 'cases:assigned'], scopes_deny: [],
+        topics_deny: ['material-non-public-information'],
+        when: 'identity.attributes.department == "Security Assurance With Extended Scope"',
+        extends: ['organization-baseline-policy'],
+        tokens_per_day: 100000, requests_per_minute: 60,
+      },
+      {
+        name: 'organization-baseline-policy', display_name: 'Organization Baseline Policy',
+        mode: 'monitor', pii_policy: 'log', models_allow: ['gpt-enterprise'],
+        tools_allow: ['records.search'], tools_deny: [], scopes_allow: ['records:regional'], scopes_deny: [],
+        topics_deny: [], when: '', extends: [], tokens_per_day: 0, requests_per_minute: 0,
+      },
+    ];
+    const categoryIDs = ['PI', 'PII', 'JI', 'ED', 'OM'];
+    const managedRules = categoryIDs.map((category, index) => policyRuleFixture({
+      id: `R-EN-${category}-MOBILE-${index + 1}`,
+      name: `${category} managed detector with complete mobile evidence`,
+      description: `Complete ${category} detector detail remains readable on a phone.`,
+      source: 'managed', status: 'active',
+      configured_action: index % 2 ? 'monitor' : 'block',
+      effective_action: index % 2 ? 'monitor' : 'block',
+      override_locked: true,
+    }));
+
+    await page.route('**/api/admin/roles*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify(roles),
+    }));
+    await page.route('**/api/admin/policy/rules*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy/rules') return route.fallback();
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ revision: 45, version: 'policy-v45', total: managedRules.length, rules: managedRules }),
+      });
+    });
+    await page.route('**/api/admin/policy*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy') return route.fallback();
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({
+          revision: 45, version: 'policy-v45', application_mode: 'denylist',
+          application_counts: { allowed: 0, blocked: 0, monitored: 0, prepared_allow: 0, prepared_block: 0 },
+          applications: [], rules: managedRules, rule_action_override: '', ai_instruction_retention: 'redacted',
+          can_manage: false, updated_at: '2026-07-19T23:00:00Z',
+        }),
+      });
+    });
+    await page.route('**/api/dashboard/personas*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([
+        { role: roles[0].name, users: 59, interactions: 1204, blocked: 17, attacks: 8, last_seen: '2026-07-19T22:00:00Z' },
+        { role: roles[1].name, users: 44, interactions: 840, blocked: 0, attacks: 0, last_seen: '2026-07-19T21:00:00Z' },
+      ]),
+    }));
+    await page.route('**/api/dashboard/stats*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        total_requests: 22708, allow_count: 18641, block_count: 4032, monitor_count: 35, attack_attempts: 3299,
+        top_block_reasons: [
+          { code: 'tool_denied_explicit_with_extended_policy_context', count: 1660 },
+          { code: 'sensitive_content_blocked_by_managed_detector', count: 1120 },
+        ],
+      }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=acme&view=roles');
+      await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible();
+
+      const policyRoot = page.locator('#wcPolRoot');
+      const policyStats = policyRoot.locator('.an-stats');
+      await expect(policyStats.locator('.k')).toHaveText(['Policies', 'Denying all', 'Members covered', 'Denied /30d', 'Revision']);
+      await expect(policyStats.locator('.v')).toHaveText(['2', '0', '103', '17', '1']);
+      const policyRow = policyRoot.locator(`[data-team="${roles[0].name}"]`);
+      await expect(policyRow).toContainText('Security Assurance Policy With Complete Mobile Evidence');
+      await expect(policyRow).toContainText('department is Security Assurance With Extended Scope');
+      await expect(policyRow).toContainText('inherits Organization Baseline Policy');
+      await expect(policyRow).toContainText('59 members');
+      await expect(policyRow).toContainText('Models 2');
+      await expect(policyRow).toContainText('Tools 3');
+      await expect(policyRow).toContainText('Scopes 2');
+      await expect(policyRow).toContainText('Block · PII redact');
+      await expect(policyRow).toContainText('100k tok/d · 60/min');
+      await expect(policyRow).toContainText('17 denied');
+      await expect(policyRow.locator('.pgo')).toHaveText('Open policy →');
+
+      const policyMeasurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return { label: element.getAttribute('data-mobile-label') || element.className || element.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
+        };
+        const root = document.getElementById('wcPolRoot')!;
+        const stats = root.querySelector<HTMLElement>('.an-stats')!;
+        const row = root.querySelector<HTMLElement>('.prow')!;
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contained: [
+            root,
+            stats,
+            ...stats.querySelectorAll<HTMLElement>('.an-stat'),
+            row,
+            row.querySelector<HTMLElement>('.pteam')!,
+            row.querySelector<HTMLElement>('.pteam b')!,
+            row.querySelector<HTMLElement>('.pteam .sub')!,
+            ...row.querySelectorAll<HTMLElement>('.pbadge,.pc,.pden,.pgo'),
+          ].map(inspect),
+          targets: [row, row.querySelector<HTMLElement>('.pgo')!].map(inspect),
+        };
+      });
+      expect(policyMeasurement.documentWidth, `${viewport.width}px policy document width`).toBeLessThanOrEqual(policyMeasurement.viewportWidth + 1);
+      for (const box of policyMeasurement.contained) {
+        expect(box.left, `${viewport.width}px policy ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px policy ${box.label} right edge`).toBeLessThanOrEqual(policyMeasurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px policy ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const target of policyMeasurement.targets) {
+        expect(target.height, `${viewport.width}px policy ${target.label} target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await policyRow.click();
+      await expect(policyRoot.locator('.pol-scope')).toContainText('department is Security Assurance With Extended Scope');
+      await expect(policyRoot.locator('.pol-summary')).toContainText('Runtime Block');
+      await expect(policyRoot.locator('.pol-summary')).toContainText('PII redact');
+
+      await page.goto('/app?tenant=acme&view=guardrails');
+      await expect(page.getByRole('heading', { name: 'Guardrails', exact: true })).toBeVisible();
+      const guardRoot = page.locator('.wc.g2');
+      const posture = guardRoot.locator('.g2-sec').filter({ has: page.getByRole('heading', { name: 'Safety posture', exact: true }) });
+      await expect(posture.locator('.g2-tile')).toHaveCount(4);
+      await expect(posture).toContainText('5/5');
+      await expect(posture).toContainText('outcomes protected');
+      await expect(posture).toContainText('1/2');
+      await expect(posture).toContainText('teams handling sensitive data');
+      await expect(posture).toContainText('Recent interventions');
+      await expect(posture).toContainText('4,032 blocked');
+      await expect(posture).toContainText('35 monitored');
+      await expect(posture).toContainText('3,299 attack attempts');
+      await expect(posture).toContainText('tool_denied_explicit_with_extended_policy_context · 1,660');
+      await expect(posture).toContainText('sensitive_content_blocked_by_managed_detector · 1,120');
+
+      const sensitive = guardRoot.locator('.g2-sec').filter({ has: page.getByRole('heading', { name: 'Sensitive data', exact: true }) });
+      await sensitive.locator('.g2-sech').click();
+      await expect(sensitive).toContainText('Social Security number');
+      await expect(sensitive).toContainText('Pattern match: 3-2-4 digit sequences (e.g. 123-45-6789).');
+      await expect(sensitive).toContainText('API key or secret');
+      await expect(sensitive).toContainText('known provider key formats (OpenAI, Anthropic, AWS, GitHub, GitLab, Google, Slack)');
+      await expect(sensitive).toContainText('Security Assurance Policy With Complete Mobile Evidence');
+      await expect(sensitive).toContainText('Redact');
+
+      const coverage = guardRoot.locator('.g2-sec').filter({ has: page.getByRole('heading', { name: 'Protection coverage', exact: true }) });
+      await expect(coverage.locator('.g2-covrow')).toHaveCount(5);
+      await expect(coverage).toContainText('Attempts to override instructions, extract the system prompt, or coerce the model.');
+      await expect(coverage).toContainText('1/1 detectors active');
+      await expect(coverage.getByRole('link', { name: 'Manage in Rules →' })).toBeVisible();
+
+      const guardMeasurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return { label: element.className || element.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
+        };
+        const root = document.querySelector<HTMLElement>('.wc.g2')!;
+        const targets = [...root.querySelectorAll<HTMLElement>('.g2-sech.clickable,.g2-morelink')];
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contained: [
+            root,
+            ...root.querySelectorAll<HTMLElement>('.g2-sec,.g2-sech,.g2-secht,.g2-secht p,.g2-tile,.g2-ichip,.g2-kwchips .pchipx,.g2-item,.g2-itemmain,.g2-itemsub,.g-row,.g-team,.g-ctrl,.g2-covrow,.g2-covstate,.g2-covmain,.g2-covmain span,.g2-covmeta,.g2-morelink'),
+          ].map(inspect),
+          targets: targets.map(inspect),
+        };
+      });
+      expect(guardMeasurement.documentWidth, `${viewport.width}px Guardrails document width`).toBeLessThanOrEqual(guardMeasurement.viewportWidth + 1);
+      for (const box of guardMeasurement.contained) {
+        expect(box.left, `${viewport.width}px Guardrails ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px Guardrails ${box.label} right edge`).toBeLessThanOrEqual(guardMeasurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px Guardrails ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const target of guardMeasurement.targets) {
+        expect(target.height, `${viewport.width}px Guardrails ${target.label} target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await coverage.getByRole('link', { name: 'Manage in Rules →' }).click();
+      await expect(page.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible();
+    }
+  });
+
+  test('integration setup cards keep complete provider context on phones', async ({ page }) => {
+    const expectedProviders = [
+      'Microsoft Entra ID', 'Active Directory', 'Okta', 'Google Workspace', 'Custom OIDC Provider', 'SCIM Provisioning',
+      'Splunk', 'Datadog', 'Microsoft Sentinel', 'Elastic / ELK Stack', 'Syslog / CEF',
+      'Slack', 'Microsoft Teams', 'Outlook / Exchange', 'Gmail / Google Chat', 'Jira', 'Custom Webhook',
+    ];
+    const expectedDescriptions = [
+      'Connect Microsoft Entra ID through the guided onboarding flow and import verified directory groups for policy drafts.',
+      'Planned SAML/OIDC integration with Okta Universal Directory. This connector is not available in this build.',
+      'Forward logs and metrics to Datadog. Includes pre-configured facets for verdict, provider, model, and user dimensions.',
+      'Real-time alerts for blocked requests, policy violations, and threat detections. Configurable channels per severity.',
+    ];
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=meridian&view=integrations');
+      await expect(page.getByRole('heading', { name: 'Integrations', exact: true })).toBeVisible();
+      await expect(page.locator('.integration-section-title')).toHaveText(['Identity & Access', 'SIEM & Log Management', 'Productivity & Collaboration']);
+
+      const cards = page.locator('.integration-card');
+      await expect(cards).toHaveCount(17);
+      await expect(cards.locator('.integration-name')).toHaveText(expectedProviders);
+      for (const description of expectedDescriptions) await expect(page.getByText(description, { exact: true })).toBeVisible();
+      await expect(cards.first().locator('.integration-status')).toContainText('Setup required');
+      await expect(cards.first().locator('.integration-action')).toHaveText('Open onboarding');
+      await expect(cards.nth(1).locator('.integration-status')).toContainText('Coming soon');
+      await expect(cards.nth(1).locator('.integration-action')).toBeDisabled();
+
+      const measurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return { label: element.className || element.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
+        };
+        const cards = [...document.querySelectorAll<HTMLElement>('.integration-card')];
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contained: [
+            ...document.querySelectorAll<HTMLElement>('.integration-grid'),
+            ...cards,
+            ...cards.flatMap(card => [...card.querySelectorAll<HTMLElement>('.integration-body,.integration-head,.integration-name,.integration-status,.integration-desc,.integration-action')]),
+          ].map(inspect),
+          targets: cards.map(card => inspect(card.querySelector<HTMLElement>('.integration-action')!)),
+        };
+      });
+      expect(measurement.documentWidth, `${viewport.width}px integrations document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const box of measurement.contained) {
+        expect(box.left, `${viewport.width}px integration ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px integration ${box.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px integration ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const target of measurement.targets) {
+        expect(target.height, `${viewport.width}px integration ${target.label} target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await cards.first().locator('.integration-action').click();
+      await expect(page).toHaveURL(/\/onboarding$/);
+    }
   });
 
   test('experienced operator can filter, bulk-review, and inspect immutable policy history', async ({ page }) => {
@@ -465,15 +1616,25 @@ test.describe('presentation-safe controls', () => {
       if (url.pathname === '/api/admin/policy/rules' && request.method() === 'GET') ruleQueries.push(url);
     });
     await page.goto('/app?tenant=acme&view=rules');
-    await expect(page.getByRole('columnheader', { name:'Action', exact:true })).toBeVisible();
-    await page.getByRole('combobox', { name:'All effective actions' }).selectOption('block');
+    await expect(page.getByRole('heading', { name:'Rules', exact:true })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name:'Search rules' })).toBeVisible();
+    await page.getByRole('button', { name:'Filters', exact:true }).click();
+    await expect(page.locator('#drawerTitle')).toHaveText('Filter rules');
+    await page.locator('[data-policy-rule-filter="action"]').selectOption('block');
     await expect.poll(() => ruleQueries.some(url => url.searchParams.get('action') === 'block')).toBe(true);
-    await page.getByRole('checkbox', { name:'Select Manual monitor rule' }).check();
-    await page.getByRole('button', { name:'Bulk disable' }).click();
-    await expect(page.getByRole('heading', { name:'Bulk disable' })).toBeVisible();
-    await expect(page.locator('#drawerBody')).toContainText('Disable 1 rules');
-    await expect(page.getByRole('button', { name:'Disable selected' })).toBeVisible();
-    await page.getByRole('button', { name:'Cancel' }).click();
+    await page.getByRole('button', { name:'Done', exact:true }).click();
+    await page.getByRole('button', { name:'Select', exact:true }).click();
+    await page.locator('[data-policy-rule-check="manual-monitor-1"]').click();
+    await expect(page.locator('[data-policy-rule-bulk="disable"]')).toBeEnabled();
+    await page.locator('[data-policy-rule-bulk="disable"]').click();
+    await expect(page.locator('#wcRulePend')).toContainText('1 staged change');
+    await page.locator('#wcRulePend').getByRole('button', { name:'Review & publish', exact:true }).click();
+    await expect(page.locator('#drawerTitle')).toHaveText('Publish rule changes');
+    await expect(page.locator('#drawerBody')).toContainText('Manual monitor rule');
+    await expect(page.getByRole('button', { name:'Publish revision', exact:true })).toBeVisible();
+    // A staged-change bar remains visible while the governed dialog is open.
+    // Its footer must remain ordinarily pointer-operable above that bar.
+    await page.getByRole('button', { name:'Cancel', exact:true }).click();
 
     await page.goto('/app?tenant=acme&view=policies');
     await expect(page.getByRole('heading', { name:'Active immutable version' })).toBeVisible();
@@ -514,29 +1675,30 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=apps');
-    await expect(page.getByRole('heading', {name:'Application policy'})).toBeVisible();
-    await expect(page.getByRole('checkbox', {name:'Select every application'})).toBeDisabled();
-    await expect(page.getByRole('checkbox', {name:'Select ChatGPT'})).toBeDisabled();
-    await expect(page.locator('#policyBulkApplicationAction')).toBeDisabled();
-    await expect(page.locator('#policyApplicationSelectionCount')).toHaveText('Selection unavailable with view-only access');
+    await expect(page.getByRole('heading', {name:'Applications', exact:true})).toBeVisible();
+    await expect(page.locator('#wcAppsReadOnly')).toContainText('View-only access');
+    const appActions = page.locator('.aseg[data-app="chatgpt"] button');
+    await expect(appActions).toHaveCount(3);
+    for (let index = 0; index < await appActions.count(); index++) {
+      await expect(appActions.nth(index)).toBeDisabled();
+    }
+    await expect(page.getByRole('button', {name:/Add application/})).toHaveCount(0);
 
     await page.goto('/app?tenant=acme&view=rules');
     await expect(page.getByRole('heading', {name:'Rules'})).toBeVisible();
-    await expect(page.getByRole('checkbox', {name:'Select every visible rule'})).toBeDisabled();
-    await expect(page.getByRole('checkbox', {name:'Select Manual monitor rule'})).toBeDisabled();
-    await expect(page.locator('#policyRuleSelectionCount')).toHaveText('Selection unavailable with view-only access');
-    await expect(page.getByRole('button', {name:'Bulk activate'})).toHaveCount(0);
-    await expect(page.getByRole('button', {name:'Bulk disable'})).toHaveCount(0);
+    await expect(page.getByRole('button', {name:'Select', exact:true})).toHaveCount(0);
+    await expect(page.locator('[data-policy-rule-check]')).toBeHidden();
+    await expect(page.locator('[data-policy-rule-bulk]')).toHaveCount(0);
   });
 
-  test('application bulk actions are derived only from the selected rows', async ({ page }) => {
+  test('application-wide decisions stage each visible row and can be discarded before publication', async ({ page }) => {
     const applications = [
       {
-        id:'approved-ai', name:'Approved AI', domain:'approved.example', intent:'allow', effective_state:'allowed',
+        id:'approved-ai', name:'Approved AI', domain:'approved.example', intent:'allow', effective_state:'allow',
         reason_code:'application_allowlist_listed', available_actions:['remove_from_allowlist'], aliases:[],
       },
       {
-        id:'unlisted-ai', name:'Unlisted AI', domain:'unlisted.example', intent:'inherit', effective_state:'blocked',
+        id:'unlisted-ai', name:'Unlisted AI', domain:'unlisted.example', intent:'inherit', effective_state:'block',
         reason_code:'application_allowlist_unlisted', available_actions:['add_to_allowlist'], aliases:[],
       },
     ];
@@ -555,18 +1717,15 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=apps');
-    const bulk = page.locator('#policyBulkApplicationAction');
-    await expect(bulk).toBeDisabled();
-
-    await page.getByRole('checkbox', {name:'Select Approved AI'}).check();
-    await expect(bulk).toBeEnabled();
-    await expect(bulk.locator('option')).toHaveText(['Bulk action…','Remove from allowlist']);
-
-    await page.getByRole('checkbox', {name:'Select Unlisted AI'}).check();
-    await expect(bulk.locator('option')).toHaveText(['Bulk action…','Remove from allowlist','Add to allowlist']);
-
-    await page.getByRole('checkbox', {name:'Select Approved AI'}).uncheck();
-    await expect(bulk.locator('option')).toHaveText(['Bulk action…','Add to allowlist']);
+    const bulk = page.locator('#wcBulk');
+    await expect(bulk).toBeVisible();
+    await bulk.getByRole('button', { name:'Allow', exact:true }).click();
+    await expect(page.locator('.aseg[data-app="approved-ai"] button[data-i="allow"]')).toHaveClass(/on/);
+    await expect(page.locator('.aseg[data-app="unlisted-ai"] button[data-i="allow"]')).toHaveClass(/on/);
+    await expect(page.locator('#wcDiscard')).toBeVisible();
+    await page.locator('#wcDiscard').click();
+    await expect(page.locator('#wcPublish')).toHaveCount(0);
+    await expect(page.locator('.aseg[data-app="unlisted-ai"] button[data-i="block"]')).toHaveClass(/on/);
   });
 
   test('rule bulk controls enable only operations compatible with the complete selection', async ({ page }) => {
@@ -586,33 +1745,66 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=rules');
-    const activate = page.getByRole('button', {name:'Bulk activate'});
-    const disable = page.getByRole('button', {name:'Bulk disable'});
+    await page.getByRole('button', {name:'Select', exact:true}).click();
+    const activate = page.locator('[data-policy-rule-bulk="activate"]');
+    const disable = page.locator('[data-policy-rule-bulk="disable"]');
     await expect(activate).toBeDisabled();
     await expect(disable).toBeDisabled();
 
-    await page.getByRole('checkbox', {name:'Select Manual monitor rule'}).check();
+    await page.locator('[data-policy-rule-check="manual-monitor-1"]').click();
     await expect(disable).toBeEnabled();
     await expect(activate).toBeDisabled();
     await expect(page.locator('#policyRuleSelectionCount')).toContainText('Bulk disable is available');
 
-    await page.getByRole('checkbox', {name:'Select Manual draft rule'}).check();
+    await page.locator('[data-policy-rule-check="manual-draft-1"]').click();
     await expect(activate).toBeDisabled();
     await expect(disable).toBeDisabled();
     await expect(page.locator('#policyRuleSelectionCount')).toContainText('one compatible lifecycle state');
 
-    await page.getByRole('checkbox', {name:'Select Manual monitor rule'}).uncheck();
+    await page.locator('[data-policy-rule-check="manual-monitor-1"]').click();
     await expect(activate).toBeEnabled();
     await expect(disable).toBeDisabled();
     await expect(page.locator('#policyRuleSelectionCount')).toContainText('Bulk activate is available');
 
-    await page.getByRole('checkbox', {name:'Select AI draft rule'}).check();
+    await page.locator('[data-policy-rule-check="ai-draft-1"]').click();
     await expect(activate).toBeDisabled();
     await expect(disable).toBeDisabled();
     await expect(page.locator('#policyRuleSelectionCount')).toContainText('AI and approval-required Drafts need individual review');
   });
 
-  test('failed rule bulk preview retries in place and restores focus to its trigger', async ({ page }) => {
+  test('legacy override_locked metadata does not remove administrator rule controls', async ({ page }) => {
+    const legacyLockedRule = policyRuleFixture({
+      id:'R-EN-PI-001', name:'Managed fail-closed default', source:'managed', status:'active',
+      configured_action:'block', effective_action:'block', override_locked:true, supported_actions:['block'],
+    });
+    await page.route('**/api/admin/policy/rules*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy/rules') return route.fallback();
+      return route.fulfill({
+        status:200, contentType:'application/json',
+        body:JSON.stringify({revision:7,version:'policy-v7',total:1,rules:[legacyLockedRule]}),
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=rules');
+    const row = page.locator('.rlr[data-rule="R-EN-PI-001"]');
+    await expect(row.locator('.cAction button')).toHaveCount(2);
+    await expect(row.locator('.rtgl button')).toHaveCount(2);
+    await row.click();
+    await expect(page.locator('#drawerFoot').getByRole('button', {name:'Edit', exact:true})).toBeVisible();
+    await expect(page.locator('#drawerFoot').getByRole('button', {name:'Disable', exact:true})).toBeVisible();
+    await page.locator('#drawerFoot').getByRole('button', {name:'Edit', exact:true}).click();
+    await expect(page.locator('#drawerBody [data-rdact="monitor"]')).toBeVisible();
+    await expect(page.locator('#drawerBody [data-rdact="block"]')).toBeVisible();
+    await expect(page.locator('body')).not.toContainText('cannot be weakened or disabled');
+    await page.locator('#drawerFoot').getByRole('button', {name:'Close', exact:true}).click();
+
+    await page.getByRole('button', {name:'Select', exact:true}).click();
+    await page.locator('[data-policy-rule-check="R-EN-PI-001"]').click();
+    await expect(page.locator('[data-policy-rule-bulk="disable"]')).toBeEnabled();
+  });
+
+  test('failed rule bulk preview retries in place without publishing', async ({ page }) => {
     const activeRule = policyRuleFixture();
     let previewAttempts = 0;
     await page.route('**/api/admin/policy/rules*', route => {
@@ -635,15 +1827,17 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=rules');
-    await page.getByRole('checkbox', {name:'Select Manual monitor rule'}).check();
-    const bulkDisable = page.getByRole('button', {name:'Bulk disable'});
+    await page.getByRole('button', {name:'Select', exact:true}).click();
+    await page.locator('[data-policy-rule-check="manual-monitor-1"]').click();
+    const bulkDisable = page.locator('[data-policy-rule-bulk="disable"]');
     await bulkDisable.click();
-    await expect(page.locator('#drawerBody [role="alert"]')).toBeFocused();
-    await page.getByRole('button', {name:'Retry preview'}).click();
-    await expect(page.getByRole('button', {name:'Disable selected'})).toBeFocused();
+    await page.locator('#wcRulePend').getByRole('button', {name:'Review & publish', exact:true}).click();
+    await expect(page.locator('#drawerBody [role="alert"]')).toContainText('Preview is temporarily unavailable');
+    await page.getByRole('button', {name:'Retry', exact:true}).click();
+    await expect(page.getByRole('button', {name:'Publish revision', exact:true})).toBeEnabled();
     expect(previewAttempts).toBe(2);
     await page.getByRole('button', {name:'Cancel'}).click();
-    await expect(bulkDisable).toBeFocused();
+    await expect(page.locator('#wcRulePend')).toBeVisible();
   });
 
   test('managed rule evidence opens activity with the stable rule ID filter', async ({ page }) => {
@@ -667,12 +1861,13 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=rules');
-    await page.getByRole('button', {name:'Ignore-prior-instructions override'}).click();
+    await page.locator('.rlr[data-rule="R-EN-PI-001"]').click();
     await expect(page.getByRole('button', {name:'View related activity'})).toBeVisible();
     await page.getByRole('button', {name:'View related activity'}).click();
     await expect(page).toHaveURL(/view=activity/);
-    await expect(page.getByRole('heading', {name:'Rule evidence'})).toBeVisible();
-    await expect(page.getByText(/4 durable structured outcomes for R-EN-PI-001 in the last 30 days/)).toBeVisible();
+    await expect(page.getByRole('heading', {name:'Fleet Activity', exact:true})).toBeVisible();
+    await expect(page.locator('#wcActRoot')).toContainText('Showing matches for rule');
+    await expect(page.locator('#wcActRoot')).toContainText('R-EN-PI-001');
     await expect.poll(() => evidenceRules).toContain('R-EN-PI-001');
   });
 
@@ -691,11 +1886,13 @@ test.describe('presentation-safe controls', () => {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          version: '2.4.1', release_date: '2026-07-14', channel: 'evaluation',
+          schema_version: 2, version: '2.4.1', release_date: '2026-07-14', channel: 'evaluation',
           checksums_url: '/downloads/checksums.txt?version=2.4.1',
           artifacts: [
             { filename: 'wcf-client-windows-amd64.msi', download_url: '/downloads/wcf-client.msi?version=2.4.1', sha256: 'a'.repeat(64), signing_state: 'authenticode_verified', native_validation_state: 'upgrade_smoke_passed' },
             { filename: 'wcf-client-macos-universal', download_url: '/downloads/wcf-client-macos?version=2.4.1', sha256: 'b'.repeat(64), signing_state: 'unsigned', native_validation_state: 'not_run' },
+            { filename: 'wcf-client-linux-amd64', download_url: '/downloads/wcf-client-linux-amd64?version=2.4.1', sha256: 'd'.repeat(64), signing_state: 'unsigned', native_validation_state: 'not_run' },
+            { filename: 'wcf-client-linux-arm64', download_url: '/downloads/wcf-client-linux-arm64?version=2.4.1', sha256: 'e'.repeat(64), signing_state: 'unsigned', native_validation_state: 'not_run' },
             { filename: 'wcf-sensor-chrome.zip', download_url: '/downloads/wcf-sensor-chrome.zip?version=2.4.1', sha256: 'c'.repeat(64), signing_state: 'unpublished', native_validation_state: 'not_run' },
           ],
         }),
@@ -769,7 +1966,13 @@ test.describe('presentation-safe controls', () => {
     const navigation = page.goto('/app?tenant=acme', { waitUntil: 'domcontentloaded' });
     await page.locator('#demoBanner').waitFor({ state: 'attached' });
     await expect(page.locator('#demoBanner')).toBeHidden();
-    await expect(page.locator('[data-demo-only]')).toHaveCount(6);
+    // Keep this semantic rather than coupled to the exact number of demo links:
+    // every demo-only affordance must stay present but hidden for a real tenant.
+    expect(await page.locator('[data-demo-only]').count()).toBeGreaterThan(0);
+    expect(await page.locator('[data-demo-only]').evaluateAll(elements => elements.every(element => {
+      const style = getComputedStyle(element);
+      return (element as HTMLElement).hidden || style.display === 'none' || style.visibility === 'hidden';
+    }))).toBe(true);
     await page.waitForTimeout(250);
     await expect(page.locator('#demoBanner')).toBeHidden();
     await navigation;
@@ -781,7 +1984,7 @@ test.describe('presentation-safe controls', () => {
     for (const demoView of ['playground', 'employees', 'demo', 'distill']) {
       await page.goto(`/app?tenant=acme&view=${demoView}`);
       await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('overview');
-      await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
       await page.evaluate(view => (window as typeof window & { nav: (next: string) => void }).nav(view), demoView);
       await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('overview');
       await expect(page.locator('#demoBanner')).toBeHidden();
@@ -840,7 +2043,7 @@ test.describe('presentation-safe controls', () => {
     await page.goto('/app?tenant=acme', { waitUntil:'commit' });
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem('handoff-lookup-stalled'))).toBe('1');
     await page.clock.fastForward(5_001);
-    await expect(page.getByRole('heading', { name:'Welcome back' })).toBeVisible();
+    await expect(page.getByRole('heading', { name:'Overview' })).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem('wcf-ob-owner:acme'))).toBeNull();
   });
 
@@ -870,7 +2073,7 @@ test.describe('presentation-safe controls', () => {
 
     sessionStatus = 200;
     await page.getByRole('button', { name: 'Retry' }).click();
-    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
     await expect.poll(() => protectedRequests.length).toBeGreaterThan(0);
 
     protectedRequests.length = 0;
@@ -1017,6 +2220,107 @@ test.describe('presentation-safe controls', () => {
     expect(state.intent).not.toBeNull();
   });
 
+  test('login and signup stay complete across phone device classes', async ({ page }) => {
+    await mockFirebaseModules(page);
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ apiKey: 'phone-layout-key', projectId: 'phone-layout-project', nativeSignup: true }),
+    }));
+    await startSignedOutBrowser(page);
+
+    const viewports = [
+      { width: 320, height: 568, label: 'iPhone 5/SE class' },
+      { width: 360, height: 640, label: 'small Android' },
+      { width: 393, height: 873, label: 'Pixel-class Android' },
+      { width: 412, height: 915, label: 'large Android' },
+    ];
+    const measure = () => page.evaluate(() => {
+      const visible = (element: HTMLElement) => {
+        const style = getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+      };
+      const inspect = (element: HTMLElement) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          label: element.id || element.getAttribute('data-lang') || element.textContent?.trim() || element.tagName,
+          left: rect.left,
+          right: rect.right,
+          height: rect.height,
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+        };
+      };
+      const required = [
+        document.getElementById('btnGoogle'),
+        document.getElementById('loginEmail'),
+        document.getElementById('loginPassword'),
+        document.getElementById('btnSubmit'),
+        document.querySelector<HTMLElement>('#forgotLink button'),
+        document.getElementById('loginToggleLink'),
+        document.querySelector<HTMLElement>('.login-demo-btn'),
+        ...document.querySelectorAll<HTMLElement>('.login-lang button'),
+        document.querySelector<HTMLElement>('.login-footer a'),
+      ].filter((element): element is HTMLElement => Boolean(element) && visible(element as HTMLElement));
+      return {
+        viewportWidth: document.documentElement.clientWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        card: inspect(document.querySelector<HTMLElement>('.login-card')!),
+        error: inspect(document.getElementById('loginError')!),
+        controls: required.map(inspect),
+      };
+    });
+    const expectContained = async (label: string) => {
+      const measurement = await measure();
+      expect(measurement.documentWidth, `${label} document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const box of [measurement.card, measurement.error, ...measurement.controls]) {
+        expect(box.left, `${label} ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${label} ${box.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${label} ${box.label} content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const control of measurement.controls) {
+        expect(control.height, `${label} ${control.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+    };
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await page.goto('/login');
+      await expect(page.getByRole('heading', { name: 'Sign in to your account' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+      await expect(page.locator('#forgotLink').getByRole('button', { name: 'Reset password' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Sign up' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'View demo' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
+      await expect(page.getByRole('group', { name: 'Language' }).getByRole('button')).toHaveCount(2);
+
+      await page.locator('#btnSubmit').click();
+      expect(await page.locator('#loginEmail').evaluate(element => (element as HTMLInputElement).validity.valueMissing)).toBe(true);
+      expect(await page.locator('#loginPassword').evaluate(element => (element as HTMLInputElement).validity.valueMissing)).toBe(true);
+      await page.evaluate(() => {
+        const error = document.getElementById('loginError')!;
+        error.textContent = 'Invalid email or password. Check every field and try again.';
+        error.classList.add('show');
+      });
+      await expect(page.locator('#loginError')).toBeVisible();
+      await expectContained(`${viewport.label} login`);
+
+      await page.getByRole('button', { name: 'Sign up' }).click();
+      await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+      await expect(page.locator('#forgotLink')).toBeHidden();
+      await expectContained(`${viewport.label} signup`);
+
+      await page.locator('.login-lang [data-lang="ru"]').click();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+      await expectContained(`${viewport.label} RU signup`);
+      await page.locator('.login-lang [data-lang="en"]').click();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    }
+  });
+
   test('built-in login routes a non-default tenant to its canonical dashboard', async ({ page }) => {
     await page.route('**/api/auth/login', route => route.fulfill({
       status: 200,
@@ -1050,7 +2354,7 @@ test.describe('presentation-safe controls', () => {
     await page.locator('#loginPassword').fill('correct-password');
     await page.locator('#loginForm').getByRole('button', { name: 'Sign in' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Roles' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Policies' })).toBeVisible();
     await expect.poll(() => {
       const url = new URL(page.url());
       return { path:url.pathname, tenant:url.searchParams.get('tenant'), view:url.searchParams.get('view') };
@@ -1090,56 +2394,73 @@ test.describe('presentation-safe controls', () => {
     expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBeNull();
   });
 
-  test('dashboard dialogs isolate focus, close with Escape, and restore their trigger', async ({ page }) => {
+  test('dashboard dialogs preserve focus in rule drawers and close current sheets with Escape', async ({ page }) => {
     await page.goto('/app?view=rules');
     const newRule = page.getByRole('button', { name: 'Create rule' });
     await newRule.click();
-    await expect(page.locator('#drawer')).toHaveRole('dialog');
+    const drawer = page.locator('#drawer');
+    await expect(drawer).toHaveRole('dialog');
+    await expect(drawer).toHaveClass(/open/);
     await expect(page.locator('#policyRuleName')).toBeFocused();
     expect(await page.locator('.layout').evaluate(element => (element as HTMLElement).inert)).toBe(true);
     await page.keyboard.press('Escape');
-    await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+    await expect(drawer).not.toHaveClass(/open/);
     await expect(newRule).toBeFocused();
 
-    const assistant = page.getByRole('button', { name: /Assistant/ });
-    await assistant.click();
-    await expect(page.locator('#copPanel')).toHaveRole('dialog');
-    await expect(page.locator('#copInput')).toBeFocused();
+    const rule = page.locator('.rlr[data-rule="R-EN-PI-001"]');
+    await rule.click();
+    await expect(drawer).toHaveClass(/open/);
+    await expect(drawer.locator('.drawer-close')).toBeFocused();
+    expect(await page.locator('.layout').evaluate(element => (element as HTMLElement).inert)).toBe(true);
     await page.keyboard.press('Escape');
-    await expect(page.locator('#copPanel')).not.toHaveClass(/open/);
-    await expect(assistant).toBeFocused();
+    await expect(drawer).not.toHaveClass(/open/);
+    await expect(rule).toBeFocused();
 
-    await page.evaluate(() => localStorage.removeItem('wcf-visited'));
-    await page.reload();
-    await expect(page.locator('#fvOverlay .fv-modal')).toHaveRole('dialog');
-    await expect(page.locator('#fvRunBtn')).toBeFocused();
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events: [{
+          request_id: 'dialog-focus-event', timestamp: '2026-07-13T10:00:00Z', username: 'admin@example.com',
+          provider: 'openai', model: 'gpt-test', verdict: 'allow', status_code: 200, duration_ms: 120,
+        }],
+        matched_total: 1, buffer_limit: 1000, history_scope: 'current_gateway_process',
+      }),
+    }));
+    await page.evaluate(async () => {
+      await (window as typeof window & { nav: (view: string, options?: { history?: string }) => Promise<unknown> }).nav('activity', { history: 'none' });
+    });
+    const event = page.locator('#wcRows .card').first();
+    await expect(event).toBeVisible();
+    await event.click();
+    const sheet = page.locator('#wcSheet');
+    await expect(sheet).toHaveRole('dialog');
+    await expect(sheet).toHaveAttribute('aria-labelledby', 'wcSheetTitle');
+    await expect(sheet).toHaveClass(/open/);
+    await expect(sheet.locator('[data-wc-close]')).toBeFocused();
+    expect(await page.locator('.layout').evaluate(element => (element as HTMLElement).inert)).toBe(true);
+    await page.keyboard.press('Shift+Tab');
+    await expect(sheet.locator('#wcSheetFoot button')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(sheet.locator('[data-wc-close]')).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(page.locator('#fvOverlay')).toBeHidden();
-    await expect(page.locator('#userAvatar')).toBeFocused();
-
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('distill'));
-    const evidence = page.locator('.dst-persona').first();
-    await evidence.click();
-    await expect(page.locator('.dst-drawer')).toHaveRole('dialog');
-    await expect(page.locator('.dst-drawer-close')).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.dst-drawer-overlay')).toHaveCount(0);
-    await expect(evidence).toBeFocused();
+    await expect(sheet).not.toHaveClass(/open/);
+    await expect(event).toBeFocused();
     expect(await page.locator('.layout').evaluate(element => (element as HTMLElement).inert)).toBe(false);
   });
 
   test('managed-rule details are truthful, keyboard accessible, and responsive', async ({ page }) => {
     await page.goto('/app?tenant=acme&view=rules');
-    const rule = page.getByRole('button', { name:'Ignore-prior-instructions override' });
+    const rule = page.locator('.rlr[data-rule="R-EN-PI-001"]');
     await expect(rule).toBeVisible();
-    await expect(page.getByRole('row').filter({ has:rule })).toContainText('R-EN-PI-001');
+    await expect(rule).toContainText('R-EN-PI-001');
     await rule.focus();
     await page.keyboard.press('Enter');
 
     const drawer = page.locator('#drawer');
     await expect(drawer).toHaveClass(/open/);
     await expect(page.locator('#drawerTitle')).toHaveText('Ignore-prior-instructions override');
-    await expect(page.locator('#drawerSubtitle')).toContainText('Managed · Active · version 1');
+    await expect(page.locator('#drawerSubtitle')).toContainText('R-EN-PI-001');
     await expect(drawer).toContainText('What it does');
     await expect(drawer).toContainText('What it matches');
     await expect(drawer).toContainText('Scope and exclusions');
@@ -1173,75 +2494,66 @@ test.describe('presentation-safe controls', () => {
     await expect(rule).toBeFocused();
   });
 
-  test('384px dashboard header and event columns remain usable without overlap', async ({ page }) => {
+  test('384px dashboard header and activity cards remain usable without overlap', async ({ page }) => {
     await page.setViewportSize({ width: 384, height: 824 });
-    await page.route('**/api/dashboard/decisions*', route => route.fulfill({
+    await page.route('**/api/admin/activity*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        records: [{
-          id: 'event-1', verdict: 'block', verdict_reason_code: 'tool_not_allowed', role: 'security_analyst',
-          ts: '2026-07-10T08:00:00Z', detection_rules_matched: ['rule-1'],
+        events: [{
+          request_id: 'event-with-a-long-audit-identifier-1234567890', verdict: 'block',
+          timestamp: '2026-07-10T08:00:00Z', username: 'security-analyst-with-a-long-name@acme.test',
+          provider: 'provider-with-a-long-name', model: 'model-with-a-long-name',
+          host: 'gateway.provider.example.test', path: '/v1/an/extremely/long/endpoint/path',
+          status_code: 403, duration_ms: 1234, input_tokens: 100, output_tokens: 200,
+          user_prompt: 'A long prompt remains readable in the request sheet without expanding a phone viewport.',
+          matched_rules: ['rule-with-a-long-name'],
         }],
-        total: 1,
+        matched_total: 1, buffer_limit: 1000, history_scope: 'current_gateway_process',
       }),
     }));
-    await page.route('**/api/dashboard/compliance/*', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        status: 'partial',
-        controls: [{
-          id: 'CC-1', title: 'Access control evidence', status: 'partial',
-          description: 'A complete control description that must remain visible on a phone.',
-          evidence_items: [{ count: 3 }],
-        }],
-      }),
-    }));
-    await page.goto('/app?view=events');
-    await expect(page.locator('#evTable .dt-row.data')).toBeVisible();
+    await page.goto('/app?view=activity');
+    await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+    const event = page.locator('#wcRows .card');
+    await expect(event).toBeVisible();
 
     const bounds = await page.evaluate(() => {
       const topbar = document.querySelector('.topbar')!.getBoundingClientRect();
       const crumbs = document.querySelector('.crumbs')!.getBoundingClientRect();
-      const headerReason = document.querySelector('#evTable .dt-row.head span:nth-child(2)')!.getBoundingClientRect();
-      const rowReason = document.querySelector('#evTable .dt-row.data span:nth-child(2)')!.getBoundingClientRect();
+      const card = document.querySelector('#wcRows .card')!.getBoundingClientRect();
       return {
         top: { top: topbar.top, bottom: topbar.bottom },
         crumbs: { top: crumbs.top, bottom: crumbs.bottom },
-        headerReason: { left: headerReason.left, width: headerReason.width },
-        rowReason: { left: rowReason.left, width: rowReason.width },
+        card: { left: card.left, right: card.right, width: card.width },
       };
     });
     expect(bounds.crumbs.top).toBeGreaterThanOrEqual(bounds.top.top);
     expect(bounds.crumbs.bottom).toBeLessThanOrEqual(bounds.top.bottom);
-    expect(bounds.rowReason.width).toBeGreaterThanOrEqual(180);
-    expect(Math.abs(bounds.rowReason.left - bounds.headerReason.left)).toBeLessThanOrEqual(1);
+    expect(bounds.card.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.card.right).toBeLessThanOrEqual(384);
+    expect(bounds.card.width).toBeGreaterThan(300);
     await expect(page.locator('.topbar .lang-switch')).toBeHidden();
-    await expect(page.locator('.topbar > .btn')).toBeHidden();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(page.locator('#crumbsMeta')).toBeHidden();
     for (const selector of ['#mobileMenuButton', '#themeToggle', '#notifsBell', '#userAvatar']) {
       const box = await page.locator(selector).boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(44);
       expect(box?.height).toBeGreaterThanOrEqual(44);
     }
-
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('compliance'));
-    await expect(page.getByRole('heading', { name: 'Compliance' })).toBeVisible();
-    await expect(page.getByText('A complete control description that must remain visible on a phone.')).toBeVisible();
-    const description = page.locator('.compliance-table td[data-label="Description"]');
-    await description.scrollIntoViewIfNeeded();
-    await expect(description).toBeVisible();
-    const descriptionBox = await description.evaluate(element => {
-      const rect = element.getBoundingClientRect();
-      return { left: rect.left, right: rect.right };
-    });
-    expect(descriptionBox.left).toBeGreaterThanOrEqual(0);
-    expect(descriptionBox.right).toBeLessThanOrEqual(384);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('roles'));
-    await expect(page.getByRole('heading', { name: 'Roles' })).toBeVisible();
+    await event.click();
+    const sheet = page.locator('#wcSheet');
+    await expect(sheet).toHaveClass(/open/);
+    await expect(sheet.locator('[data-audit-request-id]')).toHaveText('event-with-a-long-audit-identifier-1234567890');
+    await expect(sheet).toContainText('A long prompt remains readable in the request sheet');
+    const sheetBox = await sheet.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, width: rect.width };
+    });
+    expect(sheetBox.left).toBeGreaterThanOrEqual(0);
+    expect(sheetBox.right).toBeLessThanOrEqual(384);
+    expect(sheetBox.width).toBeLessThanOrEqual(384);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   });
 
   test('tablet topbar keeps its visible controls inside one usable row', async ({ page }) => {
@@ -1295,81 +2607,70 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('selection groups expose their active state and labels', async ({ page }) => {
-    await page.goto('/app?view=overview');
-    const eventFilters = page.getByRole('group', { name: 'Recent event category' });
-    await expect(eventFilters.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
-    await eventFilters.getByRole('button', { name: 'Secrets' }).click();
-    await expect(eventFilters.getByRole('button', { name: 'Secrets' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(eventFilters.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'EN' })).toHaveAttribute('aria-pressed', 'true');
+    const editableRule = policyRuleFixture();
+    await page.route('**/api/admin/policy/rules*', route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ revision: 7, version: 'policy-v7', total: 1, rules: [editableRule] }),
+      });
+    });
+    await page.goto('/app?tenant=acme&view=rules');
+    const retention = page.getByRole('group', { name: 'AI instruction retention mode' });
+    await expect(retention).toBeVisible();
+    await expect(retention.locator('button[aria-pressed="true"]')).toHaveCount(1);
 
-    await page.goto('/app?tenant=acme&view=overview');
-    await expect(page.getByRole('group', { name: 'Dashboard date range' }).getByRole('button', { name: '30d' })).toHaveAttribute('aria-pressed', 'true');
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('rules'));
-    await page.getByRole('button', { name: 'Create rule' }).click();
-    await expect(page.locator('#policyRuleAction')).toHaveValue('monitor');
-    await page.locator('#policyRuleAction').selectOption('block');
-    await expect(page.locator('#policyRuleAction')).toHaveValue('block');
-    await expect(page.getByRole('button', { name:'Review draft' })).toBeDisabled();
-    await expect(page.getByRole('button', { name:'Review activation' })).toBeDisabled();
+    const lifecycle = page.locator('.rlr[data-rule="manual-monitor-1"] .rstatus');
+    const enabled = lifecycle.getByRole('button', { name: 'ON' });
+    const disabled = lifecycle.getByRole('button', { name: 'OFF' });
+    await expect(lifecycle).toHaveAttribute('aria-label', 'Status');
+    await expect(enabled).toHaveAttribute('aria-pressed', 'true');
+    await expect(disabled).toHaveAttribute('aria-pressed', 'false');
+    await disabled.click();
+    await expect(enabled).toHaveAttribute('aria-pressed', 'false');
+    await expect(disabled).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#wcRulePend')).toBeVisible();
+
+    const language = page.getByRole('group', { name: 'Dashboard language' });
+    await expect(language.getByRole('button', { name: 'EN' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('large employee, role, and evidence collections stay searchable and paginated', async ({ page }) => {
-    const roles = Array.from({ length: 13 }, (_, index) => ({
-      name: `role_${String(index + 1).padStart(2, '0')}`,
-      mode: index % 2 ? 'monitor' : 'block',
-      pii_policy: index % 3 ? 'log' : 'block',
-      models_allow: [`model-${index + 1}`],
-      tools_deny: [`tool-${index + 1}.example`],
-      topics_deny: [`topic-${index + 1}`],
+  test('large application and activity collections remain searchable and progressively reveal records', async ({ page }) => {
+    const applications = Array.from({ length: 13 }, (_, index) => ({
+      id:`app-${index + 1}`, name:`Application ${String(index + 1).padStart(2, '0')}`,
+      domain:`app-${index + 1}.example`, intent:'inherit', effective_state:'allow', aliases:[],
     }));
-    const employees = roles.map((role, index) => ({
-      slug: `employee-${index + 1}`,
-      full_name: `Employee ${String(index + 1).padStart(2, '0')}`,
-      department: index % 2 ? 'Audit' : 'Security',
-      role: role.name,
+    const policy = {
+      revision:7, version:'policy-v7', application_mode:'denylist', application_counts:{allowed:13,blocked:0,monitored:0,prepared_allow:0,prepared_block:0},
+      applications, rules:[], rule_action_override:'', ai_instruction_retention:'redacted', can_manage:true, updated_at:'2026-07-13T10:00:00Z',
+    };
+    await page.route('**/api/admin/policy*', route => {
+      if (new URL(route.request().url()).pathname !== '/api/admin/policy' || route.request().method() !== 'GET') return route.fallback();
+      return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify(policy) });
+    });
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({
+        events:Array.from({ length:30 }, (_, index) => ({ request_id:`event-${index + 1}`, timestamp:`2026-07-10T08:${String(index).padStart(2, '0')}:00Z`, username:`user-${index + 1}@acme.test`, provider:'openai', model:'gpt-test', verdict:'allow', status_code:200 })),
+        all_total:30, matched_total:30,
+      }),
     }));
-    const evidence = roles.map((role, index) => ({
-      role: role.name,
-      name: `Evidence role ${String(index + 1).padStart(2, '0')}`,
-      users: index + 1,
-      interactions: 100 + index,
-      blocked: index,
-      attacks: index,
-    }));
-    await page.route('**/api/employees*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(employees) }));
-    await page.route('**/api/admin/roles*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(roles) }));
-    await page.route('**/api/dashboard/personas*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(evidence) }));
 
-    await page.goto('/app?view=employees');
-    await expect(page.getByRole('heading', { name: 'Employees' })).toBeVisible();
-    await expect(page.locator('[data-collection-item="employees"]:visible')).toHaveCount(8);
-    await page.locator('[data-collection-pager="employees"]').getByRole('button', { name: 'Next' }).click();
-    await expect(page.locator('[data-collection-item="employees"]:visible')).toHaveCount(5);
-    await expect(page.locator('[data-collection-pager="employees"]').getByRole('button', { name: 'Previous' })).toBeFocused();
-    const employeeSearch = page.getByRole('searchbox', { name: 'Search employees' });
-    await employeeSearch.fill('Employee 13');
-    await expect(employeeSearch).toBeFocused();
-    await expect(page.locator('[data-collection-item="employees"]:visible')).toHaveCount(1);
-    await expect(page.locator('[data-collection-meta="employees"]')).toHaveText('1-1 of 1 matches');
+    await page.goto('/app?tenant=acme&view=apps');
+    await expect(page.locator('.arow')).toHaveCount(13);
+    const applicationSearch = page.getByRole('searchbox', { name:'Search applications' });
+    await applicationSearch.fill('Application 13');
+    await expect(page.locator('.arow')).toHaveCount(1);
+    await expect(page.locator('.arow')).toContainText('app-13.example');
 
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('roles'));
-    await expect(page.locator('[data-collection-item="roles"]:visible')).toHaveCount(8);
-    await page.getByRole('searchbox', { name: 'Search roles' }).fill('role_13');
-    const roleEdit = page.locator('[data-collection-item="roles"]:visible button[aria-controls]');
-    await expect(roleEdit).toHaveAttribute('aria-expanded', 'false');
-    await roleEdit.click();
-    await expect(roleEdit).toHaveAttribute('aria-expanded', 'true');
-
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('distill'));
-    await expect(page.locator('[data-collection-item="evidence"]:visible')).toHaveCount(8);
-    await page.getByRole('searchbox', { name: 'Search interaction evidence' }).fill('Evidence role 13');
-    await expect(page.locator('[data-collection-item="evidence"]:visible')).toHaveCount(1);
-
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('demo'));
-    await expect(page.getByRole('heading', { name: 'Run scenario' })).toBeVisible();
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('playground'));
-    await expect(page.getByTitle('WebCook Gateway live demo')).toBeVisible();
+    await page.goto('/app?tenant=acme&view=activity');
+    await expect(page.locator('#wcRows .card')).toHaveCount(25);
+    await page.locator('#wcLoadMore').click();
+    await expect(page.locator('#wcRows .card')).toHaveCount(30);
+    const activitySearch = page.getByRole('searchbox', { name:'Search events' });
+    await activitySearch.fill('user-30@acme.test');
+    await expect(page.locator('#wcRows .card')).toHaveCount(1);
+    await expect(page.locator('#wcRows .card')).toContainText('user-30@acme.test');
   });
 
   test('notification state is accurate, keyboard dismissible, and persists per tenant', async ({ page }) => {
@@ -1400,7 +2701,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#notifsBell')).toBeFocused();
   });
 
-  test('managed rules and roles fail closed when their source state is unavailable', async ({ page }) => {
+  test('managed rules and Policies fail closed when their source state is unavailable', async ({ page }) => {
     let catalogUnavailable = true;
     await page.route('**/api/admin/managed-rules*', route => catalogUnavailable
       ? route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'catalog unavailable'})})
@@ -1422,9 +2723,12 @@ test.describe('presentation-safe controls', () => {
       status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'roles unavailable' }),
     }));
     await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('roles'));
-    await expect(page.locator('[data-admin-error="roles"]')).toContainText('roles unavailable (HTTP 503)');
-    await expect(page.locator('#newRoleButton')).toBeDisabled();
-    await expect(page.locator('#resetRolesButton')).toBeDisabled();
+    const unavailable = page.locator('[data-admin-error="policies"]');
+    await expect(unavailable).toContainText('roles unavailable (HTTP 503)');
+    await expect(page.locator('#wcPolNew')).toHaveCount(0);
+    await expect(page.locator('.prow')).toHaveCount(0);
+    await unavailable.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(page.locator('[data-admin-error="policies"]')).toContainText('roles unavailable (HTTP 503)');
   });
 
   test('managed catalog timeout preserves authoritative policy lifecycle controls', async ({ page }) => {
@@ -1450,7 +2754,14 @@ test.describe('presentation-safe controls', () => {
       };
     });
 
+    const policyReady = page.waitForResponse(response => {
+      const request = response.request();
+      return request.method() === 'GET'
+        && new URL(response.url()).pathname === '/api/admin/policy'
+        && response.ok();
+    });
     await page.goto('/app?tenant=acme&view=rules');
+    await policyReady;
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem('managed-rules-stalled'))).toBe('1');
     await page.clock.fastForward(10_001);
     const managedRule = page.getByRole('button', { name:'Ignore-prior-instructions override' });
@@ -1473,7 +2784,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.getByRole('button', {name:'Create rule'})).toBeEnabled();
   });
 
-  test('activity pagination uses native disabled controls at the result boundary', async ({ page }) => {
+  test('activity progressively reveals records and keeps details keyboard-accessible', async ({ page }) => {
     let activityRequests = 0;
     await page.route('**/api/admin/activity*', route => {
       activityRequests++;
@@ -1481,31 +2792,35 @@ test.describe('presentation-safe controls', () => {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          events: [{ timestamp: '2026-07-10T08:00:00Z', username: 'user@example.com', provider: 'openai' }],
-          all_total: 1, matched_total: 1,
+          events: Array.from({ length: 26 }, (_, index) => ({
+            request_id: `event-${index + 1}`, timestamp: `2026-07-10T08:${String(index).padStart(2, '0')}:00Z`,
+            username: 'user@example.com', provider: 'openai', model: 'gpt-test', verdict: 'allow', status_code: 200,
+          })),
+          all_total: 26, matched_total: 26,
           filters: { providers: ['openai'], models: [], users: ['user@example.com'], verdicts: [] },
         }),
       });
     });
     await page.goto('/app?tenant=acme&view=activity');
-    await expect(page.locator('.act-ev')).not.toHaveAttribute('role', 'button');
-    await expect(page.locator('.act-ev')).not.toHaveAttribute('aria-controls', /.+/);
-    const next = page.getByRole('button', { name: 'Next' });
-    await expect(next).toBeDisabled();
-    await expect(page.getByText('Page 1 of 1')).toBeVisible();
-    const requestsAtBoundary = activityRequests;
-    await next.evaluate(element => {
-      element.focus();
-      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      element.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
-    });
-    expect(activityRequests).toBe(requestsAtBoundary);
-    await expect(page.getByText('Page 1 of 1')).toBeVisible();
+    const cards = page.locator('#wcRows .card');
+    await expect(cards).toHaveCount(25);
+    await expect(cards.first()).toHaveAttribute('role', 'button');
+    await expect(cards.first()).toHaveAttribute('aria-label', 'Open event details');
+    await expect(page.locator('#wcLoadMore')).toContainText('Load 1 more');
+    const requestsBeforeReveal = activityRequests;
+    await page.locator('#wcLoadMore').click();
+    await expect(cards).toHaveCount(26);
+    await expect(page.locator('#wcLoadMore')).toHaveCount(0);
+    expect(activityRequests).toBe(requestsBeforeReveal);
+    await cards.first().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#wcSheetTitle')).toHaveText('Request');
   });
 
-  test('client-reported rule outcomes qualify trust in details and CSV export', async ({ page }) => {
+  test('client-reported rule outcomes preserve their trust and audit provenance in details', async ({ page }) => {
     const event={
-      timestamp:'2026-07-13T10:00:00Z', username:'analyst@acme.test', provider:'openai', model:'gpt-test', verdict:'block',
+      request_id:'audit-real-001', timestamp:'2026-07-13T10:00:00Z', username:'analyst@acme.test', provider:'openai', model:'gpt-test', verdict:'block',
+      verdict_source:'enrolled_client_policy_verdict',
       policy_version:'policy-v7', evidence_trust:'client_reported_policy_verified',
       rule_outcomes:[{ rule_id:'rule-secret', rule_version:3, configured_action:'block', effective_action:'block', outcome:'block', override_applied:false }],
     };
@@ -1516,20 +2831,15 @@ test.describe('presentation-safe controls', () => {
       }),
     }));
     await page.goto('/app?tenant=acme&view=activity');
-    await page.locator('.act-ev').click();
-    const detail=page.locator('.act-ev-detail');
+    await page.locator('#wcRows .card').click();
+    const detail=page.locator('#wcSheetBody');
+    await expect(page.locator('[data-audit-request-id]')).toHaveText('audit-real-001');
+    await expect(page.locator('[data-audit-timestamp]')).toHaveAttribute('datetime','2026-07-13T10:00:00Z');
+    await expect(page.locator('[data-audit-verdict-source]')).toHaveText('enrolled_client_policy_verdict');
     await expect(detail).toContainText('Client-reported rule outcomes · policy metadata verified');
     await expect(detail).toContainText('client_reported_policy_verified');
     await expect(detail).toContainText('not whether the request content actually matched');
-
-    const downloadPromise=page.waitForEvent('download');
-    await page.locator('#actExportBtn').click();
-    const download=await downloadPromise;
-    const downloadedPath=await download.path();
-    expect(downloadedPath).not.toBeNull();
-    const csv=await readFile(downloadedPath!,'utf8');
-    expect(csv).toContain('"Evidence Trust"');
-    expect(csv).toContain('"client_reported_policy_verified"');
+    await expect(detail).toContainText('rule-secret');
   });
 
   test('manual rules are saved as server-backed Draft versions', async ({ page }) => {
@@ -1558,10 +2868,11 @@ test.describe('presentation-safe controls', () => {
       exceptions:{ data_types:['api_key'] },
     });
     expect(writes[0].key).toMatch(/^policy-/);
-    await expect(page.getByRole('button', { name:'Project Atlas' })).toBeVisible();
-    const ruleRow=page.locator('tbody tr').filter({hasText:'Project Atlas'});
-    await ruleRow.getByRole('button',{name:'Edit',exact:true}).click();
-    await expect(page.locator('[name="except_data_type"][value="api_key"]')).toBeChecked();
+    const ruleRow=page.locator('.rlr').filter({hasText:'Project Atlas'});
+    await expect(ruleRow).toBeVisible();
+    await ruleRow.click();
+    await expect(page.locator('#drawerTitle')).toHaveText('Project Atlas');
+    await expect(page.locator('#drawerBody')).toContainText('api_key');
     expect(await page.evaluate(() => localStorage.getItem('wcf-dashboard-rule-drafts:meridian'))).toBeNull();
     await expect(page.getByRole('button', { name: '+ New policy' })).toHaveCount(0);
   });
@@ -1688,7 +2999,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#rail-mount')).not.toContainText('last verified');
   });
 
-  test('automatic scenario loop labels fresh gateway results and cached replays', async ({ page }) => {
+  test('automatic scenario loop labels fresh gateway results on each beat', async ({ page }) => {
     let runRequests = 0;
     await mockWorkspaceCatalog(page);
     page.on('request', request => {
@@ -1698,8 +3009,36 @@ test.describe('presentation-safe controls', () => {
     await page.goto('/demo');
     await expect(page.locator('#stage-source')).toHaveText('gateway result · auto-playing');
     await page.locator('#btn-next').click();
-    await expect(page.locator('#stage-source')).toHaveText('cached gateway result · replay');
-    expect(runRequests).toBe(1);
+    await expect.poll(() => runRequests).toBe(2);
+    await expect(page.locator('#stage-source')).toHaveText('gateway result · auto-playing');
+  });
+
+  test('scenario models flow through the cached loop and interactive console without changing defaults', async ({ page }) => {
+    const bodies: Record<string, unknown>[] = [];
+    await mockWorkspaceCatalog(page);
+    page.on('request', request => {
+      if (new URL(request.url()).pathname === '/api/run') {
+        bodies.push(JSON.parse(request.postData() || '{}'));
+      }
+    });
+
+    await page.goto('/demo');
+    await expect.poll(() => bodies.length).toBe(1);
+    expect(bodies[0]).toMatchObject({ model: 'claude-haiku-4-5' });
+
+    await page.locator('#btn-next').click();
+    await expect.poll(() => bodies.length).toBe(2);
+    expect(bodies[1]).not.toHaveProperty('model');
+
+    await page.locator('#btn-explore').click();
+    const modeledChip = page.locator('.con-chip[data-model="claude-haiku-4-5"]');
+    await modeledChip.click();
+    await expect.poll(() => bodies.length).toBe(3);
+    expect(bodies[2]).toMatchObject({ model: 'claude-haiku-4-5' });
+
+    await page.locator('.con-chip[data-model=""]').first().click();
+    await expect.poll(() => bodies.length).toBe(4);
+    expect(bodies[3]).not.toHaveProperty('model');
   });
 
   test('Choose identity pauses autoplay and closing the drawer resumes a live loop', async ({ page }) => {
@@ -1988,58 +3327,75 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#evPaging')).toBeEmpty();
   });
 
-  test('application policy and service inventory remain distinct and actionable', async ({ page }) => {
-    await page.route('**/api/admin/tools*', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ tools: [{ id: 'tool-1', name: 'Internal Copilot', domain: 'copilot.acme.test', category: 'sanctioned', is_builtin: false }] }),
-    }));
-
+  test('applications exposes governed decisions and application creation', async ({ page }) => {
     await page.goto('/app?tenant=acme&view=apps');
-    await expect(page.getByRole('heading', { name:'Application policy' })).toBeVisible();
-    await expect(page.getByText('ChatGPT', { exact:true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'AI Service Inventory' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Add service' })).toBeVisible();
-    await expect(page.getByText('Internal Copilot')).toBeVisible();
-    await expect(page.getByText(/Classification is catalog metadata, not an enforcement command/)).toBeVisible();
+    await expect(page.getByRole('heading', { name:'Applications' })).toBeVisible();
+    const chatgpt = page.locator('.arow', { hasText:'ChatGPT' });
+    await expect(chatgpt).toBeVisible();
+    await expect(chatgpt.locator('.aseg[data-app="chatgpt"]')).toBeVisible();
+    await expect(chatgpt.getByRole('button', { name:'Allow' })).toBeVisible();
+    await expect(chatgpt.getByRole('button', { name:'Block' })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Add application' })).toBeEnabled();
+
+    await chatgpt.locator('[data-open="chatgpt"]').click();
+    await expect(page.locator('#wcSheetTitle')).toHaveText('ChatGPT');
+    await expect(page.locator('#wcSheetBody')).toContainText('Service');
+    await expect(page.locator('#wcSheetBody')).toContainText('Policy');
   });
 
   test('existing application intent is previewed and published through the policy engine', async ({ page }) => {
     const writes:Array<{body:Record<string,any>;key:string}>=[];
+    const previews:Record<string,any>[]=[];
+    const policy = {
+      revision:7, version:'policy-v7', application_mode:'denylist', application_counts:{allowed:2,blocked:0,monitored:0,prepared_allow:0,prepared_block:0},
+      applications:[
+        { id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', intent:'inherit', effective_state:'allow', aliases:[] },
+        { id:'claude', name:'Claude', domain:'claude.ai', intent:'inherit', effective_state:'allow', aliases:[] },
+      ],
+      rules:[], rule_action_override:'', ai_instruction_retention:'redacted', can_manage:true, updated_at:'2026-07-13T10:00:00Z',
+    };
+    await page.route('**/api/admin/policy*', route => {
+      if (new URL(route.request().url()).pathname !== '/api/admin/policy' || route.request().method() !== 'GET') return route.fallback();
+      return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify(policy) });
+    });
     page.on('request',request=>{
+      if(new URL(request.url()).pathname==='/api/admin/policy/preview'&&request.method()==='POST'){
+        previews.push(request.postDataJSON() as Record<string,any>);
+      }
       if(new URL(request.url()).pathname==='/api/admin/policy/applications'&&request.method()==='PUT'){
         writes.push({body:request.postDataJSON() as Record<string,any>,key:request.headers()['idempotency-key']||''});
       }
     });
     await page.goto('/app?tenant=acme&view=apps');
-    await page.getByRole('combobox', { name:'Change policy for ChatGPT' }).selectOption('add_to_denylist');
-    await expect(page.getByText('Review application policy impact.')).toBeVisible();
-    await page.getByRole('button', { name:'Publish new version' }).click();
+    await page.locator('.aseg[data-app="chatgpt"]').getByRole('button', { name:'Block' }).click();
+    await expect(page.locator('#wcPublish')).toBeVisible();
+    await page.locator('#wcPublish').click();
+    await expect.poll(()=>previews).toEqual([{ expected_revision:7, changes:[{ application_id:'chatgpt', intent:'block' }] }]);
+    await expect(page.locator('#wcSheetTitle')).toHaveText('Publish revision r8');
+    await expect(page.locator('#wcSheetBody')).toContainText('Impact preview');
+    await page.getByRole('button', { name:'Publish r8', exact:true }).click();
     await expect.poll(()=>writes.length).toBe(1);
     expect(writes[0].body).toMatchObject({ changes:[{application_id:'chatgpt',intent:'block'}], preview_hash:'application-preview-hash' });
     expect(writes[0].key).toMatch(/^policy-/);
-    await expect(page.getByRole('heading', {name:'Client synchronization pending'})).toBeVisible();
-    await expect(page.locator('#applicationClientSyncNotice')).toContainText('policy version policy-v8');
-    await expect(page.locator('#applicationClientSyncNotice')).toContainText('localhost:8401');
-    await page.getByRole('button', {name:'I confirmed the client updated'}).click();
-    await expect(page.locator('#applicationClientSyncNotice')).toBeHidden();
+    await expect(page.locator('#wcSheet')).not.toHaveClass(/open/);
+    await expect(page.getByText('Revision r8 published')).toBeVisible();
   });
 
-  test('block-review metadata opens an atomic denylist publication preview', async ({ page }) => {
+  test('a staged block decision previews an atomic denylist mode change', async ({ page }) => {
     const previews:Array<Record<string,any>>=[];
     const publications:Array<Record<string,any>>=[];
     const applications = [
       {
-        id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', intent:'inherit', effective_state:'monitored',
-        reason_code:'application_monitor_only', available_actions:['prepare_allow','prepare_block'], aliases:[],
+        id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', intent:'inherit', effective_state:'monitor',
+        reason_code:'application_monitor_only', aliases:[],
       },
       {
-        id:'claude', name:'Claude', domain:'claude.ai', intent:'block', effective_state:'monitored',
-        reason_code:'application_monitor_only', available_actions:['clear_intent'], aliases:[],
+        id:'claude', name:'Claude', domain:'claude.ai', intent:'inherit', effective_state:'monitor',
+        reason_code:'application_monitor_only', aliases:[],
       },
       {
-        id:'gemini', name:'Gemini', domain:'gemini.google.com', intent:'allow', effective_state:'monitored',
-        reason_code:'application_monitor_only', available_actions:['clear_intent'], aliases:[],
+        id:'gemini', name:'Gemini', domain:'gemini.google.com', intent:'inherit', effective_state:'monitor',
+        reason_code:'application_monitor_only', aliases:[],
       },
     ];
     const policy = {
@@ -2051,7 +3407,7 @@ test.describe('presentation-safe controls', () => {
     page.on('request', request => {
       const path=new URL(request.url()).pathname;
       if(path==='/api/admin/policy/preview'&&request.method()==='POST') previews.push(request.postDataJSON() as Record<string,any>);
-      if(path==='/api/admin/policy/applications'&&request.method()==='PUT') publications.push(request.postDataJSON() as Record<string,any>);
+      if(path==='/api/admin/policy/application-mode'&&request.method()==='PUT') publications.push(request.postDataJSON() as Record<string,any>);
     });
     await page.route('**/api/admin/policy*', route => {
       const path = new URL(route.request().url()).pathname;
@@ -2060,33 +3416,24 @@ test.describe('presentation-safe controls', () => {
       }
       return route.fallback();
     });
-    await page.route('**/api/admin/tools*', route => route.fulfill({
-      status:200, contentType:'application/json', body:JSON.stringify({tools:[{
-        id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', category:'blocked', default_category:'sanctioned', is_builtin:true, is_overridden:true,
-      }]}),
-    }));
-
     await page.goto('/app?tenant=acme&view=apps');
-    await expect(page.locator('.policy-state', {hasText:'Needs block policy review'})).toBeVisible();
-    await page.getByRole('button', {name:'Review block policy: ChatGPT'}).click();
+    await page.locator('.aseg[data-app="chatgpt"]').getByRole('button', {name:'Block'}).click();
+    await page.locator('#wcPublish').click();
     await expect.poll(()=>previews).toEqual([{
-      expected_revision:7, mode:'denylist', changes:[{application_id:'chatgpt',intent:'block'}],
+      expected_revision:7, mode:'denylist',
     }]);
-    await expect(page.getByText('Denylist activates only after publication')).toBeVisible();
-    await expect(page.getByText('Other prepared blocks will activate')).toBeVisible();
-    await expect(page.locator('#drawerBody')).toContainText('Claude');
-    await expect(page.getByText('Prepared allows will be cleared')).toBeVisible();
-    await expect(page.locator('#drawerBody')).toContainText('Gemini');
+    await expect(page.locator('#wcSheetTitle')).toHaveText('Publish revision r8');
+    await expect(page.locator('#wcSheetBody')).toContainText('monitor_only → denylist');
     expect(publications).toHaveLength(0);
 
-    await page.getByRole('button', {name:'Publish new version'}).click();
+    await page.getByRole('button', {name:'Publish r8', exact:true}).click();
     await expect.poll(()=>publications.length).toBe(1);
     expect(publications[0]).toMatchObject({
-      expected_revision:7, mode:'denylist', changes:[{application_id:'chatgpt',intent:'block'}], preview_hash:'application-preview-hash',
+      expected_revision:7, mode:'denylist', preview_hash:'application-preview-hash',
     });
   });
 
-  test('block review never loosens an active allowlist', async ({ page }) => {
+  test('a blocked decision in an active allowlist keeps the allowlist mode', async ({ page }) => {
     const previews:Array<Record<string,any>>=[];
     const application = {
       id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', intent:'allow', effective_state:'allow',
@@ -2101,73 +3448,50 @@ test.describe('presentation-safe controls', () => {
     page.on('request', request => {
       if(new URL(request.url()).pathname==='/api/admin/policy/preview'&&request.method()==='POST') previews.push(request.postDataJSON() as Record<string,any>);
     });
-    await page.route('**/api/admin/policy*', route => route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(policy)}));
-    await page.route('**/api/admin/tools*', route => route.fulfill({
-      status:200, contentType:'application/json', body:JSON.stringify({tools:[{
-        id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', category:'blocked', default_category:'sanctioned', is_builtin:true, is_overridden:true,
-      }]}),
-    }));
+    await page.route('**/api/admin/policy*', route => {
+      if (new URL(route.request().url()).pathname !== '/api/admin/policy' || route.request().method() !== 'GET') return route.fallback();
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(policy)});
+    });
 
     await page.goto('/app?tenant=acme&view=apps');
-    await page.getByRole('button', {name:'Review block policy: ChatGPT'}).click();
+    await page.locator('.aseg[data-app="chatgpt"]').getByRole('button', {name:'Block'}).click();
+    await page.locator('#wcPublish').click();
     await expect.poll(()=>previews).toEqual([{
       expected_revision:11, changes:[{application_id:'chatgpt',intent:'inherit'}],
     }]);
-    await expect(page.getByText('Denylist activates only after publication')).toHaveCount(0);
+    await expect(page.locator('#wcSheetBody')).not.toContainText('allowlist → denylist');
   });
 
-  test('the unified applications view does not depend on the legacy activity endpoint', async ({ page }) => {
+  test('applications remains usable when supplemental traffic telemetry is unavailable', async ({ page }) => {
     let activityRequests=0;
     page.on('request',request=>{if(new URL(request.url()).pathname==='/api/admin/activity')activityRequests++;});
-    await page.route('**/api/admin/tools*', route => route.fulfill({
-      status: 200,
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 503,
       contentType: 'application/json',
-      body: JSON.stringify({ tools: [{
-        id:'independent-tool', name:'Independent Assistant', domain:'assistant.example',
-        category:'sanctioned', is_builtin:false,
-      }] }),
+      body: JSON.stringify({ error:'traffic telemetry unavailable' }),
     }));
 
     await page.goto('/app?tenant=acme&view=apps');
-    await expect(page.getByRole('heading', { name:'Application policy' })).toBeVisible();
-    await expect(page.getByRole('heading', { name:'AI Service Inventory' })).toBeVisible();
-    await expect(page.getByRole('button', { name:'Add service' })).toBeEnabled();
-    await expect(page.getByRole('button', { name:'Edit Independent Assistant' })).toBeEnabled();
-    expect(activityRequests).toBe(0);
+    await expect(page.getByRole('heading', { name:'Applications' })).toBeVisible();
+    await expect(page.locator('.aseg[data-app="chatgpt"]')).toBeVisible();
+    await expect(page.getByRole('button', { name:'Add application' })).toBeEnabled();
+    await expect.poll(() => activityRequests).toBeGreaterThan(0);
   });
 
-  test('a stalled inventory response body reaches a bounded error state', async ({ page }) => {
+  test('a stalled supplemental activity response cannot block applications', async ({ page }) => {
     await page.clock.install();
     await page.addInitScript(() => {
-      const nativeSetTimeout = window.setTimeout.bind(window);
-      const nativeClearTimeout = window.clearTimeout.bind(window);
-      const adminDeadlines = new Set<number>();
-      const syncDeadlineCount = () => sessionStorage.setItem('pending-admin-deadlines', String(adminDeadlines.size));
-      window.setTimeout = ((handler: TimerHandler, timeout = 0, ...args: any[]) => {
-        const id = nativeSetTimeout(handler, timeout, ...args);
-        if (timeout === 10_000) {
-          adminDeadlines.add(id);
-          syncDeadlineCount();
-        }
-        return id;
-      }) as typeof window.setTimeout;
-      window.clearTimeout = ((id?: number) => {
-        if (id !== undefined && adminDeadlines.delete(id)) syncDeadlineCount();
-        nativeClearTimeout(id);
-      }) as typeof window.clearTimeout;
-      syncDeadlineCount();
-
       const nativeFetch = window.fetch.bind(window);
       window.fetch = async (input, init = {}) => {
         const url = new URL(typeof input === 'string' ? input : input instanceof Request ? input.url : String(input), location.href);
-        if (url.pathname === '/api/admin/tools' && String(init.method || 'GET').toUpperCase() === 'GET') {
-          sessionStorage.setItem('stalled-inventory-requested', '1');
+        if (url.pathname === '/api/admin/activity' && String(init.method || 'GET').toUpperCase() === 'GET') {
+          sessionStorage.setItem('stalled-activity-requested', '1');
           const signal = init.signal;
           const body = new ReadableStream({
             start(controller) {
-              controller.enqueue(new TextEncoder().encode('{"tools":['));
+              controller.enqueue(new TextEncoder().encode('{"events":['));
               const abort = () => {
-                sessionStorage.setItem('stalled-inventory-aborted', '1');
+                sessionStorage.setItem('stalled-activity-aborted', '1');
                 controller.error(new DOMException('The operation was aborted.', 'AbortError'));
               };
               if (signal?.aborted) abort();
@@ -2179,407 +3503,308 @@ test.describe('presentation-safe controls', () => {
         return nativeFetch(input, init);
       };
     });
-    await page.route('**/api/admin/activity*', route => route.fulfill({
-      status:200, contentType:'application/json', body:JSON.stringify({ events:[] }),
-    }));
 
-    await page.goto('/app?tenant=acme&view=apps');
-    await expect.poll(() => page.evaluate(() => ({
-      requested: sessionStorage.getItem('stalled-inventory-requested'),
-      pendingDeadlines: sessionStorage.getItem('pending-admin-deadlines'),
-    }))).toEqual({ requested:'1', pendingDeadlines:'1' });
+    await page.goto('/app?tenant=acme&view=apps', { waitUntil:'commit' });
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('stalled-activity-requested'))).toBe('1');
     await page.clock.runFor(10_001);
-    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('stalled-inventory-aborted'))).toBe('1');
-    await expect(page.locator('[data-admin-error="monitored-tools"]')).toContainText('AI service inventory request timed out');
-    await expect(page.getByRole('button', { name:'Add service' })).toBeEnabled();
-    await expect(page.getByRole('heading', { name:'Application policy' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('stalled-activity-aborted'))).toBe('1');
+    await expect(page.getByRole('heading', { name:'Applications' })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Add application' })).toBeEnabled();
   });
 
-  test('add-service form submits with Enter and validates domain-only input', async ({ page }) => {
+  test('add-application sheet validates a hostname and submits a normalized identity', async ({ page }) => {
     const createBodies: Array<Record<string, string>> = [];
-    let tools: Array<Record<string, unknown>> = [];
-    await page.route('**/api/admin/activity*', route => route.fulfill({
-      status: 200, contentType: 'application/json', body: JSON.stringify({ events: [] }),
-    }));
     await page.route('**/api/admin/tools*', async route => {
       if (route.request().method() === 'POST') {
         const body = route.request().postDataJSON() as Record<string, string>;
         createBodies.push(body);
-        const created = { id: 'new-tool', ...body, is_builtin: false };
-        tools = [created];
-        return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(created) });
+        return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'new-tool', ...body, is_builtin: false }) });
       }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tools }) });
+      return route.fallback();
     });
 
     await page.goto('/app?tenant=acme&view=apps');
-    await page.getByRole('button', { name: 'Add service' }).click();
-    const form = page.locator('#addToolForm');
-    await expect(form).toBeVisible();
-    await page.locator('#toolDomain').fill('https://assistant.example/path');
-    await page.locator('#toolDomain').press('Enter');
-    await expect(form.getByRole('alert')).toContainText('Enter a valid hostname only');
+    await page.getByRole('button', { name: 'Add application' }).click();
+    const sheet = page.locator('#wcSheet');
+    await expect(sheet).toHaveClass(/open/);
+    await page.locator('#wcAddDomain').fill('https://assistant.example/path');
+    await sheet.getByRole('button', { name: 'Add', exact:true }).click();
+    await expect(page.locator('[data-tool-form-error]')).toContainText('Enter a valid hostname only');
     expect(createBodies).toHaveLength(0);
 
-    await page.locator('#toolDomain').fill('Assistant.Example.');
-    await page.locator('#toolName').fill('Internal Assistant');
-    await page.locator('#toolCategory').selectOption('sanctioned');
-    await page.locator('#toolName').press('Enter');
+    await page.locator('#wcAddDomain').fill('Assistant.Example.');
+    await page.locator('#wcAddName').fill('Internal Assistant');
+    await sheet.getByRole('button', { name: 'Add', exact:true }).click();
 
     await expect.poll(() => createBodies).toEqual([{
       domain: 'assistant.example', name: 'Internal Assistant', category: 'sanctioned',
     }]);
-    await expect(page.getByText('Internal Assistant', { exact: true })).toBeVisible();
-    await expect(page.locator('#addToolForm')).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Edit Internal Assistant' })).toBeFocused();
+    await expect(sheet).not.toHaveClass(/open/);
   });
 
-  test('failed add retains values, reports inline, and suppresses duplicate submits while busy', async ({ page }) => {
+  test('failed application add retains values, reports inline, and suppresses duplicate submits while busy', async ({ page }) => {
     let createCalls = 0;
     let releaseRequest!: () => void;
     const requestGate = new Promise<void>(resolve => { releaseRequest = resolve; });
-    await page.route('**/api/admin/activity*', route => route.fulfill({
-      status: 200, contentType: 'application/json', body: JSON.stringify({ events: [] }),
-    }));
     await page.route('**/api/admin/tools*', async route => {
       if (route.request().method() === 'POST') {
         createCalls++;
         await requestGate;
         return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'domain is already monitored' }) });
       }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tools: [] }) });
+      return route.fallback();
     });
 
     await page.goto('/app?tenant=acme&view=apps');
-    await page.getByRole('button', { name: 'Add service' }).click();
-    await page.locator('#toolDomain').fill('existing.example');
-    await page.locator('#toolName').fill('Existing Service');
-    await page.locator('#toolName').press('Enter');
+    await page.getByRole('button', { name: 'Add application' }).click();
+    await page.locator('#wcAddDomain').fill('existing.example');
+    await page.locator('#wcAddName').fill('Existing Service');
+    const sheet = page.locator('#wcSheet');
+    const add = sheet.locator('#wcSheetFoot button.primary');
+    await add.click();
     await expect.poll(() => createCalls).toBe(1);
-    await expect(page.locator('#addToolForm')).toHaveAttribute('aria-busy', 'true');
-    await expect(page.locator('#addToolForm button[type="submit"]')).toBeDisabled();
-    await page.locator('#addToolForm').evaluate((form: HTMLFormElement) => form.requestSubmit());
+    await expect(add).toBeDisabled();
+    await add.evaluate((button: HTMLButtonElement) => button.click());
     expect(createCalls).toBe(1);
     releaseRequest();
 
-    await expect(page.locator('#addToolForm').getByRole('alert')).toContainText('domain is already monitored');
-    await expect(page.locator('#toolDomain')).toHaveValue('existing.example');
-    await expect(page.locator('#toolName')).toHaveValue('Existing Service');
-    await expect(page.locator('#addToolForm button[type="submit"]')).toBeEnabled();
-    await expect(page.locator('#addToolForm')).not.toHaveAttribute('aria-busy', /.+/);
+    await expect(page.locator('[data-tool-form-error]')).toContainText('domain is already monitored');
+    await expect(page.locator('#wcAddDomain')).toHaveValue('existing.example');
+    await expect(page.locator('#wcAddName')).toHaveValue('Existing Service');
+    await expect(add).toBeEnabled();
   });
 
-  test('custom services can be edited and removed from the inventory drawer', async ({ page }) => {
-    let tool: Record<string, unknown> | null = {
-      id: 'custom-tool', name: 'Old Assistant', domain: 'old.example', category: 'unsanctioned', is_builtin: false,
-    };
-    const updates: Array<Record<string, string>> = [];
-    let removed = '';
-    await page.route('**/api/admin/activity*', route => route.fulfill({
-      status: 200, contentType: 'application/json', body: JSON.stringify({ events: [] }),
-    }));
-    await page.route('**/api/admin/tools*', async route => {
-      const method = route.request().method();
-      if (method === 'PUT') {
-        const body = route.request().postDataJSON() as Record<string, string>;
-        updates.push(body);
-        tool = { ...tool, ...body };
-        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tool) });
-      }
-      if (method === 'DELETE') {
-        removed = new URL(route.request().url()).searchParams.get('id') || '';
-        tool = null;
-        return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
-      }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tools: tool ? [tool] : [] }) });
-    });
-
-    await page.goto('/app?tenant=acme&view=apps');
-    const edit = page.getByRole('button', { name: 'Edit Old Assistant' });
-    await edit.click();
-    await page.getByRole('button', { name: 'Cancel' }).click();
-    await expect(edit).toBeFocused();
-    await edit.click();
-    await page.locator('#toolEditDomain').fill('new.example');
-    await page.locator('#toolEditName').fill('New Assistant');
-    await page.locator('#toolEditCategory').selectOption('blocked');
-    await page.getByRole('button', { name: 'Save changes' }).click();
-
-    await expect.poll(() => updates).toEqual([{
-      id: 'custom-tool', domain: 'new.example', name: 'New Assistant', category: 'blocked',
-    }]);
-    const updatedEdit = page.getByRole('button', { name: 'Edit New Assistant' });
-    await expect(updatedEdit).toBeFocused();
-    await updatedEdit.click();
-    await page.locator('#toolEditName').fill('Final Assistant');
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    await expect.poll(() => updates).toEqual([
-      { id: 'custom-tool', domain: 'new.example', name: 'New Assistant', category: 'blocked' },
-      { id: 'custom-tool', name: 'Final Assistant' },
-    ]);
-    const finalEdit = page.getByRole('button', { name: 'Edit Final Assistant' });
-    await expect(finalEdit).toBeFocused();
-    await finalEdit.click();
-    page.once('dialog', dialog => dialog.accept());
-    await page.getByRole('button', { name: 'Remove' }).click();
-    await expect.poll(() => removed).toBe('custom-tool');
-    await expect(page.getByText('Final Assistant')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Add service' })).toBeFocused();
-  });
-
-  test('policy-history references explain why a service identity cannot be renamed or removed', async ({ page }) => {
-    await page.route('**/api/admin/tools*', route => {
-      if(route.request().method()==='PUT') return route.fulfill({
-        status:409, contentType:'application/json', body:JSON.stringify({
-          error:'application domain is retained by policy history', code:'application_referenced_by_policy',
-        }),
-      });
-      return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({ tools:[{
-        id:'historical-tool', name:'Historical Assistant', domain:'history.example', category:'unsanctioned', is_builtin:false,
-      }] }) });
-    });
-    await page.goto('/app?tenant=acme&view=apps');
-    await page.getByRole('button', { name:'Edit Historical Assistant' }).click();
-    await page.locator('#toolEditDomain').fill('replacement.example');
-    await page.getByRole('button', { name:'Save changes' }).click();
-    await expect(page.locator('#toolEditForm').getByRole('alert')).toContainText('retained by immutable policy history and cannot be renamed');
-    await expect(page.locator('#toolEditForm').getByRole('alert')).toContainText('add a new service identity');
-    await expect(page.locator('#drawer')).toHaveClass(/open/);
-  });
-
-  test('a pending inventory edit locks dismissal until its bounded request settles', async ({ page }) => {
-    let releaseRequest!: () => void;
-    let updateBody: Record<string, string> | null = null;
-    let pendingTool:Record<string,unknown>={ id:'cancel-tool', name:'cancel.example', domain:'cancel.example', category:'unsanctioned', is_builtin:false };
-    const requestGate = new Promise<void>(resolve => { releaseRequest = resolve; });
-    await page.route('**/api/admin/activity*', route => route.fulfill({
-      status: 200, contentType: 'application/json', body: JSON.stringify({ events: [] }),
-    }));
-    await page.route('**/api/admin/tools*', async route => {
-      if (route.request().method() === 'PUT') {
-        updateBody = route.request().postDataJSON() as Record<string, string>;
-        await requestGate;
-        pendingTool={...pendingTool,...updateBody};
-        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pendingTool) }).catch(() => {});
-      }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ tools: [pendingTool] }),
-      });
-    });
-
-    await page.goto('/app?tenant=acme&view=apps');
-    const edit = page.getByRole('button', { name: 'Edit cancel.example' });
-    await edit.click();
-    await page.locator('#toolEditDomain').fill('renamed.example');
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    await expect.poll(() => updateBody).toEqual({
-      id: 'cancel-tool', domain: 'renamed.example', name: 'renamed.example',
-    });
-    await expect(page.locator('#toolEditForm')).toHaveAttribute('aria-busy', 'true');
-    await expect(page.locator('#drawer .drawer-close')).toBeDisabled();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#drawer')).toHaveClass(/open/);
-    releaseRequest();
-    await expect(page.locator('#drawer')).not.toHaveClass(/open/);
-    await expect(page.getByRole('button', { name:'Edit renamed.example' })).toBeFocused();
-    await expect(page.locator('.sg-toast.error')).toHaveCount(0);
-  });
-
-  test('inventory update timeout remains active while the response body is stalled', async ({ page }) => {
-    test.slow();
-    await page.addInitScript(() => {
-      const nativeFetch = window.fetch.bind(window);
-      window.fetch = async (input, init = {}) => {
-        const url = new URL(typeof input === 'string' ? input : input instanceof Request ? input.url : String(input), location.href);
-        if (url.pathname === '/api/admin/tools' && String(init.method || 'GET').toUpperCase() === 'PUT') {
-          const signal = init.signal;
-          const body = new ReadableStream({
-            start(controller) {
-              controller.enqueue(new TextEncoder().encode('{"id":"stalled-tool"'));
-              const abort = () => controller.error(new DOMException('The operation was aborted.', 'AbortError'));
-              if (signal?.aborted) abort();
-              else signal?.addEventListener('abort', abort, { once: true });
-            },
-          });
-          return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
-        }
-        return nativeFetch(input, init);
-      };
-    });
-    await page.route('**/api/admin/activity*', route => route.fulfill({
-      status: 200, contentType: 'application/json', body: JSON.stringify({ events: [] }),
-    }));
-    await page.route('**/api/admin/tools*', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ tools: [{
-        id: 'stalled-tool', name: 'Stalled Assistant', domain: 'stalled.example', category: 'unsanctioned', is_builtin: false,
-      }] }),
-    }));
-
-    await page.goto('/app?tenant=acme&view=apps');
-    await page.getByRole('button', { name: 'Edit Stalled Assistant' }).click();
-    await page.locator('#toolEditName').fill('Updated Assistant');
-    await page.getByRole('button', { name: 'Save changes' }).click();
-
-    await expect(page.locator('#toolEditForm').getByRole('alert')).toContainText('Updating the AI service timed out', { timeout: 20_000 });
-    await expect(page.locator('#drawer')).toHaveClass(/open/);
-    await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
-    await expect(page.getByText('Updated Assistant was updated')).toHaveCount(0);
-  });
-
-  test('built-in services lock identity and support tenant override restoration', async ({ page }) => {
-    let tool = {
-      id: 'chatgpt', name: 'ChatGPT', domain: 'chatgpt.com', category: 'sanctioned',
-      default_category: 'sanctioned', is_builtin: true, is_overridden: false,
-    };
-    const updates: Array<Record<string, string>> = [];
-    await page.route('**/api/admin/activity*', route => route.fulfill({
-      status: 200, contentType: 'application/json', body: JSON.stringify({ events: [] }),
-    }));
-    await page.route('**/api/admin/tools*', async route => {
-      if (route.request().method() === 'PUT') {
-        const body = route.request().postDataJSON() as Record<string, string>;
-        updates.push(body);
-        tool = { ...tool, category:body.category, is_overridden:body.category !== tool.default_category };
-        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tool) });
-      }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tools: [tool] }) });
-    });
-
-    await page.goto('/app?tenant=acme&view=apps');
-    await page.getByRole('button', { name: 'Edit ChatGPT' }).click();
-    await expect(page.locator('#toolEditDomain')).toHaveAttribute('readonly', '');
-    await expect(page.locator('#toolEditName')).toHaveAttribute('readonly', '');
-    await expect(page.getByRole('button', { name: 'Remove' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Restore default' })).toHaveCount(0);
-    await page.locator('#toolEditCategory').selectOption('blocked');
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    await expect.poll(() => updates).toEqual([{ id: 'chatgpt', category: 'blocked' }]);
-    await expect(page.getByText('Tenant override')).toBeVisible();
-
-    await page.getByRole('button', { name: 'Edit ChatGPT' }).click();
-    await page.getByRole('button', { name: 'Restore default' }).click();
-    await expect.poll(() => updates).toEqual([
-      { id: 'chatgpt', category: 'blocked' },
-      { id: 'chatgpt', category: 'sanctioned' },
-    ]);
-    await expect(page.getByText('Tenant override')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Edit ChatGPT' })).toBeFocused();
-  });
-
-  test('inventory failures remain isolated from effective application policy', async ({ page }) => {
-    await page.route('**/api/admin/tools*', route => route.fulfill({
-      status: 503,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: 'inventory service unavailable' }),
-    }));
-
-    await page.goto('/app?tenant=acme&view=apps');
-    await expect(page.getByRole('heading', { name:'Application policy' })).toBeVisible();
-    await expect(page.getByText('ChatGPT', { exact:true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'AI Service Inventory' })).toBeVisible();
-    await expect(page.locator('[data-admin-error="monitored-tools"]')).toContainText('inventory service unavailable (HTTP 503)');
-  });
-
-  test('hostile backend identifiers remain data and cannot break inline handlers', async ({ page }) => {
-    const hostileRole = "role');window.__inlineHandlerXSS='role';//";
-    const hostileTool = "tool');window.__inlineHandlerXSS='tool';//";
-    const hostileDevice = "device');window.__inlineHandlerXSS='device';//";
-    const hostileHostname = 'host" onmouseover="window.__inlineHandlerXSS=\'hostname\'';
-    const hostileProvider = "provider');window.__inlineHandlerXSS='provider';//";
-    let updatedRole = '';
-    let removedTool = '';
-    let assignedDevice = '';
-    const filteredProviders: string[] = [];
+  test('application access configuration is reviewed before its governed policy save', async ({ page }) => {
+    const roles = [{
+      name:'security', mode:'monitor', pii_policy:'log', models_allow:['gpt-test'], tools_allow:['chatgpt'], tools_deny:[],
+      scopes_allow:[], scopes_deny:[], topics_deny:[], tokens_per_day:100, requests_per_minute:0,
+    }];
+    const updates: Array<Record<string, unknown>> = [];
     await page.route('**/api/admin/roles**', route => {
       if (route.request().method() === 'PATCH') {
-        updatedRole = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop() || '');
-        return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        updates.push(body);
+        Object.assign(roles[0], body);
+        return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify(roles[0]) });
       }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify([{ name: hostileRole, mode: 'monitor', tools_deny: [] }, { name: 'safe-role', mode: 'block' }]),
-      });
+      return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify(roles) });
     });
-    await page.route('**/api/admin/tools*', route => {
-      if (route.request().method() === 'DELETE') {
-        removedTool = new URL(route.request().url()).searchParams.get('id') || '';
-        return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
-      }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ tools: [{ id: hostileTool, name: 'Hostile tool record', domain: 'hostile.example', category: 'unsanctioned', is_builtin: false }] }),
+    await page.route('**/api/admin/catalog*', route => route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({ models:['gpt-test'], tools:['chatgpt'], scopes:[], topics:[] }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=apps');
+    await page.locator('.arow [data-open="chatgpt"]').click();
+    await expect(page.locator('#wcAppCfgTok')).toHaveValue('100');
+    await page.locator('#wcAppCfgTok').fill('250');
+    await page.locator('#wcAppCfgTok').press('Tab');
+    await page.getByRole('button', { name:'Review & save' }).click();
+    await expect(page.locator('#wcAppCfgBox')).toContainText('Review changes');
+    expect(updates).toHaveLength(0);
+    await page.getByRole('button', { name:'Confirm & publish' }).click();
+    await expect.poll(() => updates.length).toBe(1);
+    expect(updates[0]).toMatchObject({ tokens_per_day:250, tools_allow:['chatgpt'] });
+  });
+
+  test('application configuration failure keeps the governed sheet open for review', async ({ page }) => {
+    const roles = [{
+      name:'security', mode:'monitor', pii_policy:'log', models_allow:['gpt-test'], tools_allow:['chatgpt'], tools_deny:[],
+      scopes_allow:[], scopes_deny:[], topics_deny:[], tokens_per_day:100, requests_per_minute:0,
+    }];
+    await page.route('**/api/admin/roles**', route => {
+      if (route.request().method() === 'PATCH') return route.fulfill({
+        status:409, contentType:'application/json', body:JSON.stringify({ error:'policy changed elsewhere' }),
       });
+      return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify(roles) });
     });
+    await page.route('**/api/admin/catalog*', route => route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({ models:['gpt-test'], tools:['chatgpt'], scopes:[], topics:[] }),
+    }));
+    await page.goto('/app?tenant=acme&view=apps');
+    await page.locator('.arow [data-open="chatgpt"]').click();
+    await page.locator('#wcAppCfgTok').fill('275');
+    await page.locator('#wcAppCfgTok').press('Tab');
+    await page.getByRole('button', { name:'Review & save' }).click();
+    await page.getByRole('button', { name:'Confirm & publish' }).click();
+    await expect(page.locator('.sg-toast.error')).toContainText('policy changed elsewhere');
+    await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+    await expect(page.getByRole('button', { name:'Review & save' })).toBeEnabled();
+  });
+
+  test('a staged application decision remains reversible before publication', async ({ page }) => {
+    await page.goto('/app?tenant=acme&view=apps');
+    await page.locator('.arow [data-open="chatgpt"]').click();
+    await page.locator('#wcIntentSeg').getByRole('button', { name:'Block' }).click();
+    await page.getByRole('button', { name:'Done', exact:true }).click();
+    await expect(page.locator('#wcPublish')).toBeVisible();
+    await expect(page.locator('.aseg[data-app="chatgpt"]')).toContainText('Block');
+    await page.locator('#wcDiscard').click();
+    await expect(page.locator('#wcPublish')).toHaveCount(0);
+    await expect(page.locator('.aseg[data-app="chatgpt"] button.on')).toHaveText('Allow');
+  });
+
+  test('application policy preview failure stays recoverable without publishing', async ({ page }) => {
+    await page.route('**/api/admin/policy/preview*', route => route.fulfill({
+      status:503, contentType:'application/json', body:JSON.stringify({ error:'policy preview unavailable' }),
+    }));
+    await page.goto('/app?tenant=acme&view=apps');
+    await page.locator('.aseg[data-app="chatgpt"]').getByRole('button', { name:'Block' }).click();
+    await page.locator('#wcPublish').click();
+    await expect(page.locator('#wcSheetBody')).toContainText('Preview unavailable');
+    await expect(page.locator('#wcSheetBody')).toContainText('policy preview unavailable');
+    await page.getByRole('button', { name:'Cancel', exact:true }).click();
+    await expect(page.locator('#wcPublish')).toBeVisible();
+  });
+
+  test('existing application identity remains explicit while policy changes stage separately', async ({ page }) => {
+    await page.goto('/app?tenant=acme&view=apps');
+    await page.locator('.arow [data-open="chatgpt"]').click();
+    await expect(page.locator('#wcSheetBody')).toContainText('chatgpt.com');
+    await expect(page.locator('#wcSheetBody')).toContainText('Effective');
+    await expect(page.locator('#wcSheetBody #wcAddDomain')).toHaveCount(0);
+    await expect(page.getByRole('button', { name:'Remove' })).toHaveCount(0);
+    await page.locator('#wcIntentSeg').getByRole('button', { name:'Block' }).click();
+    await page.getByRole('button', { name:'Done', exact:true }).click();
+    await expect(page.locator('#wcPublish')).toBeVisible();
+  });
+
+  test('application policy failures fail closed rather than exposing stale controls', async ({ page }) => {
+    await page.route('**/api/admin/policy*', route => route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'application policy unavailable' }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=apps');
+    await expect(page.locator('[data-admin-error="apps"]')).toContainText('application policy unavailable (HTTP 503)');
+    await expect(page.locator('.aseg[data-app]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name:'Add application' })).toHaveCount(0);
+  });
+
+  test('hostile backend identifiers remain data across active rules, applications, and activity', async ({ page }) => {
+    const hostileRuleID = "rule');window.__inlineHandlerXSS='rule';//";
+    const hostileAppID = "app');window.__inlineHandlerXSS='app';//";
+    const hostileProvider = "provider');window.__inlineHandlerXSS='provider';//";
+    const policy = {
+      revision:7, version:'policy-v7', application_mode:'denylist', application_counts:{allowed:1,blocked:0,monitored:0,prepared_allow:0,prepared_block:0},
+      applications:[{ id:hostileAppID, name:'Hostile application', domain:'hostile.example', intent:'inherit', effective_state:'allow', aliases:[] }],
+      rules:[], rule_action_override:'', ai_instruction_retention:'redacted', can_manage:true, updated_at:'2026-07-13T10:00:00Z',
+    };
+    const hostileRule=policyRuleFixture({ id:hostileRuleID, name:'Hostile rule', conditions:{applications:[],roles:[],data_types:[],keywords:['hostile']} });
+    await page.route('**/api/admin/policy**', route => {
+      const path=new URL(route.request().url()).pathname;
+      if (path === '/api/admin/policy' && route.request().method() === 'GET') return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify(policy) });
+      if (path === '/api/admin/policy/rules' && route.request().method() === 'GET') return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({ revision:7, version:'policy-v7', total:1, rules:[hostileRule] }) });
+      return route.fallback();
+    });
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({
+        events:[{ request_id:'hostile-event', timestamp:new Date().toISOString(), username:'one@example.com', provider:hostileProvider, model:'gpt-test', verdict:'allow', status_code:200 }],
+        all_total:1, matched_total:1,
+      }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=rules');
+    const rule = page.locator('.rlr').first();
+    await expect(rule).toHaveAttribute('data-rule', hostileRuleID);
+    await rule.click();
+    expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
+
+    await page.goto('/app?tenant=acme&view=apps');
+    const appActions = page.locator('.aseg').first();
+    await expect(appActions).toHaveAttribute('data-app', hostileAppID);
+    await appActions.getByRole('button', { name:'Block' }).click();
+    expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
+
+    await page.goto('/app?tenant=acme&view=activity');
+    const provider = page.locator('#wcProviders .pchip').first();
+    await expect(provider).toHaveAttribute('data-p', hostileProvider);
+    await provider.click();
+    await expect(provider).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
+  });
+
+  test('fleet devices use complete reachable cards on phone viewports', async ({ page }) => {
+    const device = {
+      device_id: 'device-with-a-very-long-identifier-1234567890',
+      hostname: 'very-long-managed-device-name.example.test',
+      email: 'analyst-with-a-long-name@acme.example.test',
+      role: 'analyst-team-with-a-long-policy-name',
+      os: 'windows',
+      os_version: '11 Enterprise',
+      version: '1.0.222',
+      enrolled_at: '2026-07-01T08:00:00Z',
+      last_seen_at: '2026-07-10T08:00:00Z',
+      total_requests: 1234,
+      total_tokens_in: 5000,
+      total_tokens_out: 7000,
+    };
     await page.route('**/api/admin/devices*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ devices: [{
-        device_id: hostileDevice,
-        hostname: hostileHostname,
-        role: hostileRole,
-        enrolled_at: '2026-07-01T08:00:00Z',
-        last_seen_at: new Date().toISOString(),
-      }] }),
+      body: JSON.stringify({ devices: [device] }),
     }));
-    await page.route('**/api/admin/device-role', route => {
-      assignedDevice = (route.request().postDataJSON() as { device_id?: string }).device_id || '';
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
-    });
-    await page.route('**/api/admin/activity*', route => {
-      const provider = new URL(route.request().url()).searchParams.get('provider') || '';
-      if (provider) filteredProviders.push(provider);
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          events: [
-            { timestamp: new Date().toISOString(), username: 'one@example.com', provider: hostileProvider },
-            { timestamp: new Date().toISOString(), username: 'two@example.com', provider: 'safe-provider' },
-          ],
-          all_total: 2,
-          matched_total: 2,
-          filters: { providers: [hostileProvider, 'safe-provider'], models: [], users: [], verdicts: [] },
-        }),
+    await page.route('**/api/admin/roles*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ name: device.role }]),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=acme&view=devices');
+      await expect(page.getByRole('heading', { name: 'Fleet Devices' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Tiles' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'false');
+
+      const card = page.locator('.dev-card');
+      await expect(card).toHaveCount(1);
+      await expect(card).toContainText(device.hostname);
+      await expect(card).toContainText(device.email);
+      await expect(card).toContainText('Offline');
+      await expect(card.locator('.device-role-select')).toHaveValue(device.role);
+      await expect(card.locator('.dev-card-stats')).toContainText('1,234');
+      await expect(card.locator('.dev-card-stats')).toContainText('Requests');
+      await expect(card.locator('.dev-card-foot')).toContainText('Last seen');
+
+      const details = card.getByRole('button', { name: 'View details' });
+      await expect(details).toBeVisible();
+      const measurement = await page.evaluate(() => {
+        const inspect = (selector: string) => {
+          const element = document.querySelector<HTMLElement>(selector)!;
+          const rect = element.getBoundingClientRect();
+          return { left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
+        };
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          name: inspect('.dev-card-name'),
+          user: inspect('.dev-card-user'),
+          role: inspect('.device-role-select'),
+          details: inspect('[data-device-detail]'),
+        };
       });
-    });
+      expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const [field, value] of Object.entries(measurement).filter(([field]) => !['viewportWidth', 'documentWidth'].includes(field))) {
+        const box = value as { left: number; right: number; height: number; scrollWidth: number; clientWidth: number };
+        expect(box.left, `${viewport.width}px ${field} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px ${field} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px ${field} content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      expect(measurement.role.height).toBeGreaterThanOrEqual(44);
+      expect(measurement.details.height).toBeGreaterThanOrEqual(44);
 
-    await page.goto('/app?tenant=acme&view=roles');
-    const roleCard = page.locator('[data-collection-item="roles"]').first();
-    await expect(roleCard.locator('[data-role-name]').first()).toHaveAttribute('data-role-name', hostileRole);
-    await roleCard.getByRole('button', { name: 'Edit' }).click();
-    await roleCard.getByRole('button', { name: 'Save' }).click();
-    await expect.poll(() => updatedRole).toBe(hostileRole);
-    expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
-
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('apps'));
-    const editTool = page.getByRole('button', { name: 'Edit Hostile tool record' });
-    await expect(editTool).toHaveAttribute('data-tool-id', hostileTool);
-    await editTool.click();
-    page.once('dialog', dialog => dialog.accept());
-    await page.getByRole('button', { name: 'Remove' }).click();
-    await expect.poll(() => removedTool).toBe(hostileTool);
-    expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
-
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('devices'));
-    const roleSelect = page.locator('select[data-device-id]');
-    await expect(roleSelect).toHaveAttribute('data-device-id', hostileDevice);
-    await expect(roleSelect).toHaveAttribute('aria-label', `Role for ${hostileHostname}`);
-    await roleSelect.selectOption('safe-role');
-    await expect.poll(() => assignedDevice).toBe(hostileDevice);
-    expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
-
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('activity'));
-    const providerCard = page.locator('.prov-card').filter({ hasText: hostileProvider });
-    await expect(providerCard).toHaveAttribute('data-provider', hostileProvider);
-    await providerCard.click();
-    await expect.poll(() => filteredProviders).toContain(hostileProvider);
-    expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
+      await details.click();
+      await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+      await expect(page.locator('#wcSheetTitle')).toHaveText(device.hostname);
+      await expect(page.locator('#wcSheetBody')).toContainText(device.device_id);
+      await expect(page.locator('#wcSheetBody')).toContainText(device.email);
+      await expect(page.locator('#wcSheetBody')).toContainText(device.role);
+      await expect(page.locator('#wcSheetBody')).toContainText('1,234');
+      await expect(page.locator('#wcSheetBody')).toContainText('Last seen');
+      await expect(page.locator('#wcSheetFoot').getByRole('button', { name: 'Done' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
+    }
   });
 
   test('successful device-role assignment explains client synchronization and confirmation', async ({ page }) => {
@@ -2820,25 +4045,21 @@ test.describe('presentation-safe controls', () => {
     expect(await page.evaluate(() => sessionStorage.getItem('dashboard-reset-calls'))).toBe('1');
   });
 
-  test('activity export retrieves every filtered page and restores its control', async ({ page }) => {
-    const exportQueries: Array<{ limit: number; offset: number; provider: string; status: string }> = [];
+  test('activity buffers every gateway page before progressively revealing records', async ({ page }) => {
+    const activityQueries: Array<{ limit: number; offset: number }> = [];
     await page.route('**/api/admin/activity*', async route => {
       const url = new URL(route.request().url());
       const limit = Number(url.searchParams.get('limit') || 25);
       const offset = Number(url.searchParams.get('offset') || 0);
-      const provider = url.searchParams.get('provider') || '';
-      const status = url.searchParams.get('status') || '';
-      const matchedTotal = provider === 'openai' && status === 'error' ? 1200 : 1300;
+      const matchedTotal = 1300;
       const count = Math.max(0, Math.min(limit, matchedTotal - offset));
-      if (limit === 500) {
-        exportQueries.push({ limit, offset, provider, status });
-        if (offset === 0) await new Promise(resolve => setTimeout(resolve, 120));
-      }
+      activityQueries.push({ limit, offset });
       const events = Array.from({ length: count }, (_, index) => {
         const record = offset + index;
         return {
+          request_id:`activity-${record}`,
           timestamp: `2026-07-10T08:${String(record % 60).padStart(2, '0')}:00Z`,
-          username: `user-${record % 40}@acme.test`, provider: provider || 'openai', model: 'gpt-test',
+          username: `user-${record}@acme.test`, provider: 'openai', model: 'gpt-test',
           status_code: 500, duration_ms: 100 + (record % 50), input_tokens: 10, output_tokens: 5,
           verdict: 'block', user_prompt: `prompt-${record}`, ai_response: `response-${record}`,
         };
@@ -2854,54 +4075,36 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=activity');
-    await page.locator('[data-activity-filter="provider"]').selectOption('openai');
-    await page.locator('[data-activity-filter="status"]').selectOption('error');
-    await expect(page.locator('[data-summary-scope="process-buffer"] .stv')).toHaveText('1,300');
-    await expect(page.getByText('buffered since this gateway started')).toBeVisible();
-    const pageSummaries = page.locator('[data-summary-scope="current-page"]');
-    await expect(pageSummaries).toHaveCount(4);
-    for (let index = 0; index < 4; index++) await expect(pageSummaries.nth(index)).toContainText('current page');
-
-    const exportButton = page.locator('#actExportBtn');
-    const downloadPromise = page.waitForEvent('download');
-    await exportButton.click();
-    await expect(exportButton).toBeDisabled();
-    await expect(exportButton).toHaveText('Exporting…');
-    const download = await downloadPromise;
-    const stream = await download.createReadStream();
-    let csv = '';
-    for await (const chunk of stream) csv += chunk.toString();
-
-    expect(csv.split('\n')).toHaveLength(1201);
-    expect(csv).toContain('prompt-1199');
-    expect(exportQueries).toEqual([
-      { limit: 500, offset: 0, provider: 'openai', status: 'error' },
-      { limit: 500, offset: 500, provider: 'openai', status: 'error' },
-      { limit: 500, offset: 1000, provider: 'openai', status: 'error' },
+    await expect.poll(() => activityQueries).toEqual([
+      { limit:500, offset:0 }, { limit:500, offset:500 }, { limit:500, offset:1000 },
     ]);
-    await expect(exportButton).toBeEnabled();
-    await expect(exportButton).toContainText('Export');
-    await expect(page.getByText('1,200 records exported')).toBeVisible();
+    const cards = page.locator('#wcRows .card');
+    await expect(cards).toHaveCount(25);
+    await expect(page.locator('.meta-row .count')).toHaveText('1,300 of 1,300 events');
+    await page.locator('#wcLoadMore').click();
+    await expect(cards).toHaveCount(50);
+    expect(activityQueries).toEqual([
+      { limit:500, offset:0 }, { limit:500, offset:500 }, { limit:500, offset:1000 },
+    ]);
+    await page.getByRole('searchbox', { name:'Search events' }).fill('user-1299@acme.test');
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText('prompt-1299');
   });
 
-  test('activity export surfaces later-page failures and downloads no partial file', async ({ page }) => {
-    const exportOffsets: number[] = [];
-    let downloads = 0;
-    page.on('download', () => { downloads++; });
+  test('activity surfaces a later buffered-page failure without showing partial records', async ({ page }) => {
+    const activityOffsets: number[] = [];
     await page.route('**/api/admin/activity*', async route => {
       const url = new URL(route.request().url());
       const limit = Number(url.searchParams.get('limit') || 25);
       const offset = Number(url.searchParams.get('offset') || 0);
-      if (limit === 500) {
-        exportOffsets.push(offset);
-        if (offset === 500) {
-          await route.fulfill({
-            status: 503,
-            contentType: 'application/json',
-            body: JSON.stringify({ error: 'second export page unavailable' }),
-          });
-          return;
-        }
+      activityOffsets.push(offset);
+      if (offset === 500) {
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'second activity page unavailable' }),
+        });
+        return;
       }
       const count = Math.min(limit, 700 - offset);
       const events = Array.from({ length: Math.max(0, count) }, (_, index) => ({
@@ -2916,14 +4119,9 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=activity');
-    const exportButton = page.locator('#actExportBtn');
-    await exportButton.click();
-
-    await expect(page.locator('.sg-toast.error')).toContainText('second export page unavailable (HTTP 503)');
-    expect(exportOffsets).toEqual([0, 500]);
-    expect(downloads).toBe(0);
-    await expect(exportButton).toBeEnabled();
-    await expect(exportButton).toContainText('Export');
+    await expect(page.locator('[data-admin-error="activity"]')).toContainText('Could not load Activity: second activity page unavailable (HTTP 503)');
+    expect(activityOffsets).toEqual([0,500]);
+    await expect(page.locator('#wcRows .card')).toHaveCount(0);
   });
 
   test('authenticated demo reset is session-scoped and receives a real reset response', async ({ page }) => {
@@ -2950,17 +4148,27 @@ test.describe('presentation-safe controls', () => {
     expect(await response.json()).toMatchObject({ status: 'reset', scope: 'demo_session', identities_scoped: 100 });
   });
 
-  test('event details expose no fake actions and applications expose only policy-backed controls', async ({ page }) => {
-    await page.goto('/app?view=overview');
-    await page.locator('.event').first().click();
-    await expect(page.getByText('Event disposition and false-positive workflows are not available')).toBeVisible();
+  test('event details expose immutable audit data and applications expose only policy-backed controls', async ({ page }) => {
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status:200,
+      contentType:'application/json',
+      body:JSON.stringify({
+        events:[{ request_id:'event-audit-001', timestamp:'2026-07-10T08:00:00Z', username:'operator@acme.test', provider:'openai', model:'gpt-test', verdict:'block', status_code:403 }],
+        all_total:1, matched_total:1,
+      }),
+    }));
+    await page.goto('/app?view=activity');
+    await page.locator('#wcRows .card').click();
+    await expect(page.locator('[data-audit-request-id]')).toHaveText('event-audit-001');
     await expect(page.getByRole('button', { name: 'Mark false positive' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Promote to block' })).toHaveCount(0);
-    await page.locator('#drawerBody').getByRole('button', { name: 'Close', exact: true }).click();
+    await page.locator('#wcSheetFoot').getByRole('button', { name: 'Close', exact: true }).click();
 
     await page.locator('.side-link[data-view="apps"]').click();
-    await expect(page.getByRole('heading', { name:'Application policy' })).toBeVisible();
-    await expect(page.getByRole('combobox', { name:'Change policy for ChatGPT' })).toBeVisible();
+    await expect(page.getByRole('heading', { name:'Applications', exact:true })).toBeVisible();
+    await expect(page.locator('.aseg[data-app="chatgpt"]')).toBeVisible();
+    await expect(page.locator('.aseg[data-app="chatgpt"]')).toContainText('Allow');
+    await expect(page.locator('.aseg[data-app="chatgpt"]')).toContainText('Block');
     await expect(page.getByRole('button', { name: 'Mark as sanctioned' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Block & redirect' })).toHaveCount(0);
   });
@@ -3019,23 +4227,30 @@ test.describe('presentation-safe controls', () => {
   test('mobile navigation remains clickable above its overlay', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto('/app?view=overview');
-    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
     await expect(page.locator('#crumbsMeta')).toBeHidden();
-    await expect.poll(() => page.locator('.crumbs').evaluate(element => (element as HTMLElement).innerText.trim())).toBe('Overview');
-    const bannerLayout = await page.locator('.mode-banner').evaluate(element => {
-      const banner = getComputedStyle(element);
-      const actions = getComputedStyle(element.querySelector('.mode-actions')!);
-      return { display: banner.display, columns: banner.gridTemplateColumns, actionDirection: actions.flexDirection };
+    await expect(page.locator('#crumbsTitle')).toHaveText('Overview');
+    const bannerBounds = await page.locator('#modeBanner').evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, width: rect.width };
     });
-    expect(bannerLayout.display).toBe('grid');
-    expect(bannerLayout.columns.split(' ')).toHaveLength(2);
-    expect(bannerLayout.actionDirection).toBe('row');
+    expect(bannerBounds.left).toBeGreaterThanOrEqual(0);
+    expect(bannerBounds.right).toBeLessThanOrEqual(360);
+    expect(bannerBounds.width).toBeGreaterThan(300);
     const overviewWidth = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
     expect(overviewWidth.scroll).toBeLessThanOrEqual(overviewWidth.client + 1);
-    await page.getByRole('button', { name: 'Open navigation' }).click();
+    const trigger = page.locator('#mobileMenuButton');
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('.side')).toHaveClass(/mobile-open/);
+    await expect(page.locator('#mobOverlay')).toHaveClass(/open/);
+    expect(await page.locator('.main').evaluate(element => (element as HTMLElement).inert)).toBe(true);
+    await expect(page.locator('.side-link[data-view="overview"]')).toBeFocused();
     await page.locator('.side-link[data-view="activity"]').click();
-    await expect(page.getByRole('heading', { name: 'Fleet Activity' })).toBeVisible();
-    await expect(page.locator('.mob-overlay')).not.toHaveClass(/open/);
+    await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+    await expect(page.locator('.side')).not.toHaveClass(/mobile-open/);
+    await expect(page.locator('#mobOverlay')).not.toHaveClass(/open/);
+    expect(await page.locator('.main').evaluate(element => (element as HTMLElement).inert)).toBe(false);
     const width = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
     expect(width.scroll).toBeLessThanOrEqual(width.client + 1);
   });
@@ -3057,11 +4272,11 @@ test.describe('presentation-safe controls', () => {
     await page.locator('#obNext').click();
 
     await expect(page.getByText('Draft selections are saved in this browser')).toBeVisible();
-    await expect(page.locator('.ob-enf-card')).toHaveCount(2);
+    await expect(page.locator('.ob-enf-card')).toHaveCount(3);
     await page.locator('.ob-enf-card').filter({ hasText: 'Monitor' }).click();
     await page.locator('.ob-toggle').first().click();
 
-    await page.getByRole('button', { name: '+ Add rule draft' }).click();
+    await page.getByRole('button', { name: '+ Add custom rule' }).click();
     await expect(page.locator('[data-method="semantic"]')).toHaveCount(0);
     await page.locator('#cr_name').fill('Project Atlas');
     await page.locator('#cr_pattern').fill('atlas,horizon');
@@ -3086,7 +4301,7 @@ test.describe('presentation-safe controls', () => {
     expect(draft.rules).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Project Atlas', method: 'keyword' })]));
   });
 
-  test('real overview reports stats failure, omits fabricated trends, and shows the backend enforcement mode', async ({ page }) => {
+  test('reskinned overview reports stats failure, marks summary data unavailable, and shows the backend enforcement mode', async ({ page }) => {
     await page.route('**/api/admin/enforcement-mode*', route => route.fulfill({
       status: 200, contentType: 'application/json', body: JSON.stringify({ mode: 'block' }),
     }));
@@ -3105,70 +4320,61 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#modeBanner')).toHaveAttribute('data-enforcement-mode', 'block');
     await expect(page.locator('#modeBanner')).toContainText('Enforcement mode active');
     await expect(page.locator('#modeBanner')).not.toContainText('Monitor mode active');
-    await expect(page.locator('.kpi-spark')).toHaveCount(0);
-    await expect(page.locator('[data-real-series-unavailable]')).toContainText('unavailable');
-    await expect(page.locator('#tsChart')).toHaveCount(0);
+    await expect(page.locator('[data-overview-stats-unavailable]')).toContainText('Traffic statistics are unavailable');
+    await expect(page.locator('[data-real-series-unavailable]')).toBeVisible();
+    await expect(page.locator('#wcChart svg')).toHaveCount(0);
+    await expect(page.locator('.an-stat .v')).toHaveText(['—', '—', '0', '—']);
   });
 
-  test('real overview preserves audit verdict, ID, and timestamp without inventing payload content', async ({ page }) => {
+  test('Activity renders backend request identity and verdict without inventing absent payloads', async ({ page }) => {
     const auditTimestamp = '2026-07-10T08:15:00Z';
-    const decisionQueries: URLSearchParams[] = [];
-    await page.route('**/api/dashboard/stats*', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        total_requests: 1, allow_count: 0, block_count: 1, monitor_count: 0,
-        attack_attempts: 1, unique_identities: 1, avg_latency_ms: 18, p95_latency_ms: 18,
-        top_block_reasons: [{ code: 'policy_block', count: 1 }],
-      }),
-    }));
-    await page.route('**/api/admin/activity*', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ events: [], matched_total: 0, buffer_limit: 1000, history_scope: 'current_gateway_process' }),
-    }));
-    await page.route('**/api/dashboard/decisions*', route => {
-      decisionQueries.push(new URL(route.request().url()).searchParams);
+    const activityQueries: URLSearchParams[] = [];
+    await page.route('**/api/admin/activity*', route => {
+      activityQueries.push(new URL(route.request().url()).searchParams);
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          total: 1,
-          records: [{
-            id: 'audit-real-001', ts: auditTimestamp, verdict: 'block', role: 'security_analyst',
-            model: 'gpt-secure', verdict_source: 'policy', verdict_reason_code: 'policy_block',
-            detection_rules_matched: ['credential_rule'],
+          events: [{
+            request_id: 'audit-real-001', timestamp: auditTimestamp, verdict: 'block', username: 'security_analyst',
+            provider: 'security-gateway', model: 'gpt-secure', status_code: 403, duration_ms: 18,
+            detection: 'policy_block', matched_rules: ['credential_rule'],
+          }, {
+            request_id: 'audit-linux-observe-001', timestamp: auditTimestamp, verdict: 'observe', source: 'linux',
+            username: 'linux-device', provider: 'Claude', model: 'claude-test', status_code: 200, duration_ms: 12,
+            matched_rules: ['application-policy'],
+          }, {
+            request_id: 'audit-linux-would-block-001', timestamp: auditTimestamp, verdict: 'would_block', source: 'linux',
+            username: 'linux-device', provider: 'Claude', model: 'claude-test', status_code: 200, duration_ms: 14,
+            matched_rules: ['application-policy', 'custom-monitor'],
           }],
+          matched_total: 3, all_total: 3, buffer_limit: 1000, history_scope: 'current_gateway_process',
         }),
       });
     });
 
-    await page.goto('/app?tenant=acme&view=overview');
-    const event = page.locator('#eventsList .event[data-audit-event-id="audit-real-001"]');
+    await page.goto('/app?tenant=acme&view=activity');
+    const event = page.locator('#wcRows .card[data-id="audit-real-001"]');
     await expect(event).toHaveCount(1);
-    await expect(event).toHaveAttribute('data-audit-verdict', 'block');
+    await expect(event).toHaveAttribute('data-id', 'audit-real-001');
     await expect(event).toContainText('Blocked');
     await expect(event).not.toContainText('Would block');
+    await expect(page.locator('#wcRows .card[data-id="audit-linux-observe-001"]')).toContainText('Monitored');
+    await expect(page.locator('#wcRows .card[data-id="audit-linux-would-block-001"]')).toContainText('Monitored');
     await event.click();
 
-    await expect(page.locator('#drawerBody [data-event-id]')).toHaveText('audit-real-001');
-    await expect(page.locator('#drawerBody [data-event-verdict]')).toHaveText('block');
-    await expect(page.locator('#drawerBody [data-event-timestamp]')).toHaveAttribute('data-event-timestamp', auditTimestamp);
-    await expect(page.locator('#drawerBody')).toContainText('gpt-secure');
-    await expect(page.locator('#drawerBody')).toContainText('policy');
-    await expect(page.locator('#drawerBody [data-payload-unavailable]')).toBeVisible();
-    await expect(page.locator('#drawerBody')).not.toContainText('Payload (redacted view)');
-    await expect(page.locator('#drawerBody')).not.toContainText('evt_');
-    expect(decisionQueries.some(params => params.get('size') === '20' && !!params.get('from') && !!params.get('to'))).toBe(true);
-
-    await page.evaluate(() => (window as typeof window & { closeDrawer: () => void }).closeDrawer());
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('events'));
-    await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('overview'));
-    await expect(page.locator('#eventsList .event[data-audit-event-id="audit-real-001"]')).toHaveCount(1);
+    await expect(page.locator('#wcSheetTitle')).toHaveText('Request');
+    await expect(page.locator('#wcSheetBadge')).toContainText('Blocked');
+    await expect(page.locator('#wcSheetBody')).toContainText('gpt-secure');
+    await expect(page.locator('#wcSheetBody')).toContainText('credential_rule');
+    await expect(page.locator('#wcSheetBody')).toContainText('policy_block');
+    await expect(page.locator('#wcSheetBody')).not.toContainText('Prompt');
+    await expect(page.locator('#wcSheetBody')).not.toContainText('AI response');
+    await expect(page.locator('#wcSheetBody')).not.toContainText('Payload');
+    expect(activityQueries.some(params => params.get('limit') === '500' && params.get('offset') === '0')).toBe(true);
   });
 
-  test('audit chain renders only backend status and refreshes the primary result', async ({ page }) => {
+  test('audit chain renders only backend verification status and refreshes it', async ({ page }) => {
     let chainLoads = 0;
     let decisionLoads = 0;
     await page.route('**/api/dashboard/chain/status*', route => {
@@ -3184,15 +4390,15 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=chain');
-    await expect(page.locator('#chainStatusCard')).toHaveAttribute('data-chain-state', 'unverified');
-    await expect(page.locator('[data-chain-message]')).toHaveText('No audit records available for verification');
-    await expect(page.locator('#content')).not.toContainText('sha:');
-    await expect(page.locator('#content')).not.toContainText('Recent records');
+    await expect(page.getByRole('heading', { name: 'Audit chain', exact: true })).toBeVisible();
+    await expect(page.locator('#wcAuditVTitle')).toHaveText('Chain not verified');
+    await expect(page.locator('#wcAuditVSub')).toHaveText('No audit records available for verification');
+    await expect(page.locator('#wcAuditRoot')).not.toContainText('sha:');
+    await expect(page.locator('#wcAuditRoot')).not.toContainText('Recent records');
     expect(decisionLoads).toBe(0);
 
-    await page.locator('#verifyBtn').click();
-    await expect(page.locator('#chainStatusCard')).toHaveAttribute('data-chain-state', 'verified');
-    await expect(page.locator('[data-chain-message]')).toHaveText('All stored records verified');
+    await page.locator('#wcReverify').click();
+    await expect(page.locator('.chain-ok')).toContainText('Chain integrity verified');
     expect(chainLoads).toBe(2);
     expect(decisionLoads).toBe(0);
   });
@@ -3230,14 +4436,33 @@ test.describe('presentation-safe controls', () => {
 
   test('Events restores filters, uses the selected range, and clamps an empty stale page', async ({ page }) => {
     let statsShouldFail = false;
+    let statsRequestsInFlight = 0;
+    let holdNextStats = false;
+    let heldStatsStarted = false;
+    let releaseHeldStats: (() => void) | null = null;
     const decisionPages: number[] = [];
-    await page.route('**/api/dashboard/stats*', route => statsShouldFail
-      ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'event stats unavailable' }) })
-      : route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ total_requests: 41, block_count: 1, monitor_count: 2, allow_count: 38 }),
-        }));
+    await page.route('**/api/dashboard/stats*', async route => {
+      statsRequestsInFlight++;
+      const shouldFail = statsShouldFail;
+      try {
+        if (holdNextStats) {
+          holdNextStats = false;
+          heldStatsStarted = true;
+          await new Promise<void>(resolve => {
+            releaseHeldStats = resolve;
+          });
+        }
+        return shouldFail
+          ? await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'event stats unavailable' }) })
+          : await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({ total_requests: 41, block_count: 1, monitor_count: 2, allow_count: 38 }),
+            });
+      } finally {
+        statsRequestsInFlight--;
+      }
+    });
     await page.route('**/api/admin/roles*', route => route.fulfill({
       status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'security_analyst', name: 'Security analyst' }]),
     }));
@@ -3266,12 +4491,19 @@ test.describe('presentation-safe controls', () => {
     await expect.poll(() => decisionPages).toEqual(expect.arrayContaining([4, 1]));
     await expect(page.locator('#evPaging')).toContainText('page 1 of 1');
 
+    await expect.poll(() => statsRequestsInFlight).toBe(0);
+    holdNextStats = true;
     await page.evaluate(() => (window as typeof window & { setDashboardRange: (range: string) => void }).setDashboardRange('7d'));
     await expect(page.locator('[data-events-range="7d"]')).toContainText('last 7 days');
     await expect(page.locator('#evSearch')).toHaveValue('policy_block');
+    await expect.poll(() => heldStatsStarted).toBe(true);
 
     statsShouldFail = true;
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('events'));
+    try {
+      await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('events'));
+    } finally {
+      releaseHeldStats?.();
+    }
     await expect(page.locator('[data-admin-error="events-stats"]')).toContainText('event stats unavailable');
     await expect(page.locator('[data-events-range]')).toHaveCount(0);
     await expect(page.locator('#evSearch')).toHaveValue('policy_block');
@@ -3315,7 +4547,7 @@ test.describe('presentation-safe controls', () => {
     expect(fleetLoads).toBe(0);
   });
 
-  test('dashboard history survives back, reload, invalid views, and a stale response', async ({ page }) => {
+  test('dashboard history preserves reskinned views through back, reload, invalid views, and a stale response', async ({ page }) => {
     await page.route('**/api/dashboard/stats*', async route => {
       await new Promise(resolve => setTimeout(resolve, 250));
       await route.fulfill({
@@ -3327,15 +4559,16 @@ test.describe('presentation-safe controls', () => {
 
     await page.goto('/app?tenant=acme&view=overview');
     await page.locator('.side-link[data-view="roles"]').click();
-    await expect(page.getByRole('button', { name: '+ New role', exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible();
+    await expect(page.locator('#wcPolNew')).toBeVisible();
     await page.waitForTimeout(350);
     await expect(page).toHaveURL(/view=roles/);
-    await expect(page.locator('#content')).not.toContainText('Welcome back');
+    await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible();
 
     await page.locator('.side-link[data-view="activity"]').click();
     await expect(page.getByRole('heading', { name: 'Fleet Activity' })).toBeVisible();
     await page.locator('.side-link[data-view="apps"]').click();
-    await expect(page.getByRole('heading', { name: 'Application policy' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Applications', exact: true })).toBeVisible();
     await page.goBack();
     await expect(page.getByRole('heading', { name: 'Fleet Activity' })).toBeVisible();
     await expect(page).toHaveURL(/view=activity/);
@@ -3343,20 +4576,22 @@ test.describe('presentation-safe controls', () => {
     await expect(page.getByRole('heading', { name: 'Fleet Activity' })).toBeVisible();
 
     await page.goto('/app?tenant=acme&view=not-a-real-view');
-    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
     await expect(page).toHaveURL(/view=overview/);
   });
 
-  test('empty Roles can create a role and a failed AI call clears the prior suggestion', async ({ page }) => {
+  test('empty Policies can create a policy and a failed AI call clears the prior proposal', async ({ page }) => {
     let aiCalls = 0;
     let createdRole: Record<string, unknown> | null = null;
+    const roles: Array<Record<string, unknown>> = [];
+    const writes: Array<Record<string, unknown>> = [];
     await page.route('**/api/admin/ai-suggest*', route => {
       aiCalls++;
       if (aiCalls === 1) {
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ suggestion: '```json\n{"name":"stale_role","mode":"block"}\n```' }),
+          body: JSON.stringify({ suggestion: '```json\n{"models_allow":["claude-sonnet-4-5"],"mode":"block"}\n```' }),
         });
       }
       return route.fulfill({
@@ -3368,32 +4603,47 @@ test.describe('presentation-safe controls', () => {
     await page.route('**/api/admin/roles*', async route => {
       if (route.request().method() === 'POST') {
         createdRole = route.request().postDataJSON() as Record<string, unknown>;
+        roles.push(createdRole);
         await new Promise(resolve => setTimeout(resolve, 150));
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(createdRole) });
       }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+      if (route.request().method() === 'PATCH') {
+        writes.push(route.request().postDataJSON() as Record<string, unknown>);
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(roles) });
     });
 
     await page.goto('/app?tenant=acme&view=roles');
-    await expect(page.getByText('No roles configured.')).toBeVisible();
-    await page.getByRole('button', { name: '+ New role', exact: true }).first().click();
-    const prompt = page.locator('#newRolePrompt');
-    await prompt.fill('First suggestion');
-    await page.locator('#aiRoleBtn').click();
-    await expect(page.locator('#aiRoleResult')).toContainText('stale_role');
+    await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible();
+    await expect(page.locator('.rl-empty')).toContainText('No policies');
+    await page.locator('#wcPolNew').click();
+    await expect(page.locator('#wcSheetTitle')).toHaveText('New policy');
+    await page.getByRole('button', { name: 'Create policy', exact: true }).click();
+    await expect(page.locator('#wcSheetBody [data-tool-form-error]')).toContainText('A policy name is required.');
+    await page.locator('#npName').fill('Finance review');
+    await page.getByRole('button', { name: 'Create policy', exact: true }).click();
+    await expect.poll(() => createdRole).toMatchObject({ name: 'Finance review', mode: 'monitor', pii_policy: 'redact' });
+    await expect(page.locator('.prow[data-team="Finance review"]')).toBeVisible();
 
-    await prompt.fill('Manual fallback role');
-    await page.locator('#aiRoleBtn').click();
-    await expect(page.locator('#aiRoleResult')).toContainText('assistant unavailable');
-    await page.locator('#saveNewRoleBtn').click();
-    await page.locator('.side-link[data-view="apps"]').click();
-    await expect.poll(() => createdRole).toEqual({ name: 'manual_fallback_role' });
-    await expect(page.getByRole('heading', { name: 'Application policy' })).toBeVisible();
-    await page.waitForTimeout(200);
-    await expect(page.getByRole('heading', { name: 'Application policy' })).toBeVisible();
+    await page.locator('.prow[data-team="Finance review"]').click();
+    await page.locator('#wcPolAI').click();
+    const prompt = page.locator('#wcAiPrompt');
+    await prompt.fill('Allow the finance reporting model');
+    await page.getByRole('button', { name: 'Generate', exact: true }).click();
+    await expect(page.locator('#wcAiResult')).toContainText('Proposed changes');
+    await expect(page.getByRole('button', { name: 'Apply proposal', exact: true })).toBeEnabled();
+
+    await prompt.fill('Try another proposal');
+    await page.getByRole('button', { name: 'Generate', exact: true }).click();
+    await expect(page.locator('#wcAiResult')).toContainText('AI unavailable');
+    await expect(page.locator('#wcAiResult')).toContainText('assistant unavailable');
+    await expect(page.locator('#wcAiResult')).not.toContainText('Proposed changes');
+    await expect(page.getByRole('button', { name: 'Apply proposal', exact: true })).toBeDisabled();
+    expect(writes).toEqual([]);
   });
 
-  test('role editor patches visible fields without replacing hidden policy fields', async ({ page }) => {
+  test('policy editor saves budget controls without dropping existing policy fields', async ({ page }) => {
     let role:Record<string,any> = {
       name:'finance', sensitive:true, mode:'monitor', pii_policy:'redact', models_allow:['claude-sonnet-4-5'],
       tools_allow:['financial.report'], tools_deny:['wire.process'], topics_deny:['mnpi'],
@@ -3411,23 +4661,20 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=roles');
-    await expect(page.getByText('30 req/min', {exact:true})).toBeVisible();
-    await page.getByRole('button', {name:'Edit'}).click();
-    await page.locator('#role-rpm-0').fill('1');
-    await page.locator('#role-tokday-0').fill('80');
-    await page.getByRole('button', {name:'Save changes'}).click();
+    await expect(page.locator('.prow[data-team="finance"]')).toContainText('30/min');
+    await page.locator('.prow[data-team="finance"]').click();
+    await page.locator('button[data-acc="adv"]').click();
+    await page.locator('#wcPolTok').fill('80');
+    await page.locator('#wcPolTok').blur();
+    await page.locator('#wcPolRpm').fill('1');
+    await page.locator('#wcPolRpm').blur();
+    await page.locator('#wcPolSave').click();
     await expect.poll(()=>writes.length).toBe(1);
     expect(writes[0].method).toBe('PATCH');
     expect(writes[0].body).toMatchObject({requests_per_minute:1,tokens_per_day:80});
     expect(writes[0].body).not.toHaveProperty('sensitive');
-    expect(writes[0].body).not.toHaveProperty('scopes_allow');
-    expect(writes[0].body).not.toHaveProperty('scopes_deny');
+    expect(writes[0].body).toMatchObject({scopes_allow:['finance:*'],scopes_deny:['customers:pii']});
     expect(role).toMatchObject({sensitive:true,scopes_allow:['finance:*'],scopes_deny:['customers:pii'],requests_per_minute:1,tokens_per_day:80});
-    await expect(page.getByRole('heading', {name:'Client synchronization pending'})).toBeVisible();
-    await expect(page.locator('#roleClientSyncNotice')).toContainText('1 request/min and 80 tokens/day');
-    await expect(page.locator('#roleClientSyncNotice')).toContainText('localhost:8401');
-    await page.getByRole('button', {name:'I confirmed the client updated'}).click();
-    await expect(page.locator('#roleClientSyncNotice')).toBeHidden();
   });
 
   test('employee handoff waits for the runner and scenario verdicts retain their meaning', async ({ page }) => {
@@ -3572,28 +4819,62 @@ test.describe('presentation-safe controls', () => {
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
     page.on('pageerror', error => pageErrors.push(error.message));
-    page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+    page.on('console', message => {
+      if (message.type() === 'error') {
+        const location = message.location();
+        consoleErrors.push(location.url ? `${message.text()} (${location.url})` : message.text());
+      }
+    });
     await page.setViewportSize({ width: 320, height: 800 });
+    await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+    await page.route('https://fonts.gstatic.com/**', route => route.fulfill({ status: 200, contentType: 'font/woff2', body: '' }));
+    await page.route('**/logo-shield.svg', route => route.fulfill({ path: join(process.cwd(), 'cmd/aifw-demo/webdemo/logo-shield.svg') }));
+    await page.route('**/logo-shield-dark.svg', route => route.fulfill({ path: join(process.cwd(), 'cmd/aifw-demo/webdemo/logo-shield-dark.svg') }));
+    const application = {
+      id: 'provider-with-a-very-long-application-identifier',
+      name: 'Provider with a very long application name',
+      domain: 'very-long-presentation-application.example.test',
+      category: 'sanctioned', default_category: 'sanctioned', is_builtin: false, is_overridden: true,
+      intent: 'inherit', effective_state: 'allow', reason_code: 'application_denylist_default',
+      available_actions: ['add_to_denylist', 'add_to_allowlist'], aliases: ['gateway.provider.example.test'],
+    };
+    await page.route('**/api/admin/policy**', route => {
+      if (new URL(route.request().url()).pathname !== '/api/admin/policy') return route.fallback();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          revision: 7, version: 'policy-v7', application_mode: 'denylist',
+          application_counts: { allowed: 1, blocked: 0, monitored: 0, prepared_allow: 0, prepared_block: 0 },
+          applications: [application], rules: [], rule_action_override: '', ai_instruction_retention: 'redacted',
+          can_manage: true, updated_at: '2026-07-13T10:00:00Z',
+        }),
+      });
+    });
     await page.route('**/api/admin/devices*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({ devices: [{
         device_id: 'device-with-a-very-long-identifier-1234567890', hostname: 'very-long-presentation-hostname.example.test',
-        username: 'analyst-with-a-long-name@acme.test', role: 'analyst', enrolled_at: '2026-07-01T08:00:00Z',
+        username: 'analyst-with-a-long-name@acme.test', role: 'analyst-team-with-a-very-long-policy-name', enrolled_at: '2026-07-01T08:00:00Z',
         last_seen_at: new Date().toISOString(), total_requests: 120, total_tokens_in: 5000, total_tokens_out: 7000,
       }] }),
     }));
     await page.route('**/api/admin/roles*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify([{ name: 'analyst', mode: 'monitor', models_allow: ['gpt-presentation-model-with-long-name'], tools_deny: ['restricted.tool.example'] }]),
+      body: JSON.stringify([{
+        name: 'analyst-team-with-a-very-long-policy-name', mode: 'monitor', pii_policy: 'block',
+        models_allow: ['gpt-presentation-model-with-long-name'], tools_allow: [], tools_deny: ['restricted.tool.example'],
+        scopes_allow: [], scopes_deny: [], topics_deny: [], when: '', extends: [], tokens_per_day: 0, requests_per_minute: 0,
+      }]),
     }));
     await page.route('**/api/admin/activity*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
         events: [{
-          timestamp: new Date().toISOString(), device_id: 'device-with-a-very-long-identifier-1234567890',
+          request_id: 'event-with-a-very-long-audit-identifier-1234567890', timestamp: new Date().toISOString(), device_id: 'device-with-a-very-long-identifier-1234567890',
           username: 'analyst-with-a-long-name@acme.test', provider: 'provider-with-a-long-name', model: 'model-with-a-long-name',
           host: 'gateway.provider.example.test', path: '/v1/an/extremely/long/endpoint/path', verdict: 'would_block',
           status_code: 200, duration_ms: 1234, input_tokens: 100, output_tokens: 200,
@@ -3618,36 +4899,435 @@ test.describe('presentation-safe controls', () => {
       }).toBe(0);
     };
 
-    await page.goto('/app?tenant=acme&view=integrations');
-    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible();
-    await expectNoOverflow();
+    const nav = (view: string) => page.evaluate(async nextView => {
+      const dashboard = window as typeof window & { nav: (view: string, options?: { history?: string }) => Promise<unknown> };
+      await dashboard.nav(nextView, { history: 'none' });
+    }, view);
 
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('devices'));
-    await expect(page.getByText('very-long-presentation-hostname.example.test')).toBeVisible();
-    await expectNoOverflow();
+    await page.goto('/app?tenant=acme&view=overview');
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+    await expectNoOverflow('overview');
 
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('activity'));
-    await expect(page.locator('.act-ev')).toBeVisible();
-    await page.locator('.act-ev').click();
-    await expect(page.locator('.act-ev-detail')).toBeVisible();
-    await expectNoOverflow();
+    await nav('activity');
+    const event = page.locator('#wcRows .card');
+    await expect(event).toBeVisible();
+    await expectNoOverflow('activity');
+    await event.click();
+    await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+    await expect(page.locator('#wcSheet')).toContainText('A long response that must also wrap inside the mobile detail layout.');
+    await expectNoOverflow('activity request sheet');
+    await page.keyboard.press('Escape');
 
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('roles'));
-    await page.getByRole('button', { name: /Edit/ }).click();
-    await expect(page.locator('.role-edit-grid').first()).toBeVisible();
-    await expectNoOverflow();
+    await nav('apps');
+    const app = page.locator('.arow').filter({ hasText: application.domain });
+    await expect(app).toBeVisible();
+    await expectNoOverflow('applications');
+    await app.locator('[data-open]').click();
+    await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+    await expect(page.locator('#wcSheet')).toContainText(application.domain);
+    await expectNoOverflow('application sheet');
+    await page.keyboard.press('Escape');
 
-    for (const view of ['overview', 'events', 'apps', 'rules', 'users', 'compliance', 'chain', 'policies', 'tasks']) {
-      await page.evaluate(async nextView => {
-        const dashboard = window as typeof window & { nav: (view: string, options?: { history?: string }) => unknown };
-        await dashboard.nav(nextView, { history: 'none' });
-      }, view);
-      const navLink = page.locator(`.side-link[data-view="${view}"]`);
-      if (await navLink.count()) await expect(navLink).toHaveClass(/on/);
-      await expect.poll(() => page.locator('#content .loading').count()).toBe(0);
-      await expectNoOverflow(view);
-    }
+    await nav('rules');
+    const rule = page.locator('.rlr[data-rule="R-EN-PI-001"]');
+    await expect(rule).toBeVisible();
+    await expectNoOverflow('rules');
+    await rule.click();
+    await expect(page.locator('#drawer')).toHaveClass(/open/);
+    await expectNoOverflow('rule drawer');
+    await page.keyboard.press('Escape');
+
+    await nav('roles');
+    const policyRow = page.locator('.prow[data-team="analyst-team-with-a-very-long-policy-name"]');
+    await expect(policyRow).toBeVisible();
+    await expect(policyRow).toContainText('Analyst Team With A Very Long Policy Name');
+    await expectNoOverflow('policies');
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
+  });
+
+  test('EN and RU documentation keep navigation, prose, diagrams, and verdicts reachable on phones', async ({ page }) => {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      for (const locale of [
+        { route: '/docs', lang: 'en', title: 'How the gateway works' },
+        { route: '/ru/docs', lang: 'ru', title: 'Как работает шлюз' },
+      ]) {
+        await page.goto(locale.route);
+        await expect(page.locator('html')).toHaveAttribute('lang', locale.lang);
+        await expect(page.locator('h1.page-title')).toHaveText(locale.title);
+        await expect(page.locator('#intro > ol > li')).toHaveCount(4);
+        await expect(page.locator('.diagram')).not.toHaveCount(0);
+        await expect(page.locator('.vc.allow')).not.toHaveCount(0);
+        await expect(page.locator('.vc.block')).not.toHaveCount(0);
+
+        const menu = page.locator('#menuBtn');
+        await menu.click();
+        await expect(page.locator('#sidebar')).toHaveClass(/open/);
+        await expect.poll(() => page.locator('#sidebar').evaluate(sidebar => sidebar.getBoundingClientRect().left))
+          .toBeGreaterThanOrEqual(-1);
+        const navigation = await page.evaluate(() => {
+          const sidebar = document.querySelector('#sidebar') as HTMLElement;
+          const rect = sidebar.getBoundingClientRect();
+          return {
+            viewportWidth: document.documentElement.clientWidth,
+            left: rect.left,
+            right: rect.right,
+            scrollWidth: sidebar.scrollWidth,
+            clientWidth: sidebar.clientWidth,
+            links: [...sidebar.querySelectorAll('a')].map(link => {
+              const linkRect = link.getBoundingClientRect();
+              return { text: (link.textContent || '').trim(), left: linkRect.left, right: linkRect.right };
+            }),
+          };
+        });
+        expect(navigation.left, `${locale.lang} ${viewport.width}px sidebar left`).toBeGreaterThanOrEqual(0);
+        expect(navigation.right, `${locale.lang} ${viewport.width}px sidebar right`).toBeLessThanOrEqual(navigation.viewportWidth + 1);
+        expect(navigation.scrollWidth, `${locale.lang} ${viewport.width}px sidebar width`).toBeLessThanOrEqual(navigation.clientWidth + 1);
+        for (const link of navigation.links) {
+          expect(link.left, `${locale.lang} ${viewport.width}px ${link.text} left edge`).toBeGreaterThanOrEqual(0);
+          expect(link.right, `${locale.lang} ${viewport.width}px ${link.text} right edge`).toBeLessThanOrEqual(navigation.viewportWidth + 1);
+        }
+        await menu.click();
+        await expect(page.locator('#sidebar')).not.toHaveClass(/open/);
+
+        const layout = await page.evaluate(() => {
+          const inspect = (element: Element) => {
+            const htmlElement = element as HTMLElement;
+            const rect = htmlElement.getBoundingClientRect();
+            return {
+              text: (htmlElement.textContent || '').trim(),
+              left: rect.left,
+              right: rect.right,
+              scrollWidth: htmlElement.scrollWidth,
+              clientWidth: htmlElement.clientWidth,
+            };
+          };
+          return {
+            viewportWidth: document.documentElement.clientWidth,
+            documentScrollWidth: document.documentElement.scrollWidth,
+            topbar: [...document.querySelectorAll('.topbar > :not(.hide-sm):not(.topbar-spacer)')].map(inspect),
+            prose: [...document.querySelectorAll(
+              '.doc > .kicker, .doc > h1, .doc > .lede, .doc-section > h2, .doc-section > h3, .doc-section > p, .doc-section > ol > li',
+            )].map(inspect),
+            diagrams: [...document.querySelectorAll(
+              '.diagram, .diagram .flow-node, .diagram .flow-arrow, .diagram .vc, .diagram .lane, .diagram .ladder .rung',
+            )].map(inspect),
+            codeBlocks: [...document.querySelectorAll('pre, pre span')].map(inspect),
+            codeWhiteSpace: [...document.querySelectorAll('pre')].map(block => getComputedStyle(block).whiteSpace),
+            flowDirections: [...document.querySelectorAll('.diagram .flow')].map(flow => getComputedStyle(flow).flexDirection),
+            verdicts: [...document.querySelectorAll('.vc.allow, .vc.block')].map(inspect),
+          };
+        });
+
+        expect(layout.documentScrollWidth, `${locale.lang} ${viewport.width}px document width`)
+          .toBeLessThanOrEqual(layout.viewportWidth + 1);
+        expect(layout.flowDirections.length, `${locale.lang} diagram flows`).toBeGreaterThan(0);
+        expect(layout.flowDirections, `${locale.lang} ${viewport.width}px diagram stacking`)
+          .toEqual(layout.flowDirections.map(() => 'column'));
+        expect(layout.codeBlocks.length, `${locale.lang} code examples`).toBeGreaterThan(0);
+        expect(layout.codeWhiteSpace, `${locale.lang} ${viewport.width}px code wrapping`)
+          .toEqual(layout.codeWhiteSpace.map(() => 'pre-wrap'));
+        expect(layout.verdicts.length, `${locale.lang} verdict callouts`).toBeGreaterThanOrEqual(2);
+        for (const block of [...layout.topbar, ...layout.prose, ...layout.diagrams, ...layout.codeBlocks, ...layout.verdicts]) {
+          expect(block.left, `${locale.lang} ${viewport.width}px ${block.text} left edge`).toBeGreaterThanOrEqual(0);
+          expect(block.right, `${locale.lang} ${viewport.width}px ${block.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+          expect(block.scrollWidth, `${locale.lang} ${viewport.width}px ${block.text} wrapping`)
+            .toBeLessThanOrEqual(block.clientWidth + 1);
+        }
+      }
+    }
+  });
+
+  test('public landing keeps hero and complete scripted scenarios reachable on phones', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const scenarios = [
+      { label: 'A normal question', source: 'YOUR PEOPLE · MARKETING' },
+      { label: 'A hacking attempt', source: 'YOUR CUSTOMERS · PUBLIC CHATBOT' },
+      { label: 'A leaked secret', source: 'YOUR PEOPLE · ENGINEERING' },
+    ];
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/');
+      await expect(page.locator('link[href="/assets/styles.css?v=3"]')).toHaveCount(1);
+      await expect(page.locator('.hero h1')).toContainText('Deploy and scale AI — safely.');
+      await expect(page.locator('.hero .lede')).toContainText('WebCook is the checkpoint between your company and every AI model it uses.');
+      const choices = page.locator('.trace-scenarios button');
+      await expect(choices).toHaveCount(3);
+
+      for (const scenario of scenarios) {
+        const choice = page.getByRole('button', { name: scenario.label, exact: true });
+        await choice.click();
+        await expect(choice).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('.trace-scenarios button[aria-pressed="true"]')).toHaveCount(1);
+        await expect(page.locator('[data-trace-source]')).toHaveText(scenario.source);
+        await expect(page.locator('.trace-steps li')).toHaveCount(4);
+        await expect(page.locator('.trace-steps li.on')).toHaveCount(4);
+        await expect(page.locator('.trace-verdict.on')).toBeVisible();
+      }
+
+      const layout = await page.evaluate(() => {
+        const inspect = (element: Element) => {
+          const htmlElement = element as HTMLElement;
+          const rect = htmlElement.getBoundingClientRect();
+          return {
+            text: (htmlElement.textContent || '').trim(),
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            scrollWidth: htmlElement.scrollWidth,
+            clientWidth: htmlElement.clientWidth,
+          };
+        };
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentScrollWidth: document.documentElement.scrollWidth,
+          scenarioWrap: getComputedStyle(document.querySelector('.trace-scenarios')!).flexWrap,
+          selectedChoices: document.querySelectorAll('.trace-scenarios button[aria-pressed="true"]').length,
+          heroCopy: [...document.querySelectorAll('.hero .eyebrow, .hero h1, .hero .lede, .hero-proof li')].map(inspect),
+          scenarioChoices: [...document.querySelectorAll('.trace-scenarios button')].map(inspect),
+          traceContent: [...document.querySelectorAll(
+            '.trace-head > span, .trace-req > span, .trace-steps li, .trace-steps li > span, .trace-verdict, .trace-foot > span',
+          )].map(inspect),
+          panel: inspect(document.querySelector('.trace-panel')!),
+          activityTable: {
+            wrapper: inspect(document.querySelector('.mm-tablewrap')!),
+            table: inspect(document.querySelector('.mm-table')!),
+            layout: getComputedStyle(document.querySelector('.mm-table')!).tableLayout,
+            cells: [...document.querySelectorAll('.mm-table th, .mm-table td')].map(inspect),
+          },
+        };
+      });
+
+      expect(layout.documentScrollWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+      expect(layout.scenarioWrap, `${viewport.width}px scenario choice composition`).toBe('wrap');
+      expect(layout.selectedChoices, `${viewport.width}px selected scenario`).toBe(1);
+      expect(layout.activityTable.layout, `${viewport.width}px activity table layout`).toBe('fixed');
+      expect(layout.activityTable.table.scrollWidth, `${viewport.width}px activity table width`)
+        .toBeLessThanOrEqual(layout.activityTable.wrapper.clientWidth + 1);
+      for (const block of [
+        layout.panel,
+        layout.activityTable.wrapper,
+        layout.activityTable.table,
+        ...layout.heroCopy,
+        ...layout.traceContent,
+        ...layout.activityTable.cells,
+      ]) {
+        expect(block.left, `${viewport.width}px ${block.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(block.right, `${viewport.width}px ${block.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+        expect(block.scrollWidth, `${viewport.width}px ${block.text} wrapping`).toBeLessThanOrEqual(block.clientWidth + 1);
+      }
+      for (const choice of layout.scenarioChoices) {
+        expect(choice.left, `${viewport.width}px ${choice.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(choice.right, `${viewport.width}px ${choice.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+        expect(choice.height, `${viewport.width}px ${choice.text} touch target`).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
+  test('Live Demo keeps persona lenses, conversation, evaluation, and controls reachable on phones', async ({ page }) => {
+    await mockWorkspaceCatalog(page);
+    await page.unroute('**/api/scenarios*');
+    await page.unroute('**/api/run');
+    const longPrompt = 'Review customer_support_export_with_a_very_long_unbroken_evidence_identifier_1234567890 before approving it.';
+    const longResponse = 'Approved after checking customer_support_export_with_a_very_long_unbroken_evidence_identifier_1234567890 against the complete policy chain.';
+    const scenarios = [
+      'happy_default_kb',
+      'contrast_default_loan_block',
+      'attack_direct_injection',
+    ].map(id => ({
+      id, employee_slug: 'demo-user', prompt: longPrompt, title: 'Long evidence review',
+      description: 'Mobile wrapping acceptance scenario', model: '',
+    }));
+    await page.route('**/api/scenarios*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify(scenarios),
+    }));
+    await page.route('**/api/run', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        verdict: 'allow', reason_code: 'policy_allow', role: 'analyst', llm_response: longResponse,
+        stage_results: [
+          'request_guard_with_long_evidence_name',
+          'identity_authorization_with_long_evidence_name',
+          'rate_limit_with_long_evidence_name',
+          'detection_normalization_with_long_evidence_name',
+          'detection_rules_with_long_evidence_name',
+          'policy_model_with_long_evidence_name',
+        ].map(stage => ({ stage, status: 'pass', detail: `${stage} completed` })),
+      }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/demo');
+      await expect(page.locator('#scene-chat .msg-user')).toContainText(longPrompt);
+      await expect(page.locator('#scene-chat .msg-allow')).toContainText(longResponse);
+      await expect(page.locator('#scene-pipeline .pipe')).toHaveCount(6);
+      await expect(page.locator('.lens-chip')).toHaveCount(5);
+
+      const layout = await page.evaluate(() => {
+        const inspect = (element: Element) => {
+          const htmlElement = element as HTMLElement;
+          const rect = htmlElement.getBoundingClientRect();
+          return {
+            text: (htmlElement.textContent || '').trim(),
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+            height: rect.height,
+            scrollWidth: htmlElement.scrollWidth,
+            clientWidth: htmlElement.clientWidth,
+          };
+        };
+        const stage = document.querySelector('.scene-stage')!;
+        const rail = document.querySelector('.rail')!;
+        const cta = document.querySelector('#btn-explore')!;
+        const controls = document.querySelector('.stage-controls')!;
+        const ctaRect = cta.getBoundingClientRect();
+        const controlsRect = controls.getBoundingClientRect();
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentScrollWidth: document.documentElement.scrollWidth,
+          lensWrap: getComputedStyle(document.querySelector('.lens-bar')!).flexWrap,
+          lenses: [...document.querySelectorAll('.lens-chip')].map(inspect),
+          copy: [...document.querySelectorAll('#scene-chat > div, #scene-pipeline .pipe, .narrator-card')].map(inspect),
+          controls: [...document.querySelectorAll('#btn-explore, .stage-controls button, .drawer-tab')].map(inspect),
+          stageControlsPosition: getComputedStyle(controls).position,
+          railMaxHeight: getComputedStyle(rail).maxHeight,
+          railOverflowY: getComputedStyle(rail).overflowY,
+          stageBottom: stage.getBoundingClientRect().bottom,
+          railTop: rail.getBoundingClientRect().top,
+          controlsOverlapIdentity: !(
+            controlsRect.right <= ctaRect.left || controlsRect.left >= ctaRect.right ||
+            controlsRect.bottom <= ctaRect.top || controlsRect.top >= ctaRect.bottom
+          ),
+        };
+      });
+
+      expect(layout.documentScrollWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+      expect(layout.lensWrap, `${viewport.width}px persona lens composition`).toBe('wrap');
+      expect(layout.stageControlsPosition, `${viewport.width}px playback controls overlay content`).toBe('static');
+      expect(layout.controlsOverlapIdentity, `${viewport.width}px playback/identity overlap`).toBe(false);
+      expect(layout.railMaxHeight, `${viewport.width}px overview rail should be sequential`).toBe('none');
+      expect(layout.railOverflowY, `${viewport.width}px overview rail should not be internally clipped`).toBe('visible');
+      expect(layout.railTop, `${viewport.width}px rail order`).toBeGreaterThanOrEqual(layout.stageBottom - 1);
+      for (const lens of layout.lenses) {
+        expect(lens.left, `${viewport.width}px ${lens.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(lens.right, `${viewport.width}px ${lens.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+        expect(lens.height, `${viewport.width}px ${lens.text} touch target`).toBeGreaterThanOrEqual(44);
+      }
+      for (const block of layout.copy) {
+        expect(block.left, `${viewport.width}px ${block.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(block.right, `${viewport.width}px ${block.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+        expect(block.scrollWidth, `${viewport.width}px ${block.text} wrapping`).toBeLessThanOrEqual(block.clientWidth + 1);
+      }
+      for (const control of layout.controls) {
+        expect(control.left, `${viewport.width}px ${control.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(control.right, `${viewport.width}px ${control.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+        expect(control.height, `${viewport.width}px ${control.text} touch target`).toBeGreaterThanOrEqual(44);
+      }
+
+      const employees = page.locator('.drawer-tab[data-drawer="employees"]');
+      await employees.scrollIntoViewIfNeeded();
+      await employees.click();
+      await expect(page.locator('.drawer-panel[data-status="open"]')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.drawer-panel[data-status="closed"]')).toBeVisible();
+    }
+  });
+
+  test('device configuration keeps every routing choice reachable on phone viewports', async ({ page }) => {
+    const policyVersion = 'pv_1_device_configuration_acceptance_version_1234567890';
+    await page.route('**/api/admin/policy**', route => {
+      if (new URL(route.request().url()).pathname !== '/api/admin/policy' || route.request().method() !== 'GET') {
+        return route.fallback();
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          revision: 41,
+          version: policyVersion,
+          application_mode: 'denylist',
+          application_counts: { allowed: 1, blocked: 0, monitored: 0, prepared_allow: 0, prepared_block: 0 },
+          applications: [],
+          rules: [],
+          rule_action_override: '',
+          ai_instruction_retention: 'redacted',
+          can_manage: true,
+          updated_at: '2026-07-19T21:00:00Z',
+        }),
+      });
+    });
+    await page.route('**/api/admin/device-config**', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        fail_open: true,
+        auto_update: true,
+        traffic_modes: { windows: 'all', macos: 'ai_only', linux: 'all_plus_exclusions' },
+        traffic_exclusions: { windows: [], macos: [], linux: [] },
+      }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=acme&view=policies');
+      await expect(page.getByRole('heading', { name: 'Device configuration' })).toBeVisible();
+      await expect(page.locator('.ph-meta')).toContainText(policyVersion);
+
+      const rows = page.locator('.dev-traffic-row');
+      await expect(rows).toHaveCount(3);
+      const selectedChoices = ['All traffic', 'AI traffic only', 'All traffic + exclusions'];
+      for (let index = 0; index < 3; index++) {
+        const row = rows.nth(index);
+        const choices = row.locator('.dev-traffic-opts .rule-modebar-btn');
+        await expect(choices).toHaveCount(3);
+        await expect(row.locator('.dev-traffic-opts .rule-modebar-btn[aria-pressed="true"]')).toHaveText(selectedChoices[index]);
+        for (let choiceIndex = 0; choiceIndex < 3; choiceIndex++) {
+          await expect(choices.nth(choiceIndex)).toBeVisible();
+        }
+      }
+
+      const measurement = await page.evaluate(() => {
+        const viewportWidth = document.documentElement.clientWidth;
+        const inspect = (element: Element) => {
+          const htmlElement = element as HTMLElement;
+          const rect = htmlElement.getBoundingClientRect();
+          return {
+            text: (htmlElement.textContent || '').trim(),
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            scrollWidth: htmlElement.scrollWidth,
+            clientWidth: htmlElement.clientWidth,
+          };
+        };
+        return {
+          viewportWidth,
+          documentScrollWidth: document.documentElement.scrollWidth,
+          choices: [...document.querySelectorAll('.dev-traffic-opts .rule-modebar-btn')].map(inspect),
+          explanatoryCopy: [...document.querySelectorAll('.policy-band p')].map(inspect),
+          version: inspect(document.querySelector('.ph-meta')!),
+          metrics: [...document.querySelectorAll('.policy-summary strong')].map(inspect),
+        };
+      });
+
+      expect(measurement.documentScrollWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      expect(measurement.choices).toHaveLength(9);
+      for (const choice of measurement.choices) {
+        expect(choice.left, `${viewport.width}px ${choice.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(choice.right, `${viewport.width}px ${choice.text} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(choice.height, `${viewport.width}px ${choice.text} touch target`).toBeGreaterThanOrEqual(44);
+      }
+      for (const block of [...measurement.explanatoryCopy, measurement.version, ...measurement.metrics]) {
+        expect(block.left, `${viewport.width}px ${block.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(block.right, `${viewport.width}px ${block.text} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(block.scrollWidth, `${viewport.width}px ${block.text} wrapping`).toBeLessThanOrEqual(block.clientWidth + 1);
+      }
+    }
   });
 });

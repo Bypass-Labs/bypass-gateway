@@ -2,12 +2,29 @@
 
 Release date: July 13, 2026
 
-This release completes the tenant application-policy, rule-lifecycle,
-organization-onboarding, and assisted-authoring work introduced in database
-migration 33. Migration 34 extends the allowed immutable audit actions for the
-AI instruction-retention publication workflow. Migration 35 adds structured
-per-rule outcomes to the hash-chained gateway audit record and a shared durable
-read model for managed-rule telemetry and drill-down.
+This release completed the tenant application-policy, rule-lifecycle,
+organization-onboarding, and assisted-authoring work through migration 37.
+Migration 33 introduced the core
+control-plane data; migration 34 extends the allowed immutable audit actions
+for the AI instruction-retention publication workflow; migration 35 adds
+structured per-rule outcomes to the hash-chained gateway audit record and a
+shared durable read model for managed-rule telemetry and drill-down; and
+migration 36 adds durable role-budget counters for the database-backed demo
+gateway. Migration 37 adds `policy.rule_bulk_publish` to the immutable
+policy/audit action constraints so staged managed-rule publication persists.
+
+The repository's current embedded schema ceiling is now migration 39. Migration 38 stores
+the client version established by validated schema-one enrollment in
+`fleet_devices.enrollment_version`, separately from the telemetry-reported
+display version. Its `Down` intentionally retains this additive nullable column
+so mixed-version rollback cannot race enrollment queries or discard trusted
+provenance. Migration 39 makes per-tenant device routing modes and exclusions
+durable across gateway replicas and process restarts.
+
+This release note covers the demo/control-plane path. It does not mean that
+the core `cmd/aifw` daemon has a PostgreSQL-backed shared runtime store: it
+currently keeps rate limits, replay entries, session state, scope-token
+keyrings, and role budgets in process memory.
 
 ## Application access
 
@@ -106,13 +123,17 @@ the other exception scope fields.
 
 ## Deployment notes
 
-1. Apply through migration 35 before deploying the updated gateway, desktop
-   client, or browser extension.
-2. Do not downgrade below migration 35 while hash-chained gateway rule outcomes
-   exist. Do not downgrade below migration 34 while AI instruction-retention
-   history exists. Do not downgrade below migration 33 while tenant policy,
-   client evidence, invitation, membership, or individual-workspace state
-   exists. The migrations refuse destructive downgrade.
+1. Apply through migration 39 before deploying current binaries. This release's
+   lifecycle and immutable-history feature set itself ends at migration 37.
+2. Do not downgrade below migration 37 while immutable history contains
+   `policy.rule_bulk_publish`; below migration 36 while durable role-budget counters
+   exist; below migration 35 while hash-chained gateway rule outcomes exist;
+   below migration 34 while AI instruction-retention history exists; or below
+   migration 33 while tenant policy, client evidence, invitation, membership,
+   or individual-workspace state exists. The migrations refuse destructive
+   downgrade. Migration 38 is additive instead: its `Down` retains
+   `fleet_devices.enrollment_version` for safe mixed-version rollback, and
+   migration 39 retains device routing enforcement state.
 3. Enroll or update browser clients and grant broad host coverage before
    publishing Allowlist.
 4. Verify the new policy and bundle versions in client health before relying on
@@ -120,6 +141,10 @@ the other exception scope fields.
 5. Treat HTTP 409 as revision conflict and HTTP 428 as missing or stale preview
    confirmation. Reload, preview again, and reconfirm; do not show optimistic
    success.
+6. Runtime migrations are embedded from `internal/store/migrate/sql/` and the
+   current binary pins version 39. Use `aifw-admin migrate up|verify` or
+   `database.auto_migrate`; the repository's top-level `migrations/` directory
+   is not the core daemon's embedded migration source.
 
 ## Verification coverage
 

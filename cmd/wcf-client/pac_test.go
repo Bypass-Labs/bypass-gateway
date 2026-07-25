@@ -66,6 +66,25 @@ func TestPACScriptFullCoverageIncludesWebSocketsAndEmptyInventoryIsValid(t *test
 	}
 }
 
+func TestPACScriptFullCoverageKeepsProductionRecoveryDirect(t *testing.T) {
+	pac := pacScriptForPolicy(
+		"127.0.0.1:8400",
+		[]string{"api.openai.com"},
+		append([]string{"localhost"}, productionControlPlaneHosts...),
+		true,
+	)
+	assertPACStructure(t, pac)
+
+	bypass := strings.Index(pac, `host == "gateway.webcook.app"`)
+	fullCoverage := strings.Index(pac, `url.substring(0, 6) == "https:"`)
+	if bypass < 0 || fullCoverage < 0 || bypass > fullCoverage {
+		t.Fatalf("production control-plane bypass must run before full fail-closed capture:\n%s", pac)
+	}
+	if !strings.Contains(pac, `return "PROXY 127.0.0.1:8400";`) {
+		t.Fatalf("provider traffic no longer routes through the fail-closed proxy:\n%s", pac)
+	}
+}
+
 func assertPACStructure(t *testing.T, pac string) {
 	t.Helper()
 	direct := strings.LastIndex(pac, `return "DIRECT";`)

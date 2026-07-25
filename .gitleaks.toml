@@ -4,7 +4,7 @@ title = "AI Firewall secret scanning"
 useDefault = true
 
 [[allowlists]]
-description = "Documented local-only placeholder bearer tokens"
+description = "Documented local-only placeholder API credentials"
 condition = "AND"
 targetRules = ["curl-auth-header"]
 paths = [
@@ -13,7 +13,7 @@ paths = [
 ]
 regexTarget = "match"
 regexes = [
-  '''Authorization:\s*Bearer\s+(smoke-secret|your-api-key)''',
+  '''(?:Authorization:\s*Bearer\s+(?:smoke-secret|your-api-key)|X-API-Key:\s*smoke-secret)''',
 ]
 
 [[allowlists]]
@@ -29,4 +29,23 @@ regexes = [
   '''whsec_live_51KxyZ\.\.\.''',
   '''sk-ant-api03-AbCd0123456789AbCd0123456789xyz''',
   '''sk-AbCd0123456789AbCd0123456789''',
+]
+
+[[allowlists]]
+description = "Synthetic credential samples used to test API-key and PII detection"
+condition = "AND"
+targetRules = [
+  "aws-access-token",
+  "gcp-api-key",
+  "generic-api-key",
+  "github-pat",
+  "gitlab-pat",
+  "stripe-access-token",
+]
+paths = [
+  '''^cmd/aifw-demo/policy_management_api_test\.go$''',
+  '''^cmd/aifw-demo/policy_apikey_pattern_test\.go$''',
+  '''^extension/test/policy-enforcement\.test\.mjs$''',
+  '''^extension/test/runtime-policy\.test\.mjs$''',
+  '''^internal/detection/rules/builtin_pii_test\.go$''',
 ]

@@ -57,7 +57,7 @@ git -C "$repo_root" ls-files -co --exclude-standard -z \
       fi
     done \
   | tar --create --file=- --directory="$repo_root" --null --no-recursion \
-      --ignore-failed-read --files-from=- \
+      --files-from=- \
   | tar --extract --file=- --directory="$scan_root"
 
 (

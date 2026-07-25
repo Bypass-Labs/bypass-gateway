@@ -33,6 +33,7 @@ import (
 	"github.com/aifw/aifw/internal/detection/rules/builtin"
 	"github.com/aifw/aifw/internal/policy"
 	"github.com/aifw/aifw/internal/tenant"
+	"github.com/aifw/aifw/internal/trafficrouting"
 )
 
 // roleManager holds the mutable role state and the OPA evaluator.
@@ -1135,6 +1136,15 @@ func (rt *demoRuntime) setDeviceFailOpen(tenantID string, failOpen bool) {
 var deviceTrafficOSes = []string{"windows", "macos", "linux"}
 var deviceTrafficModeValues = map[string]bool{"all": true, "ai_only": true, "all_plus_exclusions": true}
 
+func validDeviceTrafficOS(candidate string) bool {
+	for _, os := range deviceTrafficOSes {
+		if candidate == os {
+			return true
+		}
+	}
+	return false
+}
+
 // deviceTrafficModesFor returns the per-OS traffic routing for a tenant, filling
 // any unset OS with the ai_only default.
 func (rt *demoRuntime) deviceTrafficModesFor(tenantID string) map[string]string {
@@ -1155,6 +1165,43 @@ func (rt *demoRuntime) setDeviceTrafficMode(tenantID, os, mode string) {
 	cur := rt.deviceTrafficModesFor(tenantID)
 	cur[os] = mode
 	rt.deviceTrafficModes.Store(tenantID, cur)
+}
+
+// trafficExclusion is a single host/URL carve-out for the all_plus_exclusions
+// routing mode: traffic the managed client sends direct (bypassing the gateway).
+// Type is how Value is matched against the request: an exact host, a URL path
+// substring, a free substring ("contains"), or a regular expression.
+type trafficExclusion = trafficrouting.Exclusion
+
+const maxTrafficExclusionsPerOS = trafficrouting.MaxExclusionsPerOS
+
+// validateTrafficExclusions applies the shared gateway/client wire contract,
+// including host canonicalization, control-character rejection, the portable
+// regex subset, and the per-OS bound.
+func validateTrafficExclusions(raw []trafficExclusion) ([]trafficExclusion, error) {
+	return trafficrouting.ValidateExclusions(raw)
+}
+
+// deviceTrafficExclusionsFor returns the per-OS exclusion lists for a tenant,
+// filling any unset OS with an empty list.
+func (rt *demoRuntime) deviceTrafficExclusionsFor(tenantID string) map[string][]trafficExclusion {
+	out := map[string][]trafficExclusion{}
+	stored, _ := rt.deviceTrafficExclusions.Load(tenantID)
+	m, _ := stored.(map[string][]trafficExclusion)
+	for _, os := range deviceTrafficOSes {
+		// Always a non-nil slice so the JSON shape is a stable [] (not null) for
+		// OSes with no exclusions, before and after any write.
+		cp := make([]trafficExclusion, len(m[os]))
+		copy(cp, m[os])
+		out[os] = cp
+	}
+	return out
+}
+
+func (rt *demoRuntime) setDeviceTrafficExclusions(tenantID, os string, ex []trafficExclusion) {
+	cur := rt.deviceTrafficExclusionsFor(tenantID)
+	cur[os] = ex
+	rt.deviceTrafficExclusions.Store(tenantID, cur)
 }
 
 // deviceAutoUpdateFor reports whether managed clients auto-update. Absent => true.
@@ -1182,27 +1229,38 @@ func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "runtime unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	deviceConfigJSON := func() map[string]any {
-		return map[string]any{
-			"fail_open":     s.rt.deviceFailOpenFor(tenantID),
-			"traffic_modes": s.rt.deviceTrafficModesFor(tenantID),
-			"auto_update":   s.rt.deviceAutoUpdateFor(tenantID),
+	deviceConfigJSON := func(ctx context.Context) (map[string]any, error) {
+		routing, err := s.rt.deviceRoutingConfig(ctx, tenantID)
+		if err != nil {
+			return nil, err
 		}
+		return map[string]any{
+			"fail_open":          s.rt.deviceFailOpenFor(tenantID),
+			"traffic_modes":      routing.TrafficModes,
+			"traffic_exclusions": routing.TrafficExclusions,
+			"auto_update":        s.rt.deviceAutoUpdateFor(tenantID),
+		}, nil
 	}
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, 200, deviceConfigJSON())
+		config, err := deviceConfigJSON(r.Context())
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "device routing config unavailable"})
+			return
+		}
+		writeJSON(w, 200, config)
 	case http.MethodPut:
 		var req struct {
-			FailOpen     *bool             `json:"fail_open"`
-			AutoUpdate   *bool             `json:"auto_update"`
-			TrafficModes map[string]string `json:"traffic_modes"`
+			FailOpen          *bool                         `json:"fail_open"`
+			AutoUpdate        *bool                         `json:"auto_update"`
+			TrafficModes      map[string]string             `json:"traffic_modes"`
+			TrafficExclusions map[string][]trafficExclusion `json:"traffic_exclusions"`
 		}
 		if err := decodeRequestJSON(r, &req); err != nil {
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
-		if req.FailOpen == nil && req.AutoUpdate == nil && req.TrafficModes == nil {
+		if req.FailOpen == nil && req.AutoUpdate == nil && req.TrafficModes == nil && req.TrafficExclusions == nil {
 			http.Error(w, "no device config fields provided", http.StatusBadRequest)
 			return
 		}
@@ -1211,17 +1269,36 @@ func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Requ
 				http.Error(w, "invalid traffic mode", http.StatusBadRequest)
 				return
 			}
-			valid := false
-			for _, o := range deviceTrafficOSes {
-				if o == os {
-					valid = true
-					break
-				}
-			}
-			if !valid {
+			if !validDeviceTrafficOS(os) {
 				http.Error(w, "invalid os", http.StatusBadRequest)
 				return
 			}
+		}
+		// Validate every exclusion list up front so a bad entry rejects the whole
+		// request rather than leaving a partial write.
+		cleanedExclusions := make(map[string][]trafficExclusion, len(req.TrafficExclusions))
+		for os, list := range req.TrafficExclusions {
+			if !validDeviceTrafficOS(os) {
+				http.Error(w, "invalid os", http.StatusBadRequest)
+				return
+			}
+			cleaned, err := validateTrafficExclusions(list)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			cleanedExclusions[os] = cleaned
+		}
+		var routing deviceRoutingConfig
+		var err error
+		if req.TrafficModes != nil || req.TrafficExclusions != nil {
+			routing, err = s.rt.updateDeviceRoutingConfig(r.Context(), tenantID, req.TrafficModes, cleanedExclusions)
+		} else {
+			routing, err = s.rt.deviceRoutingConfig(r.Context(), tenantID)
+		}
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "device routing config unavailable"})
+			return
 		}
 		if req.FailOpen != nil {
 			s.rt.setDeviceFailOpen(tenantID, *req.FailOpen)
@@ -1229,10 +1306,12 @@ func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Requ
 		if req.AutoUpdate != nil {
 			s.rt.setDeviceAutoUpdate(tenantID, *req.AutoUpdate)
 		}
-		for os, mode := range req.TrafficModes {
-			s.rt.setDeviceTrafficMode(tenantID, os, mode)
-		}
-		writeJSON(w, 200, deviceConfigJSON())
+		writeJSON(w, 200, map[string]any{
+			"fail_open":          s.rt.deviceFailOpenFor(tenantID),
+			"traffic_modes":      routing.TrafficModes,
+			"traffic_exclusions": routing.TrafficExclusions,
+			"auto_update":        s.rt.deviceAutoUpdateFor(tenantID),
+		})
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
@@ -1498,18 +1577,15 @@ func buildManagedRuleDTO(id string, category rules.Category, severity rules.Seve
 	defaultAction := "monitor"
 	supportedActions := []string{"monitor", "block"}
 	overrideStatus := "tenant_policy_configurable"
-	actionModel := "Tenant policy controls the rule lifecycle, configured Monitor or Block action, and compatible tenant-wide overrides. Use /api/admin/policy for authoritative tenant state."
+	actionModel := "Tenant policy controls the rule lifecycle, configured Monitor or Block action, role exclusions, and tenant-wide overrides. Embedded severity and fail_closed metadata seed a secure default; they are not override locks. Use /api/admin/policy for authoritative tenant state."
 	activationImpact := "A match contributes its severity to the detector decision; a block requires the combined detector result to block."
-	browserBehavior := "Enrolled browser sensor: allows the submission and reports a rule flag on match."
+	browserBehavior := "Enrolled browser sensor: follows the signed tenant control; Block stops the covered submission, Monitor allows and reports it, and Disabled skips the rule."
 	if failClosed || severity >= rules.SevHigh {
 		defaultAction = "block"
-		activationImpact = "The secure migration default is Block. An administrator may change compatible non-fail-closed rules to Monitor before publication."
+		activationImpact = "The secure migration default is Block. An administrator may explicitly publish Monitor or Disabled, and a tenant-wide override may change the effective action."
 	}
 	if failClosed {
-		browserBehavior = "Enrolled browser sensor: blocks the covered submission on match."
-		supportedActions = []string{"block"}
-		overrideStatus = "locked_fail_closed"
-		actionModel = "This fail-closed rule is locked to Block and cannot be disabled or weakened by tenant policy. Use /api/admin/policy for authoritative tenant state."
+		activationImpact += " This rule's embedded fail_closed marker records why its default is Block; tenant publication remains authoritative."
 	}
 	exclusion := "Text outside this signature's documented signal is not matched by this rule."
 	if kind == "multi-signal" {
@@ -1523,7 +1599,7 @@ func buildManagedRuleDTO(id string, category rules.Category, severity rules.Seve
 		Exclusions: []string{exclusion}, Limitations: append([]string(nil), categoryInfo.Limitations...),
 		TrafficSurfaces: []string{"Gateway-routed prompt input", "Enrolled browser sensor prompt input"},
 		SurfaceBehavior: []string{
-			"Gateway: applies detector scoring, then adapts a block result through the tenant or role enforcement mode.",
+			"Gateway: applies the published managed-rule lifecycle, action, priority, and tenant-wide override before forwarding.",
 			browserBehavior,
 		},
 		DefaultAction: defaultAction, SupportedActions: supportedActions,
