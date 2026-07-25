@@ -141,9 +141,10 @@ test.describe('onboarding tenant storage and copy controls', () => {
     ]));
   });
 
-  test('an unprovisioned Google user keeps authentication through admin 401s and finishes setup', async ({ page }) => {
+  test('an unprovisioned user uses anonymous public enrichment and finishes setup', async ({ page }) => {
     let orgLookups = 0;
     let adminRequests = 0;
+    const adminAuthorizations: string[] = [];
     let provisionAuthorization = '';
     await page.route('**/api/org/lookup*', route => {
       orgLookups++;
@@ -155,10 +156,11 @@ test.describe('onboarding tenant storage and copy controls', () => {
     });
     await page.route(/\/api\/admin\/(?:catalog|roles)(?:\?.*)?$/, route => {
       adminRequests++;
+      adminAuthorizations.push(route.request().headers().authorization || '');
       return route.fulfill({
-        status: 401,
+        status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ error: 'authenticated user is not an organization admin' }),
+        body: JSON.stringify([]),
       });
     });
     await page.route('**/api/org/provision', route => {
@@ -199,6 +201,7 @@ test.describe('onboarding tenant storage and copy controls', () => {
 
     await page.locator('#obNext').click();
     await expect.poll(() => adminRequests).toBe(3);
+    expect(adminAuthorizations).toEqual(['', '', '']);
     await page.locator('#obNext').click();
     await expect(page).toHaveURL(/\/onboarding$/);
     expect(orgLookups).toBe(1);

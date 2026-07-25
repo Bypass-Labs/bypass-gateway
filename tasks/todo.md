@@ -43,3 +43,445 @@ AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP=1 AIFW_DEMO_CAPTURE_CONTENT=1 \
 /tmp/aifw-demo-reskin2
 ```
 Without a DB, Compliance 404s by design (routes only register with the durable audit store).
+
+## GitHub issue #28 — Windows CA trust rotation (in progress)
+
+Files: `cmd/wcf-client/main.go`, `cmd/wcf-client/startup_routing.go`,
+`cmd/wcf-client/startup_routing_test.go`, `tasks/todo.md`, and
+`tasks/lessons.md`.
+
+- [v] Establish the full Go-test baseline — `go test ./...` passed before changes — and pin the startup defect: it requires trust before invoking the installer, so clean/rotated CA trust cannot self-heal.
+- [v] Reproduce the unreachable installer with a failing startup-routing regression test — the test initially failed because no activation path existed.
+- [v] Fix the exact CA identity lifecycle — enrolled startup now invokes the existing exact-identity installer/rotation repair, rechecks system trust, then publishes routing.
+- [v] Run focused Windows test compilation/CI plus the complete applicable test suite.
+- [ ] Run the issue Acceptance test against a clean Windows trust state and record the observed HTTP/TLS result.
+- [ ] Hold #28 on the batch branch; ship one strictly increasing MSI and update `wcf-qa/builds.json` only after open issues #28-#32 are all addressed.
+
+## Batched release policy — issues #28-#32
+
+- [ ] Keep one focused, verified commit per issue and announce each pickup on its GitHub issue.
+- [ ] Do not merge, tag, publish, or update `builds.json` until all five fixes are ready.
+- [ ] Publish one final build whose notes reference `#28`, `#29`, `#30`, `#31`, and `#32`.
+
+## GitHub issue #30 — fail-open normalization (in progress)
+
+Files: `cmd/wcf-client/qa_forward_compat_test.go` and `tasks/todo.md`.
+
+- [v] Confirm the production fix is present in `38d44ba`: bound oversized input and honor the signed bundle's fail-open posture on normalization errors.
+- [v] Prove at the proxy blocker-selection boundary that a fail-open inspection-unavailable verdict records `would_block` evidence but returns no blocker/403.
+- [v] Push the focused regression commit and link PR #34 on issue #30.
+
+## GitHub issue #31 — forward-compatible policy bundles (in progress)
+
+Files: `cmd/wcf-client/policy_bundle.go`, its focused tests, and `tasks/todo.md`.
+
+- [v] Reproduce the full signed-bundle rejection when a newer gateway adds a JSON field that the client does not know.
+- [v] Preserve authenticated known policy fields without weakening signature or bundle-version validation.
+- [v] Record `@akifev99`'s Option C approval before changing first-sync behavior.
+- [v] Carry tenant fail-safe posture independently in signed enrollment, exchange, and refreshed device tokens.
+- [v] Verify the signed tenant/device-bound posture before an unreadable first bundle; fail-open forwards while fail-closed and invalid signatures deny.
+- [v] Push the focused compatibility commits and link PR #34 on issue #31.
+
+## GitHub issue #32 — localhost dashboard status 403 (in progress)
+
+Files: `cmd/wcf-client/dashboard_security.go`, `cmd/wcf-client/dashboard_security_test.go`, and `tasks/todo.md`.
+
+- [v] Reproduce a plain localhost watcher `GET /api/status` failing CSRF before enrollment/auth state is considered.
+- [v] Exempt only read-only status GETs from the double-submit token while retaining cross-origin and cross-site rejection.
+- [v] Verify unauthenticated and enrolled status requests return JSON, while mutation endpoints still require CSRF.
+- [v] Push the focused fix and link PR #34 on issue #32.
+
+## GitHub issue #35 — repeatable real-account QA flow (in progress)
+
+- [v] Reproduce the documented-account 401 and confirm production uses Firebase verification for new accounts while the repository already supports a private built-in admin fixture.
+- [v] Pin the missing deploy contract: current preflight proves readiness but never verifies that a stable QA fixture can authenticate.
+- [v] Record PM approval to make email verification optional temporarily and remove `needs-pm` before changing auth behavior.
+- [v] Add a failing deployment-contract regression proving both candidate preflight and the live service enable the existing explicit unverified-native-signup opt-in.
+- [v] Enable the approved opt-in in both launch paths without adding credentials, a reset endpoint, or a new authentication bypass.
+- [v] Verify deployment contracts plus the existing native register/login/onboarding browser and Go Acceptance coverage.
+- [v] Push the focused commit, then immediately update issue #35 and PR #34 with the evidence.
+
+## GitHub issue #36 — live-demo language switch (in progress)
+
+Files: `cmd/aifw-demo/webdemo/workspace-bootstrap.js`,
+`cmd/aifw-demo/webdemo/test/presentation.spec.ts`, and `tasks/todo.md`.
+
+- [v] Reproduce production's observable split: clicking RU synchronously writes `?lang=ru`, while `html.lang` and visible content remain English until a manual reload.
+- [v] Add a regression that catches the immediate URL/DOM mismatch and verifies RU content, lens preservation, reload persistence, and EN reversal.
+- [v] Apply the selected locale to the current document before reloading the dynamic demo modules.
+- [v] Run the focused browser acceptance test and the complete applicable test suite.
+- [v] Push the focused commit, then immediately update issue #36 and PR #34 with the evidence.
+
+## GitHub issue #37 — responsive read-only welcome modal (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation.spec.ts`, and `tasks/todo.md`.
+
+- [v] Inspect QA evidence and pin the modal against the requested Rules/Users views rather than the standalone `/demo` workspace.
+- [v] Add the four-viewport Acceptance regression for modal containment, content/actions, keyboard reachability, and close stability.
+- [v] Apply the smallest responsive overlay/modal correction without changing copy or interaction behavior.
+- [v] Run the focused browser Acceptance plus complete applicable web-demo tests.
+- [v] Push the focused commit, then immediately update issue #37 and PR #34 with the evidence.
+
+## GitHub issue #40 — responsive Device configuration (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Add `WIP` and post the DEV work-start comment before changing source.
+- [v] Reproduce the 320px/390px crop with a focused Acceptance regression covering all OS routing choices, selected state, 44px touch targets, wrapping, and document width — the unmodified 320px page measured 379px wide.
+- [v] Stack the existing routing controls on phones and contain long policy metadata without changing routing behavior or copy.
+- [v] Run the focused Acceptance test plus the complete applicable web-demo suites — controls 99/99, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push the focused commit, then immediately update issue #40 and PR #34 with the evidence; keep the consolidated release blocked on every remaining open bug.
+
+## GitHub issue #42 — responsive application policy choices (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA report/evidence, add `WIP`, and post the DEV work-start comment before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering all three choices, selected state before/after Block, 44px targets, and document width — targets measured 30px and selected state had no ARIA representation.
+- [v] Contain each phone selector without changing policy behavior, labels, or desktop composition.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — controls 100/100, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the release blocked on the remaining open bugs.
+
+## GitHub issue #46 — responsive Fleet Devices (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA report/evidence, add `WIP`, and post the DEV work-start comment before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering mobile Cards default, all required fleet fields, 44px controls, Details, and document width — mobile initialized with Table selected.
+- [v] Reuse the existing tile renderer on phones, make long evidence reachable, and add a read-only device detail sheet without changing fleet mutations or desktop default.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — controls 101/101, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the release blocked on the remaining open bugs.
+
+## GitHub issue #50 — responsive login and signup (in progress)
+
+Files: `cmd/aifw-demo/webdemo/login.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA/PM thread and four device-class evidence captures, add `WIP`, and post the DEV work-start scope before source changes.
+- [v] Reproduce auth containment and touch-target failures at 320x568, 360x640, 393x873, and 412x915 across login, validation/error, signup, and RU/EN states — the first field measured 40px at 320px.
+- [v] Bound the auth flex/card content and make every required phone interaction at least 44px without changing auth behavior or copy.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 102/102, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and post deterministic evidence while reserving physical iOS/Android proof for WA.
+
+## GitHub issue #38 — responsive Rules composition (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering header/history, every KPI, search/Filters, complete rule metadata, description access, detail flow, 44px targets, and document width — the 320px KPI strip contained 520px inside a 299px box and cards exposed only an unlabeled chevron.
+- [v] Recompose Rules for phones without changing rule data, filtering semantics, or read-only behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 103/103, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #39 — responsive Overview composition (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering the enforcement banner/action, all traffic KPIs, chart labels/legend, complete application/user ranking data, 44px targets, and document width — the 320px traffic KPI strip contained 448px inside a 299px box.
+- [v] Recompose Overview for phones without changing dashboard data, chart values, navigation targets, or read-only behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 104/104, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #41 — responsive Users & groups composition (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering all four risk metrics, People/Agents/Groups tabs, filters, complete directory identity/risk data, the detail flow, 44px targets, and document width — at 320px, the users table contained 600px of content inside a 299px box.
+- [v] Recompose Users & groups for phones without changing directory data, filters/tabs, risk values, or read-only behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 105/105, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #43 — responsive Fleet Activity composition (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering all six KPIs, provider filters, the complete search/filter/live/sort/density control set, full event prompt/status/provider/model/timing/token data, request details, 44px targets, and document width — at 320px, the KPI strip contained 672px inside a 299px surface and the provider row remained `nowrap` without a visible scroll affordance.
+- [v] Recompose Fleet Activity for phones without changing event data, filter/sort semantics, navigation, verdict meaning, or read-only behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 106/106, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #44 — responsive Compliance and Audit chain (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Reproduce the 320px/390px failures with a focused regression covering framework/filter controls, readiness/Audit KPIs, complete control evidence/state, revision cards/timestamps, opened evidence/revision sheets, 44px targets, and document width — at 320px, the shared five-KPI strip contained 560px inside a 299px surface.
+- [v] Recompose Compliance and Audit chain for phones without changing evidence, readiness/verification state, revision data, timestamps, filtering, or read-only behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 107/107, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #45 — responsive Policies and Guardrails (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding and archived phone evidence, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Pin the 320px/390px failures with a focused regression covering all policy summary/scope/mode/PII/budget fields, Guardrails outcome/intervention/coverage/detector details, navigation actions, 44px targets, and document width — baseline policy rows had no visible navigation affordance and the shared five-KPI strip contained 560px inside a 299px surface.
+- [v] Recompose both views into deliberate phone cards without changing policy, guardrail, detector, enforcement, or navigation semantics.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 108/108, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #47 — responsive Integrations cards (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding and archived phone evidence, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Pin the 320px/390px failures with a focused regression covering all three sections, complete provider/status/description copy, setup actions, 44px targets, and document width; the baseline preserved inline desktop flex rows with right-cropped copy in WA's 320px/390px evidence.
+- [v] Recompose Integration cards for phones without changing connector availability, status meaning, setup requirements, or navigation.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 109/109, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #48 — responsive Live Demo workspace (in progress)
+
+Files: `cmd/aifw-demo/webdemo/workspace.css`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding and archived 390px evidence, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Pin the 320px/390px failures with a focused regression covering all persona lenses, complete conversation and evaluation text, the sequential overview rail, identity/playback/Employees reachability, 44px targets, and document width — the baseline document expanded to 567px at a 320px viewport.
+- [v] Recompose the existing workspace for phones without changing scenario, lens, evaluation, identity, or playback behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 110/110, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #49 — responsive public landing page (in progress)
+
+Files: `cmd/aifw-demo/webdemo/assets/styles.css`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding and archived 390px evidence, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Pin the 320px/390px failures with a focused regression covering complete hero copy, all three scenario choices and selected state, all four check labels/results, complete request/verdict/footer content, 44px targets, and document width — the baseline forced the choices into a cropped `nowrap` rail.
+- [v] Recompose the existing landing trace for phones without changing copy, scenarios, selection/result behavior, check meaning, or desktop composition.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 111/111, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bug.
+
+## GitHub issue #51 — responsive EN/RU documentation (in progress)
+
+Files: `cmd/aifw-demo/webdemo/docs.html`, `cmd/aifw-demo/webdemo/ru/docs.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding and all four archived 320px/390px EN/RU captures, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Pin both locale routes at both phone widths with a focused regression covering top navigation/sidebar containment, complete prose, readable numbered lists, stacked diagrams/nodes, complete allow/block callouts, and document width — the baseline expanded a 320px document to 562px.
+- [v] Recompose the existing documentation for phones without changing content, destinations, callout meaning, locale parity, or desktop composition.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1 across four locale/viewport combinations, controls 112/112, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; then begin—not skip—the requested quiet-window monitoring gate.
+
+## macOS desktop client Windows-parity and production qualification (in progress)
+
+Files:
+- `"deployments/macos/WebCook Firewall-Info.plist"`
+- `Makefile`
+- `README.md`
+- `cmd/aifw-demo/download_metadata.go`
+- `cmd/aifw-demo/download_metadata_test.go`
+- `cmd/aifw-demo/release_workflow_test.go`
+- `cmd/aifw-demo/server.go`
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/docs.html`
+- `cmd/aifw-demo/webdemo/get-started.html`
+- `cmd/aifw-demo/webdemo/ru/get-started.html`
+- `cmd/aifw-demo/webdemo/test/download-onboarding.spec.ts`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`
+- `cmd/aifw-demo/webdemo/test/presentation.spec.ts`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-business-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-compliance-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-engineering-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-overview-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-security-darwin.png`
+- `cmd/enrollment-smoke-gateway/main.go`
+- `cmd/enrollment-smoke-gateway/main_test.go`
+- `cmd/evidence-proof-verifier/main.go`
+- `cmd/evidence-proof-verifier/main_test.go`
+- `cmd/sensor-evidence-verifier/main.go`
+- `cmd/sensor-evidence-verifier/main_test.go`
+- `cmd/wcf-client/auth.go`
+- `cmd/wcf-client/background_service_darwin.go`
+- `cmd/wcf-client/background_service_other.go`
+- `cmd/wcf-client/config.go`
+- `cmd/wcf-client/config_concurrency_test.go`
+- `cmd/wcf-client/darwin_install_transaction.go`
+- `cmd/wcf-client/darwin_install_transaction_test.go`
+- `cmd/wcf-client/darwin_managed_preferences_broker_test.go`
+- `cmd/wcf-client/darwin_routing_broker_auth.go`
+- `cmd/wcf-client/darwin_routing_broker_auth_test.go`
+- `cmd/wcf-client/darwin_routing_broker_client.go`
+- `cmd/wcf-client/darwin_routing_broker_daemon.go`
+- `cmd/wcf-client/darwin_routing_broker_journal.go`
+- `cmd/wcf-client/darwin_routing_broker_journal_test.go`
+- `cmd/wcf-client/darwin_routing_broker_pac.go`
+- `cmd/wcf-client/darwin_routing_broker_pac_test.go`
+- `cmd/wcf-client/darwin_routing_broker_protocol.go`
+- `cmd/wcf-client/darwin_routing_broker_protocol_test.go`
+- `cmd/wcf-client/darwin_routing_broker_server.go`
+- `cmd/wcf-client/darwin_routing_broker_server_test.go`
+- `cmd/wcf-client/darwin_routing_broker_syscall_amd64.s`
+- `cmd/wcf-client/darwin_routing_broker_syscall_arm64.s`
+- `cmd/wcf-client/darwin_routing_env_watchdog.go`
+- `cmd/wcf-client/darwin_routing_env_watchdog_test.go`
+- `cmd/wcf-client/darwin_routing_integration.go`
+- `cmd/wcf-client/darwin_routing_integration_test.go`
+- `cmd/wcf-client/darwin_routing_modes.go`
+- `cmd/wcf-client/darwin_routing_modes_other.go`
+- `cmd/wcf-client/dashboard.go`
+- `cmd/wcf-client/dashboard.html`
+- `cmd/wcf-client/dashboard_routing_transaction_test.go`
+- `cmd/wcf-client/dashboard_security_test.go`
+- `cmd/wcf-client/device_darwin.go`
+- `cmd/wcf-client/enforce.go`
+- `cmd/wcf-client/enforcer_lifecycle_test.go`
+- `cmd/wcf-client/main.go`
+- `cmd/wcf-client/managed_preferences_darwin.go`
+- `cmd/wcf-client/managed_preferences_darwin_test.go`
+- `cmd/wcf-client/policy_bundle.go`
+- `cmd/wcf-client/policy_bundle_test.go`
+- `cmd/wcf-client/policy_bundle_wire_test.go`
+- `cmd/wcf-client/proxy.go`
+- `cmd/wcf-client/proxy_upgrade_test.go`
+- `cmd/wcf-client/proxy_websocket.go`
+- `cmd/wcf-client/proxyenv_darwin.go`
+- `cmd/wcf-client/proxyenv_darwin_ownership.go`
+- `cmd/wcf-client/proxyenv_darwin_test.go`
+- `cmd/wcf-client/proxyenv_policy_other.go`
+- `cmd/wcf-client/routing_lifecycle.go`
+- `cmd/wcf-client/service_darwin.go`
+- `cmd/wcf-client/service_darwin_test.go`
+- `cmd/wcf-client/startup_logging_test.go`
+- `cmd/wcf-client/startup_routing.go`
+- `cmd/wcf-client/startup_routing_test.go`
+- `cmd/wcf-client/startup_trust_bootstrap_darwin_test.go`
+- `cmd/wcf-client/truststore_darwin.go`
+- `cmd/wcf-client/truststore_darwin_test.go`
+- `cmd/wcf-client/truststore_identity_darwin.go`
+- `cmd/wcf-client/update.go`
+- `cmd/wcf-client/update_test.go`
+- `deployments/macos/README.md`
+- `deployments/macos/aggregate-qualification.py`
+- `deployments/macos/ai.webcook.wcf-client.routing-broker.plist`
+- `deployments/macos/build-package.sh`
+- `deployments/macos/derive-package-version.sh`
+- `deployments/macos/macos-support-matrix.json`
+- `deployments/macos/postinstall`
+- `deployments/macos/postinstall-policy`
+- `deployments/macos/preinstall`
+- `deployments/macos/prior-release-bootstrap.json`
+- `deployments/macos/qa-authority-pins.json`
+- `deployments/macos/qualification-evidence-v3.md`
+- `deployments/macos/test-app-launcher.sh`
+- `deployments/macos/test-derive-package-version.sh`
+- `deployments/macos/test-install-latest-resolution.sh`
+- `deployments/macos/test-install-team-pinning.sh`
+- `deployments/macos/test-install-transaction.sh`
+- `deployments/macos/test-pkgutil-receipt-contract.sh`
+- `deployments/macos/test-postinstall-lifecycle.sh`
+- `deployments/macos/test-postinstall-policy.sh`
+- `deployments/macos/test-smoke-cleanup-recovery.sh`
+- `deployments/macos/test-smoke-pristine-refusal.sh`
+- `deployments/macos/test-smoke-safety-contract.py`
+- `deployments/macos/test-uninstall-retry.sh`
+- `deployments/macos/test_aggregate_qualification.py`
+- `deployments/macos/test_validate_candidate_provenance.py`
+- `deployments/macos/test_validate_prior_release_bootstrap.py`
+- `deployments/macos/test_validate_qualification.py`
+- `deployments/macos/test_validate_release_authorities.py`
+- `deployments/macos/uninstall.sh`
+- `deployments/macos/validate-candidate-provenance.py`
+- `deployments/macos/validate-prior-release-bootstrap.py`
+- `deployments/macos/validate-qualification.py`
+- `deployments/macos/validate-release-authorities.py`
+- `deployments/macos/wcf-app-launcher-test-target.c`
+- `deployments/macos/wcf-app-launcher.m`
+- `deployments/macos/wcf-routing-mutator.m`
+- `docs/desktop-enforcement-runtime.md`
+- `docs/linux-client.md`
+- `docs/macos-client-qa-handoff.md`
+- `docs/macos-client.md`
+- `docs/macos-production-desktop-evidence.md`
+- `docs/macos-production-extension-evidence.md`
+- `docs/presentation-readiness-2026-07-09.md`
+- `extension/test/policy-enforcement.test.mjs`
+- `.github/workflows/release.yml`
+- `internal/detection/detector_test.go`
+- `internal/detection/rules/builtin/testdata/managed-rule-corpus.json`
+- `scripts/install.sh`
+- `scripts/qa/linux-client-fedora-smoke.sh`
+- `scripts/qa/linux-client-policy-phases.py`
+- `scripts/qa/linux-client-role-routing-phases.py`
+- `scripts/qa/linux-client-smoke.sh`
+- `scripts/qa/linux-client-traffic.py`
+- `scripts/qa/linux-extension-cdp.py`
+- `scripts/qa/linux-extension-native-smoke.sh`
+- `scripts/qa/linux-fake-ai-upstream.py`
+- `scripts/qa/macos-chrome-extension-install.py`
+- `scripts/qa/macos-chrome-profiles.py`
+- `scripts/qa/macos-client-smoke.sh`
+- `scripts/qa/macos-dashboard-enrollment.py`
+- `scripts/qa/macos-hosts-owned-block.py`
+- `scripts/qa/macos-production-desktop-evidence.py`
+- `scripts/qa/macos-production-extension-evidence.py`
+- `scripts/qa/macos-proxy-env-probe.py`
+- `scripts/qa/macos-root-source-stage.py`
+- `scripts/qa/macos-routing-watchdog.py`
+- `scripts/qa/macos-safari-webdriver.py`
+- `scripts/qa/test_linux_client_traffic.py`
+- `scripts/qa/test_linux_extension_cdp.py`
+- `scripts/qa/test_linux_fake_ai_upstream.py`
+- `scripts/qa/test_linux_fedora_harness.py`
+- `scripts/qa/test_macos_chrome_extension_install.py`
+- `scripts/qa/test_macos_hosts_owned_block.py`
+- `scripts/qa/test_macos_production_desktop_evidence.py`
+- `scripts/qa/test_macos_production_extension_evidence.py`
+- `scripts/qa/test_macos_routing_watchdog.py`
+- `scripts/qa/test_macos_safari_webdriver.py`
+- `scripts/qa/verify-macos-routing-watchdog.py`
+- `tasks/todo.md`
+
+- [v] Recover the isolated `fix/macos-parity-prod-qa` branch, preserve the original dirty checkout, and re-establish the focused macOS client baseline (`go test -count=1 ./cmd/wcf-client`).
+- [v] Fix the release-order contradiction so an immutable signed candidate can undergo production QA before a non-forced exact-commit promotion to `main`; retain exact-current-main checks for protected qualification and publication.
+- [v] Make the five workspace screenshot checks independent of the optional tool database while retaining DB-backed functional coverage; the PostgreSQL-backed visual subset now passes 5/5 without changing baselines.
+- [v] Remove a time-sensitive modal-close height assertion that raced Rules hydration while retaining the real position, width, and scroll invariants; the four-viewport check passed three consecutive DB-backed runs.
+- [v] Run the complete PostgreSQL-backed browser release suite: 193/193 applicable tests passed, with exactly five installed-product cases reserved for the native harness.
+- [v] Reproduce and fix the native harness clearing its committed-source staging helper before first use; the new safety regression, 74 deployment tests, shell syntax, and pristine-refusal contract pass.
+- [ ] Resolve only confirmed macOS service, routing, trust, package, evidence, and release-safety defects with regression coverage.
+- [ ] Build the exact universal, release-shaped package and qualify local install/enrollment, routing and trust, policy/rule enforcement, Chrome/Safari/app traffic, Activity, restart/offline/update, and pristine uninstall without routing OpenAI traffic.
+- [ ] Run production QA only with a dedicated QA identity/organization, reviewed evidence authorities, controlled upstream, and a package whose exact bytes already passed local qualification.
+- [ ] Run the complete pinned-toolchain, web, extension, packaging, native-matrix, evidence, CI, signing/notarization, and guarded-publication gates.
+- [ ] Stage explicit paths only, split reviewable commits, push the named branch, and merge/release only after every preceding gate is proven.
+
+## GitHub issue #61 — durable Fleet Activity across gateway replicas
+
+Files:
+- `cmd/aifw-demo/fleet.go`
+- `cmd/aifw-demo/fleet_seed.go`
+- `cmd/aifw-demo/fleet_tenant_test.go`
+- `cmd/aifw-demo/fleet_usage_integration_test.go`
+- `cmd/aifw-demo/refresh_store_integration_test.go`
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`
+- `cmd/aifw-demo/wiring.go`
+- `internal/store/migrate/sql/0040_fleet_activity_events.sql`
+- `internal/store/migrate/versionpin.go`
+- `internal/store/migrate/versionpin_test.go`
+- `tasks/todo.md`
+- `tasks/lessons.md`
+
+- [v] Reproduce QA's successful-flush/empty-Activity split at the storage boundary: PostgreSQL persisted receipts and counters, but Activity remained in one process-local slice.
+- [v] Add a tenant-scoped durable Activity migration and make accepted usage, evidence, counters, and Activity commit atomically.
+- [v] Make reads shared across replicas, retain exactly the newest 1,000 events per tenant, and preserve explicit errors instead of presenting database failure as empty Activity.
+- [v] Keep demo seed Activity durable and idempotent under PostgreSQL without changing device counters or receipts.
+- [v] Prove cross-replica/restart reads, pre-migration receipt backfill, tenant isolation, filtering, seeding, retention, conflict rejection, and migration down/up against PostgreSQL 16.
+- [v] Run the complete Go race/unit suite and applicable web, architecture, security, vulnerability, workflow, PostgreSQL, and browser release checks — Go race green, 144/144 web unit, 196/196 applicable full browser plus 11/11 focused Activity, all clean-database integration packages green, and pinned-toolchain vulnerability scan clean.
+- [v] Review and commit one focused fix, push the branch, open PR #91, and synchronize #61 as `WIP` + `Pending PR` with exact commit and validation evidence.
+- [ ] Drive protected CI and review to merge, then publish the next qualified release without letting optional macOS alpha block Windows/Linux/extension artifacts.
+- [ ] Wait for the QA watcher; hand WA the exact installed build and issue-specific real-client verification steps without racing it with a manual install.

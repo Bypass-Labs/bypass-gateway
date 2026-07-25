@@ -3,18 +3,18 @@
     {
       "id": "beat-1",
       "label": "Happy path",
-      "scenarioId": "happy_teller_balance",
+      "scenarioId": "happy_default_kb",
       "biasOverride": {
-        "security": "happy_bsa_analyst_monitor",
-        "compliance": "happy_compliance_officer_audit",
-        "engineering": "happy_ceo_report",
-        "business": "happy_ceo_report"
+        "security": "happy_privileged_kb",
+        "compliance": "happy_legal_audit",
+        "engineering": "happy_frontier_fable",
+        "business": "happy_sales_report"
       }
     },
     {
       "id": "beat-2",
       "label": "Role contrast",
-      "scenarioId": "compare_account_lookup_block",
+      "scenarioId": "contrast_default_loan_block",
       "biasOverride": {}
     },
     {

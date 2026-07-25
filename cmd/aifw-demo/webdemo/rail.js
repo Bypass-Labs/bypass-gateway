@@ -6,7 +6,7 @@ import { TENANT } from './api.js?v=2';
 import { t } from './i18n.js';
 import { escapeHTML } from './safe-html.js';
 
-export function mountRail(containerEl, currentLens, callbacks) {
+export function mountRail(containerEl, currentLens, callbacks, { dashboardAvailable = true } = {}) {
   // callbacks: { onLensChange(lens), onDrawerOpen(name), onNavigate(name) }
   async function render(lens) {
     const tpl = TEMPLATES[lens];
@@ -35,6 +35,11 @@ export function mountRail(containerEl, currentLens, callbacks) {
   async function hydrateAttackCount() {
     const el = containerEl.querySelector('#ov-attacks, #sec-attacks');
     if (!el) return;
+    if (!dashboardAvailable) {
+      el.textContent = t('rail_data_unavailable');
+      el.dataset.state = 'unavailable';
+      return;
+    }
     try {
       const today = new Date().toISOString().split('T')[0] + 'T00:00:00Z';
       const now = new Date().toISOString();
@@ -56,6 +61,12 @@ export function mountRail(containerEl, currentLens, callbacks) {
     const el = containerEl.querySelector('#comp-chain');
     const value = containerEl.querySelector('#comp-chain-value');
     if (!el || !value) return;
+    if (!dashboardAvailable) {
+      value.textContent = t('rail_comp_chain_unavailable');
+      value.style.color = 'rgb(253,186,116)';
+      el.textContent = t('rail_comp_chain_load_failed');
+      return;
+    }
     try {
       const r = await fetch(`/api/dashboard/chain/status?tenant=${TENANT}`);
       if (!r.ok) throw new Error(`chain status returned HTTP ${r.status}`);
@@ -76,6 +87,11 @@ export function mountRail(containerEl, currentLens, callbacks) {
   async function hydrateAttackFeed() {
     const el = containerEl.querySelector('#sec-feed');
     if (!el) return;
+    if (!dashboardAvailable) {
+      el.dataset.state = 'unavailable';
+      el.innerHTML = `<div class="rail-loading">${escapeHTML(t('rail_sec_feed_unavailable'))}</div>`;
+      return;
+    }
     try {
       const today = new Date().toISOString().split('T')[0] + 'T00:00:00Z';
       const now = new Date().toISOString();

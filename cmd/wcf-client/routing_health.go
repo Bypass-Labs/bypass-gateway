@@ -30,9 +30,15 @@ type routingObservation struct {
 	ForeignPACs              int
 	ForeignManualProxies     int
 	ForeignEnvironmentValues int
-	EnvironmentHTTP          bool
-	EnvironmentHTTPS         bool
-	InspectionError          error
+	// RetainedWCFEnvironmentValues counts exact, self-identifying WCF proxy or
+	// CA values that remain in environment.d or the user manager without the
+	// complete owned environment postcondition. They are not enough to report
+	// routing ready, but they are active/durable WCF coverage that must block CA
+	// trust removal and a successful cleanup claim.
+	RetainedWCFEnvironmentValues int
+	EnvironmentHTTP              bool
+	EnvironmentHTTPS             bool
+	InspectionError              error
 }
 
 type systemProxySetupError struct {
@@ -63,7 +69,8 @@ func classifyRoutingCoverage(observation routingObservation) systemProxyHealth {
 			Detail: "WCF could not verify the operating system proxy configuration.",
 		}
 	}
-	covered := observation.OwnedEnabled > 0 || observation.EnvironmentHTTP || observation.EnvironmentHTTPS
+	covered := observation.OwnedEnabled > 0 || observation.EnvironmentHTTP || observation.EnvironmentHTTPS ||
+		observation.RetainedWCFEnvironmentValues > 0
 	if observation.ForeignManualProxies > 0 || observation.ForeignEnvironmentValues > 0 {
 		if covered {
 			return systemProxyHealth{

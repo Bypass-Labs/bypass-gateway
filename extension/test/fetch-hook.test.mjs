@@ -22,6 +22,16 @@ function response() {
   });
 }
 
+function geminiResponse() {
+  return new Response(JSON.stringify({
+    candidates: [{ content: { parts: [{ text: 'GEMINI-OK' }] } }],
+    usageMetadata: { promptTokenCount: 7, candidatesTokenCount: 3 },
+  }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
 function installHook(fetchImpl = async () => response()) {
   const messages = [];
   const sandbox = {
@@ -101,4 +111,34 @@ test('falls back gracefully for unsupported body streams', async () => {
   const { message } = await nextMessage(messages);
   assert.equal(message.prompt, '');
   assert.equal(message.response, 'done');
+});
+
+test('captures Gemini web and public API conversation routes exactly once', async () => {
+  const routes = [
+    'https://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate?rpcids=abc',
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+  ];
+
+  for (const url of routes) {
+    const { fetch, messages } = installHook(async () => geminiResponse());
+    await fetch(url, {
+      method: 'POST',
+      body: JSON.stringify({
+        model: 'gemini-2.5-flash',
+        contents: [{ role: 'user', parts: [{ text: 'unique Gemini prompt' }] }],
+      }),
+    });
+
+    const { message } = await nextMessage(messages);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(messages.length, 1, url);
+    assert.equal(message.url, url);
+    assert.equal(message.model, 'gemini-2.5-flash');
+    assert.equal(message.prompt, 'unique Gemini prompt');
+    assert.equal(message.response, 'GEMINI-OK');
+    assert.equal(message.status, 200);
+    assert.ok(message.duration >= 0);
+    assert.equal(message.tokens.input, 7);
+    assert.equal(message.tokens.output, 3);
+  }
 });

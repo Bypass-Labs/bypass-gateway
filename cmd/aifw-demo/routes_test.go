@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/aifw/aifw/internal/dashboard"
 )
 
 // newMinimalServer creates a demoServer with an empty runtime suitable for
@@ -45,6 +47,62 @@ func TestRoute_ReadinessFailsWithoutFirewall(t *testing.T) {
 	srv.handleReadyz(w, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestRoute_WebDemoBootstrapReflectsDashboardAvailability(t *testing.T) {
+	tests := []struct {
+		name      string
+		runtime   *demoRuntime
+		dashboard bool
+	}{
+		{
+			name:      "without durable dashboard",
+			runtime:   &demoRuntime{},
+			dashboard: false,
+		},
+		{
+			name: "with durable dashboard",
+			runtime: &demoRuntime{
+				dashHandler: dashboard.NewHandler(nil, nil, dashboard.NewFeed(), nil),
+			},
+			dashboard: true,
+		},
+		{
+			name: "scripted only with durable dashboard wired",
+			runtime: &demoRuntime{
+				scriptedOnly: true,
+				dashHandler:  dashboard.NewHandler(nil, nil, dashboard.NewFeed(), nil),
+			},
+			dashboard: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, err := newDemoServer("127.0.0.1:0", tt.runtime)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = srv.lis.Close() })
+
+			want := "globalThis.__AIFW_DEMO_CAPABILITIES__=Object.freeze({dashboard:"
+			if tt.dashboard {
+				want += "true});\n"
+			} else {
+				want += "false});\n"
+			}
+			for _, path := range []string{"/static/workspace-bootstrap.js", "/static/api.js"} {
+				res := httptest.NewRecorder()
+				srv.http.Handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, path, nil))
+				if res.Code != http.StatusOK {
+					t.Fatalf("%s status=%d body=%s", path, res.Code, res.Body.String())
+				}
+				if got := res.Body.String(); !strings.HasPrefix(got, want) {
+					t.Fatalf("%s prefix=%q, want %q", path, got[:min(len(got), len(want)+20)], want)
+				}
+			}
+		})
 	}
 }
 

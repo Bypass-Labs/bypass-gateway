@@ -1,0 +1,14 @@
+[Unit]
+Description=WebCook Client — local AI traffic visibility and gateway connection
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/wcf-client
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+
+[Install]
+WantedBy=default.target

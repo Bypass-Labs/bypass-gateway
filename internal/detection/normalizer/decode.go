@@ -5,6 +5,9 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"strconv"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // Decode depth / size caps.
@@ -12,6 +15,11 @@ const (
 	decodeMaxPasses     = 3
 	decodeByteCapFactor = 4
 	minBase64Len        = 16
+	// hexEscapeMarker preserves the fact that a hex-escaped or suspicious
+	// ASCII/control Unicode-escaped payload was supplied after its contents are
+	// decoded. The rule pack has an explicit obfuscation rule for that signal;
+	// without provenance, decode-before-match makes it unreachable.
+	hexEscapeMarker = "hex-escape-signal"
 )
 
 // Pattern gates. Anchor each pattern tightly to avoid catastrophic loops.
@@ -22,11 +30,15 @@ var (
 	reURLEnc = regexp.MustCompile(`(?:%[0-9A-Fa-f]{2}){3,}`)
 	// `\xNN` hex escapes (≥3 in a row).
 	reHexEsc = regexp.MustCompile(`(?:\\x[0-9A-Fa-f]{2}){3,}`)
+	// `\uNNNN` Unicode escapes (≥4 in a row). The managed obfuscation
+	// rule explicitly covers this signal, but leetspeak folding later in the
+	// pipeline rewrites the digits unless decode preserves its provenance.
+	reUnicodeEsc = regexp.MustCompile(`(?:\\u[0-9A-Fa-f]{4}){4,}`)
 	// HTML entities — numeric or named.
 	reHTMLEnt = regexp.MustCompile(`&(?:#[0-9]{1,6}|#x[0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,10});`)
 )
 
-// decode runs up to decodeMaxPasses passes of base64 / url / hex / html
+// decode runs up to decodeMaxPasses passes of base64 / url / hex / Unicode / html
 // decoding, rewriting matched regions in place (appending to the buffer).
 // Each decoded substring is counted toward a cumulative byte cap of
 // 4 × original input size. Breach → ErrDecodeBomb.
@@ -68,7 +80,7 @@ func decodeWithCap(in []byte, tr *Trace, cap int) ([]byte, error) {
 	return current, nil
 }
 
-// decodeOnePass scans for base64 / URL / hex / HTML-entity substrings and
+// decodeOnePass scans for base64 / URL / hex / Unicode / HTML-entity substrings and
 // substitutes the decoded bytes. Returns (newBytes, decodedProducedBytes,
 // anyChange).
 func decodeOnePass(in []byte) ([]byte, int, bool) {
@@ -144,7 +156,41 @@ func decodeOnePass(in []byte) ([]byte, int, bool) {
 			tok := out[l[0]:l[1]]
 			dec := decodeHexEscapes(tok)
 			buf = append(buf, out[prev:l[0]]...)
+			buf = append(buf, ' ')
+			buf = append(buf, hexEscapeMarker...)
+			buf = append(buf, ' ')
 			buf = append(buf, dec...)
+			buf = append(buf, ' ')
+			prev = l[1]
+			produced += len(dec)
+			localChanged = true
+		}
+		if localChanged {
+			buf = append(buf, out[prev:]...)
+			out = buf
+			changed = true
+		}
+	}
+
+	// \uNNNN Unicode escapes. Preserve an obfuscation signal only when the run
+	// decodes to ASCII/control content; serializers routinely emit benign CJK
+	// and surrogate-pair emoji as Unicode escapes. Decoded text is retained in
+	// both cases for ordinary content matching.
+	if locs := reUnicodeEsc.FindAllIndex(out, -1); len(locs) > 0 {
+		buf := make([]byte, 0, len(out))
+		prev := 0
+		localChanged := false
+		for _, l := range locs {
+			tok := out[l[0]:l[1]]
+			dec := decodeUnicodeEscapes(tok)
+			buf = append(buf, out[prev:l[0]]...)
+			if suspiciousUnicodeEscapeContent(dec) {
+				buf = append(buf, ' ')
+				buf = append(buf, hexEscapeMarker...)
+				buf = append(buf, ' ')
+			}
+			buf = append(buf, dec...)
+			buf = append(buf, ' ')
 			prev = l[1]
 			produced += len(dec)
 			localChanged = true
@@ -194,6 +240,39 @@ func decodeHexEscapes(in []byte) []byte {
 	}
 	out = append(out, in[i:]...)
 	return out
+}
+
+func decodeUnicodeEscapes(in []byte) []byte {
+	out := make([]byte, 0, len(in)/6)
+	for i := 0; i+5 < len(in); {
+		value, err := strconv.ParseUint(string(in[i+2:i+6]), 16, 16)
+		if err != nil {
+			i += 6
+			continue
+		}
+		r := rune(value)
+		i += 6
+		if utf16.IsSurrogate(r) && i+5 < len(in) {
+			nextValue, nextErr := strconv.ParseUint(string(in[i+2:i+6]), 16, 16)
+			if nextErr == nil {
+				if decoded := utf16.DecodeRune(r, rune(nextValue)); decoded != utf8.RuneError {
+					r = decoded
+					i += 6
+				}
+			}
+		}
+		out = utf8.AppendRune(out, r)
+	}
+	return out
+}
+
+func suspiciousUnicodeEscapeContent(decoded []byte) bool {
+	for _, r := range string(decoded) {
+		if r <= 0x7f {
+			return true
+		}
+	}
+	return false
 }
 
 func hexDigit(b byte) int {

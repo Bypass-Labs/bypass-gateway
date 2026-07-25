@@ -41,3 +41,45 @@ contract test asserts exact source markup that a reskin legitimately changed, fi
 confirm the underlying INVARIANT still holds in the running app (I verified select-all
 live: 51 cards select), fix the code if it doesn't, then realign the assertion to the
 new markup — never just delete/loosen it to green. See [[verify-dashboard-not-qa]].
+
+## Continue the assigned issue loop after status checkpoints
+When the user assigns the DEV bug-fix loop and asks to start by listing/selecting an
+issue, that is an initial checkpoint, not a request to stop. Post the required
+work-started issue comment, then continue through reproduction, fix, local acceptance,
+shipping, and the QA handoff while actionable work remains.
+
+## Batch bug fixes when the release policy calls for one QA cycle
+Do not translate “one real change per build” into one public release per issue when
+the human explicitly wants a consolidated build. Keep each issue isolated in its
+own commit and locally verified, but merge/tag/publish only after every issue in
+the named batch is addressed. This avoids flooding QA and the release channel.
+
+## Get PM approval before committing material behavior choices
+When a fix has multiple credible approaches or materially changes user-facing
+behavior, security posture, policy defaults, or another critical contract, stop
+before committing. On the issue add `needs-pm`, tag `@akifev99`, and provide the
+current behavior plus 2-3 concrete options, tradeoffs, and a recommendation.
+Do not escalate when the acceptance test already defines the behavior and the
+implementation stays inside that contract.
+
+## Finish technical isolation before escalating to Product
+Do not ask PM while a technical reproduction is still incomplete. First separate
+and fix defects already governed by the Acceptance test, and prove those fixes at
+the real validation boundary. Only then escalate the smallest genuinely undecided
+behavior, using the completed technical evidence so Product is not asked to decide
+around a defect that engineering had not fully isolated.
+
+## Keep issue labels synchronized with the DEV/release state
+Add `WIP` as soon as DEV starts work. Once the fix is pushed to an open PR but is
+not in a released build, add `Pending PR` (and keep `WIP` while the batch remains
+active). After the consolidated build is released, replace those development-state
+labels with `pending QA`; WA then verifies the installed build under the issue
+Acceptance test before the existing `qa-verified`/closure workflow.
+
+## A GitHub release is not a watcher handoff
+Do not report a Windows release as delivered to QA merely because the GitHub
+release and MSI exist. DEV must promote the exact qualified MSI and version
+metadata to the watcher R2 channel, verify the GitHub and R2 byte hashes match,
+then wait for the watcher-owned installation evidence. Never race that watcher
+with a manual install. Optional unsigned macOS alpha may be omitted or fail
+without blocking required Windows, Linux, and extension publication.
