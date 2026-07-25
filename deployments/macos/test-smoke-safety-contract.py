@@ -152,7 +152,7 @@ require("capture_install_transaction()" in SMOKE and
         '[[ "$marker_name" =~ ^[0-9a-f]{32}\\.marker$ ]]' in SMOKE,
         "native smoke does not capture canonical sanitized lifecycle evidence")
 require(SMOKE.count("install_exact_package_with_lifecycle_evidence \\\n") == 3 and
-        SMOKE.count('/usr/bin/sudo -n /usr/sbin/installer -pkg "$root_package" -target /') == 1,
+        SMOKE.count('/usr/bin/sudo -n /usr/sbin/installer -verboseR -dumplog') == 1,
         "package installs do not all use the lifecycle evidence boundary")
 for immutable_stage_boundary in (
     "assert_source_checkout_exact",
@@ -178,6 +178,12 @@ for immutable_stage_boundary in (
 ):
     require(immutable_stage_boundary in SMOKE,
             f"native smoke omits immutable root stage {immutable_stage_boundary!r}")
+require('/usr/sbin/installer -verboseR -dumplog' in SMOKE and
+        '-pkg "$root_package" -target / >"$installer_log" 2>&1' in SMOKE and
+        'system_installer_log="$evidence_dir/installer-system-$operation.log"' in SMOKE and
+        '/var/log/install.log' in SMOKE and
+        'install_log_delta > 1048576' in SMOKE,
+        "native smoke does not retain bounded package-script diagnostics on Installer failure")
 require(SMOKE.index("create_root_stage\n") < SMOKE.index("pkgutil --expand-full \"$package\"") and
         SMOKE.index("remove_root_stage >/dev/null 2>&1") < SMOKE.index("stop_sudo_keepalive\n"),
         "native smoke does not stage before validation/use or clean the stage while sudo is live")
