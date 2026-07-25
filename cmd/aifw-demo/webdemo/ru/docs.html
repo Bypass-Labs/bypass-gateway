@@ -385,14 +385,14 @@
         <!-- INTRO -->
         <section class="doc-section" id="intro">
           <h2><span class="num">01</span> Введение</h2>
-          <p>Каждый AI-запрос ваших сотрудников, продуктов и агентов проходит через шлюз WebCook, прежде чем достигнет провайдера модели. В этой контрольной точке шлюз последовательно делает четыре вещи:</p>
+          <p>Каждый AI-запрос, направленный через WebCook, проходит через шлюз, прежде чем достигнет провайдера модели. В этой контрольной точке шлюз последовательно делает четыре вещи:</p>
           <ol>
             <li><strong>Подтверждает, кто спрашивает</strong> — запрос привязывается к проверенной личности и к группам каталога, в которые она входит.</li>
             <li><strong>Применяет вашу политику</strong> — группы личности разрешаются в политику файрвола, которая определяет, какие модели, инструменты, области данных и темы разрешены.</li>
             <li><strong>Останавливает атаки и утечки</strong> — правила детекции проверяют запросы и ответы на секреты, персональные данные, prompt-инъекции и другие настроенные вами шаблоны.</li>
             <li><strong>Фиксирует подписанные доказательства</strong> — каждое решение записывается в защищённую от подделки цепочку аудита, на которую опирается комплаенс-отчётность.</li>
           </ol>
-          <p>Шлюз — это drop-in замена, совместимая с OpenAI, поэтому приложения обращаются к нему вместо провайдера модели напрямую. Два тонких клиента — расширение для браузера и десктопный агент — направляют трафик с управляемых устройств, не требуя от пользователей никакой перенастройки.</p>
+          <p>Шлюз — это drop-in замена, совместимая с OpenAI, поэтому приложения обращаются к нему вместо провайдера модели напрямую. На управляемых устройствах десктопный агент маршрутизирует поддерживаемый AI-трафик без перенастройки каждого приложения. Расширение браузера вместо этого наблюдает за поддерживаемыми AI API-вызовами и проверяет поддерживаемые отправки из композеров до того, как страница их отправит; оно не маршрутизирует весь трафик браузера.</p>
           <div class="diagram">
             <div class="flow">
               <div class="flow-node">
@@ -430,13 +430,13 @@
         <!-- ARCHITECTURE -->
         <section class="doc-section" id="architecture">
           <h2><span class="num">02</span> Как это устроено</h2>
-          <p>В WebCook три плоскости: <strong>клиенты</strong>, которые направляют AI-трафик с ваших устройств, <strong>шлюз</strong>, который проверяет и принимает решения, и <strong>плоскость управления</strong> — панель — где вы создаёте политики и разбираете, что произошло.</p>
+          <p>В WebCook три плоскости: <strong>клиенты</strong>, <strong>шлюз</strong>, который проверяет и принимает решения, и <strong>плоскость управления</strong> — панель — где вы создаёте политики и разбираете, что произошло. Клиент для ПК маршрутизирует поддерживаемый AI-трафик; расширение браузера наблюдает за поддерживаемыми AI API-вызовами и может блокировать поддерживаемые отправки из композеров до того, как страница их отправит. Расширение не является прозрачным прокси или MITM.</p>
 
           <div class="diagram">
             <div class="flow">
               <div class="flow-node">
                 <div class="fn-t">Clients</div>
-                <div class="fn-d">Browser extension + desktop agent (macOS / Windows / Linux). Route AI-bound traffic; enforce the last-synced policy locally, even offline.</div>
+                <div class="fn-d">Клиент для ПК (macOS / Windows / Linux) маршрутизирует поддерживаемый AI-трафик. Расширение браузера наблюдает за AI API-вызовами и проверяет поддерживаемые отправки из композеров по последней синхронизированной политике даже офлайн.</div>
               </div>
               <div class="flow-arrow">→</div>
               <div class="flow-node accent">
@@ -456,7 +456,7 @@
               </div>
             </div>
           </div>
-          <p>Поскольку клиенты кэшируют последний пакет политики, защита продолжает действовать при сбоях сети. Что делает каждый клиент во время недоступности шлюза — fail open (пропускать без проверки) или fail closed (блокировать) — это тоже политика, которую вы задаёте в разделе <a href="#device-config" class="inline">Устройства и маршрутизация</a>.</p>
+          <p>Поскольку клиенты кэшируют последний аутентифицированный пакет политики, его известные решения продолжают действовать при недоступности плоскости управления. Параметр fail-safe в разделе <a href="#device-config" class="inline">Устройства и маршрутизация</a> применяется в другой ситуации — когда клиент не может полностью проинспектировать запрос: fail open разрешает его со свидетельством неполной инспекции, а fail closed блокирует локально.</p>
         </section>
 
         <!-- ONBOARDING -->
@@ -496,7 +496,7 @@
           </figure>
 
           <h3>2 · Установите клиент</h3>
-          <p>AI-трафик с устройства направляют два клиента: <strong>десктопный агент</strong> (Windows / macOS / Linux) и <strong>расширение для браузера</strong>. Оба подключаются по одной и той же паре <strong>Tenant URL + App ID</strong> из шага 1. В командах ниже используются примерные значения тенанта «Meridian Bank» — подставьте свои:</p>
+          <p>Два клиента охватывают использование AI на устройстве: <strong>десктопный агент</strong> (Windows / macOS / Linux) маршрутизирует поддерживаемый AI-трафик, а <strong>расширение для браузера</strong> наблюдает за поддерживаемыми AI API-вызовами и может проверять управляемые отправки из композеров до сетевого запроса страницы. Оба подключаются по одной и той же паре <strong>Tenant URL + App ID</strong> из шага 1. В командах ниже используются примерные значения тенанта «Meridian Bank» — подставьте свои:</p>
 
           <div class="creds">
             <div class="creds-h">Учётные данные подключения · пример</div>
@@ -505,13 +505,14 @@
             <div class="creds-note">Ваши реальные значения выдаются при создании организации (шаг 1). App ID — это секрет; раздавайте его через MDM, а не по открытым каналам.</div>
           </div>
 
-          <div class="ptabs" role="tablist">
-            <button class="ptab on" data-ptab="win" role="tab">Windows</button>
-            <button class="ptab" data-ptab="mac" role="tab">macOS</button>
-            <button class="ptab" data-ptab="ext" role="tab">Расширение</button>
+          <div class="ptabs" role="tablist" aria-label="Платформа клиента">
+            <button class="ptab on" id="platform-tab-win" data-ptab="win" role="tab" aria-selected="true" aria-controls="platform-panel-win" tabindex="0">Windows</button>
+            <button class="ptab" id="platform-tab-mac" data-ptab="mac" role="tab" aria-selected="false" aria-controls="platform-panel-mac" tabindex="-1">macOS</button>
+            <button class="ptab" id="platform-tab-linux" data-ptab="linux" role="tab" aria-selected="false" aria-controls="platform-panel-linux" tabindex="-1">Linux</button>
+            <button class="ptab" id="platform-tab-ext" data-ptab="ext" role="tab" aria-selected="false" aria-controls="platform-panel-ext" tabindex="-1">Расширение</button>
           </div>
 
-          <div class="ppanel on" data-ppanel="win">
+          <div class="ppanel on" id="platform-panel-win" data-ppanel="win" role="tabpanel" aria-labelledby="platform-tab-win">
             <h4>1 · Скачайте и проверьте</h4>
             <p>Скачайте per-machine MSI (<code>wcf-client.msi</code>). Перед массовой установкой убедитесь, что он совпадает с опубликованной контрольной суммой SHA-256:</p>
             <pre><span class="c"># PowerShell — сверьте с опубликованной контрольной суммой</span>
@@ -551,7 +552,7 @@ msiexec /i .\wcf-client.msi /qn /norestart</pre>
             </div>
           </div>
 
-          <div class="ppanel" data-ppanel="mac">
+          <div class="ppanel" id="platform-panel-mac" data-ppanel="mac" role="tabpanel" aria-labelledby="platform-tab-mac" hidden>
             <h4>1 · Скачайте клиент</h4>
             <pre>curl -fsSL https://gateway.webcook.app/downloads/wcf-client-macos -o wcf-client
 chmod +x wcf-client</pre>
@@ -563,20 +564,51 @@ chmod +x wcf-client</pre>
             <h4>3 · Запуск при входе (опционально)</h4>
             <p>Зарегистрируйте LaunchAgent, чтобы клиент запускался автоматически:</p>
             <pre>./wcf-client --install   <span class="c"># ~/Library/LaunchAgents/ai.webcook.wcf-client.plist</span></pre>
-            <p>Затем откройте <code>http://localhost:8401</code>, чтобы завершить настройку и наблюдать за трафиком. Linux использует тот же бинарник и флаги.</p>
+            <p>Затем откройте <code>http://localhost:8401</code>, чтобы завершить настройку и наблюдать за трафиком.</p>
           </div>
 
-          <div class="ppanel" data-ppanel="ext">
-            <h4>1 · Установите расширение</h4>
-            <p>Установите сенсор WebCook из магазина расширений браузера или загрузите собранную сборку сбоку во время пилота. Закрепите его, чтобы пользователи видели статус.</p>
-            <h4>2 · Подключитесь со своими учётными данными</h4>
-            <p>Откройте настройки расширения и введите ту же пару <strong>Tenant URL + App ID</strong> — идентичную той, что использует десктопный агент:</p>
+          <div class="ppanel" id="platform-panel-linux" data-ppanel="linux" role="tabpanel" aria-labelledby="platform-tab-linux" hidden>
+            <h4>1 · Скачайте и проверьте нативный пакет</h4>
+            <p>На странице загрузок выберите <code>.deb</code> или <code>.rpm</code> для архитектуры <code>amd64</code> либо <code>arm64</code>. Сверьте файл с <code>checksums.txt</code> и установите пакет вместо отдельного бинарника для ознакомления:</p>
+            <pre><span class="c"># Debian / Ubuntu, пример AMD64</span>
+grep -E '  wcf-client-linux-amd64\.deb$' checksums.txt &gt; wcf-package-checksum.txt &amp;&amp;
+  test "$(wc -l &lt; wcf-package-checksum.txt)" -eq 1 &amp;&amp;
+  sha256sum --check --strict wcf-package-checksum.txt &amp;&amp;
+  sudo apt install ./wcf-client-linux-amd64.deb</pre>
+
+            <pre><span class="c"># Fedora / RHEL, пример AMD64</span>
+grep -E '  wcf-client-linux-amd64\.rpm$' checksums.txt &gt; wcf-package-checksum.txt &amp;&amp;
+  test "$(wc -l &lt; wcf-package-checksum.txt)" -eq 1 &amp;&amp;
+  sha256sum --check --strict wcf-package-checksum.txt &amp;&amp;
+  sudo dnf install ./wcf-client-linux-amd64.rpm</pre>
+            <p>Нативный пакет устанавливает защищённый исполняемый файл и зависимости для системного хранилища доверия и Chrome/Chromium, необходимые автоматической маршрутизации. Отдельный бинарник предназначен для ручной оценки локального прокси.</p>
+
+            <h4>2 · Подключитесь и установите пользовательскую службу</h4>
+            <p>Выполняйте подключение от имени вошедшего пользователя рабочего стола, никогда не через <code>sudo</code>:</p>
+            <pre>wcf-client --enroll-only \
+    --tenant-url https://gateway.webcook.app \
+    --app-id    app_meridian_7f3c9a2e5b1d4f60
+wcf-client --install</pre>
+
+            <h4>3 · Включите и проверьте защиту</h4>
+            <p>Откройте <code>http://localhost:8401</code>, дождитесь подписанной политики, нажмите показанную в англоязычной локальной панели кнопку <strong>Enable routing</strong> и подтвердите только ограниченный запрос на изменение системного хранилища доверия. Проверьте готовность синхронизации политики, маршрутизации, TLS-доверия и контроля. В разделе <strong>Устройства</strong> проверьте Linux и версию клиента; после одного контролируемого AI-запроса сопоставьте тот же идентификатор устройства и источник <strong>Linux client</strong> в <strong>Активности</strong>. После изменения доверия перезапустите Chrome или Chromium.</p>
+            <div class="note">
+              <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+              <p><strong>Контракт автоматической маршрутизации.</strong> Нужна вошедшая пользовательская сессия systemd: для семейства GNOME — <code>gsettings</code>, для KDE/Plasma — <code>KDE_SESSION_VERSION=5|6</code> и соответствующая пара <code>kreadconfig5</code>/<code>kwriteconfig5</code> либо <code>kreadconfig6</code>/<code>kwriteconfig6</code>. Также нужны PolicyKit, системные инструменты хранилища доверия дистрибутива и NSS <code>certutil</code> для установленного Chrome/Chromium. Для v1.0.223 отдельные нативные послерелизные свидетельства квалифицировали Ubuntu 24.04 AMD64/GNOME со snap Chromium и Fedora 44 ARM64/KDE Plasma 6 с нативным Chromium.</p>
+            </div>
+          </div>
+
+          <div class="ppanel" id="platform-panel-ext" data-ppanel="ext" role="tabpanel" aria-labelledby="platform-tab-ext" hidden>
+            <h4>1 · Проверьте и загрузите расширение</h4>
+            <p>Проверьте ZIP из релиза по <code>checksums.txt</code>, распакуйте его в стабильный приватный каталог, затем откройте <code>chrome://extensions</code>. Включите режим разработчика, выберите <strong>Load unpacked</strong> и укажите каталог с <code>manifest.json</code>. Текущий пакет не опубликован в магазине расширений браузера.</p>
+            <h4>2 · Подключитесь через popup</h4>
+            <p>Откройте popup расширения, предоставьте запрошенный доступ к HTTP- и HTTPS-приложениям и введите ту же пару <strong>Tenant URL + App ID</strong> — идентичную той, что использует десктопный агент:</p>
             <div class="creds">
               <div class="creds-h">Подключение · пример</div>
               <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.webcook.app</span></div>
               <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
             </div>
-            <p>Расширение регистрируется как устройство, получает идентичность и загружает первый пакет политики — после чего проверяет AI-трафик в браузере и показывает баннер блокировки, когда запрос остановлен. Для управляемого парка передайте эти значения вместе с политикой расширения через корпоративное управление браузером (политика Chrome/Edge, Intune), чтобы пользователю не пришлось ничего вводить.</p>
+            <p>Дождитесь статуса <strong>Connected</strong>. Каждый профиль браузера регистрируется как отдельное устройство, получает свою идентичность и загружает первый пакет политики, поэтому подключайте каждый тестовый профиль отдельно. Расширение наблюдает за поддерживаемым AI API-трафиком браузера, а на управляемых страницах с композерами останавливает совпавшие с политикой отправки до того, как их отправит страница; расширение не является прозрачным прокси.</p>
             <div class="note">
               <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
               <p>Расширение и десктопный агент могут работать одновременно. Расширение управляет использованием AI в браузере; десктопный агент охватывает нативные приложения и всё остальное на устройстве согласно вашему режиму <a href="#device-config" class="inline">маршрутизации трафика</a>.</p>
@@ -584,7 +616,7 @@ chmod +x wcf-client</pre>
           </div>
 
           <h3>3 · Проверьте подключение</h3>
-          <p>После подключения клиент появляется в разделе <strong>Устройства</strong> с именем хоста, ОС и временем последней активности. Как только это устройство сделает AI-запрос, он отобразится в <a href="#activity" class="inline">Активности</a>, а счётчики на «Обзоре» начнут расти — вы уже инспектируете. Дальше задайте для парка <a href="#device-config" class="inline">маршрутизацию и поведение при сбоях</a> и убедитесь, что каждое устройство на опубликованной вами <a href="#sync" class="inline">версии политики</a>.</p>
+          <p>После подключения отправьте контролируемый запрос, который обрабатывает этот клиент. Найдите клиент в разделе <strong>Устройства</strong> с именем хоста, ОС и временем последней активности, затем подтвердите этот запрос в <a href="#activity" class="inline">Активности</a> и соответствующих счётчиках «Обзора». Дальше задайте для парка <a href="#device-config" class="inline">маршрутизацию и поведение при сбоях</a> и убедитесь, что каждое устройство на опубликованной вами <a href="#sync" class="inline">версии политики</a>.</p>
 
           <div class="note">
             <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
@@ -908,10 +940,10 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
           <h3>Управляемые и пользовательские</h3>
           <ul>
             <li><strong>Управляемые правила</strong> поставляются версионируемыми наборами — API-ключи и секреты, PII (SSN, номера карт), prompt-инъекции и другое. Они обновляются по мере улучшения детекции; вы выбираете, какие активны и что каждое делает — блокирует или только наблюдает.</li>
-            <li><strong>Пользовательские правила</strong> сопоставляют ваши собственные шаблоны: внутренние кодовые имена, ключевые слова проектов, регулярные выражения под ваш бизнес.</li>
+            <li><strong>Пользовательские правила</strong> задают бизнес-условия по приложению, роли, встроенному типу данных и спискам ключевых слов. Произвольные пользовательские регулярные выражения не поддерживаются.</li>
           </ul>
           <h3>Monitor против block и разрешение конфликтов</h3>
-          <p>У каждого правила есть действие. <span class="pill monitor">monitor</span> записывает срабатывание и пропускает запрос; <span class="pill block">block</span> останавливает его. Когда совпадает несколько правил, <strong>block важнее monitor</strong> — эффективным становится самое строгое подходящее действие, поэтому можно наложить широкий monitor поверх узкого block, не ослабляя его.</p>
+          <p>У каждого правила есть действие. <span class="pill monitor">monitor</span> записывает срабатывание и пропускает запрос; <span class="pill block">block</span> останавливает его. Когда совпадает несколько правил, преимущество имеет меньшее числовое значение приоритета. При равном приоритете block важнее monitor; если совпадают и приоритет, и действие, детерминированный результат задаёт лексикографический порядок ID правил.</p>
           <p>Новые правила можно набросать инструкцией на естественном языке, но — как и с политиками — предложенное AI правило остаётся черновиком, пока человек не проверит и не активирует его.</p>
         </section>
 
@@ -964,10 +996,10 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
         <!-- DEVICE CONFIG -->
         <section class="doc-section" id="device-config">
           <h2><span class="num">11</span> Устройства и маршрутизация</h2>
-          <p>Настройка устройств — это общая для всего парка настройка поведения управляемых клиентов: что они маршрутизируют, что делают при недоступности шлюза и как обновляются.</p>
+          <p>Настройка устройств показывает, как управляемые клиенты маршрутизируют трафик и обрабатывают неполную инспекцию, а также демонстрационное предпочтение развёртывания обновлений. Сохранение и доставка клиентам зависят от конкретного параметра, как описано ниже.</p>
           <figure>
             <img src="/docs/assets/08-device-config.jpg" alt="Настройка устройств: маршрутизация трафика по ОС с редактором исключений." loading="lazy">
-            <figcaption><b>Настройка устройств.</b> Маршрутизация трафика по ОС, поведение при сбоях и автообновление клиента. Здесь macOS маршрутизирует весь трафик, кроме явного списка исключений.</figcaption>
+            <figcaption><b>Настройка устройств.</b> Маршрутизация трафика по ОС, поведение при сбоях и предпросмотр развёртывания обновлений. Здесь macOS использует режим «Весь трафик + исключения» с явным списком исключений; необходимая инфраструктура WCF всё равно остаётся прямой.</figcaption>
           </figure>
           <h3>Маршрутизация трафика</h3>
           <p>Каждая ОС выбирает, какую часть своего трафика отправлять на шлюз:</p>
@@ -975,8 +1007,8 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
             <thead><tr><th>Режим</th><th>Что маршрутизирует клиент</th></tr></thead>
             <tbody>
               <tr><td><strong>Только AI-трафик</strong></td><td>Инспектируются только запросы к известным AI-назначениям. По умолчанию — минимальное присутствие.</td></tr>
-              <tr><td><strong>Весь трафик</strong></td><td>Каждый HTTP/HTTPS-запрос проходит через шлюз.</td></tr>
-              <tr><td><strong>Весь трафик + исключения</strong></td><td>Маршрутизируется всё, <em>кроме</em> хостов, которые вы исключаете на клиенте — для внутренних систем, которые никогда не должны покидать вашу сеть.</td></tr>
+              <tr><td><strong>Весь трафик</strong></td><td>Весь подходящий веб-трафик HTTP/HTTPS проходит через шлюз, кроме необходимой инфраструктуры WCF и плоскости управления.</td></tr>
+              <tr><td><strong>Весь трафик + исключения</strong></td><td>Тот же подходящий веб-трафик проходит через шлюз, кроме необходимой инфраструктуры WCF и заданных исключений по хосту, пути, подстроке полного URL или regex.</td></tr>
             </tbody>
           </table>
           <div class="diagram">
@@ -987,19 +1019,19 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
               </div>
               <div class="lane">
                 <div class="lane-h">Весь трафик</div>
-                <div class="lane-track"><span class="lane-chip gw">каждый HTTP/HTTPS-запрос</span><span class="lane-to">→ шлюз</span></div>
+                <div class="lane-track"><span class="lane-chip gw">подходящий веб-трафик</span><span class="lane-to">→ шлюз</span><span class="lane-chip direct">инфраструктура WCF</span><span class="lane-to">→ напрямую</span></div>
               </div>
               <div class="lane">
                 <div class="lane-h">Весь трафик + исключения</div>
-                <div class="lane-track"><span class="lane-chip gw">всё</span><span class="lane-to">→ шлюз</span><span class="lane-chip direct">host · path · keyword · regex</span><span class="lane-to">→ напрямую</span></div>
+                <div class="lane-track"><span class="lane-chip gw">подходящий веб-трафик без исключений</span><span class="lane-to">→ шлюз</span><span class="lane-chip direct">инфраструктура WCF · host · path · подстрока URL · regex</span><span class="lane-to">→ напрямую</span></div>
               </div>
             </div>
           </div>
-          <p>В режиме <strong>«Весь трафик + исключения»</strong> встроенный редактор позволяет вырезать то, что обходит шлюз. Каждое исключение сопоставляется по <strong>хосту</strong>, <strong>пути</strong>, свободному <strong>ключевому слову</strong> или <strong>регулярному выражению</strong>, так что внутренний домен, локальный путь или целый шаблон хостов можно отправить напрямую.</p>
+          <p>Необходимые адреса WCF и плоскости управления всегда остаются прямыми, чтобы избежать рекурсивной маршрутизации. В режиме <strong>«Весь трафик + исключения»</strong> встроенный редактор позволяет добавить другой трафик, который обходит шлюз. Каждое исключение сопоставляется по <strong>хосту</strong>, <strong>пути</strong>, буквальной <strong>подстроке полного URL</strong> или <strong>регулярному выражению</strong>, так что внутренний домен, локальный путь или целый шаблон URL можно отправить напрямую.</p>
           <h3>Защита при сбоях и обновления</h3>
           <ul>
-            <li><strong>Поведение при сбоях</strong> — когда шлюз недоступен, клиенты либо <em>fail open</em> (AI-трафик продолжается без инспекции, поэтому сбой не блокирует пользователей), либо <em>fail closed</em> (AI-трафик блокируется, пока шлюз не вернётся). Вы выбираете доступность или контроль.</li>
-            <li><strong>Автообновление клиента</strong> — устанавливают ли управляемые клиенты новые подписанные выпуски агента автоматически или остаются на текущей версии, пока вы не одобрите обновление.</li>
+            <li><strong>Поведение при сбоях</strong> — если клиент не может полностью проинспектировать запрос, <em>fail open</em> разрешает его со свидетельством неполной инспекции, а <em>fail closed</em> блокирует локально. Параметр доставляется в политике, но сейчас сбрасывается в fail open при перезапуске демонстрационного сервера. Аутентифицированная последняя рабочая политика клиента продолжает действовать при недоступности плоскости управления.</li>
+            <li><strong>Предпочтение развёртывания обновлений (предпросмотр)</strong> — эта настройка демонстрационного рабочего пространства хранится только в памяти; она не сохраняется, не подписывается и не доставляется клиентам. Linux v1.0.223 самостоятельно проверяет метаданные выпуска по HTTPS и точное наличие артефакта, затем уведомляет без установки. Развёртывайте нативный пакет через систему управления конечными точками или пакетами.</li>
           </ul>
         </section>
 
@@ -1118,13 +1150,37 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
         paint();
       });
 
-      // Platform tabs (Windows / macOS / extension) in the deploy section.
-      document.querySelectorAll('.ptab').forEach(function (tab) {
-        tab.addEventListener('click', function () {
+      // Platform tabs (Windows / macOS / Linux / extension) in the deploy section.
+      document.querySelectorAll('.ptabs').forEach(function (tablist) {
+        const tabs = Array.from(tablist.querySelectorAll('.ptab'));
+        function activate(tab, moveFocus) {
           const key = tab.dataset.ptab;
           const scope = tab.closest('section') || document;
-          scope.querySelectorAll('.ptab').forEach(t => t.classList.toggle('on', t === tab));
-          scope.querySelectorAll('.ppanel').forEach(p => p.classList.toggle('on', p.dataset.ppanel === key));
+          tabs.forEach(function (candidate) {
+            const selected = candidate === tab;
+            candidate.classList.toggle('on', selected);
+            candidate.setAttribute('aria-selected', String(selected));
+            candidate.tabIndex = selected ? 0 : -1;
+          });
+          scope.querySelectorAll('.ppanel').forEach(function (panel) {
+            const selected = panel.dataset.ppanel === key;
+            panel.classList.toggle('on', selected);
+            panel.hidden = !selected;
+          });
+          if (moveFocus) tab.focus();
+        }
+        tabs.forEach(function (tab, index) {
+          tab.addEventListener('click', function () { activate(tab, false); });
+          tab.addEventListener('keydown', function (event) {
+            let next = index;
+            if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+            else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+            else if (event.key === 'Home') next = 0;
+            else if (event.key === 'End') next = tabs.length - 1;
+            else return;
+            event.preventDefault();
+            activate(tabs[next], true);
+          });
         });
       });
 

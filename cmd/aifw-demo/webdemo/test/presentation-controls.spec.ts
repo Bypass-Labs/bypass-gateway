@@ -1935,6 +1935,7 @@ test.describe('presentation-safe controls', () => {
     await expect(russianValidation).toContainText('обновление на месте с v1.0.9');
     await expect(russianValidation).toContainText('Системная маршрутизация Windows');
     await expect(russianValidation).toContainText('блокировка Claude политикой');
+    await expect(page.locator('[data-i18n="setup.linux.3.desc"]')).toContainText('кнопку Enable routing');
   });
 
   test('production tenants never paint demo chrome while tenant code is delayed', async ({ page }) => {
@@ -4950,8 +4951,34 @@ test.describe('presentation-safe controls', () => {
     for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       for (const locale of [
-        { route: '/docs', lang: 'en', title: 'How the gateway works' },
-        { route: '/ru/docs', lang: 'ru', title: 'Как работает шлюз' },
+        {
+          route: '/docs', lang: 'en', title: 'How the gateway works',
+          linuxCopy: 'For v1.0.223, separate native post-release evidence qualified',
+          architectureCopy: 'It is not a transparent proxy or MITM.',
+          clientBoundaryCopy: 'it does not route all browser traffic.',
+          extensionInstallCopy: 'The current package is not published in a browser extension store.',
+          extensionProfileCopy: 'Each browser profile registers as a separate device',
+          routedRequestCopy: 'Every AI request routed through WebCook',
+          activityProbeCopy: 'send a controlled request that the client handles',
+          routingCopy: 'except required WCF and control-plane infrastructure',
+          failSafeCopy: 'when a client cannot completely inspect a request',
+          customRuleCopy: 'Arbitrary custom regular expressions are not supported.',
+          priorityCopy: 'lower numeric priority takes precedence',
+        },
+        {
+          route: '/ru/docs', lang: 'ru', title: 'Как работает шлюз',
+          linuxCopy: 'Для v1.0.223 отдельные нативные послерелизные свидетельства квалифицировали',
+          architectureCopy: 'Расширение не является прозрачным прокси или MITM.',
+          clientBoundaryCopy: 'оно не маршрутизирует весь трафик браузера.',
+          extensionInstallCopy: 'Текущий пакет не опубликован в магазине расширений браузера.',
+          extensionProfileCopy: 'Каждый профиль браузера регистрируется как отдельное устройство',
+          routedRequestCopy: 'Каждый AI-запрос, направленный через WebCook',
+          activityProbeCopy: 'отправьте контролируемый запрос, который обрабатывает этот клиент',
+          routingCopy: 'кроме необходимой инфраструктуры WCF и плоскости управления',
+          failSafeCopy: 'когда клиент не может полностью проинспектировать запрос',
+          customRuleCopy: 'Произвольные пользовательские регулярные выражения не поддерживаются.',
+          priorityCopy: 'преимущество имеет меньшее числовое значение приоритета',
+        },
       ]) {
         await page.goto(locale.route);
         await expect(page.locator('html')).toHaveAttribute('lang', locale.lang);
@@ -4960,6 +4987,54 @@ test.describe('presentation-safe controls', () => {
         await expect(page.locator('.diagram')).not.toHaveCount(0);
         await expect(page.locator('.vc.allow')).not.toHaveCount(0);
         await expect(page.locator('.vc.block')).not.toHaveCount(0);
+        await expect(page.locator('body')).toContainText(locale.architectureCopy);
+        await expect(page.locator('body')).toContainText(locale.clientBoundaryCopy);
+        await expect(page.locator('body')).toContainText(locale.extensionInstallCopy);
+        await expect(page.locator('body')).toContainText(locale.extensionProfileCopy);
+        await expect(page.locator('body')).toContainText(locale.routedRequestCopy);
+        await expect(page.locator('body')).toContainText(locale.activityProbeCopy);
+        await expect(page.locator('body')).toContainText(locale.routingCopy);
+        await expect(page.locator('body')).toContainText(locale.failSafeCopy);
+        await expect(page.locator('body')).toContainText(locale.customRuleCopy);
+        await expect(page.locator('body')).toContainText(locale.priorityCopy);
+
+        const linuxTab = page.locator('.ptab[data-ptab="linux"]');
+        const linuxPanel = page.locator('.ppanel[data-ppanel="linux"]');
+        await expect(linuxTab).toHaveCount(1);
+        await expect(linuxTab).toBeVisible();
+        await linuxTab.click();
+        await expect(linuxTab).toHaveClass(/\bon\b/);
+        await expect(linuxTab).toHaveAttribute('aria-selected', 'true');
+        await expect(linuxTab).toHaveAttribute('tabindex', '0');
+        await expect(linuxPanel).toHaveClass(/\bon\b/);
+        await expect(linuxPanel).toHaveAttribute('role', 'tabpanel');
+        await expect(linuxPanel).toHaveAttribute('aria-labelledby', 'platform-tab-linux');
+        await expect(linuxPanel).not.toHaveAttribute('hidden', '');
+        await expect(linuxPanel).toBeVisible();
+        await expect(linuxPanel).toContainText("grep -E '  wcf-client-linux-amd64\\.deb$' checksums.txt > wcf-package-checksum.txt");
+        await expect(linuxPanel).toContainText("grep -E '  wcf-client-linux-amd64\\.rpm$' checksums.txt > wcf-package-checksum.txt");
+        await expect(linuxPanel).toContainText('test "$(wc -l < wcf-package-checksum.txt)" -eq 1');
+        await expect(linuxPanel).toContainText('sha256sum --check --strict wcf-package-checksum.txt');
+        await expect(linuxPanel).toContainText('sudo apt install ./wcf-client-linux-amd64.deb');
+        await expect(linuxPanel).toContainText('sudo dnf install ./wcf-client-linux-amd64.rpm');
+        await expect(linuxPanel.locator('pre').filter({ hasText: 'Debian / Ubuntu' })).toContainText('sha256sum --check --strict wcf-package-checksum.txt && sudo apt install ./wcf-client-linux-amd64.deb');
+        await expect(linuxPanel.locator('pre').filter({ hasText: 'Fedora / RHEL' })).toContainText('sha256sum --check --strict wcf-package-checksum.txt && sudo dnf install ./wcf-client-linux-amd64.rpm');
+        await expect(linuxPanel).toContainText('wcf-client --enroll-only');
+        await expect(linuxPanel).toContainText('KDE_SESSION_VERSION=5|6');
+        await expect(linuxPanel).toContainText('kreadconfig5/kwriteconfig5');
+        await expect(linuxPanel).toContainText('kreadconfig6/kwriteconfig6');
+        await expect(linuxPanel).toContainText(locale.linuxCopy);
+        await expect(page.locator('.ppanel.on')).toHaveCount(1);
+        const extensionTab = page.locator('.ptab[data-ptab="ext"]');
+        await linuxTab.focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(extensionTab).toBeFocused();
+        await expect(extensionTab).toHaveAttribute('aria-selected', 'true');
+        await expect(linuxPanel).toHaveAttribute('hidden', '');
+        await page.keyboard.press('ArrowLeft');
+        await expect(linuxTab).toBeFocused();
+        await expect(linuxTab).toHaveAttribute('aria-selected', 'true');
+        await expect(linuxPanel).not.toHaveAttribute('hidden', '');
 
         const menu = page.locator('#menuBtn');
         await menu.click();
@@ -5278,6 +5353,13 @@ test.describe('presentation-safe controls', () => {
       await page.goto('/app?tenant=acme&view=policies');
       await expect(page.getByRole('heading', { name: 'Device configuration' })).toBeVisible();
       await expect(page.locator('.ph-meta')).toContainText(policyVersion);
+      await expect(page.getByRole('heading', { name: 'Device fail-safe behavior' }).locator('..')).toContainText('cannot be completely inspected');
+      await expect(page.getByRole('heading', { name: 'Traffic routing' }).locator('..')).toContainText('except required WCF and control-plane infrastructure');
+      await expect(page.getByRole('heading', { name: 'Traffic routing' }).locator('..')).toContainText('host, path, full-URL substring, and regex matches');
+      await expect(page.locator('.dev-excl-empty')).toContainText('required WCF and control-plane infrastructure stays direct');
+      await expect(page.getByRole('heading', { name: 'Client updates' }).locator('..')).toContainText('signed release metadata');
+      await expect(page.getByRole('heading', { name: 'Client updates' }).locator('..')).toContainText('automatic fleet installation is not currently supported');
+      await expect(page.getByText('Notify only', { exact: true })).toBeVisible();
 
       const rows = page.locator('.dev-traffic-row');
       await expect(rows).toHaveCount(3);
@@ -5330,4 +5412,5 @@ test.describe('presentation-safe controls', () => {
       }
     }
   });
+
 });
