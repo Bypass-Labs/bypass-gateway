@@ -106,7 +106,8 @@ type clientPolicyBundleV2 struct {
 	ManagedRulePackVersion string                     `json:"managed_rule_pack_version"`
 	ManagedRules           []clientManagedRuleDTO     `json:"managed_rules"`
 	CustomRules            []clientCustomRuleDTO      `json:"custom_rules"`
-	// FailOpen tells the client what to do when the gateway is unreachable.
+	// FailOpen tells the client what to do when a request cannot be completely
+	// inspected.
 	// It is only serialized when the tenant deviates from the safe default
 	// (fail open): an ABSENT field means "use the client's built-in default
 	// (fail open)". Emitting it only for the non-default (fail closed) keeps the

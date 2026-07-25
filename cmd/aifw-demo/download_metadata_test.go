@@ -1114,7 +1114,7 @@ func TestPublicMacOSSetupUsesPackageAndSecretSafeDashboardFlow(t *testing.T) {
 	if docsMacStart < 0 {
 		t.Fatal("public documentation is missing the bounded macOS deployment panel")
 	}
-	docsMacEnd := strings.Index(docs[docsMacStart:], `data-ppanel="ext"`)
+	docsMacEnd := strings.Index(docs[docsMacStart:], `data-ppanel="linux"`)
 	if docsMacEnd < 0 {
 		t.Fatal("public documentation is missing the end of the macOS deployment panel")
 	}

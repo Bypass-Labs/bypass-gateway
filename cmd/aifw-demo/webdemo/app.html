@@ -6116,7 +6116,7 @@ async function renderRulesView() {
   }
 }
 
-// ── Rules screen: category grouping + priority (drag + numeric field) ────────
+// ── Rules screen: category grouping + drag-to-set priority ──────────────────
 const RULE_CAT_ORDER=['PI','PE','RP','OM','RM','ED','PII','JI','COMBO','CUSTOM'];
 function ruleGroupLabel(c){ return c==='CUSTOM'?'Custom rules':wcRuleCatName(c); }
 function ruleGroupDesc(c){ const k='d.rk.g.'+String(c||'').toLowerCase(); return (i18n[currentLang]&&i18n[currentLang][k]!==undefined)?tr(k):''; }
@@ -9493,7 +9493,7 @@ async function renderPolicies() {
       </div>`).join('');
     const typeOpts = Object.keys(EXCL_TYPE_LABELS).map(k=>`<option value="${k}">${esc(EXCL_TYPE_LABELS[k])}</option>`).join('');
     return `<div class="dev-excl">
-      <div class="dev-excl-list">${items || `<div class="dev-excl-empty">No exclusions yet — every host is routed through the gateway. Add a host, path, keyword, or regex to send matching traffic direct from the ${esc(OS_LABELS[os])} client.</div>`}</div>
+      <div class="dev-excl-list">${items || `<div class="dev-excl-empty">No configured exclusions — eligible traffic follows the selected routing mode, while required WCF and control-plane infrastructure stays direct. Add a host, path, full-URL substring, or regex to send matching traffic direct from the ${esc(OS_LABELS[os])} client.</div>`}</div>
       ${canManage?`<div class="dev-excl-add">
         <select id="exclType-${os}" aria-label="${esc(OS_LABELS[os])} exclusion match type" onchange="const i=document.getElementById('exclVal-${os}');if(i)i.placeholder=({host:'${esc(EXCL_TYPE_PH.host)}',path:'${esc(EXCL_TYPE_PH.path)}',contains:'${esc(EXCL_TYPE_PH.contains)}',regex:'${esc(EXCL_TYPE_PH.regex)}'})[this.value]||'';">${typeOpts}</select>
         <input id="exclVal-${os}" type="text" placeholder="${esc(EXCL_TYPE_PH.host)}" aria-label="${esc(OS_LABELS[os])} exclusion value" onkeydown="if(event.key==='Enter'){event.preventDefault();addDeviceExclusion('${os}');}" />
@@ -9504,10 +9504,10 @@ async function renderPolicies() {
 
   c.innerHTML = `
     <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
-    ${pageHead({title:'Device configuration', desc:'How managed clients route traffic, fail over when the gateway is unreachable, and receive update notices. Fleet-wide settings applied to every enrolled device.', meta:`Version ${esc(policy.version)} · Revision ${Number(policy.revision)||0} · Updated ${esc(fmtTime(policy.updated_at))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('all',this)">Full history</button>`})}
+    ${pageHead({title:'Device configuration', desc:'How managed clients route traffic, handle incomplete inspection and offline policy, and receive update notices. Persistence and delivery vary by control.', meta:`Version ${esc(policy.version)} · Revision ${Number(policy.revision)||0} · Updated ${esc(fmtTime(policy.updated_at))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('all',this)">Full history</button>`})}
     ${policyCanManageNote(policy)}
     <section class="policy-band ${failOpen?'warning':''}" aria-labelledby="deviceFailSafeHeading">
-      <div class="policy-band-head"><div><h2 id="deviceFailSafeHeading">Device fail-safe behavior</h2><p>What enrolled clients do when the gateway is unreachable. <strong>${failOpen?'Fail open':'Fail closed'}</strong> — ${failOpen?'AI traffic continues uninspected so users are never blocked by an outage (default).':'AI traffic is blocked until the gateway is reachable again — control over availability.'}</p></div>
+      <div class="policy-band-head"><div><h2 id="deviceFailSafeHeading">Device fail-safe behavior</h2><p>What enrolled clients do when a request cannot be completely inspected. <strong>${failOpen?'Fail open':'Fail closed'}</strong> — ${failOpen?'the request continues with incomplete-inspection evidence (default).':'the request is blocked locally when complete inspection is unavailable.'} This runtime setting is delivered in policy but resets to fail open when the demo server restarts; authenticated last-known-good client policy remains enforceable during an outage.</p></div>
         ${policy.can_manage?`<div class="rule-modebar dev-seg" role="group" aria-label="Device fail-safe behavior">
           <button type="button" class="rule-modebar-btn${failOpen?' on':''}" aria-pressed="${failOpen}" ${failOpen?'':`onclick="setDeviceFailSafe(true,this)"`}>Fail open</button>
           <button type="button" class="rule-modebar-btn${!failOpen?' on':''}" aria-pressed="${!failOpen}" ${!failOpen?'':`onclick="setDeviceFailSafe(false,this)"`}>Fail closed</button>
@@ -9515,7 +9515,7 @@ async function renderPolicies() {
       </div>
     </section>
     <section class="policy-band" aria-labelledby="trafficRoutingHeading">
-      <div class="policy-band-head"><div><h2 id="trafficRoutingHeading">Traffic routing</h2><p>What each managed client OS sends to the WebCook Gateway. <strong>AI traffic only</strong> inspects known AI destinations; <strong>All traffic</strong> routes every HTTP/HTTPS request; <strong>All traffic + exclusions</strong> routes all traffic except hosts you exclude on the client.</p></div></div>
+      <div class="policy-band-head"><div><h2 id="trafficRoutingHeading">Traffic routing</h2><p>What each managed client OS sends to the WebCook Gateway. <strong>AI traffic only</strong> inspects known AI destinations; <strong>All traffic</strong> routes eligible HTTP/HTTPS web traffic except required WCF and control-plane infrastructure; <strong>All traffic + exclusions</strong> also bypasses configured host, path, full-URL substring, and regex matches.</p></div></div>
       <div class="dev-traffic">
         ${['windows','macos','linux'].map(os=>`
           <div class="dev-traffic-row">
