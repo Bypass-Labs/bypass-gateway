@@ -113,17 +113,30 @@ function wcfScheduleViewRefresh() {
 
 function wcfRevalidate(cache, cacheKey, path, headers, servedBody) {
   const entry = cache.get(cacheKey);
-  if (!entry || entry.inflight) return;
+  if (!entry) return;
+  if (entry.inflight) {
+    // A cache hit is still a demand for fresh data. Preserve the latest
+    // request while another revalidation is active instead of silently
+    // dropping it and leaving an explicit navigation on stale data.
+    entry.queuedRevalidation = { path, headers };
+    return;
+  }
   entry.inflight = true;
   fetch(path, { headers }).then(async res => {
     const type = res.headers.get('Content-Type') || '';
     if (res.ok && type.includes('application/json')) {
       const body = await res.text();
       const changed = body !== servedBody;
+      const previous = cache.get(cacheKey);
       // skipOnce: the repaint this change triggers consumes the fresh entry
       // without another revalidation, keeping explicit-refresh fetch counts
       // exact (one click -> one network load).
-      cache.set(cacheKey, { t: Date.now(), body, type, skipOnce: changed });
+      cache.set(cacheKey, {
+        t: Date.now(),
+        body,
+        type,
+        skipOnce: changed || previous?.skipOnce === true,
+      });
       if (changed) wcfScheduleViewRefresh();
     } else {
       cache.delete(cacheKey);
@@ -133,8 +146,14 @@ function wcfRevalidate(cache, cacheKey, path, headers, servedBody) {
     cache.delete(cacheKey);
     wcfScheduleViewRefresh();
   }).finally(() => {
+    const queued = entry.queuedRevalidation;
+    entry.queuedRevalidation = null;
     const current = cache.get(cacheKey);
-    if (current) current.inflight = false;
+    if (!current) return;
+    current.inflight = false;
+    if (queued) {
+      wcfRevalidate(cache, cacheKey, queued.path, queued.headers, current.body);
+    }
   });
 }
 

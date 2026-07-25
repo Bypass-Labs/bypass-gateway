@@ -11,6 +11,7 @@ const workspaceBootstrap = readFileSync(new URL('../workspace-bootstrap.js', imp
 const sceneLoop = readFileSync(new URL('../scene-loop.js', import.meta.url), 'utf8');
 const rail = readFileSync(new URL('../rail.js', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
+const docs = readFileSync(new URL('../docs.html', import.meta.url), 'utf8');
 const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const landingI18nKeys = [...landing.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
 
@@ -82,6 +83,15 @@ describe('presentation control contracts', () => {
     expect(app).toContain('Your role can inspect effective policy and immutable history but cannot publish changes.');
     expect(app).toContain("policy.can_manage?'':'disabled'");
     expect(app).toContain('aria-label="Open notifications"');
+  });
+
+  test('client updates are described as notify-only until native installers support automatic installation', () => {
+    expect(app).toContain('automatic fleet installation is not currently supported');
+    expect(app).toContain('<span class="policy-state disabled">Notify only</span>');
+    expect(app).not.toContain('setDeviceAutoUpdateToggle');
+    expect(app).not.toContain('clients update to the latest signed release automatically');
+    expect(docs).toContain('Installation is manual; automatic fleet installation is not currently supported.');
+    expect(docs).not.toContain('whether managed clients install new signed agent releases automatically');
   });
 
   test('admin tenant controls expose only backend-supported state', () => {
@@ -208,11 +218,20 @@ describe('presentation control contracts', () => {
     expect(app).toContain("filters.evidence_rule_id ? '/api/admin/policy/evidence?' : '/api/admin/activity?'");
     expect(app).toContain('id="actExportBtn" onclick="actExportCSV(this)"');
     expect(app).toContain("'Verdict','Rule Outcomes','Evidence Trust','Policy Version','Streaming'");
-    expect(app).toContain('data-summary-scope="process-buffer"');
-    expect(app).toContain('buffered since this gateway started');
+    expect(app).toContain("const isDurableActivity = data.history_scope === 'durable_tenant_history'");
+    expect(app).toContain("isDurableActivity ? 'durable-tenant-history' : 'current-gateway-process'");
+    expect(app).toContain('data-summary-scope="${activitySummaryScope}"');
+    expect(app).toContain('retained for this tenant');
     expect(app.match(/data-summary-scope="current-page"/g)?.length).toBe(4);
     expect(app).not.toContain('actExportCSV(actLastEvents)');
     expect(app).not.toContain('let actLastEvents');
+  });
+
+  test('fleet activity workspace carries durable history scope through fetch and polling', () => {
+    expect(app).toContain("A.historyScope=act.historyScope||''");
+    expect(app).toContain("A.historyScope==='durable_tenant_history'");
+    expect(app).toContain("Scope: durable tenant history · newest ${wcNum(A.bufferLimit)} requests retained for this tenant");
+    expect(app).toContain("A.historyScope=act.historyScope||A.historyScope");
   });
 
   test('activity exposes versioned Monitor and Block rule outcomes', () => {

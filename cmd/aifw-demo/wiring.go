@@ -673,8 +673,10 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	}
 	roleMgr.lifecycle = policyStore
 	// Seed representative device usage so the Activity/Devices screens are not
-	// empty in the demo (real extension traffic still adds to this buffer).
-	seedFleetActivity(fleetStore, emps)
+	// empty in the demo.
+	if err := seedFleetActivity(fleetStore, emps); err != nil {
+		return nil, fmt.Errorf("seed fleet activity: %w", err)
+	}
 
 	initialMode := modeLive
 	if scriptedOnly {

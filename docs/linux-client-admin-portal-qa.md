@@ -149,11 +149,10 @@ bytes, stop. Do not qualify a locally rebuilt substitute under the release tag.
 6. Create a dedicated QA role and a second negative-control role under
    **Policies**. Device-to-role assignment is performed under **Devices**, not
    from the Policies screen.
-7. Open **Device config** and record the Linux routing mode, exclusions,
-   fail-safe setting, and update-rollout preview preference before the test.
-   In the current demo portal, fail-safe and update preference are in-memory;
-   the update preference is not signed or delivered to clients and is not proof
-   that this Linux client can install an update automatically.
+7. Open **Device config** and record the Linux routing mode, exclusions, and
+   fail-safe setting before the test. Confirm the update section remains
+   **Notify only**; it is not proof that this Linux client can install an update
+   automatically.
 
 Use preview, explicit confirmation, and the returned new revision for rule and
 application lifecycle publications. A stale preview or HTTP 409/428 is a failed

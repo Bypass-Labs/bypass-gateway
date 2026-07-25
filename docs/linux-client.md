@@ -90,6 +90,13 @@ sudo apt install ./wcf-client-linux-amd64.deb
 sudo dnf install ./wcf-client-linux-amd64.rpm
 ```
 
+When using `scripts/install.sh` from a source checkout instead, its default
+`WCF_VERSION=latest` path requires Python 3. It strictly validates the mutable
+`latest/version.json` commit marker, resolves one exact `vMAJOR.MINOR.PATCH`,
+and downloads the manifest, checksums, and binary only from that immutable tag
+prefix. Set an explicit strict tag such as `WCF_VERSION=v1.2.3` to select that
+immutable release directly; the internal binary version must still match.
+
 Enroll and install the per-user service as the normal desktop user, never with
 `sudo`:
 
@@ -216,9 +223,8 @@ to the published raw binary. If neither artifact is listed, the client does not
 show an update download URL.
 
 Linux v1.0.223 is notify-only: it never installs an update automatically. The
-current demo portal's rollout preference is in-memory only and is not delivered
-to clients. It does not add an automatic-install capability to this Linux
-release. Deploy the selected native package through endpoint or package
+demo portal reports that limitation directly and does not expose an automatic
+rollout control. Deploy the selected native package through endpoint or package
 management.
 
 ## Safe removal

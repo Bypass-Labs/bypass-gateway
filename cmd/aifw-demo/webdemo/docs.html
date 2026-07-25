@@ -496,13 +496,13 @@
           </figure>
 
           <h3>2 · Install a client</h3>
-          <p>Two clients cover AI use on a device: the <strong>desktop agent</strong> (Windows / macOS / Linux) routes supported AI traffic, while the <strong>browser extension</strong> observes supported browser AI API calls and can gate managed composer submissions before the page's network request. Both enroll with the same <strong>Tenant URL + App ID</strong> from step 1. The commands below use the sample values for the "Meridian Bank" tenant — substitute your own:</p>
+          <p>Two clients cover AI use on a device: the <strong>desktop agent</strong> (Windows / macOS / Linux) routes supported AI traffic, while the <strong>browser extension</strong> observes supported browser AI API calls and can gate managed composer submissions before the page's network request. Both enroll with the same <strong>Tenant URL + App ID</strong> from step 1. Treat the App ID as a secret: enter it in the desktop client's loopback dashboard or the extension's options page, not in a shell command, process argument, log, or screenshot. The values below are illustrative:</p>
 
           <div class="creds">
             <div class="creds-h">Enrollment credentials · example</div>
             <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.webcook.app</span></div>
             <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
-            <div class="creds-note">Your real values come from provisioning (step 1). The App ID is a secret — distribute it through your MDM, not a public channel.</div>
+            <div class="creds-note">Your real values come from provisioning (step 1). Distribute the App ID through an approved secret channel and paste it only into the intended local enrollment UI.</div>
           </div>
 
           <div class="ptabs" role="tablist" aria-label="Client platform">
@@ -528,43 +528,44 @@ msiexec /i .\wcf-client.msi /qn /norestart</pre>
             <p>It installs <code>wcf-client.exe</code> and a Start-menu shortcut into <code>%ProgramFiles%\WCF</code>. It deliberately does <em>not</em> register a Windows service — routing and interactive credentials belong to the signed-in user. Target: Windows 10/11, x64.</p>
 
             <h4>3 · Enroll in organization mode</h4>
-            <p>Open <strong>WCF Dashboard</strong> from the Start menu and paste your Tenant URL + App ID, or enroll from PowerShell with the values filled in (the backtick <code>`</code> is a line-continuation, so you can paste the whole block):</p>
-            <pre><span class="c"># Organization mode — enroll against your tenant</span>
-&amp; <span class="s">"$env:ProgramFiles\WCF\wcf-client.exe"</span> `
-    --tenant-url https://gateway.webcook.app `
-    --app-id    app_meridian_7f3c9a2e5b1d4f60</pre>
+            <p>Open <strong>WCF Dashboard</strong> from the Start menu, choose <strong>Join Organization</strong>, and paste your Tenant URL + App ID into the local enrollment form. Do not place the App ID in a command line, process argument, log, or startup task.</p>
 
             <h4>4 · Confirm it is running</h4>
             <p>The client applies downloaded policy locally and reports authenticated telemetry; provider traffic stays endpoint-side. Open its local dashboard at <code>http://localhost:8401</code>, and confirm the device appears under <strong>Devices</strong> in the admin console.</p>
 
-            <table class="ptable">
-              <thead><tr><th>Flag</th><th>Purpose</th></tr></thead>
-              <tbody>
-                <tr><td><code>--tenant-url</code></td><td>Your gateway address — <code>https://gateway.webcook.app</code> (hosted) or your self-hosted URL.</td></tr>
-                <tr><td><code>--app-id</code></td><td>Your organization's enrollment secret from provisioning.</td></tr>
-                <tr><td><code>--mode selfserve</code></td><td>Individual mode — run the local dashboard with no organization or App ID.</td></tr>
-              </tbody>
-            </table>
-
             <div class="note">
               <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
-              <p><strong>Managed (MDM) rollout.</strong> Push the silent MSI through Intune / SCCM / GPO, then supply the Tenant URL + App ID via the enrollment command above or the Windows registry, plus a per-user startup task (there is no service). To enable automatic TLS inspection, grant separate administrator approval to install the WebCook CA device-wide; routing still stays scoped to the signed-in user.</p>
+              <p><strong>Managed (MDM) rollout.</strong> Push the silent MSI through Intune / SCCM / GPO, then provision enrollment through an approved protected configuration channel or have the signed-in user complete the local form. Add a per-user startup task; there is no Windows service. To enable automatic TLS inspection, grant separate administrator approval to install the WebCook CA device-wide; routing still stays scoped to the signed-in user.</p>
             </div>
           </div>
 
           <div class="ppanel" id="platform-panel-mac" data-ppanel="mac" role="tabpanel" aria-labelledby="platform-tab-mac" hidden>
-            <h4>1 · Download the client</h4>
-            <pre>curl -fsSL https://gateway.webcook.app/downloads/wcf-client-macos -o wcf-client
-chmod +x wcf-client</pre>
-            <h4>2 · Enroll in organization mode</h4>
-            <pre><span class="c"># Organization mode — enroll against your tenant</span>
-./wcf-client \
-    --tenant-url https://gateway.webcook.app \
-    --app-id    app_meridian_7f3c9a2e5b1d4f60</pre>
-            <h4>3 · Start on login (optional)</h4>
-            <p>Register a LaunchAgent so the client starts automatically:</p>
-            <pre>./wcf-client --install   <span class="c"># ~/Library/LaunchAgents/ai.webcook.wcf-client.plist</span></pre>
-            <p>Then open <code>http://localhost:8401</code> to complete setup and watch traffic.</p>
+            <h4>1 · Download and verify the package</h4>
+            <p>Use the verified macOS download on <a href="/get-started#downloads" class="inline">Get started</a>. The universal package supports Intel and Apple silicon on macOS 12, 13, 14, 15, and 26. Match the complete published SHA-256 before installing. For a production deployment, stop unless release metadata records the expected Apple signing, notarization, and native qualification; do not bypass Gatekeeper.</p>
+            <pre>shasum -a 256 wcf-client-macos-universal.pkg
+pkgutil --check-signature wcf-client-macos-universal.pkg
+spctl --assess --type install --verbose=2 wcf-client-macos-universal.pkg</pre>
+
+            <h4>2 · Install with administrator approval</h4>
+            <p>Open the package in Finder, or install it from an administrator terminal:</p>
+            <pre>sudo /usr/sbin/installer \
+    -pkg ./wcf-client-macos-universal.pkg \
+    -target /</pre>
+            <p>The installer places the protected universal client at <code>/usr/local/bin/wcf-client</code>. It deliberately does not enroll a user, change Keychain or proxy state, or create a LaunchAgent.</p>
+
+            <h4>3 · Enroll in the local dashboard</h4>
+            <p>As the signed-in desktop user, start the client without <code>sudo</code>, then open <code>http://127.0.0.1:8401</code>. Choose <strong>Join Organization</strong> and paste the Tenant URL and App ID there. Wait for the expected organization and role plus <strong>Organization policy active</strong> with nonempty policy and bundle versions.</p>
+            <pre>/usr/local/bin/wcf-client</pre>
+
+            <h4>4 · Enable routing and login startup</h4>
+            <p>Choose <strong>Enable system proxy</strong> in the dashboard and unlock or confirm the current login Keychain if macOS asks. The package-installed root broker authenticates this installation owner and applies PAC through SystemConfiguration; the user does not need a separate <code>networksetup</code> authorization. Once the dashboard reports enforcement ready, register the per-user LaunchAgent without <code>sudo</code>:</p>
+            <pre>/usr/local/bin/wcf-client --install   <span class="c"># per-user RunAtLoad + KeepAlive</span></pre>
+            <p>Quit and reopen browsers and terminals after the first routing or trust change. Package installation requires administrator approval; enrollment, login-Keychain trust, and the LaunchAgent belong to the signed-in user, while bounded PAC mutation is performed by the installed root broker.</p>
+
+            <div class="note">
+              <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+              <p><strong>Legacy fallback.</strong> Schema-v2/v3 release metadata can name the historical <code>wcf-client-macos-universal</code> raw file instead of the package. That file is a bounded evaluation fallback: verify its displayed SHA-256, run it directly, and do not treat an unsigned or unnotarized fallback as an installed or production-qualified client.</p>
+            </div>
           </div>
 
           <div class="ppanel" id="platform-panel-linux" data-ppanel="linux" role="tabpanel" aria-labelledby="platform-tab-linux" hidden>
@@ -996,10 +997,10 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
         <!-- DEVICE CONFIG -->
         <section class="doc-section" id="device-config">
           <h2><span class="num">11</span> Device &amp; traffic routing</h2>
-          <p>Device config shows how managed clients route traffic and handle incomplete inspection, plus a demo-only update-rollout preview preference. Persistence and client delivery vary by control as described below.</p>
+          <p>Device config shows how managed clients route traffic and handle incomplete inspection, plus the signed-release update notice behavior. Persistence and client delivery vary by control as described below.</p>
           <figure>
             <img src="/docs/assets/08-device-config.jpg" alt="Device configuration showing per-OS traffic routing with an exclusions editor." loading="lazy">
-            <figcaption><b>Device config.</b> Per-OS traffic routing, fail-safe behavior, and the update-rollout preview. Here macOS uses All traffic + exclusions with an explicit exclusion list; required WCF infrastructure still stays direct.</figcaption>
+            <figcaption><b>Device config.</b> Per-OS traffic routing, fail-safe behavior, and manual client-update notices. Here macOS uses All traffic + exclusions with an explicit exclusion list; required WCF infrastructure still stays direct.</figcaption>
           </figure>
           <h3>Traffic routing</h3>
           <p>Each OS chooses how much of its traffic is sent to the gateway:</p>
@@ -1031,7 +1032,7 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
           <h3>Fail-safe &amp; updates</h3>
           <ul>
             <li><strong>Fail-safe behavior</strong> — when a client cannot completely inspect a request, <em>fail open</em> allows it with incomplete-inspection evidence, while <em>fail closed</em> blocks it locally. The setting is delivered in policy but currently resets to fail open when the demo server restarts. An authenticated last-known-good client policy remains enforceable while the control plane is offline.</li>
-            <li><strong>Update rollout preference (preview)</strong> — this demo-workspace preference is in-memory only; it is not persisted, signed, or delivered to clients. Linux v1.0.223 independently checks HTTPS release metadata and exact artifact membership, then notifies without installing. Deploy its native package through your endpoint or package-management system.</li>
+            <li><strong>Client update notices</strong> — clients check signed release metadata and offer the immutable installer download when a newer version exists. Installation is manual; automatic fleet installation is not currently supported.</li>
           </ul>
         </section>
 

@@ -44,6 +44,9 @@ func newPGRefreshTestStore(t *testing.T) (*RefreshStore, *sql.DB) {
 	if err := migrate.Up(context.Background(), db, nil); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(`TRUNCATE demo.fleet_activity_events`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(`TRUNCATE demo.refresh_tokens`); err != nil {
 		t.Fatal(err)
 	}
@@ -58,6 +61,7 @@ func newPGRefreshTestStore(t *testing.T) (*RefreshStore, *sql.DB) {
 	}
 	t.Cleanup(func() { _, _ = db.Exec(`TRUNCATE demo.refresh_tokens`) })
 	t.Cleanup(func() { _, _ = db.Exec(`TRUNCATE demo.fleet_devices`) })
+	t.Cleanup(func() { _, _ = db.Exec(`TRUNCATE demo.fleet_activity_events`) })
 	return NewPGRefreshStore(db), db
 }
 
