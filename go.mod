@@ -5,10 +5,12 @@ go 1.25.12
 require gopkg.in/yaml.v3 v3.0.1
 
 require (
+	github.com/andybalholm/brotli v1.2.1
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/jung-kurt/gofpdf v1.16.2
+	github.com/klauspost/compress v1.18.5
 	github.com/open-policy-agent/opa v1.18.2
 	github.com/pressly/goose/v3 v3.27.3
 	golang.org/x/crypto v0.54.0

@@ -13,9 +13,13 @@ import (
 
 func TestPGFleetUsageReceiptsAreDurableAndDetectConflicts(t *testing.T) {
 	_, db := newPGRefreshTestStore(t)
+	if _, err := db.Exec(`TRUNCATE demo.fleet_activity_events`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(`TRUNCATE demo.fleet_usage_receipts`); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _, _ = db.Exec(`TRUNCATE demo.fleet_activity_events`) })
 	t.Cleanup(func() { _, _ = db.Exec(`TRUNCATE demo.fleet_usage_receipts`) })
 
 	store := NewPGFleetStore(db)
@@ -47,8 +51,22 @@ func TestPGFleetUsageReceiptsAreDurableAndDetectConflicts(t *testing.T) {
 		devices[0].TotalTokensOut != 9 || devices[0].Version != "1.2.3" {
 		t.Fatalf("durable counters = %+v", devices)
 	}
-	if events := restarted.RecentActivity("tenant-a", 10); len(events) != 0 {
-		t.Fatalf("durable duplicate was appended to restarted process buffer: %+v", events)
+	events, err := restarted.RecentActivityContext(context.Background(), "tenant-a", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].RequestID != event.RequestID ||
+		events[0].Provider != event.Provider || events[0].Source != "unknown" {
+		t.Fatalf("durable cross-replica Activity = %+v", events)
+	}
+	filtered, total := filterRecentActivity(
+		events, 10, 0, "openai", "", "", "unknown", "ok", "", "", event.RequestID,
+	)
+	if total != 1 || len(filtered) != 1 || filtered[0].DeviceID != event.DeviceID {
+		t.Fatalf("durable filtered Activity = total %d events %+v", total, filtered)
+	}
+	if tenantB, err := restarted.RecentActivityContext(context.Background(), "tenant-b", 10); err != nil || len(tenantB) != 0 {
+		t.Fatalf("cross-tenant durable Activity = %+v, err=%v", tenantB, err)
 	}
 
 	conflict := event
@@ -66,6 +84,181 @@ func TestPGFleetUsageReceiptsAreDurableAndDetectConflicts(t *testing.T) {
 	}
 }
 
+func TestPGFleetUsageRetryBackfillsPreActivityReceipt(t *testing.T) {
+	_, db := newPGRefreshTestStore(t)
+	if _, err := db.Exec(`TRUNCATE demo.fleet_activity_events, demo.fleet_usage_receipts`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.Exec(`TRUNCATE demo.fleet_activity_events, demo.fleet_usage_receipts`)
+	})
+
+	event := UsageEvent{
+		RequestID: "6fd15d91-ae14-4b7e-b73a-42da4f1021de",
+		DeviceID:  "device-123",
+		TenantID:  "tenant-a",
+		Source:    "extension",
+		Timestamp: time.Now().UTC(),
+		Provider:  "Google Gemini",
+		Host:      "gemini.google.com",
+		Path:      "/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate",
+	}
+	fingerprint := usageFingerprint(event)
+	if _, err := db.Exec(`INSERT INTO demo.fleet_usage_receipts
+		(tenant_id, request_id, device_id, payload_hash, recorded_at)
+		VALUES ($1, $2, $3, $4, $5)`,
+		event.TenantID, event.RequestID, event.DeviceID, fingerprint[:], event.Timestamp,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	store := NewPGFleetStore(db)
+	accepted, err := store.RecordUsageAcceptedContext(context.Background(), event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if accepted {
+		t.Fatal("pre-Activity duplicate was counted as newly accepted")
+	}
+	events, err := store.RecentActivityContext(context.Background(), event.TenantID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].RequestID != event.RequestID ||
+		events[0].Path != event.Path || events[0].Source != "extension" {
+		t.Fatalf("backfilled durable Activity = %+v", events)
+	}
+	devices := store.Devices(event.TenantID)
+	if len(devices) != 1 || devices[0].TotalRequests != 0 {
+		t.Fatalf("backfill changed fleet counters = %+v", devices)
+	}
+}
+
+func TestPGFleetActivitySeedsAreDurableAndIdempotent(t *testing.T) {
+	_, db := newPGRefreshTestStore(t)
+	store := NewPGFleetStore(db)
+	events := []UsageEvent{
+		{
+			RequestID: "00000000-0000-4000-8000-000000000901",
+			DeviceID:  "seed-device-1",
+			TenantID:  "tenant-seed",
+			Source:    "extension",
+			Timestamp: time.Unix(901, 0).UTC(),
+			Provider:  "Google Gemini",
+		},
+		{
+			RequestID: "00000000-0000-4000-8000-000000000902",
+			DeviceID:  "seed-device-2",
+			TenantID:  "tenant-seed",
+			Source:    "windows",
+			Timestamp: time.Unix(902, 0).UTC(),
+			Provider:  "Anthropic",
+		},
+	}
+	if err := store.SeedActivityEvents(events); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewPGFleetStore(db).SeedActivityEvents(events); err != nil {
+		t.Fatalf("idempotent seed after restart: %v", err)
+	}
+	got, err := NewPGFleetStore(db).RecentActivityContext(context.Background(), "tenant-seed", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].RequestID != events[1].RequestID || got[1].RequestID != events[0].RequestID {
+		t.Fatalf("durable seeded Activity = %+v", got)
+	}
+	var count int
+	if err := db.QueryRow(`SELECT count(*) FROM demo.fleet_activity_events
+		WHERE tenant_id = 'tenant-seed'`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("seeded Activity count = %d, want 2", count)
+	}
+}
+
+func TestPGFleetActivityRetentionIsExactAndTenantScoped(t *testing.T) {
+	_, db := newPGRefreshTestStore(t)
+	if _, err := db.Exec(`
+		INSERT INTO demo.fleet_activity_events
+			(tenant_id, request_id, device_id, observed_at, source, event_payload)
+		SELECT 'tenant-a',
+		       ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid,
+		       'retention-device',
+		       to_timestamp(i),
+		       'extension',
+		       jsonb_build_object(
+		         'request_id', '00000000-0000-4000-8000-' || lpad(i::text, 12, '0'),
+		         'device_id', 'retention-device',
+		         'tenant_id', 'tenant-a',
+		         'source', 'extension',
+		         'timestamp', to_timestamp(i)
+		       )
+		FROM generate_series(1, $1) AS i`,
+		maxFleetEvents,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`
+		INSERT INTO demo.fleet_activity_events
+			(tenant_id, request_id, device_id, observed_at, source, event_payload)
+		VALUES (
+		  'tenant-b',
+		  '00000000-0000-4000-8000-000000000001',
+		  'other-tenant-device',
+		  to_timestamp(1),
+		  'extension',
+		  '{"request_id":"00000000-0000-4000-8000-000000000001","device_id":"other-tenant-device","tenant_id":"tenant-b","source":"extension"}'
+		)`,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	event := UsageEvent{
+		RequestID: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+		DeviceID:  "retention-device",
+		TenantID:  "tenant-a",
+		Source:    "extension",
+		Timestamp: time.Unix(maxFleetEvents+1, 0).UTC(),
+		Provider:  "Google Gemini",
+	}
+	if err := NewPGFleetStore(db).RecordUsageContext(context.Background(), event); err != nil {
+		t.Fatal(err)
+	}
+	for tenantID, want := range map[string]int{"tenant-a": maxFleetEvents, "tenant-b": 1} {
+		var got int
+		if err := db.QueryRow(`SELECT count(*) FROM demo.fleet_activity_events
+			WHERE tenant_id = $1`, tenantID).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("%s Activity count = %d, want %d", tenantID, got, want)
+		}
+	}
+	var oldestExists bool
+	if err := db.QueryRow(`SELECT EXISTS (
+		SELECT 1 FROM demo.fleet_activity_events
+		WHERE tenant_id = 'tenant-a'
+		  AND request_id = '00000000-0000-4000-8000-000000000001'
+	)`).Scan(&oldestExists); err != nil {
+		t.Fatal(err)
+	}
+	if oldestExists {
+		t.Fatal("oldest tenant-a Activity event survived the exact retention boundary")
+	}
+	var newestExists bool
+	if err := db.QueryRow(`SELECT EXISTS (
+		SELECT 1 FROM demo.fleet_activity_events
+		WHERE tenant_id = 'tenant-a' AND request_id = $1
+	)`, event.RequestID).Scan(&newestExists); err != nil {
+		t.Fatal(err)
+	}
+	if !newestExists {
+		t.Fatalf("newest tenant-a Activity event %s was pruned", event.RequestID)
+	}
+}
+
 func TestPGFleetUsageReceiptMigrationDownAndUp(t *testing.T) {
 	_, db := newPGRefreshTestStore(t)
 	ctx := context.Background()
@@ -79,6 +272,12 @@ func TestPGFleetUsageReceiptMigrationDownAndUp(t *testing.T) {
 	if exists {
 		t.Fatal("fleet_usage_receipts exists after migration down")
 	}
+	if err := db.QueryRow(`SELECT to_regclass('demo.fleet_activity_events') IS NOT NULL`).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	if exists {
+		t.Fatal("fleet_activity_events exists after migration down")
+	}
 	if err := migrate.Up(ctx, db, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -88,9 +287,25 @@ func TestPGFleetUsageReceiptMigrationDownAndUp(t *testing.T) {
 	if !exists {
 		t.Fatal("fleet_usage_receipts missing after migration up")
 	}
+	if err := db.QueryRow(`SELECT to_regclass('demo.fleet_activity_events') IS NOT NULL`).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	if !exists {
+		t.Fatal("fleet_activity_events missing after migration up")
+	}
 	if _, err := db.Exec(`INSERT INTO demo.fleet_usage_receipts
 		(tenant_id, request_id, device_id, payload_hash)
 		VALUES ('tenant-a', '00000000-0000-0000-0000-000000000001', 'device-123', decode('00', 'hex'))`); err == nil {
 		t.Fatal("database accepted a receipt with a non-SHA-256 payload hash")
+	}
+	if _, err := db.Exec(`INSERT INTO demo.fleet_activity_events
+		(tenant_id, request_id, device_id, observed_at, source, event_payload)
+		VALUES ('tenant-a', '00000000-0000-4000-8000-000000000001', 'device-123', now(), 'forged', '{}'::jsonb)`); err == nil {
+		t.Fatal("database accepted an invalid fleet Activity source")
+	}
+	if _, err := db.Exec(`INSERT INTO demo.fleet_activity_events
+		(tenant_id, request_id, device_id, observed_at, source, event_payload)
+		VALUES ('tenant-a', '00000000-0000-4000-8000-000000000002', 'device-123', now(), 'extension', '[]'::jsonb)`); err == nil {
+		t.Fatal("database accepted a non-object fleet Activity payload")
 	}
 }

@@ -10,7 +10,8 @@
     /\/backend-api\/conversation/i,          // ChatGPT web
     /\/api\/.*\/(completion|chat|message)/i, // Claude, generic
     /\/v1\/chat\/completions/i,             // OpenAI API, Groq, Mistral
-    /\/v1beta.*:generate/i,                   // Gemini
+    /\/v1beta.*:generate/i,                  // Gemini public API
+    /BardFrontendService\/StreamGenerate/i,  // Gemini web
     /\/api\/chat/i,                          // Perplexity, generic
     /\/v0\/chat\/completions/i,             // DeepSeek
     /\/v1\/responses/i,                      // xAI/Grok API

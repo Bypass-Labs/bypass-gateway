@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qualify signed desktop role, quota, and Linux traffic-routing controls."""
+"""Qualify signed desktop role, quota, and platform traffic-routing controls."""
 
 import argparse
 import http.cookiejar
@@ -12,6 +12,7 @@ import ssl
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -54,6 +55,12 @@ class Driver:
         "routing-all",
         "routing-all-plus-exclusions",
     ]
+    MACOS_OPERATOR_SAFETY_EXCLUSIONS = [
+        {"type": "host", "value": "openai.com"},
+        {"type": "host", "value": "chatgpt.com"},
+        {"type": "host", "value": "oaistatic.com"},
+        {"type": "host", "value": "oaiusercontent.com"},
+    ]
 
     def __init__(self, args):
         self.args = args
@@ -62,10 +69,17 @@ class Driver:
         self.phase_changes = []
         self.reset_verified = False
         self.quota_state_verified = False
-        self.direct_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        self.proxy_opener = urllib.request.build_opener(
+        direct_handlers = [urllib.request.ProxyHandler({})]
+        proxy_handlers = [
             urllib.request.ProxyHandler({"http": args.expected_proxy, "https": args.expected_proxy})
-        )
+        ]
+        if args.platform == "macos":
+            context = ssl.create_default_context()
+            context.load_verify_locations(cafile=args.ca_cert)
+            direct_handlers.append(urllib.request.HTTPSHandler(context=context))
+            proxy_handlers.append(urllib.request.HTTPSHandler(context=context))
+        self.direct_opener = urllib.request.build_opener(*direct_handlers)
+        self.proxy_opener = urllib.request.build_opener(*proxy_handlers)
 
         config = read_json(args.client_config)
         self.app_id = config.get("app_id")
@@ -78,8 +92,9 @@ class Driver:
         require(isinstance(self.auth_token, str) and self.auth_token, "client config has no desktop bearer")
 
         quota_path = pathlib.Path(args.quota_state)
-        require(not quota_path.exists() and not quota_path.is_symlink(),
-                "stale role quota state exists before qualification; refusing a non-deterministic rerun")
+        if not (args.macos_isolated_broad_only or args.macos_native_safe_only):
+            require(not quota_path.exists() and not quota_path.is_symlink(),
+                    "stale role quota state exists before qualification; refusing a non-deterministic rerun")
 
         cookies = http.cookiejar.CookieJar()
         self.dashboard_opener = urllib.request.build_opener(
@@ -97,6 +112,14 @@ class Driver:
         )
         self.pac_runtime = shutil.which(args.pac_runtime)
         require(self.pac_runtime is not None, f"PAC JavaScript runtime is unavailable: {args.pac_runtime}")
+        self.native_url_client = None
+        if args.platform == "macos":
+            native_url_client = pathlib.Path(args.native_url_client).resolve()
+            require(native_url_client == pathlib.Path("/usr/bin/nscurl"),
+                    "macOS native routing must use the platform CFNetwork client /usr/bin/nscurl")
+            require(native_url_client.is_file() and os.access(native_url_client, os.X_OK),
+                    "macOS native CFNetwork client is unavailable")
+            self.native_url_client = str(native_url_client)
 
     def direct_json(self, url, request=None):
         if request is None:
@@ -140,6 +163,21 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 f"PAC returned an invalid decision: {decision!r}")
         return decision
 
+    def require_operator_safe_pac(self):
+        pac = self.pac()
+        for family, subdomain in (
+            ("openai.com", "api.openai.com"),
+            ("chatgpt.com", "cdn.chatgpt.com"),
+            ("oaistatic.com", "cdn.oaistatic.com"),
+            ("oaiusercontent.com", "files.oaiusercontent.com"),
+        ):
+            for host in (family, subdomain):
+                require(
+                    self.pac_decision(pac, f"https://{host}/") == "DIRECT",
+                    f"operator safety PAC routed protected host {host}",
+                )
+        return True
+
     def set_phase(self, phase):
         payload = json.dumps(
             {"app_id": self.app_id, "device_id": self.device_id, "phase": phase},
@@ -168,6 +206,74 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             "bundle_version": changed["bundle_version"],
         })
         return bundle, status
+
+    def current_gateway_bundle(self):
+        query = urllib.parse.urlencode({
+            "schema_version": "2",
+            "app_id": self.app_id,
+            "device_id": self.device_id,
+            "capability": "rule_priority_admin_v1",
+        })
+        request = urllib.request.Request(
+            self.args.gateway_url + "/api/client/policy-bundle?" + query,
+            headers={"Authorization": "Bearer " + self.auth_token, "Accept": "application/json"},
+        )
+        return self.direct_json(request.full_url, request)
+
+    def set_macos_routing(self, mode, exclusion_stage=None):
+        if exclusion_stage is not None:
+            control_path = "/control/traffic-exclusions?" + urllib.parse.urlencode({
+                "platform": "macos", "stage": exclusion_stage,
+            })
+            control = urllib.request.Request(self.args.gateway_url + control_path, data=b"", method="POST")
+            changed = self.direct_json(control.full_url, control)
+            require(changed.get("ok") is True and changed.get("platform") == "macos"
+                    and changed.get("stage") == exclusion_stage,
+                    f"gateway rejected macOS exclusion stage {exclusion_stage}")
+        control_path = "/control/traffic-mode?" + urllib.parse.urlencode({
+            "platform": "macos", "mode": mode,
+        })
+        control = urllib.request.Request(self.args.gateway_url + control_path, data=b"", method="POST")
+        changed = self.direct_json(control.full_url, control)
+        require(changed.get("ok") is True and changed.get("platform") == "macos"
+                and changed.get("mode") == mode,
+                f"gateway rejected macOS traffic mode {mode}")
+        expected = self.current_gateway_bundle()
+        bundle, status = self.wait_for_bundle(expected["policy_version"], expected["bundle_version"])
+        self.validate_macos_routing_bundle(mode, exclusion_stage, bundle)
+        self.phase_changes.append({
+            "phase": "macos-routing-" + mode + ("-" + exclusion_stage if exclusion_stage else ""),
+            "policy_version": bundle["policy_version"],
+            "bundle_version": bundle["bundle_version"],
+        })
+        return bundle, status
+
+    def validate_macos_routing_bundle(self, mode, exclusion_stage, bundle):
+        require((bundle.get("traffic_modes") or {}) == {"macos": mode},
+                f"macOS {mode}: wrong signed traffic_modes")
+        expected_exclusions = {}
+        if mode == "all_plus_exclusions":
+            stage = exclusion_stage or "initial"
+            if stage == "initial":
+                expected_exclusions = {"macos": [
+                    {"type": "host", "value": "excluded-ai.test"},
+                    {"type": "path", "value": "/internal"},
+                    {"type": "contains", "value": "direct-token"},
+                    {"type": "regex", "value": r"^https://secure\.[^/]+/private"},
+                ] + self.MACOS_OPERATOR_SAFETY_EXCLUSIONS}
+            elif stage == "replacement":
+                expected_exclusions = {"macos": [
+                    {"type": "path", "value": "/replacement"},
+                ] + self.MACOS_OPERATOR_SAFETY_EXCLUSIONS}
+            elif stage == "removed":
+                expected_exclusions = {"macos": self.MACOS_OPERATOR_SAFETY_EXCLUSIONS}
+            else:
+                raise SmokeFailure(f"unsupported macOS exclusion stage {stage}")
+        require((bundle.get("traffic_exclusions") or {}) == expected_exclusions,
+                f"macOS {mode}/{exclusion_stage}: wrong signed traffic_exclusions")
+        proof = bundle.get("evidence_proof") or {}
+        require(proof.get("version") == "1" and proof.get("key_id") and proof.get("signature"),
+                f"macOS {mode}/{exclusion_stage}: signed evidence proof is missing")
 
     def wait_for_bundle(self, policy_version, bundle_version):
         deadline = time.monotonic() + self.args.policy_timeout
@@ -397,7 +503,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             require(entry.get("quota_reason") == expected_reason,
                     f"{case['id']}: token-budget request amount is not exact")
 
-        require(event.get("usage_schema_version") == 2 and event.get("source") == "linux",
+        require(event.get("usage_schema_version") == 2 and event.get("source") == self.args.platform,
                 f"{case['id']}: gateway schema/source is wrong")
         require(event.get("version") == self.args.expected_version and event.get("device_id") == self.device_id,
                 f"{case['id']}: gateway client identity is wrong")
@@ -473,7 +579,67 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 "rejected token-budget request mutated daily usage")
         self.quota_state_verified = True
 
-    def exercise_routing(self, phase, mode, bundle):
+    def native_macos_route_probe(self, phase, url, marker, expected_proxy_delta):
+        """Execute one route through URLSession/CFNetwork's system PAC path."""
+        require(self.args.platform == "macos" and self.native_url_client,
+                "native macOS route probe was requested on the wrong platform")
+        before_status = self.dashboard_json("/api/status")
+        before_direct = (before_status.get("stats") or {}).get("direct", 0)
+        before_hits = line_count(self.args.upstream_hits)
+        before_ids = self.recent_request_ids()
+        probe_url = url.rstrip("/") + "/" + marker
+        native_env = os.environ.copy()
+        for name in (
+            "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy",
+            "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy",
+            "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
+        ):
+            native_env.pop(name, None)
+        with tempfile.NamedTemporaryFile(prefix="wcf-nscurl-", delete=False) as output:
+            output_path = output.name
+        try:
+            completed = subprocess.run(
+                [self.native_url_client, "--max-time", "10", "--user-agent",
+                 "wcf-macos-native-routing-smoke/1", "--output", output_path, probe_url],
+                check=False, capture_output=True, text=True, timeout=15, env=native_env,
+            )
+            require(completed.returncode == 0,
+                    f"{phase}/{marker}: native CFNetwork route failed: "
+                    f"{completed.stderr.strip() or completed.stdout.strip()}")
+            with open(output_path, "rb") as stream:
+                body = stream.read()
+            require(b"WCF Linux browser upstream OK" in body,
+                    f"{phase}/{marker}: native CFNetwork route returned the wrong body")
+        finally:
+            pathlib.Path(output_path).unlink(missing_ok=True)
+        after_hits = line_count(self.args.upstream_hits)
+        require(after_hits - before_hits == 1,
+                f"{phase}/{marker}: upstream did not receive exactly one request")
+        deadline = time.monotonic() + 3
+        after_direct = before_direct
+        while time.monotonic() < deadline:
+            after_direct = (self.dashboard_json("/api/status").get("stats") or {}).get("direct", 0)
+            if after_direct - before_direct == expected_proxy_delta:
+                break
+            time.sleep(0.05)
+        require(after_direct - before_direct == expected_proxy_delta,
+                f"{phase}/{marker}: proxy traversal delta {after_direct - before_direct}, "
+                f"expected {expected_proxy_delta}")
+        require(self.recent_request_ids() == before_ids,
+                f"{phase}/{marker}: unrelated traffic leaked into local AI Activity")
+        return {
+            "actual_proxy_direct_delta": after_direct - before_direct,
+            "upstream_hit_delta": after_hits - before_hits,
+            "unrelated_activity_suppressed": True,
+        }
+
+    def exercise_routing(self, phase, mode, bundle, native_system_routing=None):
+        if native_system_routing is None:
+            native_system_routing = self.args.platform == "macos"
+        require(
+            self.args.platform == "macos" or not native_system_routing,
+            f"{phase}: native routing is only supported by the macOS qualification",
+        )
         pac = self.pac()
         proxy_addr = urllib.parse.urlparse(self.args.expected_proxy).netloc
         excluded_host = urllib.parse.urlparse(self.args.excluded_url).hostname
@@ -499,6 +665,10 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 f"{phase}: trailing-dot Claude host bypassed the executed PAC")
 
         def route_probe(url, opener, marker, expected_proxy_delta):
+            if self.args.platform == "macos" and native_system_routing:
+                return self.native_macos_route_probe(
+                    phase, url, marker, expected_proxy_delta,
+                )
             before_status = self.dashboard_json("/api/status")
             before_direct = (before_status.get("stats") or {}).get("direct", 0)
             before_hits = line_count(self.args.upstream_hits)
@@ -508,7 +678,8 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 headers={"User-Agent": "wcf-linux-routing-mode-smoke/1"},
             )
             with opener.open(request, timeout=10) as response:
-                require(response.status == 200, f"{phase}/{marker}: route returned HTTP {response.status}")
+                require(response.status == 200,
+                        f"{phase}/{marker}: route returned HTTP {response.status}")
                 response.read()
             after_hits = line_count(self.args.upstream_hits)
             require(after_hits - before_hits == 1,
@@ -558,6 +729,10 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             "traffic_mode": mode,
             "pac_decision": unlisted_decision,
             "pac_javascript_executed": True,
+            "native_system_routing_verified": bool(native_system_routing),
+            "routing_qualification": (
+                "native_system" if native_system_routing else "isolated_pac_and_explicit_transport"
+            ),
             "trailing_dot_ai_decision": fqdn_decision,
             "pac_full_coverage": full_coverage,
             "actual_proxy_direct_delta": unlisted["actual_proxy_direct_delta"],
@@ -582,19 +757,196 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             "bundle_version": bundle.get("bundle_version"),
         })
 
+    def verify_macos_exclusion_lifecycle(self):
+        proxy_addr = urllib.parse.urlparse(self.args.expected_proxy).netloc
+        proxied = "PROXY " + proxy_addr
+        initial = self.pac()
+        initial_cases = {
+            "https://excluded-ai.test/ordinary": "DIRECT",
+            "https://unlisted-ai.test/internal/resource": "DIRECT",
+            "https://unlisted-ai.test/path/direct-token/value": "DIRECT",
+            "https://secure.example.test/private/report": "DIRECT",
+            "https://unlisted-ai.test/ordinary": proxied,
+            "https://api.openai.com/v1/models": "DIRECT",
+            "https://chatgpt.com/": "DIRECT",
+        }
+        for url, expected in initial_cases.items():
+            require(self.pac_decision(initial, url) == expected,
+                    f"macOS initial exclusion PAC returned the wrong decision for {url}")
+
+        replacement_bundle, _ = self.set_macos_routing("all_plus_exclusions", "replacement")
+        replacement = self.pac()
+        replacement_cases = {
+            "https://excluded-ai.test/ordinary": proxied,
+            "https://unlisted-ai.test/internal/resource": proxied,
+            "https://unlisted-ai.test/path/direct-token/value": proxied,
+            "https://secure.example.test/private/report": proxied,
+            "https://unlisted-ai.test/replacement/value": "DIRECT",
+            "https://api.openai.com/v1/models": "DIRECT",
+            "https://chatgpt.com/": "DIRECT",
+        }
+        for url, expected in replacement_cases.items():
+            require(self.pac_decision(replacement, url) == expected,
+                    f"macOS replacement exclusion PAC returned the wrong decision for {url}")
+        replacement_native = self.native_macos_route_probe(
+            "macos-routing-exclusion-replacement", self.args.unlisted_url,
+            "replacement/native", 0,
+        )
+
+        removed_bundle, _ = self.set_macos_routing("all_plus_exclusions", "removed")
+        removed = self.pac()
+        for url in replacement_cases:
+            expected = "DIRECT" if urllib.parse.urlparse(url).hostname in {
+                "api.openai.com", "chatgpt.com"
+            } else proxied
+            require(self.pac_decision(removed, url) == expected,
+                    f"macOS removed exclusion returned the wrong decision for {url}")
+        removed_native = self.native_macos_route_probe(
+            "macos-routing-exclusion-removed", self.args.unlisted_url,
+            "replacement/native", 1,
+        )
+        self.routing_results.append({
+            "id": "macos-routing-exclusion-lifecycle",
+            "phase": "macos-routing-exclusion-lifecycle",
+            "traffic_mode": "all_plus_exclusions",
+            "initial_types_executed": ["host", "path", "contains", "regex"],
+            "replacement_executed": True,
+            "removal_executed": True,
+            "operator_safety_exclusions_verified": True,
+            "native_system_routing_verified": True,
+            "replacement_native_proxy_direct_delta": replacement_native["actual_proxy_direct_delta"],
+            "removed_native_proxy_direct_delta": removed_native["actual_proxy_direct_delta"],
+            "pac_javascript_executed": True,
+            "policy_version": removed_bundle.get("policy_version"),
+            "bundle_version": removed_bundle.get("bundle_version"),
+            "replacement_bundle_version": replacement_bundle.get("bundle_version"),
+            "unrelated_activity_suppressed": True,
+        })
+
+    def run_isolated_macos_broad(self):
+        require(self.args.platform == "macos", "isolated broad routing is macOS-only")
+        status = self.dashboard_json("/api/status")
+        require(
+            not status.get("system_proxy_set")
+            and not status.get("tls_trusted")
+            and status.get("routing_state") == "inactive",
+            "isolated broad-mode qualification requires native routing and trust disabled",
+        )
+        self.set_phase("monitor")
+        try:
+            for mode in ("ai_only", "all"):
+                bundle, _ = self.set_macos_routing(mode)
+                self.exercise_routing(
+                    "macos-routing-" + mode.replace("_", "-"),
+                    mode,
+                    bundle,
+                    native_system_routing=False,
+                )
+        finally:
+            self.set_macos_routing("all_plus_exclusions", "initial")
+        self.require_operator_safe_pac()
+        status = self.dashboard_json("/api/status")
+        require(
+            not status.get("system_proxy_set")
+            and not status.get("tls_trusted")
+            and status.get("routing_state") == "inactive",
+            "isolated broad-mode qualification unexpectedly activated native routing",
+        )
+        return {
+            "ok": True,
+            "qualification_contract": "macos_isolated_routing_modes_v1",
+            "app_id_matches_expected": self.app_id == "smoke-new-app",
+            "tenant_id": self.tenant_id,
+            "device_id": self.device_id,
+            "routing_case_count": len(self.routing_results),
+            "case_count": len(self.routing_results),
+            "pac_javascript_executed": all(
+                item["pac_javascript_executed"] for item in self.routing_results
+            ),
+            "native_system_routing_verified": False,
+            "native_system_routing_modes_verified": [],
+            "isolated_pac_modes_verified": ["ai_only", "all"],
+            "native_broad_mode_activation_verified": False,
+            "operator_safety_mode_restored": True,
+            "phase_changes": self.phase_changes,
+            "results": [],
+            "routing_results": self.routing_results,
+        }
+
+    def run_native_macos_safe(self):
+        require(self.args.platform == "macos", "native safe routing is macOS-only")
+        status = self.dashboard_json("/api/status")
+        require(
+            status.get("system_proxy_set")
+            and status.get("tls_trusted")
+            and status.get("routing_state") == "ready",
+            "native safe routing qualification requires active native routing and trust",
+        )
+        bundle, _ = self.set_macos_routing("all_plus_exclusions", "initial")
+        self.require_operator_safe_pac()
+        self.exercise_routing(
+            "macos-routing-all-plus-exclusions",
+            "all_plus_exclusions",
+            bundle,
+            native_system_routing=True,
+        )
+        self.verify_macos_exclusion_lifecycle()
+        self.set_macos_routing("all_plus_exclusions", "initial")
+        self.require_operator_safe_pac()
+        return {
+            "ok": True,
+            "qualification_contract": "macos_native_safe_routing_v1",
+            "app_id_matches_expected": self.app_id == "smoke-new-app",
+            "tenant_id": self.tenant_id,
+            "device_id": self.device_id,
+            "routing_case_count": len(self.routing_results),
+            "case_count": len(self.routing_results),
+            "pac_javascript_executed": all(
+                item["pac_javascript_executed"] for item in self.routing_results
+            ),
+            "native_system_routing_verified": all(
+                item.get("native_system_routing_verified") for item in self.routing_results
+            ),
+            "native_system_routing_modes_verified": ["all_plus_exclusions"],
+            "isolated_pac_modes_verified": [],
+            "native_broad_mode_activation_verified": False,
+            "operator_safety_families_direct": True,
+            "phase_changes": self.phase_changes,
+            "results": [],
+            "routing_results": self.routing_results,
+        }
+
     def run(self):
+        if self.args.macos_native_safe_only:
+            return self.run_native_macos_safe()
+        if self.args.macos_isolated_broad_only:
+            return self.run_isolated_macos_broad()
         proxies = urllib.request.getproxies()
-        require(proxies.get("https") == self.args.expected_proxy, "Python did not inherit the owned HTTPS proxy")
-        for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
-            require(os.environ.get(name) == self.args.expected_proxy, f"missing exact owned environment value {name}")
-        for name in ("NO_PROXY", "no_proxy"):
-            value = os.environ.get(name, "")
-            require("127.0.0.1" in value and "localhost" in value, f"{name} does not bypass loopback")
+        if self.args.platform == "linux":
+            require(proxies.get("https") == self.args.expected_proxy, "Python did not inherit the owned HTTPS proxy")
+            for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+                require(os.environ.get(name) == self.args.expected_proxy, f"missing exact owned environment value {name}")
+            for name in ("NO_PROXY", "no_proxy"):
+                value = os.environ.get(name, "")
+                require("127.0.0.1" in value and "localhost" in value, f"{name} does not bypass loopback")
         require(pathlib.Path(os.environ.get("NODE_EXTRA_CA_CERTS", "")).is_file(),
                 "NODE_EXTRA_CA_CERTS does not identify the WCF CA")
-        aggregate = pathlib.Path(os.environ.get("SSL_CERT_FILE", ""))
-        require(aggregate.is_file(), "SSL_CERT_FILE does not identify the aggregate CA bundle")
-        ssl.create_default_context().load_verify_locations(cafile=str(aggregate))
+        if self.args.platform == "linux":
+            aggregate = pathlib.Path(os.environ.get("SSL_CERT_FILE", ""))
+            require(aggregate.is_file(), "SSL_CERT_FILE does not identify the aggregate CA bundle")
+            ssl.create_default_context().load_verify_locations(cafile=str(aggregate))
+        else:
+            require(pathlib.Path(os.environ["NODE_EXTRA_CA_CERTS"]) == pathlib.Path(self.args.ca_cert),
+                    "macOS launchd CA identity differs from the explicit test root")
+            for name in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"):
+                require(not os.environ.get(name), f"macOS must not replace public roots through {name}")
+            status = self.dashboard_json("/api/status")
+            require(
+                not status.get("system_proxy_set")
+                and not status.get("tls_trusted")
+                and status.get("routing_state") == "inactive",
+                "macOS policy/role phases require native routing disabled",
+            )
 
         bundle, _ = self.set_phase("role-model-block")
         self.exercise_role({
@@ -664,21 +1016,46 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         }, bundle)
         self.verify_quota_state()
 
-        for phase, mode in (
-            ("routing-ai-only", "ai_only"),
-            ("routing-all", "all"),
-            ("routing-all-plus-exclusions", "all_plus_exclusions"),
-        ):
-            bundle, _ = self.set_phase(phase)
-            self.exercise_routing(phase, mode, bundle)
+        if self.args.platform == "linux":
+            for phase, mode in (
+                ("routing-ai-only", "ai_only"),
+                ("routing-all", "all"),
+                ("routing-all-plus-exclusions", "all_plus_exclusions"),
+            ):
+                bundle, _ = self.set_phase(phase)
+                self.exercise_routing(phase, mode, bundle)
+        else:
+            status = self.dashboard_json("/api/status")
+            require(
+                not status.get("system_proxy_set")
+                and not status.get("tls_trusted")
+                and status.get("routing_state") == "inactive",
+                "macOS role and broad-mode phases require native routing disabled",
+            )
+            # Return application/role state to neutral while routing is off,
+            # then qualify broad modes with deterministic PAC execution and
+            # explicit loopback transport rather than host PAC activation.
+            self.set_phase("monitor")
+            try:
+                for mode in ("ai_only", "all"):
+                    bundle, _ = self.set_macos_routing(mode)
+                    self.exercise_routing(
+                        "macos-routing-" + mode.replace("_", "-"),
+                        mode,
+                        bundle,
+                        native_system_routing=False,
+                    )
+            finally:
+                self.set_macos_routing("all_plus_exclusions", "initial")
+            self.require_operator_safe_pac()
 
         role_telemetry_omissions = sum(
             1 for item in self.results if item["role_identity_telemetry_omitted"]
         )
         return {
             "ok": True,
-            "qualification_contract": "linux_desktop_role_routing_phases_v1",
-            "app_id": self.app_id,
+            "qualification_contract": f"{self.args.platform}_desktop_role_routing_phases_v1",
+            "app_id_matches_expected": self.app_id == "smoke-new-app",
             "tenant_id": self.tenant_id,
             "device_id": self.device_id,
             "role_phases": self.ROLE_PHASES,
@@ -695,6 +1072,12 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             "pac_javascript_executed": all(
                 item["pac_javascript_executed"] for item in self.routing_results
             ),
+            "native_system_routing_verified": self.args.platform != "macos",
+            "native_system_routing_modes_verified": [],
+            "isolated_pac_modes_verified": (
+                ["ai_only", "all"] if self.args.platform == "macos" else []
+            ),
+            "native_broad_mode_activation_verified": False,
             "role_identity_telemetry_omission_count": role_telemetry_omissions,
             "role_identity_telemetry_limitation": (
                 "usage_schema_v2 projects only application-policy and structured managed/custom outcomes; "
@@ -707,9 +1090,26 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         }
 
     def reset_monitor(self):
+        platform = getattr(getattr(self, "args", None), "platform", "linux")
+        if platform == "macos":
+            exclusion = urllib.request.Request(
+                self.args.gateway_url + "/control/traffic-exclusions?platform=macos&stage=initial",
+                data=b"", method="POST",
+            )
+            self.direct_json(exclusion.full_url, exclusion)
+            mode = urllib.request.Request(
+                self.args.gateway_url + "/control/traffic-mode?platform=macos&mode=default",
+                data=b"", method="POST",
+            )
+            self.direct_json(mode.full_url, mode)
         bundle, _ = self.set_phase("monitor")
         require(bundle.get("policy_version") == "pv_release_smoke_v1", "monitor reset restored the wrong policy")
         self.reset_verified = True
+        if platform == "macos":
+            # Finish in the fixture-only operator-safe posture. Leaving the
+            # machine-wide PAC on the normal ai_only default would route this
+            # QA operator's own OpenAI session during later smoke phases.
+            self.set_macos_routing("all_plus_exclusions", "initial")
 
 
 def run_self_test():
@@ -787,9 +1187,36 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--policy-timeout", type=float, default=35.0)
     parser.add_argument("--pac-runtime", default="node")
+    parser.add_argument("--native-url-client", default="/usr/bin/nscurl")
+    parser.add_argument("--platform", choices=("linux", "macos"), default="linux")
+    parser.add_argument("--ca-cert", default="")
+    parser.add_argument("--macos-isolated-broad-only", action="store_true")
+    parser.add_argument("--macos-native-safe-only", action="store_true")
     args = parser.parse_args()
 
-    output = {"ok": False, "qualification_contract": "linux_desktop_role_routing_phases_v1",
+    if args.platform == "macos":
+        require(args.ca_cert and pathlib.Path(args.ca_cert).is_file(),
+                "macOS qualification requires --ca-cert")
+    require(
+        not (args.macos_isolated_broad_only or args.macos_native_safe_only)
+        or args.platform == "macos",
+        "macOS routing-only modes require --platform macos",
+    )
+    require(
+        not (args.macos_isolated_broad_only and args.macos_native_safe_only),
+        "choose only one macOS routing-only mode",
+    )
+
+    contract = (
+        "macos_native_safe_routing_v1"
+        if args.macos_native_safe_only
+        else (
+            "macos_isolated_routing_modes_v1"
+            if args.macos_isolated_broad_only
+            else f"{args.platform}_desktop_role_routing_phases_v1"
+        )
+    )
+    output = {"ok": False, "qualification_contract": contract,
               "results": [], "routing_results": []}
     driver = None
     failure = None
@@ -806,7 +1233,11 @@ def main():
     finally:
         if driver is not None:
             try:
-                driver.reset_monitor()
+                if args.macos_native_safe_only:
+                    driver.set_macos_routing("all_plus_exclusions", "initial")
+                    driver.require_operator_safe_pac()
+                else:
+                    driver.reset_monitor()
                 output["reset_verified"] = True
                 output["phase_changes"] = driver.phase_changes
                 output["phase_change_count"] = len(driver.phase_changes)
