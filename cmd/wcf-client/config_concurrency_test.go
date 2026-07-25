@@ -80,8 +80,8 @@ func TestConfigConcurrentHandlersUpdatesAndSaves(t *testing.T) {
 					errCh <- fmt.Errorf("decode status: %w", err)
 					return
 				}
-				if epochSuffix(status.TenantURL) != epochSuffix(status.AppID) {
-					errCh <- fmt.Errorf("mixed status response: tenant=%q app=%q", status.TenantURL, status.AppID)
+				if strings.Contains(recorder.Body.String(), `"app_id"`) || strings.Contains(recorder.Body.String(), `app-`) {
+					errCh <- fmt.Errorf("status response exposed the enrollment App ID: %s", recorder.Body.String())
 					return
 				}
 			}
@@ -127,6 +127,48 @@ func epochSuffix(value string) int {
 		return -1
 	}
 	return epoch
+}
+
+func TestManagedProvisioningDefaultsRequireCompleteEnrollmentTuple(t *testing.T) {
+	tests := []struct {
+		name      string
+		tenantURL string
+		appID     string
+	}{
+		{name: "tenant only", tenantURL: "https://managed.example"},
+		{name: "app only", appID: "managed-app"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := &Config{}
+			cfg.ApplyManagedProvisioningDefaults(test.tenantURL, test.appID, true)
+			snapshot := cfg.Snapshot()
+			if snapshot.TenantURL != "" || snapshot.AppID != "" {
+				t.Fatalf("partial managed enrollment tuple was applied: %+v", snapshot)
+			}
+			if !snapshot.UpdateCheckDisabled {
+				t.Fatal("independent managed update opt-out was not applied")
+			}
+		})
+	}
+}
+
+func TestManagedProvisioningDefaultsPreserveExplicitNonOrgMode(t *testing.T) {
+	for _, mode := range []string{"guest", "selfserve"} {
+		t.Run(mode, func(t *testing.T) {
+			cfg := &Config{Mode: mode}
+			cfg.ApplyManagedProvisioningDefaults(
+				"https://managed.example", "managed-app", true,
+			)
+			snapshot := cfg.Snapshot()
+			if snapshot.Mode != mode || snapshot.TenantURL != "" || snapshot.AppID != "" {
+				t.Fatalf("managed org defaults changed explicit %s intent: %+v", mode, snapshot)
+			}
+			if !snapshot.UpdateCheckDisabled {
+				t.Fatal("independent managed update opt-out was not applied")
+			}
+		})
+	}
 }
 
 // Keep direct access to Config's JSON fields inside config.go. The exported

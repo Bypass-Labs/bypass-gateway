@@ -1216,7 +1216,7 @@ expected_enrollment_attempts = int(sys.argv[5])
 results = traffic.get("results", [])
 events = gateway.get("usage_events", [])
 assert traffic.get("ok") is True
-assert len(results) == len(corpus) + 8
+assert len(results) == 2 * len(corpus) + 19
 assert len(events) == len(results), (len(events), len(results))
 attempts = gateway.get("scenarios", {}).get("smoke-new-app", {}).get("attempts", 0)
 assert attempts == expected_enrollment_attempts, (attempts, expected_enrollment_attempts)
@@ -2598,14 +2598,14 @@ assert preflight.get("ok") is True and package.get("ok") is True
 assert preflight.get("archive_sha256") == package.get("archive_sha256")
 assert package.get("name") == "webcook Sensor" and package.get("version") == expected_version
 assert summary.get("ok") is True
-assert summary.get("qualification_contract") == "linux_extension_parity_v1"
+assert summary.get("qualification_contract") == "extension_full_rule_parity_v2"
 assert summary.get("application_policy_phases") == [
     "monitor", "denylist", "allowlist", "rule-controls",
 ]
 for field in ("telemetry_verified", "evidence_proof_verified", "refresh_verified", "cleanup_verified"):
     assert summary.get(field) is True, field
-assert summary.get("profile_count") == 2 and summary.get("case_count") == 118
-assert summary.get("extension_usage_events") == 48 and summary.get("sensor_events") == 258
+assert summary.get("profile_count") == 2 and summary.get("case_count") == 242
+assert summary.get("extension_usage_events") == 170 and summary.get("sensor_events") == 384
 profiles = summary.get("profiles") or []
 assert [item.get("profile") for item in profiles] == [1, 2]
 assert all(item.get("cases") == 59 and item.get("restart_ok") is True for item in profiles)

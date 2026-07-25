@@ -22,10 +22,14 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
+	"github.com/andybalholm/brotli"
 	"github.com/google/uuid"
+	"github.com/klauspost/compress/zstd"
 )
 
 // Known AI API hostnames whose traffic should be routed through the gateway.
@@ -67,6 +71,14 @@ var aiProviders = map[string]string{
 	"chatgpt.com":                       "ChatGPT",
 	"claude.ai":                         "Claude",
 	"bridge.claudeusercontent.com":      "Claude",
+}
+
+// opaqueCONNECTDomains use TLS for a protocol or trust model that is not
+// compatible with local HTTP interception. They still traverse WCF and are
+// retained as successful CONNECT metadata in full-capture modes.
+var opaqueCONNECTDomains = []string{
+	"ls.apple.com",
+	"mtalk.google.com",
 }
 
 // pacScript builds the default selective proxy auto-config (PAC). Organization
@@ -264,6 +276,7 @@ type Proxy struct {
 	reqLog       RequestLog
 	providers    ProviderTracker
 	timeline     HourlyTimeline
+	activity     HourlyTimeline
 	started      time.Time
 	enforcer     atomic.Pointer[PolicyEnforcer] // nil when not in org mode; published/read concurrently
 	update       atomic.Pointer[UpdateInfo]     // latest update-check result; nil until first check
@@ -271,6 +284,16 @@ type Proxy struct {
 
 // Enforcer returns the active policy enforcer, or nil. Safe for concurrent use.
 func (p *Proxy) Enforcer() *PolicyEnforcer { return p.enforcer.Load() }
+
+func (p *Proxy) systemProxyPolicy() systemProxyPolicy {
+	if enforcer := p.Enforcer(); enforcer != nil {
+		return enforcer.SystemProxyPolicy()
+	}
+	if p.cfg.IsGuest() {
+		return systemProxyPolicy{TrafficMode: "all"}
+	}
+	return systemProxyPolicy{TrafficMode: "ai_only"}
+}
 
 // SetEnforcer publishes the policy enforcer for concurrent readers and stops
 // any previously active sync loop.
@@ -381,6 +404,9 @@ func (p *Proxy) InfrastructureDomains() []string {
 func (p *Proxy) trafficMode() string {
 	if enforcer := p.enforcer.Load(); enforcer != nil {
 		return enforcer.TrafficMode()
+	}
+	if p.cfg.IsGuest() {
+		return "all"
 	}
 	return "ai_only"
 }
@@ -493,6 +519,9 @@ type ProxyStats struct {
 	Direct  atomic.Int64
 	Blocked atomic.Int64
 	Errors  atomic.Int64
+	// Recorded counts completed entries retained by the effective local
+	// capture scope.
+	Recorded atomic.Int64
 	// AIRequests counts completed requests for recognized providers or
 	// tenant-managed applications. The transport counters above also include
 	// policy-scope traffic, so they cannot be presented as AI activity.
@@ -505,6 +534,7 @@ type ProxySnapshot struct {
 	Direct     int64 `json:"direct"`
 	Blocked    int64 `json:"blocked"`
 	Errors     int64 `json:"errors"`
+	Recorded   int64 `json:"recorded_requests"`
 	AIRequests int64 `json:"ai_requests"`
 }
 
@@ -514,6 +544,7 @@ func (s *ProxyStats) Snapshot() ProxySnapshot {
 		Direct:     s.Direct.Load(),
 		Blocked:    s.Blocked.Load(),
 		Errors:     s.Errors.Load(),
+		Recorded:   s.Recorded.Load(),
 		AIRequests: s.AIRequests.Load(),
 	}
 }
@@ -739,7 +770,7 @@ type TimelineBucket struct {
 	Count int64     `json:"count"`
 }
 
-// HourlyTimeline tracks AI request volume per hour for the last 24 hours.
+// HourlyTimeline tracks request volume per hour for the last 24 hours.
 type HourlyTimeline struct {
 	mu      sync.Mutex
 	buckets [24]int64
@@ -850,29 +881,42 @@ func (p *Proxy) Uptime() time.Duration { return time.Since(p.started) }
 // RecentRequests returns up to n most recent request log entries.
 func (p *Proxy) RecentRequests(n int) []RequestEntry { return p.reqLog.Recent(n) }
 
-// dashboardRequestRelevant keeps the local activity feed focused on AI and
-// managed applications. Unknown destinations are retained only when WebCook
-// blocks them, because that policy decision explains a user-visible failure.
-func dashboardRequestRelevant(entry RequestEntry) bool {
+// usageReportRelevant prevents broad local capture scopes from turning
+// unrelated traffic into organization usage telemetry.
+func usageReportRelevant(entry RequestEntry) bool {
 	return strings.TrimSpace(entry.Provider) != "" ||
 		strings.TrimSpace(entry.ApplicationID) != "" ||
 		entry.Action == "blocked"
 }
 
-func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
-	if !dashboardRequestRelevant(entry) {
-		return
-	}
-	p.reqLog.Add(entry)
+// dashboardRequestRelevant follows the effective local capture scope. Guest
+// mode retains every routed web request. Organization mode retains exactly the
+// destinations selected by the signed administrator policy.
+func (p *Proxy) dashboardRequestRelevant(entry RequestEntry) bool {
+	return usageReportRelevant(entry) || p.isAIHost(entry.Host)
+}
+
+func (p *Proxy) recordCompletedDashboardActivity(entry RequestEntry) {
+	p.stats.Recorded.Add(1)
 	if strings.TrimSpace(entry.Provider) != "" {
 		p.stats.AIRequests.Add(1)
 	}
 }
 
+func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
+	if !p.dashboardRequestRelevant(entry) {
+		return
+	}
+	p.reqLog.Add(entry)
+	p.activity.Record()
+	p.recordCompletedDashboardActivity(entry)
+}
+
 func (p *Proxy) beginDashboardRequest(entry RequestEntry) string {
-	if !dashboardRequestRelevant(entry) {
+	if !p.dashboardRequestRelevant(entry) {
 		return ""
 	}
+	p.activity.Record()
 	return p.reqLog.Begin(entry)
 }
 
@@ -882,21 +926,32 @@ func (p *Proxy) completeDashboardRequest(handle string, entry RequestEntry) {
 		return
 	}
 	p.reqLog.Complete(handle, entry)
-	if strings.TrimSpace(entry.Provider) != "" {
-		p.stats.AIRequests.Add(1)
-	}
+	p.recordCompletedDashboardActivity(entry)
 }
 
 // ProviderBreakdown returns per-provider usage stats sorted by request count.
 func (p *Proxy) ProviderBreakdown() []ProviderEntry { return p.providers.Breakdown() }
 
-// TimelineBuckets returns 24 hourly buckets of AI request volume.
-func (p *Proxy) TimelineBuckets() []TimelineBucket { return p.timeline.Buckets() }
+// TimelineBuckets returns 24 hourly buckets of locally recorded activity.
+func (p *Proxy) TimelineBuckets() []TimelineBucket { return p.activity.Buckets() }
 
 // Start begins accepting connections. Blocks until the server is shut down.
 func (p *Proxy) Start() error {
 	slog.Info("proxy_listening", "addr", p.server.Addr)
 	err := p.server.ListenAndServe()
+	if err == http.ErrServerClosed {
+		return nil
+	}
+	return err
+}
+
+func (p *Proxy) prebind() (net.Listener, error) {
+	return net.Listen("tcp", p.server.Addr)
+}
+
+func (p *Proxy) serve(listener net.Listener) error {
+	slog.Info("proxy_listening", "addr", listener.Addr().String())
+	err := p.server.Serve(listener)
 	if err == http.ErrServerClosed {
 		return nil
 	}
@@ -950,7 +1005,7 @@ func usageReportProvider(entry RequestEntry) string {
 }
 
 func (p *Proxy) reportUsageAsync(e RequestEntry) {
-	if !dashboardRequestRelevant(e) {
+	if !usageReportRelevant(e) {
 		return
 	}
 	snap := p.cfg.Snapshot()
@@ -1311,9 +1366,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.handleHTTP(w, r)
 }
 
-// handleConnect handles HTTPS CONNECT tunnels. For AI hosts with TLS
-// inspection enabled, it terminates TLS and inspects the request content.
-// For all other hosts (or when TLS inspection is off), it tunnels opaquely.
+// handleConnect handles HTTPS CONNECT tunnels. Destinations in the effective
+// guest or administrator capture scope are inspected when TLS is available.
+// Everything outside that scope tunnels opaquely.
 func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
 	provider := p.providerForHost(host)
@@ -1321,7 +1376,6 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	if !inPolicyScope {
 		provider = ""
 	}
-	isAI := provider != ""
 	policyEvaluation := p.currentPolicyEvaluation(inPolicyScope)
 	applicationVerdict, policyVersion, bundleVersion := evaluateApplicationDecision(policyEvaluation, host)
 	if applicationVerdict != nil && applicationVerdict.Blocked {
@@ -1332,15 +1386,18 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	// AI model and content policy cannot be evaluated inside an opaque TLS
 	// tunnel. Fail closed when inspection material is unavailable instead of
 	// silently bypassing those controls.
-	if isAI && p.ca == nil && p.cfg.IsOrg() {
+	if inPolicyScope && p.ca == nil && p.cfg.IsOrg() {
 		p.blockUnavailableInspection(
 			w, r, host, provider, applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
 		)
 		return
 	}
 
-	// Try TLS interception for AI hosts when CA is available.
-	if isAI && p.ca != nil {
+	// A recognized provider controls AI metrics, not capture eligibility.
+	// Broad guest/admin scope also includes non-HTTP TLS and pinned system
+	// services; tunnel those opaquely so full capture does not break them or
+	// manufacture a 502 while still retaining CONNECT metadata.
+	if inPolicyScope && p.ca != nil && connectSupportsHTTPInspection(r.Host, host, provider) {
 		p.handleConnectMITM(w, r, host, provider)
 		return
 	}
@@ -1349,6 +1406,20 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	p.handleConnectTunnel(
 		w, r, host, provider, applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
 	)
+}
+
+func connectSupportsHTTPInspection(authority, rawHost, provider string) bool {
+	host := strings.TrimSuffix(strings.ToLower(strings.Trim(strings.TrimSpace(rawHost), "[]")), ".")
+	for _, domain := range opaqueCONNECTDomains {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return false
+		}
+	}
+	if provider != "" {
+		return true
+	}
+	_, port, err := net.SplitHostPort(authority)
+	return err != nil || port == "" || port == "443"
 }
 
 // currentApplicationDecision always reads the currently published enforcer.
@@ -1518,7 +1589,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 	for {
 		req, err := http.ReadRequest(br)
 		if err != nil {
-			if !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
+			if !expectedMITMRequestStreamEnd(err) {
 				slog.Debug("mitm_request_read_failed", "host", host, "err", err)
 				p.recordMITMTransportError(host, provider, "TLS interception received an invalid HTTP request")
 			}
@@ -1534,6 +1605,33 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			p.blockMITMDestinationPolicy(tlsConn, req, host, provider, applicationVerdict)
 			return
 		}
+		enforcedWebSocket, webSocketErr := p.prepareEnforcedWebSocketUpgrade(req, true, policyEvaluation)
+		if webSocketErr != nil {
+			entry := p.recordWebSocketHandshakeFailure(host, provider, req.Method, req.URL.Path, webSocketErr, policyEvaluation)
+			writeMITMError(tlsConn, entry.StatusCode, entry.Detection)
+			return
+		}
+		webSocketModelSelection, webSocketModelRequired := webSocketHandshakeModel(req)
+		if enforcedWebSocket && webSocketModelSelection.present && !webSocketModelSelection.valid {
+			failure := &webSocketHandshakeError{Status: http.StatusBadRequest, Reason: "Invalid or ambiguous WebSocket query model"}
+			entry := p.recordWebSocketHandshakeFailure(host, provider, req.Method, req.URL.Path, failure, policyEvaluation)
+			writeMITMError(tlsConn, entry.StatusCode, entry.Detection)
+			return
+		}
+		webSocketModel := webSocketModelSelection.value
+		var webSocketHandshakeProviderVerdict *BlockVerdict
+		if enforcedWebSocket && webSocketModelSelection.present {
+			webSocketHandshakeProviderVerdict = policyEvaluation.EvaluateProvider(host, provider, webSocketModel, req.URL.Path)
+			if webSocketHandshakeProviderVerdict != nil && webSocketHandshakeProviderVerdict.Blocked {
+				failure := &webSocketHandshakeError{
+					Status: http.StatusForbidden, Reason: webSocketHandshakeProviderVerdict.Reason,
+					Model: webSocketModel, Verdict: webSocketHandshakeProviderVerdict,
+				}
+				entry := p.recordWebSocketHandshakeFailure(host, provider, req.Method, req.URL.Path, failure, policyEvaluation)
+				writeMITMError(tlsConn, entry.StatusCode, entry.Detection)
+				return
+			}
+		}
 
 		// Always forward directly to the real upstream (visibility mode).
 		// Usage is reported to the gateway asynchronously after capture.
@@ -1544,9 +1642,16 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		// Capture request headers + body. Inspection is bounded independently
 		// from the smaller dashboard capture retained after the request.
 		reqHeaders := captureHeaders(req.Header)
+		if enforcedWebSocket {
+			reqHeaders = safeWebSocketActivityHeaders(reqHeaders)
+		}
 		reqHdrSize := headerSize(req.Header)
 		fullURL := "https://" + host + req.URL.RequestURI()
 		qp := parseQueryParams(req.URL.RequestURI())
+		if enforcedWebSocket {
+			fullURL = safeWebSocketActivityURL(req, "https", host)
+			qp = nil
+		}
 
 		var reqBodyStr, reqBodyFull, model string
 		var reqBodySize int64
@@ -1574,7 +1679,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				return
 			}
 			reqBodySize = int64(len(reqBytes))
-			reqBodyStr = capturedBodyString(reqBytes)
+			reqBodyStr = capturedBodyString(reqBytes, req.Header.Get("Content-Type"))
 			reqBodyFull = string(reqBytes) // full body for DLP — display uses the truncated copy
 			req.Body = io.NopCloser(bytes.NewReader(reqBytes))
 			req.ContentLength = int64(len(reqBytes))
@@ -1582,6 +1687,9 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			req.Header.Del("Transfer-Encoding")
 			req.Header.Del("Expect")
 			model = extractModel(reqBytes)
+		}
+		if enforcedWebSocket {
+			model = webSocketModel
 		}
 
 		// --- Enforcement: evaluate policies before forwarding ---
@@ -1596,7 +1704,10 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		if applicationVerdict != nil {
 			recordObservedPolicy(applicationVerdict, &localVerdict, &localDetection, &localMatchedRules)
 		}
-		if policyEvaluation != nil {
+		if webSocketHandshakeProviderVerdict != nil {
+			recordObservedPolicy(webSocketHandshakeProviderVerdict, &localVerdict, &localDetection, &localMatchedRules)
+		}
+		if policyEvaluation != nil && !enforcedWebSocket {
 			// Check provider block.
 			if v := policyEvaluation.EvaluateProvider(host, provider, model, req.URL.Path); v != nil {
 				if !v.Blocked {
@@ -1687,7 +1798,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		var quotaLease *roleQuotaLease
 		var activeQuota roleQuotaPolicy
 		quotaApplied := false
-		if policyEvaluation != nil && p.isRoleQuotaDestination(host) && isRoleQuotaRequest(req.Method, req.URL.Path, []byte(reqBodyFull)) {
+		if !enforcedWebSocket && policyEvaluation != nil && p.isRoleQuotaDestination(host) && isRoleQuotaRequest(req.Method, req.URL.Path, []byte(reqBodyFull)) {
 			activeQuota = policyEvaluation.EffectiveRoleQuota()
 			if activeQuota.active() {
 				quotaApplied = true
@@ -1817,6 +1928,113 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			remoteAddr = resp.TLS.ServerName
 		}
 
+		// A successful protocol switch hands ownership of the upstream
+		// connection to the response body. HTTP response copying is one-way and
+		// therefore cannot carry WebSocket frames sent by the client. Relay both
+		// directions until either peer closes, while retaining the request's
+		// bounded handshake evidence in Activity.
+		if responseSwitchesProtocol(resp) || (enforcedWebSocket && resp.StatusCode == http.StatusSwitchingProtocols) {
+			if enforcedWebSocket {
+				if err := validateWebSocketServerHandshake(resp, req); err != nil {
+					_ = resp.Body.Close()
+					_ = quotaLease.Complete(roleQuotaCharge{}, false)
+					p.stats.Blocked.Add(1)
+					entry := RequestEntry{
+						Timestamp: start, Host: host, Method: req.Method, Path: req.URL.Path,
+						Action: "blocked", Provider: provider, StatusCode: http.StatusBadGateway,
+						DurationMs: time.Since(start).Milliseconds(), TTFBMs: ttfbMs,
+						Verdict: "block", Detection: err.Error(), MatchedRules: matchedRules,
+						PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+						RequestID: requestID, Streaming: true, FullURL: fullURL, QueryParams: qp,
+						RequestHeaders: reqHeaders, HTTPVersion: resp.Proto, ReqHeaderSize: reqHdrSize,
+					}
+					applyApplicationEvidence(&entry, appEvidence)
+					p.completeDashboardRequest(logHandle, entry)
+					p.reportUsageAsync(entry)
+					writeMITMError(tlsConn, http.StatusBadGateway, "upstream WebSocket handshake rejected")
+					return
+				}
+				session := webSocketPolicySession{
+					proxy: p, host: host, provider: provider, path: req.URL.Path, fullURL: fullURL,
+					requestHeaders: reqHeaders, httpVersion: resp.Proto, remoteAddr: remoteAddr,
+					tlsVersion: tlsVer, tlsCipher: tlsCipher, model: webSocketModel, modelRequired: webSocketModelRequired,
+				}
+				relay := relayMITMEnforcedWebSocketResponse(tlsConn, br, resp, &session)
+				durationMs := time.Since(start).Milliseconds()
+				_ = quotaLease.Complete(roleQuotaCharge{}, false)
+				action := "direct"
+				if relay.Err != nil {
+					action = "error"
+					p.stats.Errors.Add(1)
+					p.providers.Track(host, provider, true)
+					if detection == "" {
+						detection = "WebSocket relay failed"
+					}
+					slog.Debug("mitm_websocket_policy_relay_failed", "host", host, "err", relay.Err)
+				} else {
+					p.stats.Direct.Add(1)
+					p.providers.Track(host, provider, false)
+				}
+				entry := RequestEntry{
+					Timestamp: start, Host: host, Method: req.Method, Path: req.URL.Path,
+					Action: action, Provider: provider, StatusCode: resp.StatusCode,
+					DurationMs: durationMs, TTFBMs: ttfbMs, BytesIn: relay.UpstreamToClient,
+					Verdict: verdict, Detection: detection, MatchedRules: matchedRules,
+					PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+					RequestID: requestID, Model: model, RequestBody: reqBodyStr,
+					Streaming: true, UserPrompt: pendingPrompt,
+					IsConversation: isConversationPath(req.URL.Path) && pendingPrompt != "",
+					FullURL:        fullURL, QueryParams: qp, RequestHeaders: reqHeaders, ResponseHeaders: respHeaders,
+					HTTPVersion: resp.Proto, RemoteAddr: remoteAddr, TLSVersion: tlsVer, TLSCipher: tlsCipher,
+					ReqHeaderSize: reqHdrSize, ReqBodySize: reqBodySize,
+					RespHeaderSize: respHdrSize, RespBodySize: relay.UpstreamToClient,
+				}
+				applyApplicationEvidence(&entry, appEvidence)
+				p.completeDashboardRequest(logHandle, entry)
+				p.timeline.Record()
+				p.reportUsageAsync(entry)
+				return
+			}
+			relay := relayProtocolSwitchResponse(tlsConn, br, resp)
+			durationMs := time.Since(start).Milliseconds()
+			_ = quotaLease.Complete(roleQuotaCharge{}, false)
+			action := "direct"
+			if relay.Err != nil {
+				action = "error"
+				p.stats.Errors.Add(1)
+				p.providers.Track(host, provider, true)
+				if detection == "" {
+					detection = "Protocol upgrade relay failed"
+				}
+				slog.Debug("mitm_protocol_switch_relay_failed", "host", host, "err", relay.Err)
+			} else {
+				p.stats.Direct.Add(1)
+				p.providers.Track(host, provider, false)
+			}
+			entry := RequestEntry{
+				Timestamp: start, Host: host, Method: req.Method, Path: req.URL.Path,
+				Action: action, Provider: provider, StatusCode: resp.StatusCode,
+				DurationMs: durationMs, TTFBMs: ttfbMs, BytesIn: relay.UpstreamToClient,
+				Verdict: verdict, Detection: detection, MatchedRules: matchedRules,
+				PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+				RequestID: requestID, Model: model, RequestBody: reqBodyStr,
+				Streaming: true, UserPrompt: pendingPrompt,
+				IsConversation: isConversationPath(req.URL.Path) && pendingPrompt != "",
+				FullURL:        fullURL, QueryParams: qp, RequestHeaders: reqHeaders, ResponseHeaders: respHeaders,
+				HTTPVersion: resp.Proto, RemoteAddr: remoteAddr, TLSVersion: tlsVer, TLSCipher: tlsCipher,
+				ReqHeaderSize: reqHdrSize, ReqBodySize: reqBodySize,
+				RespHeaderSize: respHdrSize, RespBodySize: relay.UpstreamToClient,
+			}
+			if quotaApplied {
+				entry.QuotaRole = activeQuota.Role
+			}
+			applyApplicationEvidence(&entry, appEvidence)
+			p.completeDashboardRequest(logHandle, entry)
+			p.timeline.Record()
+			p.reportUsageAsync(entry)
+			return
+		}
+
 		// Capture response body: tee into a buffer while writing to client.
 		ct := resp.Header.Get("Content-Type")
 		isSSE := strings.HasPrefix(ct, "text/event-stream")
@@ -1850,7 +2068,10 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		if isSSE {
 			respBodyStr = reassembleSSE(respBody)
 		} else {
-			respBodyStr = truncateStr(string(respBody), maxBodyCapture)
+			respBodyStr = capturedResponseBodyString(
+				respBody, resp.Header.Get("Content-Type"),
+				resp.Header.Get("Content-Encoding"), decodedComplete,
+			)
 		}
 
 		action := "direct"
@@ -2109,8 +2330,8 @@ func (p *Proxy) handleConnectTunnel(
 	go transfer(client, dest)
 }
 
-// handleHTTP handles plain HTTP (non-CONNECT) requests. For AI hosts,
-// it rewrites the destination and injects auth headers.
+// handleHTTP handles plain HTTP (non-CONNECT) requests in the effective guest
+// or administrator capture scope.
 func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
 	provider := p.providerForHost(host)
@@ -2129,6 +2350,42 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	enforcedWebSocket, webSocketErr := p.prepareEnforcedWebSocketUpgrade(r, inPolicyScope, policyEvaluation)
+	if webSocketErr != nil {
+		entry := p.recordWebSocketHandshakeFailure(host, provider, r.Method, r.URL.Path, webSocketErr, policyEvaluation)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-WCF-Blocked", "true")
+		w.WriteHeader(entry.StatusCode)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": entry.Detection, "type": "websocket_handshake_denied"})
+		return
+	}
+	webSocketModelSelection, webSocketModelRequired := webSocketHandshakeModel(r)
+	if enforcedWebSocket && webSocketModelSelection.present && !webSocketModelSelection.valid {
+		failure := &webSocketHandshakeError{Status: http.StatusBadRequest, Reason: "Invalid or ambiguous WebSocket query model"}
+		entry := p.recordWebSocketHandshakeFailure(host, provider, r.Method, r.URL.Path, failure, policyEvaluation)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-WCF-Blocked", "true")
+		w.WriteHeader(entry.StatusCode)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": entry.Detection, "type": "websocket_handshake_denied"})
+		return
+	}
+	webSocketModel := webSocketModelSelection.value
+	var webSocketHandshakeProviderVerdict *BlockVerdict
+	if enforcedWebSocket && webSocketModelSelection.present {
+		webSocketHandshakeProviderVerdict = policyEvaluation.EvaluateProvider(host, provider, webSocketModel, r.URL.Path)
+		if webSocketHandshakeProviderVerdict != nil && webSocketHandshakeProviderVerdict.Blocked {
+			failure := &webSocketHandshakeError{
+				Status: http.StatusForbidden, Reason: webSocketHandshakeProviderVerdict.Reason,
+				Model: webSocketModel, Verdict: webSocketHandshakeProviderVerdict,
+			}
+			entry := p.recordWebSocketHandshakeFailure(host, provider, r.Method, r.URL.Path, failure, policyEvaluation)
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("X-WCF-Blocked", "true")
+			w.WriteHeader(entry.StatusCode)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": failure.Reason, "type": "websocket_model_denied"})
+			return
+		}
+	}
 
 	// Always forward directly to the real upstream (visibility mode).
 	if r.URL.Host == "" {
@@ -2143,15 +2400,19 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		p.timeline.Record()
 	}
 
-	// Capture request headers + body for AI requests.
+	// Capture request headers and body for every destination selected by the
+	// effective guest or administrator scope.
 	var reqHeaders map[string]string
 	var reqHdrSize, reqBodySize int64
 	var reqBodyStr, reqBodyFull, model string
 	var qp map[string]string
 	fullURL := r.URL.String()
 
-	if isAI {
+	if inPolicyScope {
 		reqHeaders = captureHeaders(r.Header)
+		if enforcedWebSocket {
+			reqHeaders = safeWebSocketActivityHeaders(reqHeaders)
+		}
 		reqHdrSize = headerSize(r.Header)
 		qp = parseQueryParams(r.URL.RequestURI())
 		if r.Body != nil && r.Body != http.NoBody {
@@ -2169,7 +2430,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			reqBodySize = int64(len(reqBytes))
-			reqBodyStr = capturedBodyString(reqBytes)
+			reqBodyStr = capturedBodyString(reqBytes, r.Header.Get("Content-Type"))
 			reqBodyFull = string(reqBytes) // full body for DLP — display uses the truncated copy
 			r.Body = io.NopCloser(bytes.NewReader(reqBytes))
 			r.ContentLength = int64(len(reqBytes))
@@ -2178,6 +2439,11 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			r.Header.Del("Expect")
 			model = extractModel(reqBytes)
 		}
+	}
+	if enforcedWebSocket {
+		model = webSocketModel
+		fullURL = safeWebSocketActivityURL(r, "http", host)
+		qp = nil
 	}
 
 	// --- Enforcement: evaluate policies before forwarding ---
@@ -2192,7 +2458,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	if applicationVerdict != nil {
 		recordObservedPolicy(applicationVerdict, &localVerdict, &localDetection, &localMatchedRules)
 	}
-	if isAI && policyEvaluation != nil {
+	if webSocketHandshakeProviderVerdict != nil {
+		recordObservedPolicy(webSocketHandshakeProviderVerdict, &localVerdict, &localDetection, &localMatchedRules)
+	}
+	if inPolicyScope && policyEvaluation != nil && !enforcedWebSocket {
 		if v := policyEvaluation.EvaluateProvider(host, provider, model, r.URL.Path); v != nil {
 			if !v.Blocked {
 				recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
@@ -2270,7 +2539,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	var quotaLease *roleQuotaLease
 	var activeQuota roleQuotaPolicy
 	quotaApplied := false
-	if isAI && policyEvaluation != nil && p.isRoleQuotaDestination(host) && isRoleQuotaRequest(r.Method, r.URL.Path, []byte(reqBodyFull)) {
+	if !enforcedWebSocket && isAI && policyEvaluation != nil && p.isRoleQuotaDestination(host) && isRoleQuotaRequest(r.Method, r.URL.Path, []byte(reqBodyFull)) {
 		activeQuota = policyEvaluation.EffectiveRoleQuota()
 		if activeQuota.active() {
 			quotaApplied = true
@@ -2359,7 +2628,6 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "upstream error: "+err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer resp.Body.Close()
 	ttfbMs := time.Since(start).Milliseconds()
 
 	// Extract gateway verdict headers before forwarding (present when enforcement mode is active).
@@ -2391,10 +2659,132 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		requestID = normalizedUsageRequestID(requestID)
 	}
 
-	// Capture response headers + body for AI requests.
+	if responseSwitchesProtocol(resp) || (enforcedWebSocket && resp.StatusCode == http.StatusSwitchingProtocols) {
+		if enforcedWebSocket {
+			if err := validateWebSocketServerHandshake(resp, r); err != nil {
+				_ = resp.Body.Close()
+				_ = quotaLease.Complete(roleQuotaCharge{}, false)
+				p.stats.Blocked.Add(1)
+				entry := RequestEntry{
+					Timestamp: start, Host: host, Method: r.Method, Path: r.URL.Path,
+					Action: "blocked", Provider: provider, StatusCode: http.StatusBadGateway,
+					DurationMs: time.Since(start).Milliseconds(), TTFBMs: ttfbMs,
+					Verdict: "block", Detection: err.Error(), MatchedRules: matchedRules,
+					PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+					RequestID: requestID, Streaming: true, FullURL: fullURL, QueryParams: qp,
+					RequestHeaders: reqHeaders, HTTPVersion: resp.Proto, ReqHeaderSize: reqHdrSize,
+				}
+				applyApplicationEvidence(&entry, appEvidence)
+				p.completeDashboardRequest(logHandle, entry)
+				if isAI {
+					p.reportUsageAsync(entry)
+				}
+				http.Error(w, "upstream WebSocket handshake rejected", http.StatusBadGateway)
+				return
+			}
+			respHeaders := captureHeaders(resp.Header)
+			respHdrSize := headerSize(resp.Header)
+			session := webSocketPolicySession{
+				proxy: p, host: host, provider: provider, path: r.URL.Path, fullURL: fullURL,
+				requestHeaders: reqHeaders, httpVersion: resp.Proto, model: webSocketModel, modelRequired: webSocketModelRequired,
+			}
+			if resp.TLS != nil {
+				session.tlsVersion = tlsVersionName(resp.TLS.Version)
+				session.tlsCipher = tls.CipherSuiteName(resp.TLS.CipherSuite)
+			}
+			relay := relayHTTPEnforcedWebSocketResponse(w, resp, &session)
+			durationMs := time.Since(start).Milliseconds()
+			_ = quotaLease.Complete(roleQuotaCharge{}, false)
+			action := "direct"
+			if relay.Err != nil {
+				action = "error"
+				p.stats.Errors.Add(1)
+				if isAI {
+					p.providers.MarkError(host, provider)
+				}
+				if detection == "" {
+					detection = "WebSocket relay failed"
+				}
+				slog.Debug("http_websocket_policy_relay_failed", "host", host, "err", relay.Err)
+			} else {
+				p.stats.Direct.Add(1)
+			}
+			entry := RequestEntry{
+				Timestamp: start, Host: host, Method: r.Method, Path: r.URL.Path,
+				Action: action, Provider: provider, StatusCode: resp.StatusCode,
+				DurationMs: durationMs, TTFBMs: ttfbMs, BytesIn: relay.UpstreamToClient,
+				Verdict: verdict, Detection: detection, MatchedRules: matchedRules,
+				PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+				RequestID: requestID, Model: model, RequestBody: reqBodyStr,
+				Streaming: true, UserPrompt: pendingPrompt,
+				IsConversation: isConversationPath(r.URL.Path) && pendingPrompt != "",
+				FullURL:        fullURL, QueryParams: qp, RequestHeaders: reqHeaders, ResponseHeaders: respHeaders,
+				HTTPVersion: resp.Proto, ReqHeaderSize: reqHdrSize, ReqBodySize: reqBodySize,
+				RespHeaderSize: respHdrSize, RespBodySize: relay.UpstreamToClient,
+			}
+			if resp.TLS != nil {
+				entry.TLSVersion = tlsVersionName(resp.TLS.Version)
+				entry.TLSCipher = tls.CipherSuiteName(resp.TLS.CipherSuite)
+			}
+			applyApplicationEvidence(&entry, appEvidence)
+			p.completeDashboardRequest(logHandle, entry)
+			if isAI {
+				p.reportUsageAsync(entry)
+			}
+			return
+		}
+		respHeaders := captureHeaders(resp.Header)
+		respHdrSize := headerSize(resp.Header)
+		relay := relayHTTPProtocolSwitchResponse(w, resp)
+		durationMs := time.Since(start).Milliseconds()
+		_ = quotaLease.Complete(roleQuotaCharge{}, false)
+		action := "direct"
+		if relay.Err != nil {
+			action = "error"
+			p.stats.Errors.Add(1)
+			if isAI {
+				p.providers.MarkError(host, provider)
+			}
+			if detection == "" {
+				detection = "Protocol upgrade relay failed"
+			}
+			slog.Debug("http_protocol_switch_relay_failed", "host", host, "err", relay.Err)
+		} else {
+			p.stats.Direct.Add(1)
+		}
+		entry := RequestEntry{
+			Timestamp: start, Host: host, Method: r.Method, Path: r.URL.Path,
+			Action: action, Provider: provider, StatusCode: resp.StatusCode,
+			DurationMs: durationMs, TTFBMs: ttfbMs, BytesIn: relay.UpstreamToClient,
+			Verdict: verdict, Detection: detection, MatchedRules: matchedRules,
+			PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+			RequestID: requestID, Model: model, RequestBody: reqBodyStr,
+			Streaming: true, UserPrompt: pendingPrompt,
+			IsConversation: isConversationPath(r.URL.Path) && pendingPrompt != "",
+			FullURL:        fullURL, QueryParams: qp, RequestHeaders: reqHeaders, ResponseHeaders: respHeaders,
+			HTTPVersion: resp.Proto, ReqHeaderSize: reqHdrSize, ReqBodySize: reqBodySize,
+			RespHeaderSize: respHdrSize, RespBodySize: relay.UpstreamToClient,
+		}
+		if resp.TLS != nil {
+			entry.TLSVersion = tlsVersionName(resp.TLS.Version)
+			entry.TLSCipher = tls.CipherSuiteName(resp.TLS.CipherSuite)
+		}
+		if quotaApplied {
+			entry.QuotaRole = activeQuota.Role
+		}
+		applyApplicationEvidence(&entry, appEvidence)
+		p.completeDashboardRequest(logHandle, entry)
+		if isAI {
+			p.reportUsageAsync(entry)
+		}
+		return
+	}
+	defer resp.Body.Close()
+
+	// Capture response headers and body for every in-scope request.
 	var respHeaders map[string]string
 	var respHdrSize int64
-	if isAI {
+	if inPolicyScope {
 		respHeaders = captureHeaders(resp.Header)
 		respHdrSize = headerSize(resp.Header)
 	}
@@ -2403,7 +2793,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	isSSE := strings.HasPrefix(ct, "text/event-stream")
 	respCapture := newCaptureWriter(maxBodyCapture)
 	var bodyReader io.Reader = resp.Body
-	if isAI {
+	if inPolicyScope {
 		bodyReader = io.TeeReader(resp.Body, respCapture)
 	}
 
@@ -2423,7 +2813,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	compressedSize := respCapture.Total()
 	relayComplete := relayErr == nil
 	responseComplete := relayComplete && respCapture.Complete()
-	if isAI {
+	if inPolicyScope {
 		var decodedComplete bool
 		respBodyRaw, decodedComplete = decompressBodyForCapture(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
 		responseComplete = responseComplete && decodedComplete
@@ -2431,7 +2821,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		if isSSE {
 			respBodyStr = reassembleSSE(respBodyRaw)
 		} else {
-			respBodyStr = truncateStr(string(respBodyRaw), maxBodyCapture)
+			respBodyStr = capturedResponseBodyString(
+				respBodyRaw, resp.Header.Get("Content-Type"),
+				resp.Header.Get("Content-Encoding"), decodedComplete,
+			)
 		}
 	}
 
@@ -2534,6 +2927,145 @@ func transfer(dst, src net.Conn) {
 	io.Copy(dst, src)
 }
 
+type protocolSwitchRelayResult struct {
+	ClientToUpstream int64
+	UpstreamToClient int64
+	Err              error
+}
+
+type protocolSwitchCopyResult struct {
+	direction string
+	written   int64
+	err       error
+}
+
+// responseSwitchesProtocol recognizes a complete HTTP/1.1 protocol-switch
+// handshake. Status 101 without both Upgrade tokens is an ordinary malformed
+// response and must not take ownership of the transport connection.
+func responseSwitchesProtocol(resp *http.Response) bool {
+	return resp != nil && resp.StatusCode == http.StatusSwitchingProtocols &&
+		strings.TrimSpace(resp.Header.Get("Upgrade")) != "" &&
+		headerValuesContainToken(resp.Header.Values("Connection"), "upgrade")
+}
+
+func headerValuesContainToken(values []string, token string) bool {
+	for _, value := range values {
+		for _, candidate := range strings.Split(value, ",") {
+			if strings.EqualFold(strings.TrimSpace(candidate), token) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// writeProtocolSwitchResponse writes only the HTTP handshake. A 101 response's
+// Body is the live, writable upstream connection; passing it to a normal body
+// copier would omit the client-to-upstream half of the upgraded protocol.
+func writeProtocolSwitchResponse(dst io.Writer, resp *http.Response) error {
+	clone := *resp
+	clone.Header = resp.Header.Clone()
+	clone.Header.Del("Content-Length")
+	clone.Header.Del("Transfer-Encoding")
+	clone.Body = nil
+	clone.ContentLength = 0
+	clone.TransferEncoding = nil
+	clone.Close = false
+	return clone.Write(dst)
+}
+
+func relayHTTPProtocolSwitchResponse(w http.ResponseWriter, resp *http.Response) protocolSwitchRelayResult {
+	upstream, ok := resp.Body.(io.ReadWriteCloser)
+	if !ok {
+		_ = resp.Body.Close()
+		return protocolSwitchRelayResult{Err: errors.New("protocol-switch response body is not writable")}
+	}
+	hijacker, ok := w.(http.Hijacker)
+	if !ok {
+		_ = upstream.Close()
+		return protocolSwitchRelayResult{Err: errors.New("protocol-switch client does not support hijacking")}
+	}
+	client, buffered, err := hijacker.Hijack()
+	if err != nil {
+		_ = upstream.Close()
+		return protocolSwitchRelayResult{Err: fmt.Errorf("hijack protocol-switch client: %w", err)}
+	}
+	if err := writeProtocolSwitchResponse(buffered, resp); err != nil {
+		_ = client.Close()
+		_ = upstream.Close()
+		return protocolSwitchRelayResult{Err: fmt.Errorf("write protocol-switch response: %w", err)}
+	}
+	if err := buffered.Flush(); err != nil {
+		_ = client.Close()
+		_ = upstream.Close()
+		return protocolSwitchRelayResult{Err: fmt.Errorf("flush protocol-switch response: %w", err)}
+	}
+	return relayProtocolSwitch(client, buffered.Reader, upstream)
+}
+
+func relayProtocolSwitchResponse(client io.ReadWriteCloser, clientReader io.Reader, resp *http.Response) protocolSwitchRelayResult {
+	upstream, ok := resp.Body.(io.ReadWriteCloser)
+	if !ok {
+		_ = resp.Body.Close()
+		return protocolSwitchRelayResult{Err: errors.New("protocol-switch response body is not writable")}
+	}
+	if err := writeProtocolSwitchResponse(client, resp); err != nil {
+		_ = upstream.Close()
+		return protocolSwitchRelayResult{Err: fmt.Errorf("write protocol-switch response: %w", err)}
+	}
+	return relayProtocolSwitch(client, clientReader, upstream)
+}
+
+// relayProtocolSwitch pumps an upgraded connection in both directions. The
+// first completed direction owns shutdown: closing both peers unblocks the
+// other copy before this function returns, preventing a stranded goroutine when
+// a browser, upstream, or proxy disappears without a graceful close exchange.
+func relayProtocolSwitch(client io.ReadWriteCloser, clientReader io.Reader, upstream io.ReadWriteCloser) protocolSwitchRelayResult {
+	results := make(chan protocolSwitchCopyResult, 2)
+	go func() {
+		written, err := io.Copy(upstream, clientReader)
+		results <- protocolSwitchCopyResult{direction: "client_to_upstream", written: written, err: err}
+	}()
+	go func() {
+		written, err := io.Copy(client, upstream)
+		results <- protocolSwitchCopyResult{direction: "upstream_to_client", written: written, err: err}
+	}()
+
+	first := <-results
+	_ = client.Close()
+	_ = upstream.Close()
+	second := <-results
+
+	result := protocolSwitchRelayResult{}
+	for _, copied := range []protocolSwitchCopyResult{first, second} {
+		switch copied.direction {
+		case "client_to_upstream":
+			result.ClientToUpstream = copied.written
+		case "upstream_to_client":
+			result.UpstreamToClient = copied.written
+		}
+	}
+	if !expectedProtocolSwitchEnd(first.err) {
+		result.Err = fmt.Errorf("%s relay: %w", first.direction, first.err)
+	}
+	return result
+}
+
+func expectedProtocolSwitchEnd(err error) bool {
+	return err == nil || errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, io.ErrClosedPipe) || errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.EPIPE)
+}
+
+// expectedMITMRequestStreamEnd distinguishes normal socket teardown from a
+// malformed decrypted HTTP request. Node clients commonly close a completed
+// keep-alive tunnel with an RST when the process exits; http.ReadRequest wraps
+// that as ECONNRESET even though every request on the tunnel was valid.
+func expectedMITMRequestStreamEnd(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, io.ErrClosedPipe) || errors.Is(err, syscall.ECONNRESET)
+}
+
 // peekedConn wraps a net.Conn, draining buffered bytes from r before
 // reading from the underlying connection. Handles the case where
 // Hijack's bufio.Reader already consumed bytes from the socket
@@ -2612,11 +3144,41 @@ func readInspectedRequestBody(body io.ReadCloser, contentLength int64) ([]byte, 
 	return data, nil
 }
 
-func capturedBodyString(body []byte) string {
+func capturedBodyString(body []byte, contentType ...string) string {
 	if len(body) > maxBodyCapture {
 		body = body[:maxBodyCapture]
 	}
+	mediaType := ""
+	if len(contentType) > 0 {
+		mediaType = strings.TrimSpace(strings.Split(contentType[0], ";")[0])
+	}
+	if !utf8.Valid(body) || !textualCaptureMediaType(mediaType) {
+		if mediaType == "" {
+			mediaType = "application/octet-stream"
+		}
+		return fmt.Sprintf("[Binary body: %s; %d captured bytes]", mediaType, len(body))
+	}
 	return string(body)
+}
+
+func capturedResponseBodyString(body []byte, contentType, contentEncoding string, decodedComplete bool) string {
+	encoding := strings.ToLower(strings.TrimSpace(contentEncoding))
+	if encoding != "" && encoding != "identity" && !decodedComplete {
+		return fmt.Sprintf("[Compressed %s body: preview unavailable; %d captured bytes]", encoding, len(body))
+	}
+	return capturedBodyString(body, contentType)
+}
+
+func textualCaptureMediaType(mediaType string) bool {
+	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
+	if mediaType == "" || strings.HasPrefix(mediaType, "text/") {
+		return true
+	}
+	return strings.Contains(mediaType, "json") ||
+		strings.Contains(mediaType, "xml") ||
+		strings.Contains(mediaType, "javascript") ||
+		strings.Contains(mediaType, "graphql") ||
+		mediaType == "application/x-www-form-urlencoded"
 }
 
 // writeCapturedHTTPResponse relays the entire response while retaining only a
@@ -2968,7 +3530,7 @@ func isNonGenerationMutationPath(path string) bool {
 	return false
 }
 
-// decompressBody handles gzip/deflate Content-Encoding.
+// decompressBody handles the content encodings used by supported AI clients.
 func decompressBody(data []byte, encoding string) []byte {
 	decoded, _ := decompressBodyForCapture(data, encoding)
 	return decoded
@@ -2989,11 +3551,43 @@ func decompressBodyForCapture(data []byte, encoding string) ([]byte, bool) {
 	case "deflate":
 		r := flate.NewReader(bytes.NewReader(data))
 		return readDecodedCapture(r)
+	case "br":
+		return readDecodedCaptureOrRaw(
+			io.NopCloser(brotli.NewReader(bytes.NewReader(data))), data,
+		)
+	case "zstd":
+		r, err := zstd.NewReader(
+			bytes.NewReader(data),
+			zstd.WithDecoderConcurrency(1),
+			zstd.WithDecoderMaxMemory(8<<20),
+			zstd.WithDecoderMaxWindow(8<<20),
+		)
+		if err != nil {
+			return data, false
+		}
+		return readDecodedCaptureOrRaw(zstdCaptureReader{Decoder: r}, data)
 	case "", "identity":
 		return data, true
 	default:
 		return data, false
 	}
+}
+
+func readDecodedCaptureOrRaw(reader io.ReadCloser, raw []byte) ([]byte, bool) {
+	decoded, complete := readDecodedCapture(reader)
+	if !complete && len(decoded) == 0 && len(raw) > 0 {
+		return raw, false
+	}
+	return decoded, complete
+}
+
+type zstdCaptureReader struct {
+	*zstd.Decoder
+}
+
+func (r zstdCaptureReader) Close() error {
+	r.Decoder.Close()
+	return nil
 }
 
 func readDecodedCapture(reader io.ReadCloser) ([]byte, bool) {

@@ -1,5 +1,14 @@
-WebCook Firewall Client for Linux
-=================================
+WebCook Client for Linux
+========================
+
+WebCook Client gives you local visibility into AI traffic and connects the
+device to a WebCook Gateway when organization policy is needed.
+
+Released Linux packages include Debian-family `.deb`, Fedora/RHEL-family `.rpm`,
+and portable binaries for AMD64 and ARM64. Desktop routing and trust integration
+supports GNOME and KDE Plasma. Ubuntu 24.04 with GNOME/Wayland and Fedora 44 with
+KDE Plasma 6/Wayland are the fully qualified desktop configurations; other
+distributions can use the portable binary on a best-effort basis.
 
 The package installs a static client binary, a systemd user unit, and a desktop
 launcher. It deliberately does not start the client, enable a service, enroll a

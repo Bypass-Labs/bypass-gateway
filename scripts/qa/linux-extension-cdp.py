@@ -577,28 +577,70 @@ def expected_cases(corpus_path: Path, desktop_report_path: Path) -> list[dict[st
     corpus = json.loads(corpus_path.read_text(encoding="utf-8"))
     report = json.loads(desktop_report_path.read_text(encoding="utf-8"))
     require(isinstance(corpus, list) and len(corpus) == 51, "managed corpus must contain 51 cases")
-    desktop_results = {item["id"]: item for item in report.get("results", [])}
-    require(len(desktop_results) == 59, "desktop oracle must contain exactly 59 policy cases")
+    raw_desktop_results = report.get("results") or []
+    desktop_results = {
+        item["id"]: item for item in raw_desktop_results
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    require(report.get("ok") is True and len(raw_desktop_results) == 121 and
+            len(desktop_results) == 121,
+            "desktop oracle must contain 121 unique full-matrix policy cases")
+    require(report.get("managed_rules_tested") == 51 and
+            report.get("managed_near_misses_tested") == 51 and
+            report.get("custom_positive_rules_tested") == 7 and
+            report.get("custom_near_misses_tested") == 7 and
+            report.get("custom_facet_controls_tested") == 3 and
+            report.get("custom_exception_pair_verified") is True and
+            report.get("custom_priority_override_verified") is True,
+            "desktop oracle does not prove every managed/custom control")
     cases = [{"id": "baseline", "sample": "ordinary synthetic hello"}]
-    cases.extend({"id": item["id"], "sample": item["sample"]} for item in corpus)
-    cases.extend(
-        [
-            {"id": "release-smoke-block", "sample": "wcf-release-smoke-block"},
-            {"id": "release-smoke-monitor", "sample": "wcf-release-smoke-monitor"},
-            {"id": "release-smoke-application", "sample": "wcf-release-smoke-application"},
-            {"id": "release-smoke-role", "sample": "wcf-release-smoke-role"},
-            {
-                "id": "release-smoke-data",
-                "sample": "wcf-release-smoke-data api_key = synthetic_value_000000000000",
-            },
-            {"id": "release-smoke-exception", "sample": "wcf-release-smoke-exception"},
-            {
-                "id": "release-smoke-exception-bypass",
-                "sample": "wcf-release-smoke-exception approved-smoke-exception",
-            },
-        ]
-    )
-    require(len(cases) == 59, "extension case matrix must contain 59 cases")
+    for item in corpus:
+        require(isinstance(item.get("id"), str) and isinstance(item.get("sample"), str) and
+                isinstance(item.get("near_miss"), str) and item["near_miss"],
+                "managed corpus case is incomplete")
+        cases.append({"id": item["id"], "sample": item["sample"]})
+        cases.append({"id": item["id"] + "-near-miss", "sample": item["near_miss"]})
+    custom_samples = {
+        "release-smoke-block": "wcf-release-smoke-block",
+        "release-smoke-monitor": "wcf-release-smoke-monitor",
+        "release-smoke-application": "wcf-release-smoke-application",
+        "release-smoke-role": "wcf-release-smoke-role",
+        "release-smoke-data": "wcf-release-smoke-data api_key = synthetic_value_000000000000",
+        "release-smoke-exception": "wcf-release-smoke-exception",
+        "release-smoke-priority-override": (
+            "wcf-release-smoke-priority-override "
+            "wcf-release-smoke-data api_key = synthetic_value_000000000000 "
+            "wcf-release-smoke-monitor"
+        ),
+    }
+    for case_id, sample in custom_samples.items():
+        cases.append({"id": case_id, "sample": sample})
+        cases.append({
+            "id": case_id + "-near-miss",
+            "sample": "ordinary synthetic custom-rule near miss for " + case_id.rsplit("-", 1)[-1],
+        })
+    cases.extend([
+        {
+            "id": "release-smoke-application-keyword-control",
+            "sample": "ordinary synthetic application facet control",
+        },
+        {
+            "id": "release-smoke-role-keyword-control",
+            "sample": "ordinary synthetic role facet control",
+        },
+        {
+            "id": "release-smoke-data-type-control",
+            "sample": "wcf-release-smoke-data api_key = synthetic_short",
+        },
+        {
+            "id": "release-smoke-exception-bypass",
+            "sample": "wcf-release-smoke-exception approved-smoke-exception",
+        },
+    ])
+    require(len(cases) == 121 and len({item["id"] for item in cases}) == 121,
+            "extension case matrix must contain 121 unique cases")
+    require(set(desktop_results) == {item["id"] for item in cases},
+            "desktop oracle and extension case identities differ")
     for item in cases:
         oracle = desktop_results.get(item["id"])
         require(oracle is not None, f"desktop oracle is missing {item['id']}")
@@ -1069,7 +1111,7 @@ def main() -> int:
         managed = state["bundle"].get("managed_rules") or []
         custom = state["bundle"].get("custom_rules") or []
         require(len(managed) == 51, "signed sensor bundle does not contain 51 managed controls")
-        require(len(custom) == 6, "signed sensor bundle does not contain six custom controls")
+        require(len(custom) == 7, "signed sensor bundle does not contain seven custom controls")
 
         cases: list[dict[str, Any]] = []
         application_phases: list[dict[str, Any]] = []
@@ -1103,8 +1145,8 @@ def main() -> int:
                 popup,
                 args.gateway_url,
                 state["device_id"],
-                24,
-                129,
+                85,
+                192,
             )
         final_state = sanitized_state(popup)
         output = {

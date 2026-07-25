@@ -1,0 +1,100 @@
+#!/bin/sh
+# Validate the filesystem/runtime boundary before postinstall delegates an
+# existing LaunchAgent migration to the user's WCF client. Plist schema
+# ownership remains authoritative in the Go client; this helper only proves
+# that the root package script is handing it the exact user's reserved files.
+set -eu
+PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+
+die() {
+  echo "macOS postinstall policy: $*" >&2
+  exit 1
+}
+
+console_user=""
+uid=""
+user_home=""
+plist=""
+config=""
+binary=""
+expected_binary_uid=""
+service_loaded=""
+service_state=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --console-user) [ "$#" -ge 2 ] || die "missing console user"; console_user="$2"; shift 2 ;;
+    --uid) [ "$#" -ge 2 ] || die "missing UID"; uid="$2"; shift 2 ;;
+    --home) [ "$#" -ge 2 ] || die "missing home"; user_home="$2"; shift 2 ;;
+    --plist) [ "$#" -ge 2 ] || die "missing plist"; plist="$2"; shift 2 ;;
+    --config) [ "$#" -ge 2 ] || die "missing config"; config="$2"; shift 2 ;;
+    --binary) [ "$#" -ge 2 ] || die "missing binary"; binary="$2"; shift 2 ;;
+    --expected-binary-uid) [ "$#" -ge 2 ] || die "missing binary UID"; expected_binary_uid="$2"; shift 2 ;;
+    --service-loaded) [ "$#" -ge 2 ] || die "missing service-loaded state"; service_loaded="$2"; shift 2 ;;
+    --service-state) [ "$#" -ge 2 ] || die "missing service state"; service_state="$2"; shift 2 ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+
+case "$console_user" in
+  ""|root|loginwindow|*[!A-Za-z0-9._-]*) die "invalid console user" ;;
+esac
+case "$uid" in ""|0|*[!0-9]*) die "invalid console UID" ;; esac
+case "$expected_binary_uid" in ""|*[!0-9]*) die "invalid binary UID" ;; esac
+case "$service_loaded" in 0|1) ;; *) die "invalid service-loaded state" ;; esac
+case "$user_home" in /*) ;; *) die "home must be absolute" ;; esac
+[ "$(id -u "$console_user" 2>/dev/null || true)" = "$uid" ] || die "user and UID do not match"
+[ -d "$user_home" ] && [ ! -L "$user_home" ] || die "home is not a real directory"
+[ "$(CDPATH= cd -- "$user_home" 2>/dev/null && pwd -P)" = "$user_home" ] || \
+  die "home is not canonical"
+[ "$(stat -f '%u' "$user_home" 2>/dev/null || true)" = "$uid" ] || \
+  die "home is not owned by the console user"
+
+[ "$plist" = "$user_home/Library/LaunchAgents/ai.webcook.wcf-client.plist" ] || \
+  die "plist is outside the reserved console-user path"
+[ "$config" = "$user_home/.wcf/client-config.json" ] || \
+  die "config is outside the reserved console-user path"
+for directory in "$user_home/Library" "$user_home/Library/LaunchAgents" "$user_home/.wcf"; do
+  [ -d "$directory" ] && [ ! -L "$directory" ] || die "unsafe directory: $directory"
+  directory_mode="$(stat -f '%u:%Lp' "$directory" 2>/dev/null || true)"
+  case "$directory_mode" in
+    "$uid:"[0-7][0-7][0-7]) ;;
+    *) die "directory has unsafe ownership or mode: $directory" ;;
+  esac
+  directory_permissions="${directory_mode#*:}"
+  directory_group="$(printf '%s' "$directory_permissions" | cut -c 2)"
+  directory_other="$(printf '%s' "$directory_permissions" | cut -c 3)"
+  case "$directory_group$directory_other" in *[2367]*) die "directory is writable by another user: $directory" ;; esac
+done
+
+[ -f "$plist" ] && [ ! -L "$plist" ] || die "plist is not a regular file"
+plist_mode="$(stat -f '%u:%Lp' "$plist" 2>/dev/null || true)"
+case "$plist_mode" in "$uid:600"|"$uid:644") ;; *) die "plist ownership or mode is unsafe" ;; esac
+[ -f "$config" ] && [ ! -L "$config" ] || die "config is not a regular file"
+[ "$(stat -f '%u:%Lp' "$config" 2>/dev/null || true)" = "$uid:600" ] || \
+  die "config ownership or mode is unsafe"
+
+[ -f "$binary" ] && [ ! -L "$binary" ] && [ -x "$binary" ] || \
+  die "installed binary is not a regular executable"
+binary_mode="$(stat -f '%u:%Lp' "$binary" 2>/dev/null || true)"
+case "$binary_mode" in "$expected_binary_uid:"[0-7][0-7][0-7]) ;; *) die "binary ownership or mode is unsafe" ;; esac
+binary_permissions="${binary_mode#*:}"
+binary_group="$(printf '%s' "$binary_permissions" | cut -c 2)"
+binary_other="$(printf '%s' "$binary_permissions" | cut -c 3)"
+case "$binary_group$binary_other" in *[2367]*) die "binary is writable by another user" ;; esac
+
+[ -f "$service_state" ] && [ ! -L "$service_state" ] || die "service state is not a regular file"
+[ "$(stat -f '%z' "$service_state" 2>/dev/null || echo 65537)" -le 65536 ] || \
+  die "service state is too large"
+path_lines="$(sed -n 's/^[[:space:]]*path = //p' "$service_state")"
+if [ "$service_loaded" = "1" ]; then
+  [ "$path_lines" = "$plist" ] || die "loaded service path does not exactly match the reserved plist"
+else
+  [ -z "$path_lines" ] || die "unloaded service evidence unexpectedly contains a path"
+  grep -Fqi 'could not find service' "$service_state" || \
+    die "unloaded service evidence does not identify an absent service"
+  ! grep -Fqi 'could not find domain' "$service_state" || \
+    die "unloaded service evidence identifies an absent GUI domain"
+fi
+
+exit 0
