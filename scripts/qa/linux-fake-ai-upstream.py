@@ -169,9 +169,16 @@ class SmokeHandler(http.server.BaseHTTPRequestHandler):
                 "e.preventDefault();window.__wcfSubmissionCount++;"
                 "var prompt=document.getElementById('wcf-extension-e2e-prompt').value;"
                 "var out=document.getElementById('wcf-extension-e2e-result');"
-                "try{var response=await fetch(location.pathname.replace(/\\/$/,'')+'/v1/chat/completions',{"
+                "var gemini=new URLSearchParams(location.search).get('wcf_fixture')==='gemini_streamgenerate';"
+                "var requestPath=gemini"
+                "? '/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate'"
+                ": location.pathname.replace(/\\/$/,'')+'/v1/chat/completions';"
+                "var requestBody=gemini"
+                "? {model:'gemini-2.5-flash',contents:[{role:'user',parts:[{text:prompt}]}]}"
+                ": {model:'claude-smoke',messages:[{role:'user',content:prompt}]};"
+                "try{var response=await fetch(requestPath,{"
                 "method:'POST',headers:{'Content-Type':'application/json'},"
-                "body:JSON.stringify({model:'claude-smoke',messages:[{role:'user',content:prompt}]})});"
+                "body:JSON.stringify(requestBody)});"
                 "var body=await response.json();window.__wcfLastResponse={status:response.status,body:body};"
                 "out.dataset.status=String(response.status);out.textContent='complete';}"
                 "catch(error){window.__wcfLastResponse={error:String(error)};out.dataset.status='error';out.textContent='error';}"
@@ -194,6 +201,21 @@ class SmokeHandler(http.server.BaseHTTPRequestHandler):
         if body is None:
             return
         self._record(body)
+        if "BardFrontendService/StreamGenerate" in self.path:
+            payload = json.dumps(
+                {
+                    "candidates": [
+                        {"content": {"parts": [{"text": "GEMINI-SYNTHETIC-OK"}]}}
+                    ],
+                    "usageMetadata": {
+                        "promptTokenCount": 7,
+                        "candidatesTokenCount": 3,
+                    },
+                },
+                separators=(",", ":"),
+            ).encode("utf-8")
+            self._write(200, "application/json", payload)
+            return
         payload = json.dumps(
             {
                 "id": "msg_wcf_linux_smoke",
