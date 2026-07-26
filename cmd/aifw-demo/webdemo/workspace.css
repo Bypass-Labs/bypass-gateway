@@ -63,6 +63,8 @@
 }
 
 * { box-sizing: border-box; }
+.workspace-embed .ws-topbar,
+.workspace-embed .demo-context-strip { display: none !important; }
 body {
   background: var(--bg);
   color: var(--ink);

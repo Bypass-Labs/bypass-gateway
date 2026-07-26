@@ -68,11 +68,20 @@
   .nav-items { display: contents; }
 
   /* Hero */
-  .hero { padding: clamp(4rem, 8vw, 6rem) 0 2rem; text-align: center; }
-  .hero h1 { font-size: var(--text-display); font-weight: 600; margin: 0 0 1rem; line-height: 1.1; letter-spacing: -0.03em; }
+  .hero { padding: clamp(3rem, 7vw, 5.5rem) 0 clamp(2.5rem, 5vw, 4rem); }
+  .hero-card { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, .65fr); gap: clamp(2rem, 5vw, 5rem); align-items: end; padding: clamp(2rem, 5vw, 4.5rem); border: 1px solid var(--border); border-radius: 16px; background: #fff; box-shadow: var(--shadow-card); }
+  .hero-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 5px; background: var(--accent); }
+  .hero-copy { max-width: 740px; }
+  .hero .eyebrow { color: var(--accent); font-weight: 600; }
+  .hero h1 { font-size: var(--text-display); font-weight: 600; margin: 0 0 1.25rem; line-height: 1.02; letter-spacing: -0.04em; max-width: 760px; }
   h1,h2,h3 { font-family: var(--font-display); letter-spacing: -0.018em; }
   .hero h1 em { font-style: normal; color: var(--accent); }
-  .hero-sub { font-size: var(--text-body); color: var(--ink-secondary); max-width: 640px; margin: 0 auto; line-height: 1.7; }
+  .hero-sub { font-size: clamp(1rem, 2vw, 1.1875rem); color: var(--ink-secondary); max-width: 680px; margin: 0; line-height: 1.7; }
+  .hero-route { border-left: 1px solid var(--border); padding-left: 24px; display: grid; gap: 18px; }
+  .hero-route-step { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; align-items: start; }
+  .hero-route-num { width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 50%; display: grid; place-items: center; color: var(--accent); font: 600 0.6875rem/1 var(--font-mono); background: var(--bg); }
+  .hero-route-step strong { display: block; font-size: 0.875rem; line-height: 1.3; margin-bottom: 2px; }
+  .hero-route-step span:last-child { display: block; color: var(--ink-tertiary); font-size: 0.75rem; line-height: 1.4; }
 
   /* Download cards */
   .dl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
@@ -94,6 +103,8 @@
   .dl-linux-option--raw { grid-column: 1 / -1; }
   .dl-linux-option .btn { width: 100%; margin: 0; padding-inline: 12px; }
   .release-status { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: -1rem 0 1.5rem; padding: 12px 16px; border: 1px solid var(--border); border-left: 3px solid var(--accent); background: #fff; font-size: 0.875rem; color: var(--ink-secondary); }
+  #releaseMetadataStatus { display: none; }
+  #releaseMetadataStatus.error { display: flex; border-left-color: var(--block); color: var(--block); }
   .release-status.error { border-left-color: var(--block); color: var(--block); }
   .release-status[hidden] { display: none; }
   .release-status .btn { flex-shrink: 0; }
@@ -109,6 +120,13 @@
   .release-checksums-link a { color: var(--accent); }
   .release-checksums-link a[aria-disabled="true"] { color: var(--ink-tertiary); cursor: not-allowed; }
   .dl-linux-raw-warning { width: 100%; padding: 12px 14px; border-left: 3px solid var(--escalate); background: #fff8ed; font-size: 0.8125rem !important; text-align: left; color: var(--ink-secondary) !important; }
+  /* Release provenance stays in the document and JSON-LD for machine readers,
+     without turning the human download choice into a wall of CI evidence. */
+  .release-meta,
+  .release-assurance,
+  .release-checksums-link,
+  .dl-disclosure,
+  .dl-linux-raw-warning { display: none !important; }
 
   /* Mode cards */
   .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; max-width: 860px; margin: 0 auto; }
@@ -123,6 +141,17 @@
   .mode-features { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
   .mode-feat { display: flex; align-items: flex-start; gap: 8px; font-size: 0.8125rem; color: var(--ink-secondary); line-height: 1.5; }
   .mode-feat::before { content: '\2713'; color: var(--allow); font-weight: 700; flex-shrink: 0; font-size: 0.6875rem; margin-top: 1px; }
+  .section--modes { padding-top: clamp(3rem, 6vw, 5rem); }
+
+  /* Account handoff */
+  .account-callout { padding: clamp(2rem, 5vw, 3.5rem) 0; background: var(--exhibit-bg); color: var(--exhibit-ink); }
+  .account-callout__inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 32px; }
+  .account-callout .eyebrow { color: var(--exhibit-muted); margin-bottom: 8px; }
+  .account-callout h2 { color: #fff; margin: 0 0 6px; font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.2; }
+  .account-callout p:not(.eyebrow) { max-width: 680px; margin: 0; color: var(--exhibit-muted); font-size: 0.9375rem; line-height: 1.6; }
+  .account-callout .cta-btns { flex-wrap: nowrap; justify-content: flex-end; }
+  .account-callout .btn:not(.primary) { color: var(--exhibit-ink); border-color: #39414d; }
+  .account-callout .btn:not(.primary):hover { background: #1a2029; }
 
   /* Exhibit panel (for code blocks) */
   .exhibit { background: var(--exhibit-bg); border: 1px solid var(--exhibit-border); border-radius: var(--radius); overflow: hidden; }
@@ -147,19 +176,6 @@
   /* Proxy mode labels */
   .proxy-mode-a { border-left: 3px solid var(--allow); padding-left: 16px; }
   .proxy-mode-b { border-left: 3px solid var(--escalate); padding-left: 16px; }
-
-  /* Comparison table */
-  .compare { max-width: 760px; margin: 0 auto; }
-  .compare-table { width: 100%; border-collapse: collapse; }
-  .compare-table th, .compare-table td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.875rem; }
-  .compare-table th { font-weight: 600; color: var(--ink); background: var(--bg-subtle); }
-  .compare-table th:first-child { border-radius: var(--radius) 0 0 0; }
-  .compare-table th:last-child { border-radius: 0 var(--radius) 0 0; }
-  .compare-table td { color: var(--ink-secondary); }
-  .compare-table td:first-child { font-weight: 500; color: var(--ink); }
-  .compare-table tr:last-child td { border-bottom: none; }
-  .check { color: var(--allow); font-weight: 700; }
-  .cross { color: var(--ink-tertiary); }
 
   /* CTA */
   .cta-section { text-align: center; }
@@ -187,17 +203,22 @@
     .dl-grid { grid-template-columns: 1fr; max-width: 420px; margin: 0 auto; }
     .dl-linux-options { grid-template-columns: 1fr; }
     .mode-grid { grid-template-columns: 1fr; max-width: 500px; }
+    .hero-card { grid-template-columns: 1fr; align-items: start; }
+    .hero-route { border-left: 0; border-top: 1px solid var(--border); padding: 24px 0 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .account-callout__inner { grid-template-columns: 1fr; }
+    .account-callout .cta-btns { justify-content: flex-start; }
     .setup-tabs { flex-wrap: wrap; }
     .footer-grid { grid-template-columns: 1fr 1fr; gap: 1.5rem; }
   }
   @media (max-width: 600px) {
     .container { padding: 0 1rem; }
     nav { padding: 0.75rem 1rem; }
-    .hero h1 { font-size: clamp(2rem, 5vw, 2.5rem); }
-    .compare { overflow-x: auto; }
-    .compare-table { min-width: 480px; }
+    .hero h1 { font-size: clamp(2.25rem, 12vw, 3rem); }
+    .hero-card { padding: 28px 22px 26px 26px; }
+    .hero-route { grid-template-columns: 1fr; gap: 14px; }
     .cta-btns { flex-direction: column; }
     .cta-btns .btn { width: 100%; }
+    .account-callout .cta-btns { width: 100%; }
     .release-status { align-items: flex-start; flex-direction: column; }
     .dl-linux-actions { grid-template-columns: 1fr; }
     .dl-linux-option--raw { grid-column: auto; }
@@ -208,6 +229,9 @@
     * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
 </style>
+<script type="application/ld+json" id="releaseMachineMetadata">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"WebCook Gateway clients","applicationCategory":"SecurityApplication","releaseStatus":"pending"}
+</script>
 </head>
 <body>
 
@@ -238,8 +262,77 @@
   <!-- Hero -->
   <section class="hero">
     <div class="container">
-      <h1 data-i18n="hero.title">Get started with <em>WebCook Gateway</em></h1>
-      <p class="hero-sub" data-i18n="hero.sub">Download an evaluation Browser Sensor or Endpoint Client, choose a setup mode, and validate configured-destination routing and policy behavior.</p>
+      <div class="hero-card">
+        <div class="hero-copy">
+          <p class="eyebrow" data-i18n="hero.eyebrow">Deployment start</p>
+          <h1 data-i18n="hero.title">Bring AI traffic <em>under control.</em></h1>
+          <p class="hero-sub" data-i18n="hero.sub">Choose a personal evaluation or connect to your organization, then install WebCook Gateway on the traffic path you want to protect.</p>
+        </div>
+        <div class="hero-route" aria-label="Setup sequence" data-i18n-aria-label="hero.route.label">
+          <div class="hero-route-step"><span class="hero-route-num">01</span><span><strong data-i18n="hero.route.1">Choose a mode</strong><span data-i18n="hero.route.1.sub">Personal or organization</span></span></div>
+          <div class="hero-route-step"><span class="hero-route-num">02</span><span><strong data-i18n="hero.route.2">Install a client</strong><span data-i18n="hero.route.2.sub">Endpoint or browser</span></span></div>
+          <div class="hero-route-step"><span class="hero-route-num">03</span><span><strong data-i18n="hero.route.3">Validate coverage</strong><span data-i18n="hero.route.3.sub">Routing, trust, and policy</span></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Two modes -->
+  <section class="section section--band section--modes">
+    <div class="container">
+      <p class="eyebrow" data-i18n="modes.eyebrow">Setup modes</p>
+      <h2 data-i18n="modes.title">Two ways to get started</h2>
+      <p class="lede" data-i18n="modes.sub">Choose the mode that fits your situation. You can switch later.</p>
+      <div class="mode-grid">
+        <div class="mode-card highlighted">
+          <div class="mode-tag" style="background:rgb(0 122 73 / 0.1);color:var(--accent)" data-i18n="mode.ind.tag">INDIVIDUAL</div>
+          <h3 data-i18n="mode.ind.title">Quick Start (Self-serve)</h3>
+          <p data-i18n="mode.ind.desc">For individual evaluation. Run the local dashboard without an organization or App ID; external Google or email sign-in depends on a configured identity service.</p>
+          <ol class="mode-steps">
+            <li><span class="step-num">1</span><span data-i18n="mode.ind.s1">Download and run the WCF Client for your platform</span></li>
+            <li><span class="step-num">2</span><span data-i18n="mode.ind.s2">Open the local dashboard (http://localhost:8401)</span></li>
+            <li><span class="step-num">3</span><span data-i18n="mode.ind.s3">Choose "Quick Start" and sign in with Google or email</span></li>
+            <li><span class="step-num">4</span><span data-i18n="mode.ind.s4">Configure your apps to use the local proxy and start monitoring</span></li>
+          </ol>
+          <div class="mode-features">
+            <div class="mode-feat" data-i18n="mode.ind.f1">No organization setup needed</div>
+            <div class="mode-feat" data-i18n="mode.ind.f2">External sign-in requires a configured provider</div>
+            <div class="mode-feat" data-i18n="mode.ind.f3">Local proxy with traffic monitoring dashboard</div>
+            <div class="mode-feat" data-i18n="mode.ind.f4">Optional: connect to a WCF Gateway later</div>
+          </div>
+        </div>
+        <div class="mode-card">
+          <div class="mode-tag" style="background:var(--bg-subtle);color:var(--ink-tertiary)" data-i18n="mode.org.tag">ORGANIZATION</div>
+          <h3 data-i18n="mode.org.title">Join Organization</h3>
+          <p data-i18n="mode.org.desc">For teams and enterprises. Your IT admin provides a Tenant URL and App ID. The client applies downloaded policy locally and reports authenticated telemetry while provider traffic stays endpoint-side.</p>
+          <ol class="mode-steps">
+            <li><span class="step-num">1</span><span data-i18n="mode.org.s1">Get your Tenant URL and App ID from your IT administrator</span></li>
+            <li><span class="step-num">2</span><span data-i18n="mode.org.s2">Download and install the WCF Client</span></li>
+            <li><span class="step-num">3</span><span data-i18n="mode.org.s3">Open the dashboard and enter your Tenant URL + App ID</span></li>
+            <li><span class="step-num">4</span><span data-i18n="mode.org.s4">Sign in through your organization's identity provider</span></li>
+          </ol>
+          <div class="mode-features">
+            <div class="mode-feat" data-i18n="mode.org.f1">Downloaded tenant policy applied by the endpoint client</div>
+            <div class="mode-feat" data-i18n="mode.org.f2">RBAC with roles, scopes, topic and model restrictions</div>
+            <div class="mode-feat" data-i18n="mode.org.f3">Authenticated endpoint telemetry plus hash-chained central gateway audit records</div>
+            <div class="mode-feat" data-i18n="mode.org.f4">Command-line and Windows registry configuration; MDM packaging is customer-managed</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="account-callout" id="create-account">
+    <div class="container account-callout__inner">
+      <div>
+        <p class="eyebrow" data-i18n="acct.eyebrow">Organization setup</p>
+        <h2 data-i18n="acct.title">Create your account</h2>
+        <p data-i18n="acct.sub">Onboard your organization, assign roles, set enforcement policy, and review enrolled-device activity in one place.</p>
+      </div>
+      <div class="cta-btns">
+        <a class="btn primary" href="/login?signup=1" data-i18n="acct.cta">Create your account</a>
+        <a class="btn" href="/demo" data-i18n="acct.demo">View demo &rarr;</a>
+      </div>
     </div>
   </section>
 
@@ -276,7 +369,11 @@
         </div>
         <div class="dl-card">
           <div class="dl-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7.5 7.5 0 0 0-2.1 5.2c1.6.2 3.2-.3 4.3-1.4A7 7 0 0 0 16 2c-1.3 0-2.7.4-4 0z"/><path d="M16.5 8c-1.5 0-2.8.7-3.6.7-.9 0-2.2-.7-3.6-.7C6.6 8 4 10.4 4 14.5 4 18.6 7.2 22 9 22c1.2 0 1.7-.8 3-.8s1.8.8 3 .8c1.9 0 5-3.4 5-7.5 0-3-2-4.5-3.5-4.5z"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="5"/>
+              <path d="M9 9H7.5a2.5 2.5 0 1 1 2.5-2.5V17.5A2.5 2.5 0 1 1 7.5 15H15"/>
+              <path d="M15 15h1.5a2.5 2.5 0 1 0-2.5 2.5V6.5A2.5 2.5 0 1 0 16.5 9H9"/>
+            </svg>
           </div>
           <h3 data-i18n="dl.mac.title">macOS</h3>
 		  <p data-i18n="dl.mac.desc">Universal macOS client for Intel and Apple silicon. Package releases install a protected client; enrollment, routing, and the LaunchAgent remain per-user.</p>
@@ -397,63 +494,6 @@
         </div>
       </div>
       <div class="release-status" id="downloadInitiationStatus" role="status" aria-live="polite" tabindex="-1" hidden></div>
-    </div>
-  </section>
-
-  <section class="section section--band cta-section" id="create-account">
-    <div class="container">
-      <p class="eyebrow" data-i18n="acct.eyebrow">Next step</p>
-      <h2 data-i18n="acct.title">Create your account</h2>
-      <p class="lede" data-i18n="acct.sub">Sign up to onboard your organization, assign roles, set enforcement policy, and see every enrolled device's activity in one place.</p>
-      <div class="cta-btns">
-        <a class="btn primary" href="/login?signup=1" data-i18n="acct.cta">Create your account</a>
-        <a class="btn" href="/demo" data-i18n="acct.demo">View demo &rarr;</a>
-      </div>
-    </div>
-  </section>
-
-  <!-- Two modes -->
-  <section class="section section--band">
-    <div class="container">
-      <p class="eyebrow" data-i18n="modes.eyebrow">Setup modes</p>
-      <h2 data-i18n="modes.title">Two ways to get started</h2>
-      <p class="lede" data-i18n="modes.sub">Choose the mode that fits your situation. You can switch later.</p>
-      <div class="mode-grid">
-        <div class="mode-card highlighted">
-          <div class="mode-tag" style="background:rgb(79 70 229 / 0.1);color:var(--accent)" data-i18n="mode.ind.tag">INDIVIDUAL</div>
-          <h3 data-i18n="mode.ind.title">Quick Start (Self-serve)</h3>
-          <p data-i18n="mode.ind.desc">For individual evaluation. Run the local dashboard without an organization or App ID; external Google or email sign-in depends on a configured identity service.</p>
-          <ol class="mode-steps">
-            <li><span class="step-num">1</span><span data-i18n="mode.ind.s1">Download and run the WCF Client for your platform</span></li>
-            <li><span class="step-num">2</span><span data-i18n="mode.ind.s2">Open the local dashboard (http://localhost:8401)</span></li>
-            <li><span class="step-num">3</span><span data-i18n="mode.ind.s3">Choose "Quick Start" and sign in with Google or email</span></li>
-            <li><span class="step-num">4</span><span data-i18n="mode.ind.s4">Configure your apps to use the local proxy and start monitoring</span></li>
-          </ol>
-          <div class="mode-features">
-            <div class="mode-feat" data-i18n="mode.ind.f1">No organization setup needed</div>
-            <div class="mode-feat" data-i18n="mode.ind.f2">External sign-in requires a configured provider</div>
-            <div class="mode-feat" data-i18n="mode.ind.f3">Local proxy with traffic monitoring dashboard</div>
-            <div class="mode-feat" data-i18n="mode.ind.f4">Optional: connect to a WCF Gateway later</div>
-          </div>
-        </div>
-        <div class="mode-card">
-          <div class="mode-tag" style="background:var(--bg-subtle);color:var(--ink-tertiary)" data-i18n="mode.org.tag">ORGANIZATION</div>
-          <h3 data-i18n="mode.org.title">Join Organization</h3>
-          <p data-i18n="mode.org.desc">For teams and enterprises. Your IT admin provides a Tenant URL and App ID. The client applies downloaded policy locally and reports authenticated telemetry while provider traffic stays endpoint-side.</p>
-          <ol class="mode-steps">
-            <li><span class="step-num">1</span><span data-i18n="mode.org.s1">Get your Tenant URL and App ID from your IT administrator</span></li>
-            <li><span class="step-num">2</span><span data-i18n="mode.org.s2">Download and install the WCF Client</span></li>
-            <li><span class="step-num">3</span><span data-i18n="mode.org.s3">Open the dashboard and enter your Tenant URL + App ID</span></li>
-            <li><span class="step-num">4</span><span data-i18n="mode.org.s4">Sign in through your organization's identity provider</span></li>
-          </ol>
-          <div class="mode-features">
-            <div class="mode-feat" data-i18n="mode.org.f1">Downloaded tenant policy applied by the endpoint client</div>
-            <div class="mode-feat" data-i18n="mode.org.f2">RBAC with roles, scopes, topic and model restrictions</div>
-            <div class="mode-feat" data-i18n="mode.org.f3">Authenticated endpoint telemetry plus hash-chained central gateway audit records</div>
-            <div class="mode-feat" data-i18n="mode.org.f4">Command-line and Windows registry configuration; MDM packaging is customer-managed</div>
-          </div>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -646,35 +686,6 @@ curl https://api.openai.com/v1/models -x http://localhost:8400</pre></div>
     </div>
   </section>
 
-  <!-- Comparison table -->
-  <section class="section section--band">
-    <div class="container">
-      <div class="compare">
-        <p class="eyebrow" data-i18n="cmp.eyebrow">Comparison</p>
-        <h2 data-i18n="cmp.title">Individual vs Organization</h2>
-        <table class="compare-table">
-          <thead>
-            <tr>
-              <th data-i18n="cmp.feature">Feature</th>
-              <th data-i18n="cmp.individual">Individual</th>
-              <th data-i18n="cmp.organization">Organization</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td data-i18n="cmp.r1">Sign-up</td><td data-i18n="cmp.r1a">Google / email (instant)</td><td data-i18n="cmp.r1b">Tenant URL + App ID from admin</td></tr>
-            <tr><td data-i18n="cmp.r2">Gateway routing</td><td data-i18n="cmp.r2a">Local proxy for configured AI hosts</td><td data-i18n="cmp.r2b">Central policy and telemetry; provider routing remains endpoint-side</td></tr>
-            <tr><td data-i18n="cmp.r3">RBAC policies</td><td class="cross" data-i18n="cmp.r3a">-</td><td class="check" data-i18n="cmp.r3b">Full RBAC (roles, scopes, topics)</td></tr>
-            <tr><td data-i18n="cmp.r4">Audit trail</td><td data-i18n="cmp.r4a">Local request log</td><td data-i18n="cmp.r4b">Hash-chained, centralized audit</td></tr>
-            <tr><td data-i18n="cmp.r5">Compliance evidence</td><td class="cross" data-i18n="cmp.r5a">-</td><td class="check" data-i18n="cmp.r5b">Mappings for selected framework controls; not certifications</td></tr>
-            <tr><td data-i18n="cmp.r6">Detection rules</td><td class="check" data-i18n="cmp.r6a">51 rules (local)</td><td class="check" data-i18n="cmp.r6b">Managed and approved custom rules publish in signed v2 bundles for local enforcement</td></tr>
-            <tr><td data-i18n="cmp.r7">Managed configuration</td><td class="cross" data-i18n="cmp.r7a">-</td><td class="check" data-i18n="cmp.r7b">CLI and registry settings; customer packages MDM deployment</td></tr>
-            <tr><td data-i18n="cmp.r8">Upgrade path</td><td data-i18n="cmp.r8a">Connect to a gateway anytime</td><td data-i18n="cmp.r8b">Already connected</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
   <!-- CTA -->
   <section class="section cta-section">
     <div class="container">
@@ -721,8 +732,13 @@ var i18n = {
     'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
     'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
     'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
-    'hero.title': 'Get started with <em>WebCook Gateway</em>',
-    'hero.sub': 'Download an evaluation Browser Sensor or Endpoint Client, choose a setup mode, and validate configured-destination routing and policy behavior.',
+    'hero.eyebrow': 'Deployment start',
+    'hero.title': 'Bring AI traffic <em>under control.</em>',
+    'hero.sub': 'Choose a personal evaluation or connect to your organization, then install WebCook Gateway on the traffic path you want to protect.',
+    'hero.route.label': 'Setup sequence',
+    'hero.route.1': 'Choose a mode', 'hero.route.1.sub': 'Personal or organization',
+    'hero.route.2': 'Install a client', 'hero.route.2.sub': 'Endpoint or browser',
+    'hero.route.3': 'Validate coverage', 'hero.route.3.sub': 'Routing, trust, and policy',
     'dl.eyebrow': 'Downloads', 'dl.h': 'Choose your platform', 'dl.lede': 'Install the endpoint client or browser sensor for your platform.',
     'dl.win.title': 'Windows', 'dl.win.desc': 'Per-machine evaluation MSI. Installs the client and Start menu shortcut; it does not install a Windows service.',
     'dl.win.btn': 'Download for Windows', 'dl.win.reqs': 'Target: Windows 10/11 &middot; x64 &middot; MSI installer',
@@ -741,7 +757,7 @@ var i18n = {
     'dl.ext.btn': 'Download for Chrome / Edge', 'dl.ext.reqs': 'Target: Chrome 116+ &middot; Edge 116+ &middot; Chromium-based',
     'dl.ext.permissions': 'Unzip and load the package as an unpacked extension in a test profile with Developer mode enabled. No operating-system administrator permission is normally required, but managed-browser policy may prohibit unpacked extensions. This package is not a Chrome Web Store release.',
     'dl.meta.version': 'Client version', 'dl.meta.bundle': 'Release', 'dl.meta.file': 'File', 'dl.meta.date': 'Released', 'dl.checksums': 'Open the complete published checksum file',
-    'acct.eyebrow': 'Next step', 'acct.title': 'Create your account', 'acct.sub': 'Sign up to onboard your organization, assign roles, set enforcement policy, and see every enrolled device\'s activity in one place.', 'acct.cta': 'Create your account', 'acct.demo': 'View demo &rarr;',
+    'acct.eyebrow': 'Organization setup', 'acct.title': 'Create your account', 'acct.sub': 'Onboard your organization, assign roles, set enforcement policy, and review enrolled-device activity in one place.', 'acct.cta': 'Create your account', 'acct.demo': 'View demo &rarr;',
     'modes.eyebrow': 'Setup modes', 'modes.title': 'Two ways to get started', 'modes.sub': 'Choose the mode that fits your situation. You can switch later.',
     'mode.ind.tag': 'INDIVIDUAL', 'mode.ind.title': 'Quick Start (Self-serve)',
     'mode.ind.desc': 'For individual evaluation. Run the local dashboard without an organization or App ID; external Google or email sign-in depends on a configured identity service.',
@@ -757,7 +773,7 @@ var i18n = {
     'mode.org.s2': 'Download and install the WCF Client',
     'mode.org.s3': 'Open the dashboard and enter your Tenant URL + App ID',
     'mode.org.s4': 'Sign in through your organization\'s identity provider',
-    'mode.org.f1': 'Downloaded tenant policy applied by the endpoint client', 'mode.org.f2': 'RBAC with roles, scopes, topic and model restrictions',
+    'mode.org.f1': 'Downloaded tenant policy applied by the endpoint client', 'mode.org.f2': 'RBAC with roles, scopes, topic and model restrictions. Managed and approved custom rules publish in signed v2 bundles for local enforcement',
     'mode.org.f3': 'Authenticated endpoint telemetry plus hash-chained central gateway audit records', 'mode.org.f4': 'Command-line and Windows registry configuration; MDM packaging is customer-managed',
     'setup.eyebrow': 'Installation', 'setup.title': 'Setup instructions', 'setup.sub': 'Platform-specific steps to install and configure the WCF Client.',
     'setup.tab.mac': 'macOS', 'setup.tab.win': 'Windows', 'setup.tab.linux': 'Linux', 'setup.tab.proxy': 'Proxy config',
@@ -784,16 +800,6 @@ var i18n = {
     'setup.proxy.b.title': 'Mode B — System-wide interception (managed devices)',
     'setup.proxy.b.desc': 'Routes configured AI-destination HTTPS traffic through the client. TLS inspection requires the locally generated WCF root certificate:',
     'setup.proxy.b.note': 'The PAC targets known AI destinations. Certificate-pinned apps may reject the generated CA and require an explicit exception; automatic inventory is not implemented.',
-    'cmp.eyebrow': 'Comparison', 'cmp.title': 'Individual vs Organization',
-    'cmp.feature': 'Feature', 'cmp.individual': 'Individual', 'cmp.organization': 'Organization',
-    'cmp.r1': 'Sign-up', 'cmp.r1a': 'Google / email (instant)', 'cmp.r1b': 'Tenant URL + App ID from admin',
-    'cmp.r2': 'Gateway routing', 'cmp.r2a': 'Local proxy for configured AI hosts', 'cmp.r2b': 'Central policy and telemetry; provider routing remains endpoint-side',
-    'cmp.r3': 'RBAC policies', 'cmp.r3a': '-', 'cmp.r3b': 'Full RBAC (roles, scopes, topics)',
-    'cmp.r4': 'Audit trail', 'cmp.r4a': 'Local request log', 'cmp.r4b': 'Hash-chained, centralized audit',
-    'cmp.r5': 'Compliance evidence', 'cmp.r5a': '-', 'cmp.r5b': 'Mappings for selected framework controls; not certifications',
-    'cmp.r6': 'Detection rules', 'cmp.r6a': '51 rules (local)', 'cmp.r6b': 'Managed and approved custom rules publish in signed v2 bundles for local enforcement',
-    'cmp.r7': 'Managed configuration', 'cmp.r7a': '-', 'cmp.r7b': 'CLI and registry settings; customer packages MDM deployment',
-    'cmp.r8': 'Upgrade path', 'cmp.r8a': 'Connect to a gateway anytime', 'cmp.r8b': 'Already connected',
     'cta.title': 'Ready to try it?', 'cta.sub': 'Download an evaluation build, choose a mode, and validate routing, certificate trust, and policy behavior on a test device.',
     'cta.download': 'Get started', 'cta.demo': 'View demo &rarr;',
   },
@@ -802,8 +808,13 @@ var i18n = {
     'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
     'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
     'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
-    'hero.title': 'Начните работу с <em>WebCook Gateway</em>',
-    'hero.sub': 'Скачайте оценочный браузерный сенсор или клиент, выберите режим и проверьте маршрутизацию настроенных направлений и поведение политик.',
+    'hero.eyebrow': 'Начало развёртывания',
+    'hero.title': 'Возьмите ИИ-трафик <em>под контроль.</em>',
+    'hero.sub': 'Выберите личную оценку или подключитесь к организации, затем установите WebCook Gateway на путь трафика, который нужно защитить.',
+    'hero.route.label': 'Последовательность настройки',
+    'hero.route.1': 'Выберите режим', 'hero.route.1.sub': 'Личный или организационный',
+    'hero.route.2': 'Установите клиент', 'hero.route.2.sub': 'Устройство или браузер',
+    'hero.route.3': 'Проверьте охват', 'hero.route.3.sub': 'Маршрутизация, доверие и политика',
     'dl.eyebrow': 'Загрузки', 'dl.h': 'Выберите платформу', 'dl.lede': 'Установите клиент для устройства или браузерный сенсор.',
     'dl.win.title': 'Windows', 'dl.win.desc': 'Оценочный MSI для установки на компьютер. Устанавливает клиент и ярлык в меню «Пуск», но не службу Windows.',
     'dl.win.btn': 'Скачать для Windows', 'dl.win.reqs': 'Целевые системы: Windows 10/11 &middot; x64 &middot; MSI-установщик',
@@ -822,7 +833,7 @@ var i18n = {
     'dl.ext.btn': 'Скачать для Chrome / Edge', 'dl.ext.reqs': 'Целевые браузеры: Chrome 116+ &middot; Edge 116+ &middot; Chromium',
     'dl.ext.permissions': 'Распакуйте архив и загрузите расширение как распакованное в тестовый профиль с включённым режимом разработчика. Обычно права администратора ОС не нужны, но политика управляемого браузера может запрещать такие расширения. Этот пакет не опубликован в Chrome Web Store.',
     'dl.meta.version': 'Версия клиента', 'dl.meta.bundle': 'Релиз', 'dl.meta.file': 'Файл', 'dl.meta.date': 'Дата релиза', 'dl.checksums': 'Открыть полный опубликованный файл контрольных сумм',
-    'acct.eyebrow': 'Следующий шаг', 'acct.title': 'Создайте аккаунт', 'acct.sub': 'Зарегистрируйтесь, чтобы подключить организацию, назначить роли, задать политику блокировки и видеть активность всех устройств в одном месте.', 'acct.cta': 'Создать аккаунт', 'acct.demo': 'Смотреть демо &rarr;',
+    'acct.eyebrow': 'Настройка организации', 'acct.title': 'Создайте аккаунт', 'acct.sub': 'Подключите организацию, назначьте роли, задайте политику и просматривайте активность зарегистрированных устройств в одном месте.', 'acct.cta': 'Создать аккаунт', 'acct.demo': 'Смотреть демо &rarr;',
     'modes.eyebrow': 'Режимы настройки', 'modes.title': 'Два пути начать', 'modes.sub': 'Выберите подходящий режим. Переключиться можно позже.',
     'mode.ind.tag': 'ИНДИВИДУАЛЬНЫЙ', 'mode.ind.title': 'Быстрый старт (самообслуживание)',
     'mode.ind.desc': 'Для индивидуальной оценки. Локальный дашборд работает без организации и App ID; внешний вход через Google или email требует настроенного сервиса идентификации.',
@@ -838,7 +849,7 @@ var i18n = {
     'mode.org.s2': 'Скачайте и установите WCF Client',
     'mode.org.s3': 'Откройте дашборд и введите Tenant URL + App ID',
     'mode.org.s4': 'Войдите через провайдера идентичности вашей организации',
-    'mode.org.f1': 'Политика тенанта загружается и применяется endpoint-клиентом', 'mode.org.f2': 'RBAC с ролями, скоупами, ограничениями по темам и моделям',
+    'mode.org.f1': 'Политика тенанта загружается и применяется endpoint-клиентом', 'mode.org.f2': 'RBAC с ролями, скоупами, ограничениями по темам и моделям. Управляемые и одобренные пользовательские правила публикуются в подписанных пакетах v2 для локального применения',
     'mode.org.f3': 'Аутентифицированная endpoint-телеметрия и HMAC-цепочка записей центрального шлюза', 'mode.org.f4': 'CLI и реестр Windows; MDM-пакет и развёртывание готовит заказчик',
     'setup.eyebrow': 'Установка', 'setup.title': 'Инструкция по установке', 'setup.sub': 'Шаги установки и настройки WCF Client для каждой платформы.',
     'setup.tab.mac': 'macOS', 'setup.tab.win': 'Windows', 'setup.tab.linux': 'Linux', 'setup.tab.proxy': 'Настройка прокси',
@@ -865,16 +876,6 @@ var i18n = {
     'setup.proxy.b.title': 'Режим B — выборочный перехват (управляемые устройства)',
     'setup.proxy.b.desc': 'Направляет HTTPS-трафик настроенных ИИ-направлений через клиент. Для TLS-инспекции нужен локально созданный корневой сертификат WCF:',
     'setup.proxy.b.note': 'PAC охватывает известные ИИ-направления. Приложения с cert-pinning могут отклонить созданный CA и потребовать явного исключения; автоматический инвентарь не реализован.',
-    'cmp.eyebrow': 'Сравнение', 'cmp.title': 'Индивидуальный vs Организация',
-    'cmp.feature': 'Функция', 'cmp.individual': 'Индивидуальный', 'cmp.organization': 'Организация',
-    'cmp.r1': 'Регистрация', 'cmp.r1a': 'Google / email (мгновенно)', 'cmp.r1b': 'Tenant URL + App ID от админа',
-    'cmp.r2': 'Маршрутизация', 'cmp.r2a': 'Локальный прокси для настроенных ИИ-хостов', 'cmp.r2b': 'Центральные политики и телеметрия; трафик провайдера остаётся endpoint-side',
-    'cmp.r3': 'RBAC-политики', 'cmp.r3a': '-', 'cmp.r3b': 'Полный RBAC (роли, скоупы, темы)',
-    'cmp.r4': 'Аудит-трейл', 'cmp.r4a': 'Локальный лог запросов', 'cmp.r4b': 'Хеш-цепочка, централизованный аудит',
-    'cmp.r5': 'Комплаенс-доказательства', 'cmp.r5a': '-', 'cmp.r5b': 'Маппинги отдельных требований; не сертификаты',
-    'cmp.r6': 'Правила детекции', 'cmp.r6a': '51 правило (локально)', 'cmp.r6b': 'Управляемые и одобренные пользовательские правила публикуются в подписанных пакетах v2 для локального применения',
-    'cmp.r7': 'Управляемая конфигурация', 'cmp.r7a': '-', 'cmp.r7b': 'CLI и реестр; MDM-развёртывание готовит заказчик',
-    'cmp.r8': 'Путь обновления', 'cmp.r8a': 'Подключить шлюз в любой момент', 'cmp.r8b': 'Уже подключён',
     'cta.title': 'Готовы попробовать?', 'cta.sub': 'Скачайте оценочную сборку и проверьте маршрутизацию, доверие сертификату и поведение политик на тестовом устройстве.',
     'cta.download': 'Начать', 'cta.demo': 'Демо &rarr;',
   }
@@ -896,6 +897,10 @@ function applyI18n() {
   document.querySelectorAll('[data-i18n]').forEach(function(el) {
     var k = el.getAttribute('data-i18n');
     if (i18n[lang] && i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
+  });
+  document.querySelectorAll('[data-i18n-aria-label]').forEach(function(el) {
+    var k = el.getAttribute('data-i18n-aria-label');
+    if (i18n[lang] && i18n[lang][k] !== undefined) el.setAttribute('aria-label', i18n[lang][k]);
   });
   document.querySelectorAll('.lang-opt').forEach(function(b) {
     b.classList.toggle('on', b.dataset.lang === lang);
@@ -1088,7 +1093,54 @@ function localizedReleaseDate(value, lang) {
   }).format(date);
 }
 
+function setMachineReleaseMetadata(payload, copy) {
+  var node = document.getElementById('releaseMachineMetadata');
+  if (!node) return;
+  if (!payload) {
+    node.textContent = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'WebCook Gateway clients',
+      applicationCategory: 'SecurityApplication',
+      releaseStatus: 'unavailable'
+    });
+    return;
+  }
+  node.textContent = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'WebCook Gateway clients',
+    applicationCategory: 'SecurityApplication',
+    softwareVersion: payload.version,
+    datePublished: payload.release_date,
+    releaseStatus: payload.channel,
+    checksumFile: payload.checksums_url,
+    distribution: payload.artifacts.map(function(artifact) {
+      var card = Array.from(document.querySelectorAll('[data-release-artifact]')).find(function(candidate) {
+        return elementArtifactCandidates(candidate, 'releaseArtifact', 'releaseArtifactFallback')
+          .includes(artifact.filename);
+      });
+      var option = card?.closest('[data-release-option]') || card?.parentElement;
+      var platformCard = card?.closest('.dl-card');
+      return {
+        '@type': 'DataDownload',
+        name: artifact.filename,
+        contentUrl: artifact.download_url,
+        sha256: artifact.sha256,
+        signingState: artifact.signing_state,
+        signingAttestation: copy.signing[artifact.signing_state],
+        nativeValidationState: artifact.native_validation_state,
+        nativeValidation: copy.validation[artifact.native_validation_state],
+        installationGuidance: platformCard?.querySelector('.dl-disclosure')?.textContent.trim() || '',
+        artifactWarning: option?.querySelector('.dl-linux-raw-warning')?.textContent.trim()
+          || platformCard?.querySelector('.dl-linux-raw-warning')?.textContent.trim() || ''
+      };
+    })
+  });
+}
+
 function setReleaseMetadataUnavailable(copy) {
+  setMachineReleaseMetadata(null, copy);
   document.querySelectorAll('[data-release-artifact]').forEach(function(card) {
     card.querySelector('[data-release-version]').textContent = copy.unavailable;
     var filename = card.querySelector('[data-release-filename]');
@@ -1192,6 +1244,7 @@ async function loadReleaseMetadata() {
     checksumsLink?.setAttribute('href', payload.checksums_url);
     checksumsLink?.setAttribute('data-release-bound', 'true');
     checksumsLink?.removeAttribute('aria-disabled');
+    setMachineReleaseMetadata(payload, copy);
     message.textContent = payload.channel === 'production'
       ? copy.readyProduction(payload.version, displayDate)
       : copy.readyEvaluation(payload.version, displayDate);

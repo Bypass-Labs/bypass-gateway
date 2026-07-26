@@ -221,14 +221,22 @@ test.describe('presentation readiness', () => {
 
   test('desktop demo lenses, playback, language, and employee drawer work', async ({ page }) => {
     const failures = observeBrowser(page);
-    const firstScenario = page.waitForResponse(response =>
-      response.url().startsWith(`${demoOrigin}/api/run`) && response.request().method() === 'POST',
-    );
+    const scenarioResponses: import('@playwright/test').Response[] = [];
+    page.on('response', response => {
+      if (response.url().startsWith(`${demoOrigin}/api/run`) && response.request().method() === 'POST') {
+        scenarioResponses.push(response);
+      }
+    });
     await page.goto('/demo');
     await expect(page.locator('.msg-user').first()).toBeVisible({ timeout: 10_000 });
-    const scenarioResponse = await firstScenario;
-    expect(scenarioResponse.status()).toBe(200);
-    expect((await scenarioResponse.json()).verdict).toMatch(/^(allow|block)$/);
+    await expect(page.locator('#stage-source')).toContainText(/gateway result/, { timeout: 10_000 });
+    // A second demo open can legitimately replay the server's bounded scenario
+    // cache. When this visit made a fresh request, still validate that response.
+    const scenarioResponse = scenarioResponses.at(-1);
+    if (scenarioResponse) {
+      expect(scenarioResponse.status()).toBe(200);
+      expect((await scenarioResponse.json()).verdict).toMatch(/^(allow|block)$/);
+    }
 
     for (const lens of ['overview', 'security', 'compliance', 'engineering', 'business']) {
       const chip = page.locator(`.lens-chip[data-lens="${lens}"]`);
@@ -306,6 +314,68 @@ test.describe('presentation readiness', () => {
     await expectNoHorizontalOverflow(page, 'desktop demo');
     await page.screenshot({ path: '/tmp/aifw-presentation-demo-desktop.png', fullPage: false });
     expectCleanBrowser(failures);
+  });
+
+  test('live demo paints light under a dark OS preference and hides embedded dashboard context', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+
+    await page.goto('/demo?embed=1&theme=light', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('.ws-topbar')).toBeHidden();
+    await expect(page.locator('.demo-context-strip')).toBeHidden();
+    expect(await page.locator('body').evaluate(element => getComputedStyle(element).backgroundColor))
+      .toBe('rgb(240, 244, 248)');
+
+    await page.goto('/demo', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('.demo-context-strip')).toBeVisible();
+    await expect(page.locator('.demo-context-strip')).toContainText('fictional demo company');
+    expect(await page.locator('body').evaluate(element => getComputedStyle(element).backgroundColor))
+      .toBe('rgb(240, 244, 248)');
+  });
+
+  test('public Meridian dashboard renders substantive data in every visible navigation view', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('wcf-visited', '1'));
+    await page.goto('/app?tenant=meridian&demo=1&view=overview');
+    await expect(page.locator('#content .loading')).toHaveCount(0, { timeout: 10_000 });
+
+    const visibleViews = [
+      'overview', 'alerts', 'activity', 'apps', 'compliance', 'chain',
+      'rules', 'users', 'roles', 'guardrails', 'integrations',
+      'devices', 'policies', 'playground',
+    ];
+    for (const view of visibleViews) {
+      const link = page.locator(`.side-link[data-view="${view}"]`);
+      await link.click();
+      await expect(link).toHaveClass(/on/);
+      await expect.poll(() => page.locator('#content > *').count(), {
+        message: `${view} should mount a render target`,
+      }).toBeGreaterThan(0);
+      await expect(page.locator('#content .loading')).toHaveCount(0, { timeout: 10_000 });
+      if (!scriptedOnlyPresentation) {
+        await expect(page.locator('#content [data-admin-error]')).toHaveCount(0);
+      }
+      if (view === 'playground') {
+        const playground = page.frameLocator('#content iframe.playground-frame');
+        await expect(playground.locator('.scene-stage')).toHaveAttribute('aria-busy', 'false', { timeout: 10_000 });
+        await expect(playground.locator('.demo-context-strip')).toBeHidden();
+      } else {
+        const minimumContent = scriptedOnlyPresentation ? 50 : 150;
+        await expect.poll(() => page.locator('#content').evaluate(element =>
+          (element.textContent || '').replace(/\s+/g, ' ').trim().length), {
+          message: `${view} should contain substantive demo data`,
+          timeout: 10_000,
+        }).toBeGreaterThan(minimumContent);
+      }
+    }
+
+    await page.locator('.side-link[data-view="alerts"]').click();
+    await expect.poll(() => page.locator('#wcAlertsList .alert-row').count())
+      .toBeGreaterThanOrEqual(4);
+    await expect(page.locator('#wcAlertsList')).toContainText('credential-pattern detections');
+    await expect(page.locator('#wcAlertsList')).toContainText('unsanctioned or shadow AI apps');
+    await expect(page.locator('#wcAlertsList')).toContainText('high-risk identities');
+    await expect(page.locator('#wcAlertsList')).toContainText('temporary policy exceptions');
   });
 
   test('read-only demo welcome modal stays contained and reachable at every acceptance viewport', async ({ page }) => {
