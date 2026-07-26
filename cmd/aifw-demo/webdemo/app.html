@@ -9854,6 +9854,34 @@ function wcComputeAlerts(policy,events){
     title:`${blocked24.length} request${blocked24.length>1?'s':''} blocked in the last 24h`,
     sub:`Latest: ${blocked24[0].ruleId||blocked24[0].detection||'policy'} · ${blocked24[0].user}`,
     action:'Review events',go:()=>{wcState.pendingActivity={verdict:'Blocked'};nav('activity');}});
+  if(!isRealOrg){
+    // Meridian is an explicitly fictional tenant. These alerts are derived from
+    // its seeded 30-day directory, application, and detection fixtures so the
+    // demo opens with a realistic SecOps review queue even if no live API event
+    // happened during the visitor's session.
+    const credentialDetections=(donutSlices.find(item=>item.label==='Secrets & credentials')||{}).val||0;
+    const shadowApps=sampleApps.filter(app=>app.status==='shadow'||app.status==='unsanctioned');
+    const highRiskIdentities=sampleUsers.filter(user=>user.risk>=75);
+    const exceptionGroup=AD_GROUPS.find(group=>group.sam==='SG-AI-Exception-Temp');
+    out.push(
+      {id:'demo-credential-review',sev:'critical',
+        title:`${credentialDetections} credential-pattern detections need triage`,
+        sub:'30-day Meridian dataset · production keys and connection strings',
+        action:'Review audit activity',go:()=>{wcState.activity.search='Secrets & credentials';nav('activity');}},
+      {id:'demo-shadow-apps',sev:'warning',
+        title:`${shadowApps.length} unsanctioned or shadow AI apps observed`,
+        sub:shadowApps.map(app=>app.name).join(' · '),
+        action:'Review applications',go:()=>nav('apps')},
+      {id:'demo-high-risk-identities',sev:'warning',
+        title:`${highRiskIdentities.length} high-risk identities need review`,
+        sub:highRiskIdentities.map(user=>`${user.name} (${user.risk})`).join(' · '),
+        action:'Review identities',go:()=>nav('users')},
+      {id:'demo-break-glass',sev:'info',
+        title:`${exceptionGroup?.count||0} temporary policy exceptions are active`,
+        sub:'Break-glass access requires dual approval and an expiration review',
+        action:'Review roles',go:()=>nav('roles')}
+    );
+  }
   const c=(policy&&policy.application_counts)||{};
   const prepared=(c.prepared_allow||0)+(c.prepared_block||0);
   if(prepared>0) out.push({id:'app-review',sev:'warning',title:`${prepared} application policy change${prepared>1?'s':''} prepared`,
