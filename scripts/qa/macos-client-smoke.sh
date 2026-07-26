@@ -2503,9 +2503,19 @@ reset_managed_preferences_client_phase() {
   local label="$1"
   local remove_stdout="$work_dir/managed-$label-remove.stdout.log"
   local remove_stderr="$work_dir/managed-$label-remove.stderr.log"
-  "$installed_binary" --remove >"$remove_stdout" \
-    2>"$remove_stderr" || \
+  local retained_stdout="$evidence_dir/managed-$label-remove-failure.stdout.log"
+  local retained_stderr="$evidence_dir/managed-$label-remove-failure.stderr.log"
+  if ! "$installed_binary" --remove >"$remove_stdout" 2>"$remove_stderr"; then
+    assert_managed_pattern_file_absent "$label failed removal output" \
+      "$managed_sensitive_patterns" "$remove_stdout" "$remove_stderr"
+    /bin/cp "$remove_stdout" "$retained_stdout"
+    /bin/cp "$remove_stderr" "$retained_stderr"
+    /bin/chmod 0600 "$retained_stdout" "$retained_stderr"
+    if [[ -s "$retained_stderr" ]]; then
+      /bin/cat "$retained_stderr" >&2
+    fi
     die "could not stop the managed-preferences $label LaunchAgent"
+  fi
   assert_managed_literal_absent "$label removal managed read" managed_preferences_ignored \
     "$remove_stdout" "$remove_stderr"
   assert_managed_literal_absent "$label removal update disable" update_check_disabled \

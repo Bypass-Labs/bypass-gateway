@@ -26,6 +26,8 @@ const (
 	darwinLaunchctlTimeout         = 15 * time.Second
 	darwinLaunchStartAttempts      = 150
 	darwinLaunchStartRetryDelay    = 100 * time.Millisecond
+	darwinLaunchStopAttempts       = 20
+	darwinLaunchStopRetryDelay     = 100 * time.Millisecond
 	darwinServiceLockAttempts      = 50
 	darwinServiceLockRetryDelay    = 100 * time.Millisecond
 	darwinPackagedCommandLink      = "/Library/Application Support/WebCook/WCF Client/bin/wcf-client"
@@ -709,17 +711,28 @@ func stopDarwinLaunchAgent(deps darwinServiceDependencies, serviceTarget, plistP
 		return err
 	}
 	out, err := deps.launchctl("bootout", serviceTarget)
-	if err != nil && !darwinLaunchAgentAbsent(out, err) {
-		return fmt.Errorf("launchctl bootout failed: %w", err)
+	bootoutErr := err
+	for attempt := 0; attempt < darwinLaunchStopAttempts; attempt++ {
+		after, inspectErr := inspectDarwinLaunchAgent(deps, serviceTarget)
+		if inspectErr != nil {
+			return fmt.Errorf("verify launchd service stopped: %w", inspectErr)
+		}
+		if !after.loaded {
+			return nil
+		}
+		// Never turn a delayed launchd transition into an opportunity to stop a
+		// replacement job. Reconfirm the owned plist identity on every sample.
+		if identityErr := verifyDarwinLaunchAgentIdentity(after, plistPath, ""); identityErr != nil {
+			return fmt.Errorf("verify launchd service while stopping: %w", identityErr)
+		}
+		if attempt+1 < darwinLaunchStopAttempts {
+			time.Sleep(darwinLaunchStopRetryDelay)
+		}
 	}
-	after, err := inspectDarwinLaunchAgent(deps, serviceTarget)
-	if err != nil {
-		return fmt.Errorf("verify launchd service stopped: %w", err)
+	if bootoutErr != nil && !darwinLaunchAgentAbsent(out, bootoutErr) {
+		return fmt.Errorf("launchctl bootout failed and the service remained loaded: %w", bootoutErr)
 	}
-	if after.loaded {
-		return errors.New("launchd still reports the service loaded after bootout")
-	}
-	return nil
+	return errors.New("launchd still reports the service loaded after bootout")
 }
 
 func runDarwinLaunchctl(args ...string) (string, error) {
