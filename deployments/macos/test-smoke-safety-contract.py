@@ -9,6 +9,9 @@ import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SMOKE = (ROOT / "scripts/qa/macos-client-smoke.sh").read_text(encoding="utf-8")
+DASHBOARD_ENROLLMENT = (ROOT / "scripts/qa/macos-dashboard-enrollment.py").read_text(
+    encoding="utf-8"
+)
 PREINSTALL = (ROOT / "deployments/macos/preinstall").read_text(encoding="utf-8")
 POSTINSTALL = (ROOT / "deployments/macos/postinstall").read_text(encoding="utf-8")
 BUILD_PACKAGE = (ROOT / "deployments/macos/build-package.sh").read_text(encoding="utf-8")
@@ -126,6 +129,7 @@ for initial_gateway_check in (
     's["policy_sync_ready"] and s["enforcement_on"]',
     's["tls_inspect"] and not s["tls_trusted"] and not s["system_proxy_set"]',
     'not s["enforcement_ready"] and not s["routing_partial"]',
+    'not s["tls_trust_cleanup_required"] and s["routing_state"] == "inactive"',
 ):
     require(
         initial_gateway_check in initial_gateway_policy,
@@ -140,9 +144,38 @@ require(
 )
 require(
     "retain_initial_gateway_policy_failure" in SMOKE and
-    "initial-gateway-policy-failure.json" in SMOKE,
+    "initial-gateway-policy-failure.json" in SMOKE and
+    '"tls_trust_state", "tls_trust_cleanup_required"' in SMOKE,
     "initial LaunchAgent policy failure does not retain a sanitized status snapshot",
 )
+enrollment_helper_call = SMOKE.index('"$dashboard_enrollment_helper"')
+post_enrollment_disable = SMOKE.index(
+    """dashboard_post '/api/proxy-env' '{"enable":false}'""",
+    enrollment_helper_call,
+)
+enrollment_client_kill = SMOKE.index('kill "$enrollment_pid"', post_enrollment_disable)
+require(
+    enrollment_helper_call < post_enrollment_disable < enrollment_client_kill and
+    "post-enrollment routing and trust cleanup" in SMOKE and
+    "macos_post_enrollment_routing_cleanup_v1" in SMOKE,
+    "one-time enrollment client can exit before explicit routing/trust cleanup",
+)
+require(
+    "macos_installed_dashboard_enrollment_v2" in SMOKE and
+    '"enrollment_post_completed": True' in SMOKE,
+    "installed dashboard enrollment evidence omits POST completion",
+)
+for enrollment_completion_proof in (
+    "!connect.hasAttribute('aria-busy')",
+    "section.style.display === 'none'",
+    "document.querySelector('#orgMsg .msg.ok')",
+    "value.get(\"enrollment_post_completed\")",
+    "macos_installed_dashboard_enrollment_v2",
+):
+    require(
+        enrollment_completion_proof in DASHBOARD_ENROLLMENT,
+        f"dashboard enrollment helper omits completion proof {enrollment_completion_proof!r}",
+    )
 require("--proxy-env-probe" in SMOKE and "launchctl getenv NO_PROXY" in SMOKE,
         "watchdog/host NO_PROXY protection is absent")
 require("preserve_client_recovery=1" in SMOKE,
