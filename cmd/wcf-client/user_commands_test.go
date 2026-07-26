@@ -75,6 +75,27 @@ func TestProcessProtectionReady(t *testing.T) {
 	}
 }
 
+func TestProcessStatusIdentityRequiresConfiguredProxyAndLocalCA(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := &Config{ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401"}
+	status := processStatus{
+		ProxyAddr:  cfg.ProxyAddr,
+		CACertPath: localCACertPath(),
+	}
+	if err := validateProcessStatusIdentity(cfg, status); err != nil {
+		t.Fatal(err)
+	}
+	status.ProxyAddr = "127.0.0.1:9400"
+	if err := validateProcessStatusIdentity(cfg, status); err == nil {
+		t.Fatal("unexpected status proxy endpoint was accepted")
+	}
+	status.ProxyAddr = cfg.ProxyAddr
+	status.CACertPath = filepath.Join(t.TempDir(), "foreign-ca.crt")
+	if err := validateProcessStatusIdentity(cfg, status); err == nil {
+		t.Fatal("unexpected status CA path was accepted")
+	}
+}
+
 func TestDoctorFailsWhenRequiredHostRoutingIsNotReady(t *testing.T) {
 	status := processStatus{
 		Enrolled: true, Authenticated: true, PolicySyncReady: true,
