@@ -31,6 +31,86 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             self.macos_job,
         )
 
+    def test_adhoc_macos_trust_authorization_is_leased_and_restored(self) -> None:
+        exact_package = self.macos_job[
+            self.macos_job.index(
+                "- name: Exact-package native macOS qualification"
+            ) :
+            self.macos_job.index(
+                "- name: Validate exact-package macOS qualification claim"
+            )
+        ]
+        snapshot = exact_package.index(
+            'authorizationdb read "$authorization_right"'
+        )
+        activate = exact_package.index(
+            'authorizationdb write \\\n'
+            '              "$authorization_right" allow'
+        )
+        qualification = exact_package.index(
+            "./scripts/qa/macos-client-smoke.sh"
+        )
+        explicit_restore = exact_package.index(
+            "restore_trust_settings_authorization || exit 97",
+            qualification,
+        )
+        self.assertLess(snapshot, activate)
+        self.assertLess(activate, qualification)
+        self.assertLess(qualification, explicit_restore)
+        self.assertIn(
+            "trap 'restore_trust_settings_authorization || exit 97' EXIT",
+            exact_package,
+        )
+        self.assertIn(
+            'if [[ "$WCF_MACOS_SMOKE_ALLOW_ADHOC" == \'1\' ]]; then',
+            exact_package,
+        )
+        self.assertIn(
+            'authorizationdb write \\\n'
+            '                "$authorization_right" < "$authorization_original"',
+            exact_package,
+        )
+        self.assertIn(
+            'value.pop("created", None)',
+            exact_package,
+        )
+        self.assertIn(
+            'value.pop("modified", None)',
+            exact_package,
+        )
+
+    def test_prior_alpha_recovery_uses_only_authenticated_package_uninstaller(
+        self,
+    ) -> None:
+        self.assertIn(
+            "Refusing to recover an incomplete or foreign prior macOS "
+            "qualification install.",
+            self.macos_job,
+        )
+        self.assertIn(
+            '/usr/bin/git rev-parse --verify '
+            '"refs/tags/v$installed_version^{commit}"',
+            self.macos_job,
+        )
+        self.assertIn(
+            'retained_cleanup="$HOME/.wcf/ca-trust-cleanup-required.json"',
+            self.macos_job,
+        )
+        self.assertIn(
+            "/usr/sbin/pkgutil --pkg-info ai.webcook.wcf-client",
+            self.macos_job,
+        )
+        self.assertIn(
+            '"$installed_uninstaller"',
+            self.macos_job,
+        )
+        for forbidden in (
+            'rm -rf "$HOME/.wcf"',
+            'rm -rf "/Library/Application Support/WebCook',
+            'pkgutil --forget ai.webcook.wcf-client',
+        ):
+            self.assertNotIn(forbidden, self.macos_job)
+
     def test_required_stable_artifacts_remain_fail_closed(self) -> None:
         for name in (
             "extension-artifacts",

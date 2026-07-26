@@ -2513,7 +2513,139 @@ jobs:
           EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
           EXPECTED_BUILD: ${{ github.sha }}
         run: |
-          sudo -n true
+          set -euo pipefail
+          /usr/bin/sudo -n /usr/bin/true
+          authorization_right='com.apple.trust-settings.user'
+          authorization_original="$RUNNER_TEMP/wcf-trust-settings-user-original.plist"
+          authorization_restored="$RUNNER_TEMP/wcf-trust-settings-user-restored.plist"
+          authorization_read_stderr="$RUNNER_TEMP/wcf-trust-settings-authorization.stderr.log"
+          authorization_lease_active=0
+          restore_trust_settings_authorization() {
+            local failed=0
+            if ((authorization_lease_active == 0)); then
+              return 0
+            fi
+            if ! /usr/bin/sudo -n /usr/bin/security authorizationdb write \
+                "$authorization_right" < "$authorization_original" >/dev/null; then
+              failed=1
+            fi
+            if ! /usr/bin/security authorizationdb read "$authorization_right" \
+                > "$authorization_restored" 2>> "$authorization_read_stderr"; then
+              failed=1
+            fi
+            if ((failed == 0)) && ! python3 - \
+                "$authorization_original" "$authorization_restored" <<'PY'
+          import plistlib
+          import sys
+
+          def policy(path):
+              with open(path, "rb") as stream:
+                  value = plistlib.load(stream)
+              if not isinstance(value, dict):
+                  raise SystemExit("Trust Settings authorization policy is not a dictionary")
+              # authorizationdb refreshes only these bookkeeping timestamps
+              # when the exact saved rule is restored.
+              value.pop("created", None)
+              value.pop("modified", None)
+              return value
+
+          if policy(sys.argv[1]) != policy(sys.argv[2]):
+              raise SystemExit("Trust Settings authorization policy was not restored")
+          PY
+            then
+              failed=1
+            fi
+            authorization_lease_active=0
+            return "$failed"
+          }
+          trap 'restore_trust_settings_authorization || exit 97' EXIT
+          trap 'exit 130' HUP INT TERM
+
+          if [[ "$WCF_MACOS_SMOKE_ALLOW_ADHOC" == '1' ]]; then
+            # security(1) requires an authentication dialog for per-user Trust
+            # Settings even when the login keychain is already unlocked. The
+            # alpha runner is disposable and pre-authorized, so lease only that
+            # exact right for the native package test and restore its complete
+            # prior policy on every shell exit. The product still exercises its
+            # normal login-Keychain ownership, verification, and cleanup paths.
+            umask 077
+            /usr/bin/security authorizationdb read "$authorization_right" \
+              > "$authorization_original" 2> "$authorization_read_stderr"
+            /usr/bin/plutil -lint "$authorization_original" >/dev/null
+            authorization_lease_active=1
+            /usr/bin/sudo -n /usr/bin/security authorizationdb write \
+              "$authorization_right" allow >/dev/null
+            /usr/bin/security authorizationdb read "$authorization_right" \
+              > "$RUNNER_TEMP/wcf-trust-settings-user-alpha.plist" \
+              2>> "$authorization_read_stderr"
+            python3 - "$RUNNER_TEMP/wcf-trust-settings-user-alpha.plist" <<'PY'
+          import plistlib
+          import sys
+
+          with open(sys.argv[1], "rb") as stream:
+              policy = plistlib.load(stream)
+          if not isinstance(policy, dict) or not (
+              policy.get("class") == "allow" or
+              (policy.get("class") == "rule" and policy.get("rule") == ["allow"])
+          ):
+              raise SystemExit("per-user Trust Settings authorization lease is not active")
+          PY
+
+            # A failed alpha qualification deliberately retains its exact
+            # package, ownership records, and cleanup marker. On this dedicated
+            # disposable runner, let only that authenticated packaged
+            # uninstaller perform the next exact retry before pristine preflight.
+            installed_binary='/Library/Application Support/WebCook/WCF Client/wcf-client'
+            installed_uninstaller='/Library/Application Support/WebCook/WCF Client/uninstall.sh'
+            installed_link='/Library/Application Support/WebCook/WCF Client/bin/wcf-client'
+            installed_launcher='/Applications/WebCook Firewall.app'
+            retained_cleanup="$HOME/.wcf/ca-trust-cleanup-required.json"
+            if [[ -e "$installed_binary" || -L "$installed_link" ||
+                  -e "$installed_uninstaller" || -e "$installed_launcher" ||
+                  -e "$HOME/.wcf" ]]; then
+              [[ "$WCF_MACOS_SMOKE_DISPOSABLE" == '1' &&
+                 -x "$installed_binary" && ! -L "$installed_binary" &&
+                 -x "$installed_uninstaller" && ! -L "$installed_uninstaller" &&
+                 -L "$installed_link" &&
+                 "$(/usr/bin/readlink "$installed_link")" == "$installed_binary" &&
+                 "$(/usr/bin/stat -f '%u:%Lp' "$installed_binary")" == '0:755' &&
+                 "$(/usr/bin/stat -f '%u:%Lp' "$installed_uninstaller")" == '0:755' &&
+                 -f "$retained_cleanup" && ! -L "$retained_cleanup" &&
+                 "$(/usr/bin/stat -f '%u:%Lp' "$retained_cleanup")" == "$(/usr/bin/id -u):600" &&
+                 "$(/usr/bin/stat -f '%z' "$retained_cleanup")" -le 4096 ]] || {
+                echo 'Refusing to recover an incomplete or foreign prior macOS qualification install.' >&2
+                exit 1
+              }
+              installed_version="$("$installed_binary" --version | \
+                /usr/bin/sed -n 's/^wcf-client //p')"
+              python3 - "$installed_version" "$EXPECTED_VERSION" <<'PY'
+          import re
+          import sys
+
+          def version(raw):
+              if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", raw):
+                  raise SystemExit("retained macOS qualification version is invalid")
+              return tuple(map(int, raw.split(".")))
+
+          if version(sys.argv[1]) >= version(sys.argv[2]):
+              raise SystemExit("retained macOS qualification is not an older candidate")
+          PY
+              /usr/bin/git rev-parse --verify "refs/tags/v$installed_version^{commit}" >/dev/null
+              /usr/sbin/pkgutil --pkg-info ai.webcook.wcf-client >/dev/null
+              "$installed_uninstaller"
+              [[ ! -e "$installed_binary" && ! -L "$installed_link" &&
+                 ! -e "$installed_uninstaller" && ! -e "$installed_launcher" &&
+                 ! -e "$HOME/.wcf" ]] || {
+                echo 'Authenticated prior macOS qualification recovery was incomplete.' >&2
+                exit 1
+              }
+              ! /usr/sbin/pkgutil --pkg-info ai.webcook.wcf-client >/dev/null 2>&1 || {
+                echo 'Prior macOS qualification receipt survived authenticated recovery.' >&2
+                exit 1
+              }
+            fi
+          fi
+
           extension_zip="$RUNNER_TEMP/wcf-extension-candidate/wcf-sensor-chrome.zip"
           extension_sha256="$(shasum -a 256 "$extension_zip" | awk '{print $1}')"
           extension_version="$(python3 - "$extension_zip" <<'PY'
@@ -2522,6 +2654,8 @@ jobs:
               print(json.loads(bundle.read('manifest.json'))['version'])
           PY
           )"
+          qualification_status=0
+          set +e
           ./scripts/qa/macos-client-smoke.sh \
             --package "$PWD/wcf-client-macos-universal.pkg" \
             --extension-zip "$extension_zip" \
@@ -2530,6 +2664,11 @@ jobs:
             --expected-version "$EXPECTED_VERSION" \
             --expected-build "$EXPECTED_BUILD" \
             --evidence-dir "$RUNNER_TEMP/wcf-macos-smoke-evidence"
+          qualification_status=$?
+          set -e
+          restore_trust_settings_authorization || exit 97
+          trap - EXIT HUP INT TERM
+          exit "$qualification_status"
 
       - name: Validate exact-package macOS qualification claim
         env:
