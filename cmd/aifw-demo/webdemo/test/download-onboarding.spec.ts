@@ -135,7 +135,7 @@ test.describe('download-to-organization handoff', () => {
     await expect(macOSMetadata.locator('xpath=..').locator('[data-release-signing]')).toContainText('unsigned');
     await expect(page.locator('[data-release-artifact="wcf-client-linux-arm64.rpm"]')
       .locator('xpath=..').locator('[data-release-validation]')).toContainText('not covered');
-    await expect(page.getByRole('link', { name: 'Open the complete published checksum file' })).toHaveAttribute(
+    await expect(page.locator('[data-download-checksums]')).toHaveAttribute(
       'href',
       '/downloads/checksums.txt?version=1.2.3',
     );
@@ -201,7 +201,7 @@ test.describe('download-to-organization handoff', () => {
 
     await page.goto('/get-started');
     await expect(page.locator('#releaseMetadataStatus')).not.toHaveClass(/error/);
-    await expect(page.locator('#releaseMetadataStatus')).toBeVisible();
+    await expect(page.locator('#releaseMetadataStatus')).toBeHidden();
     await expect(page.locator('[data-download-artifact][data-release-bound="true"]')).toHaveCount(5);
     await expect.poll(() => page.locator('[data-download-artifact][aria-disabled="true"]')
       .evaluateAll(elements => elements.map(element => element.getAttribute('data-download-artifact')).sort()))
@@ -219,26 +219,49 @@ test.describe('download-to-organization handoff', () => {
       'href',
       '/downloads/wcf-client-linux-amd64.deb',
     );
-    const checksums = page.getByRole('link', { name: 'Open the complete published checksum file' });
-    await expect(checksums).toBeVisible();
+    const checksums = page.locator('[data-download-checksums]');
+    await expect(checksums).toBeHidden();
     await expect(checksums).toHaveAttribute('href', '/downloads/checksums.txt?version=1.2.3');
     await expect(checksums).not.toHaveAttribute('aria-disabled', 'true');
   });
 
-  test('release provenance, permissions, raw-binary limits, and Linux setup are visible', async ({ page }) => {
+  test('release provenance stays machine-readable while human setup guidance remains focused', async ({ page }) => {
     await serveDownloadPage(page, legacyPublishedMetadata());
     await page.goto('/get-started');
 
     const windowsMetadata = page.locator('[data-release-artifact="wcf-client-windows-amd64.msi"]');
-    await expect(windowsMetadata).toBeVisible();
+    await expect(windowsMetadata).toBeHidden();
     await expect(windowsMetadata.locator('[data-release-version]')).toHaveText('v1.2.3');
     await expect(windowsMetadata.locator('[data-release-checksum]')).toHaveText('a'.repeat(64));
-    await expect(page.locator('[data-i18n="dl.win.permissions"]')).toBeVisible();
+    await expect(page.locator('[data-i18n="dl.win.permissions"]')).toBeHidden();
+    await expect(page.locator('[data-i18n="dl.linux.raw.warning"]')).toBeHidden();
     await expect(page.locator('[data-i18n="dl.linux.raw.warning"]')).toContainText('manual, local-proxy-only');
     await expect(page.locator('[data-release-artifact="wcf-client-linux-amd64"]')
       .locator('xpath=..').locator('[data-release-signing]')).toContainText('unsigned');
     await expect(page.locator('[data-release-artifact="wcf-client-linux-amd64"]')
       .locator('xpath=..').locator('[data-release-validation]')).toContainText('not run');
+    const machineMetadata = await page.locator('#releaseMachineMetadata').textContent()
+      .then(value => JSON.parse(value || '{}'));
+    expect(machineMetadata).toMatchObject({
+      '@type': 'SoftwareApplication',
+      softwareVersion: '1.2.3',
+      datePublished: '2026-07-13',
+      releaseStatus: 'evaluation',
+      checksumFile: '/downloads/checksums.txt?version=1.2.3',
+    });
+    expect(machineMetadata.distribution).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        '@type': 'DataDownload',
+        name: 'wcf-client-windows-amd64.msi',
+        contentUrl: '/downloads/wcf-client.msi?version=1.2.3',
+        sha256: 'a'.repeat(64),
+        signingState: 'authenticode_verified',
+        nativeValidationState: 'install_smoke_passed',
+      }),
+    ]));
+    expect(machineMetadata.distribution.find(
+      (artifact: { name?: string }) => artifact.name === 'wcf-client-windows-amd64.msi',
+    ).installationGuidance).toContain('Administrator approval');
 
     await page.getByRole('button', { name: 'Linux' }).click();
     const linuxPanel = page.locator('#panel-linux');
@@ -247,6 +270,25 @@ test.describe('download-to-organization handoff', () => {
     await expect(linuxPanel).toContainText('sudo apt install ./wcf-client-linux-amd64.deb');
     await expect(linuxPanel).toContainText('wcf-client --enroll-only');
     await expect(linuxPanel).toContainText('manual, local-proxy-only evaluation');
+  });
+
+  test('setup modes and the account handoff follow the heading while comparison content is absent', async ({ page }) => {
+    await serveDownloadPage(page);
+    await page.goto('/get-started');
+
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bring AI traffic under control.');
+    const directSections = await page.locator('main > section').evaluateAll(sections => sections.map(section => ({
+      className: section.className,
+      id: section.id,
+      text: section.textContent?.replace(/\s+/g, ' ').trim().slice(0, 80),
+    })));
+    expect(directSections.slice(0, 3).map(section => [section.className, section.id])).toEqual([
+      ['hero', ''],
+      ['section section--band section--modes', ''],
+      ['account-callout', 'create-account'],
+    ]);
+    await expect(page.getByRole('heading', { name: 'Individual vs Organization' })).toHaveCount(0);
+    await expect(page.getByLabel('Setup sequence')).toBeVisible();
   });
 
   test('unsafe metadata leaves downloads unbound and blocks navigation', async ({ page, context }) => {
