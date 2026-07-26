@@ -14,6 +14,8 @@ The primary journey is:
 ```sh
 sudo apt install ./wcf-client.deb
 wcf-client enroll --tenant-url https://gateway.example.com --app-id "$WCF_APP_ID"
+wcf-client start --headless --foreground
+# In a second terminal:
 wcf-client run -- codex exec "your prompt"
 ```
 
@@ -70,9 +72,11 @@ attempting desktop routing. It restores the last-known-good policy immediately
 and refreshes it asynchronously. Organization traffic remains fail-closed
 until authenticated policy and TLS inspection are usable.
 
-The process exits non-zero when enrollment, proxy binding, CA initialization,
-or initial policy readiness cannot be established. SIGINT/SIGTERM perform
-normal shutdown without deleting enrollment.
+The process exits non-zero when proxy or dashboard binding fails. It remains
+running but fail-closed when enrollment, CA initialization, or initial policy
+readiness is incomplete; `doctor` and `run` return non-zero until
+process-scoped enforcement becomes ready. SIGINT/SIGTERM perform normal
+shutdown without deleting enrollment.
 
 ### `run --`
 
@@ -105,19 +109,14 @@ explicit override option is selected. It refuses recursive `wcf-client run`.
 wcf-client doctor --headless
 ```
 
-The diagnostic is non-destructive and emits human-readable results plus an
-optional JSON form. It checks:
+The diagnostic is non-destructive and emits human-readable results. It checks:
 
-- installed binary/version;
-- non-root profile ownership and permissions;
 - enrollment and gateway authentication;
 - signed policy readiness;
-- CA/key presence, identity, and permissions;
+- usable local CA/TLS inspection state;
 - local proxy/dashboard health;
 - process-scoped TLS inspection;
-- service state when systemd is available;
-- host routing support and state;
-- a safe telemetry probe whose gateway receipt is attributable to `linux`.
+- host routing support and state.
 
 Desktop routing is `SKIP`, not `FAIL`, when process mode is selected.
 Credentials and plaintext prompt content never appear in diagnostic output.

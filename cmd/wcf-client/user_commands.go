@@ -103,7 +103,18 @@ func loadProcessStatus() (processStatus, error) {
 		return processStatus{}, err
 	}
 	cfg.ApplyDefaults()
-	client := &http.Client{Timeout: 3 * time.Second}
+	if err := validatePersistedClientAddresses(cfg); err != nil {
+		return processStatus{}, fmt.Errorf("validate WCF control endpoints: %w", err)
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	client := &http.Client{
+		Timeout:   3 * time.Second,
+		Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return errors.New("WCF status endpoint must not redirect")
+		},
+	}
 	resp, err := client.Get("http://" + cfg.GetDashboardAddr() + "/api/status")
 	if err != nil {
 		return processStatus{}, fmt.Errorf("WCF is not running: %w", err)
@@ -116,7 +127,21 @@ func loadProcessStatus() (processStatus, error) {
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&status); err != nil {
 		return processStatus{}, fmt.Errorf("decode WCF status: %w", err)
 	}
+	if err := validateProcessStatusIdentity(cfg, status); err != nil {
+		return processStatus{}, err
+	}
 	return status, nil
+}
+
+func validateProcessStatusIdentity(cfg *Config, status processStatus) error {
+	if cfg == nil || status.ProxyAddr != cfg.GetProxyAddr() {
+		return errors.New("WCF status reported an unexpected proxy endpoint")
+	}
+	if status.CACertPath != "" &&
+		filepath.Clean(status.CACertPath) != filepath.Clean(localCACertPath()) {
+		return errors.New("WCF status reported an unexpected CA certificate path")
+	}
+	return nil
 }
 
 func executeUserCommand(command userCommand, stdout, stderr io.Writer) int {
