@@ -12,6 +12,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
@@ -401,7 +403,14 @@ type statusResponse struct {
 	Platform         string           `json:"platform"`
 	EnforcementOn    bool             `json:"enforcement_on"`
 	PolicySyncReady  bool             `json:"policy_sync_ready"`
+	PolicyReady      bool             `json:"policy_ready"`
+	ProxyReady       bool             `json:"proxy_ready"`
 	EnforcementReady bool             `json:"enforcement_ready"`
+	CoverageMode     string           `json:"coverage_mode"`
+	ProcessReady     bool             `json:"process_enforcement_ready"`
+	HostRoutingReady bool             `json:"host_routing_ready"`
+	HostSupported    bool             `json:"host_routing_supported"`
+	Ready            bool             `json:"ready"`
 	PolicySyncError  string           `json:"policy_sync_error,omitempty"`
 	PolicySyncedAt   string           `json:"policy_synced_at,omitempty"`
 	PolicyVersion    string           `json:"policy_version,omitempty"`
@@ -441,6 +450,10 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		tlsTrustState = dashboardTrustStateCleanupRequired
 	}
 	policySyncReady := enforcer != nil && policyStatus.Ready
+	hostSupported := hooks.supported()
+	processReady := processProtectionReady(policySyncReady, tlsInspect, caCertPath)
+	desktopReady := protectionReady(policySyncReady, tlsInspect, tlsTrusted, systemProxySet)
+	coverageMode, ready := coverageReadiness(hostSupported, desktopReady, processReady)
 	resp := statusResponse{
 		Mode:             snap.Mode,
 		Enrolled:         snap.Enrolled(),
@@ -472,7 +485,14 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Platform:         runtime.GOOS,
 		EnforcementOn:    enforcer != nil,
 		PolicySyncReady:  policySyncReady,
-		EnforcementReady: protectionReady(policySyncReady, tlsInspect, tlsTrusted, systemProxySet),
+		PolicyReady:      policySyncReady,
+		ProxyReady:       true,
+		EnforcementReady: desktopReady,
+		CoverageMode:     coverageMode,
+		ProcessReady:     processReady,
+		HostRoutingReady: systemProxySet,
+		HostSupported:    hostSupported,
+		Ready:            ready,
 		PolicySyncError:  policyStatus.SyncError,
 		PolicyVersion:    policyStatus.PolicyVersion,
 		BundleVersion:    policyStatus.BundleVersion,
@@ -503,6 +523,21 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 func protectionReady(policyReady, tlsInspect, tlsTrusted, routingReady bool) bool {
 	return policyReady && tlsInspect && tlsTrusted && routingReady
+}
+
+func processProtectionReady(policyReady, tlsInspect bool, caCertPath string) bool {
+	if !policyReady || !tlsInspect || !filepath.IsAbs(caCertPath) {
+		return false
+	}
+	info, err := os.Stat(caCertPath)
+	return err == nil && info.Mode().IsRegular()
+}
+
+func coverageReadiness(hostSupported, desktopReady, processReady bool) (string, bool) {
+	if hostSupported {
+		return "desktop", desktopReady
+	}
+	return "process", processReady
 }
 
 // handleMode sets the client mode and activates the default guest route as one
