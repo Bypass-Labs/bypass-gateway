@@ -384,21 +384,47 @@ def main() -> int:
 
         def enrollment_complete() -> dict[str, Any] | None:
             value = devtools.evaluate(
-                "fetch('/api/status', {cache:'no-store'}).then(r => r.json()).then(s => "
-                "({enrolled:!!s.enrolled,authenticated:!!s.authenticated,mode:s.mode,"
-                "has_app_id:Object.prototype.hasOwnProperty.call(s,'app_id')}))",
+                """fetch('/api/status', {cache:'no-store'}).then(r => r.json()).then(s => {
+                  const connect = document.querySelector('#orgConnectBtn');
+                  const section = document.querySelector('#orgConnectSection');
+                  const success = document.querySelector('#orgMsg .msg.ok');
+                  const requestSettled = !!connect && !connect.hasAttribute('aria-busy');
+                  return {
+                    enrolled: !!s.enrolled,
+                    authenticated: !!s.authenticated,
+                    mode: s.mode,
+                    has_app_id: Object.prototype.hasOwnProperty.call(s, 'app_id'),
+                    request_settled: requestSettled,
+                    enrollment_post_completed: requestSettled && !!section &&
+                      section.style.display === 'none' && !!success
+                  };
+                })""",
                 await_promise=True,
             )
+            if (
+                isinstance(value, dict)
+                and value.get("request_settled")
+                and not value.get("enrollment_post_completed")
+            ):
+                raise EnrollmentUIError(
+                    "dashboard organization enrollment POST completed without UI success"
+                )
             if (
                 isinstance(value, dict)
                 and value.get("enrolled")
                 and value.get("authenticated")
                 and value.get("mode") == "org"
+                and value.get("enrollment_post_completed")
             ):
                 return value
             return None
 
-        enrollment_status = wait_until("dashboard organization enrollment", enrollment_complete, 30)
+        # Authentication is persisted before the handler completes automatic
+        # trust/routing setup. Status alone therefore cannot prove it is safe
+        # for the smoke harness to terminate the one-time foreground client.
+        # The setup UI removes aria-busy only after the enrollment fetch has
+        # received its response, which is the server-side completion barrier.
+        enrollment_status = wait_until("dashboard organization enrollment POST", enrollment_complete, 360)
         require(enrollment_status.get("has_app_id") is False, "dashboard status exposed the App ID")
         require(devtools.exceptions == 0, "dashboard emitted a JavaScript exception during enrollment")
     finally:
@@ -415,13 +441,14 @@ def main() -> int:
     require(app_id.encode("utf-8") not in chrome_stderr, "App ID leaked into Chrome diagnostics")
     evidence = {
         "ok": True,
-        "qualification_contract": "macos_installed_dashboard_enrollment_v1",
+        "qualification_contract": "macos_installed_dashboard_enrollment_v2",
         "browser": "Google Chrome",
         "isolated_profile": True,
         "join_organization_clicked": True,
         "tenant_url_entered": True,
         "app_id_entered": True,
         "connect_clicked": True,
+        "enrollment_post_completed": True,
         "enrolled": True,
         "authenticated": True,
         "app_id_in_process_arguments": False,
