@@ -30,7 +30,9 @@ type fakeDarwinLaunchctl struct {
 	calls                       []string
 	failOnce                    map[string]error
 	profileLockHeld             func() bool
-	kickstartWhileProfileLocked bool
+	bootstrapWhileProfileLocked bool
+	kickstartInvoked            bool
+	startupPrintsRemaining      int
 }
 
 func (f *fakeDarwinLaunchctl) run(args ...string) (string, error) {
@@ -45,6 +47,13 @@ func (f *fakeDarwinLaunchctl) run(args ...string) (string, error) {
 		if !f.loaded {
 			return "Bad request.\nCould not find service \"" + launchAgentLabel + "\" in domain for user gui: 501", fakeDarwinLaunchctlExitError{code: 113, text: "not found"}
 		}
+		if !f.running && f.startupPrintsRemaining > 0 {
+			f.startupPrintsRemaining--
+			if f.startupPrintsRemaining == 0 {
+				f.running = true
+				f.pid++
+			}
+		}
 		state := "waiting"
 		pid := 0
 		if f.running {
@@ -55,6 +64,10 @@ func (f *fakeDarwinLaunchctl) run(args ...string) (string, error) {
 	case "bootstrap":
 		if f.loaded {
 			return "service already loaded", fakeDarwinLaunchctlExitError{code: 5, text: "already loaded"}
+		}
+		if f.profileLockHeld != nil && f.profileLockHeld() {
+			f.bootstrapWhileProfileLocked = true
+			return "profile lock is still held", fakeDarwinLaunchctlExitError{code: 1, text: "profile lock is still held"}
 		}
 		payload, err := os.ReadFile(args[2])
 		if err != nil {
@@ -72,21 +85,14 @@ func (f *fakeDarwinLaunchctl) run(args ...string) (string, error) {
 		f.running = false
 		f.path = args[2]
 		f.program = arguments[0].text
+		if f.startupPrintsRemaining == 0 {
+			f.running = true
+			f.pid++
+		}
 		return "", nil
 	case "kickstart":
-		if !f.loaded {
-			return "service not found", fakeDarwinLaunchctlExitError{code: 113, text: "not found"}
-		}
-		if f.profileLockHeld != nil && f.profileLockHeld() {
-			f.kickstartWhileProfileLocked = true
-			return "profile lock is still held", fakeDarwinLaunchctlExitError{code: 1, text: "profile lock is still held"}
-		}
-		f.running = true
-		f.pid++
-		if f.pid <= 0 {
-			f.pid = 1001
-		}
-		return "", nil
+		f.kickstartInvoked = true
+		return "", errors.New("RunAtLoad service must not be forcibly restarted")
 	case "bootout":
 		if !f.loaded {
 			return "Could not find service \"" + launchAgentLabel + "\"", fakeDarwinLaunchctlExitError{code: 113, text: "not found"}
@@ -141,8 +147,28 @@ func TestDarwinInstallReleasesProfileLockBeforeLaunchingAgent(t *testing.T) {
 	if err := installDarwinService(cfg, deps); err != nil {
 		t.Fatal(err)
 	}
-	if fake.kickstartWhileProfileLocked {
-		t.Fatal("installer held the client profile lock while launchd started the client")
+	if fake.bootstrapWhileProfileLocked {
+		t.Fatal("installer held the client profile lock while launchd bootstrapped the client")
+	}
+}
+
+func TestDarwinInstallWaitsForRunAtLoadLaunchAgentWithoutKickstart(t *testing.T) {
+	_, _, cfg, deps, fake := newDarwinServiceTestFixture(t)
+	fake.startupPrintsRemaining = 25
+	if err := installDarwinService(cfg, deps); err != nil {
+		t.Fatal(err)
+	}
+	if fake.kickstartInvoked {
+		t.Fatal("installer forcibly restarted the RunAtLoad LaunchAgent")
+	}
+	prints := 0
+	for _, call := range fake.calls {
+		if strings.HasPrefix(call, "print ") {
+			prints++
+		}
+	}
+	if prints != 26 {
+		t.Fatalf("launchctl print calls = %d, want 26 including the initial absent-service inspection", prints)
 	}
 }
 
@@ -199,7 +225,6 @@ func TestDarwinLaunchAgentContainsNoRuntimeConfiguration(t *testing.T) {
 	wantCalls := []string{
 		"print " + target,
 		"bootstrap " + domain + " " + plistPath,
-		"kickstart -k " + target,
 		"print " + target,
 	}
 	if !reflect.DeepEqual(fake.calls, wantCalls) {
@@ -392,7 +417,7 @@ func TestDarwinPackagedCommandSymlinkContract(t *testing.T) {
 	}
 }
 
-func TestDarwinInstallRollsBackConfigPlistAndRuntimeOnKickstartFailure(t *testing.T) {
+func TestDarwinInstallRollsBackConfigPlistAndRuntimeOnBootstrapFailure(t *testing.T) {
 	home, _, cfg, deps, fake := newDarwinServiceTestFixture(t)
 	if err := installDarwinService(cfg, deps); err != nil {
 		t.Fatal(err)
@@ -410,9 +435,9 @@ func TestDarwinInstallRollsBackConfigPlistAndRuntimeOnKickstartFailure(t *testin
 	cfg.SetTenantURL("https://replacement.example")
 	cfg.SetAppID("replacement-app")
 	cfg.SetAuth("replacement-token", "replacement-refresh", "new@example.com")
-	fake.failOnce["kickstart"] = fakeDarwinLaunchctlExitError{code: 1, text: "injected kickstart failure"}
-	if err := installDarwinService(cfg, deps); err == nil || !strings.Contains(err.Error(), "kickstart") {
-		t.Fatalf("install error = %v, want checked kickstart failure", err)
+	fake.failOnce["bootstrap"] = fakeDarwinLaunchctlExitError{code: 1, text: "injected bootstrap failure"}
+	if err := installDarwinService(cfg, deps); err == nil || !strings.Contains(err.Error(), "bootstrap") {
+		t.Fatalf("install error = %v, want checked bootstrap failure", err)
 	}
 
 	configAfter, err := os.ReadFile(cfg.path)

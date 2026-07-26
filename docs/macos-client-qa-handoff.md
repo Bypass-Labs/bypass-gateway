@@ -494,8 +494,9 @@ Run these before any production mutation:
 - [ ] `go test -race -count=1 -timeout 10m ./cmd/wcf-client` passes natively on
   macOS.
 - [ ] Focused LaunchAgent tests prove private atomic plist creation, no runtime
-  secrets in `ProgramArguments`, modern bootstrap/bootout/kickstart behavior,
-  background UI suppression, ownership refusal, rollback, and idempotent remove.
+  secrets in `ProgramArguments`, RunAtLoad bootstrap readiness without a
+  destructive startup restart, modern bootout behavior, background UI
+  suppression, ownership refusal, rollback, and idempotent remove.
 - [ ] Focused routing tests cover every enabled service, exact PAC ownership,
   HTTP/HTTPS/SOCKS foreign preflight, all inspected launchd variables,
   postcondition verification, reverse-order rollback, cleanup error reporting,

@@ -24,7 +24,7 @@ const (
 	launchAgentLabel               = "ai.webcook.wcf-client"
 	darwinLaunchAgentManagedMarker = "<!-- Managed by WebCook Firewall. Do not edit. -->"
 	darwinLaunchctlTimeout         = 15 * time.Second
-	darwinLaunchStartAttempts      = 20
+	darwinLaunchStartAttempts      = 150
 	darwinLaunchStartRetryDelay    = 100 * time.Millisecond
 	darwinServiceLockAttempts      = 50
 	darwinServiceLockRetryDelay    = 100 * time.Millisecond
@@ -267,10 +267,8 @@ func installDarwinService(cfg *Config, deps darwinServiceDependencies) error {
 		return rollback(fmt.Errorf("install macOS LaunchAgent: write plist: %w", err))
 	}
 
-	// launchd starts the client synchronously enough that the new process can
-	// attempt its single-instance lock before kickstart returns. Release the
-	// installer transaction's lock first or both processes can wait until the
-	// launchctl command reaches its timeout.
+	// A RunAtLoad service can start before bootstrap returns. Release the
+	// installer transaction's lock first so the new process can claim it.
 	releaseInstanceLock()
 	serviceMutationAttempted = true
 	if err := startDarwinLaunchAgent(deps, domainTarget, serviceTarget, plistPath, exePath); err != nil {
@@ -676,9 +674,9 @@ func startDarwinLaunchAgent(deps darwinServiceDependencies, domainTarget, servic
 	if _, err := deps.launchctl("bootstrap", domainTarget, plistPath); err != nil {
 		return fmt.Errorf("launchctl bootstrap failed: %w", err)
 	}
-	if _, err := deps.launchctl("kickstart", "-k", serviceTarget); err != nil {
-		return fmt.Errorf("launchctl kickstart failed: %w", err)
-	}
+	// The owned plist is RunAtLoad, so bootstrap already requests its initial
+	// process. A subsequent `kickstart -k` can kill that fresh process while it
+	// is initializing and wait on its shutdown until launchctl times out.
 	var state darwinLaunchAgentState
 	for attempt := 0; attempt < darwinLaunchStartAttempts; attempt++ {
 		var err error
