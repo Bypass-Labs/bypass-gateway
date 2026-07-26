@@ -387,6 +387,21 @@ require("dashboard_mutation_inflight=1" in dashboard_post and
 require("dashboard_mutation_inflight=0" not in dashboard_failure and
         "server completion is unproven; retaining installed recovery assets" in dashboard_failure,
         "dashboard transport failure can incorrectly authorize destructive cleanup")
+require(
+    "local routing_retry_deadline=$((SECONDS + 45))" in dashboard_post
+    and "[[ \"$code\" == \"409\" ]]" in dashboard_post
+    and "dashboard_response_code_is 'routing_operation_in_progress'" in dashboard_post
+    and "SECONDS >= routing_retry_deadline" in dashboard_post
+    and "dashboard mutation $path timed out waiting for the startup routing operation" in dashboard_post,
+    "dashboard mutation does not narrowly bound the startup-operation retry",
+)
+require(
+    "retain_dashboard_mutation_failure" in SMOKE
+    and "macos_dashboard_mutation_failure_v1" in SMOKE
+    and "dashboard-mutation-failure.json" in SMOKE
+    and "returned non-retryable HTTP" in dashboard_post,
+    "dashboard mutation failures do not retain sanitized fail-closed diagnostics",
+)
 require('local preserve_client_recovery="$dashboard_mutation_inflight"' in SMOKE and
         "destructive product cleanup is disabled" in SMOKE and
         "retaining installed recovery assets" in SMOKE,

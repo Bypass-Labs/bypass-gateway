@@ -2516,15 +2516,79 @@ launchagent_pid() {
   launchctl print "$launch_target" 2>/dev/null | awk '/^[[:space:]]*pid = [0-9]+/{print $3; exit}'
 }
 
+dashboard_response_code_is() {
+  local expected="$1"
+  python3 - "$work_dir/dashboard-post.json" "$expected" <<'PY' >/dev/null 2>&1
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    response = json.load(stream)
+if not isinstance(response, dict) or response.get("code") != sys.argv[2]:
+    raise SystemExit(1)
+PY
+}
+
+retain_dashboard_mutation_failure() {
+  local path="$1"
+  local http_status="$2"
+  local attempts="$3"
+  local timed_out="$4"
+  python3 - "$work_dir/dashboard-post.json" \
+    "$evidence_dir/dashboard-mutation-failure.json" \
+    "$path" "$http_status" "$attempts" "$timed_out" <<'PY'
+import json
+import os
+import re
+import sys
+
+response_path, output_path, path, http_status, attempts, timed_out = sys.argv[1:]
+try:
+    with open(response_path, encoding="utf-8") as stream:
+        response = json.load(stream)
+except (OSError, json.JSONDecodeError):
+    response = {}
+if not isinstance(response, dict):
+    response = {}
+
+def safe_code(key):
+    value = response.get(key)
+    if isinstance(value, str) and re.fullmatch(r"[a-z0-9_]{1,64}", value):
+        return value
+    return ""
+
+payload = {
+    "ok": False,
+    "qualification_contract": "macos_dashboard_mutation_failure_v1",
+    "path": path if path in ("/api/proxy-env", "/api/tls-inspect") else "redacted",
+    "http_status": int(http_status),
+    "attempts": int(attempts),
+    "timed_out": timed_out == "true",
+    "response": {
+        "code": safe_code("code"),
+        "routing_state": safe_code("routing_state"),
+        "routing_code": safe_code("routing_code"),
+        "tls_trust_state": safe_code("tls_trust_state"),
+        "routing_partial": response.get("routing_partial")
+        if isinstance(response.get("routing_partial"), bool) else None,
+        "tls_trust_cleanup_required": response.get("tls_trust_cleanup_required")
+        if isinstance(response.get("tls_trust_cleanup_required"), bool) else None,
+    },
+}
+descriptor = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+    json.dump(payload, stream, indent=2, sort_keys=True)
+    stream.write("\n")
+PY
+}
+
 dashboard_post() {
   local path="$1"
   local body="$2"
-  dashboard_status || die 'dashboard was unavailable while seeding CSRF state'
-  local csrf
-  csrf="$(awk '$6 == "wcf_csrf" {value=$7} END {print value}' "$cookie_jar")"
-  [[ -n "$csrf" ]] || die 'dashboard did not issue a CSRF cookie'
   local code
   local curl_status
+  local attempts=0
+  local routing_retry_deadline=$((SECONDS + 45))
   # Each login-Keychain add/remove/delete mutation deliberately allows five
   # minutes for a person to review and answer macOS authorization UI. Removal
   # can require two such commands after three separately bounded 75-second
@@ -2534,16 +2598,39 @@ dashboard_post() {
   # even an idle status sample could race a handler that has not started yet,
   # so EXIT cleanup retains the installed recovery assets unconditionally
   # instead of racing that handler with removal or uninstall.
-  dashboard_mutation_inflight=1
-  if code="$(curl --noproxy '*' -sS --max-time 1440 -o "$work_dir/dashboard-post.json" -w '%{http_code}' \
-    -b "$cookie_jar" -c "$cookie_jar" -H "X-WCF-CSRF: $csrf" \
-    -H 'Content-Type: application/json' -X POST --data "$body" "$dashboard_url$path")"; then
-    dashboard_mutation_inflight=0
-  else
-    curl_status=$?
-    die "dashboard mutation $path transport failed with curl status $curl_status and server completion is unproven; retaining installed recovery assets"
-  fi
-  [[ "$code" == "200" ]] || die "dashboard mutation $path returned HTTP $code"
+  # A background LaunchAgent can still be finishing its fail-safe startup
+  # routing inspection after fresh gateway policy becomes visible. That
+  # transaction deliberately rejects concurrent mutations with one exact 409
+  # code. Retry only that documented transient conflict; every other response
+  # remains fail-closed and is retained without error/detail or tenant values.
+  while true; do
+    dashboard_status || die 'dashboard was unavailable while seeding CSRF state'
+    local csrf
+    csrf="$(awk '$6 == "wcf_csrf" {value=$7} END {print value}' "$cookie_jar")"
+    [[ -n "$csrf" ]] || die 'dashboard did not issue a CSRF cookie'
+    attempts=$((attempts + 1))
+    dashboard_mutation_inflight=1
+    if code="$(curl --noproxy '*' -sS --max-time 1440 -o "$work_dir/dashboard-post.json" -w '%{http_code}' \
+      -b "$cookie_jar" -c "$cookie_jar" -H "X-WCF-CSRF: $csrf" \
+      -H 'Content-Type: application/json' -X POST --data "$body" "$dashboard_url$path")"; then
+      dashboard_mutation_inflight=0
+    else
+      curl_status=$?
+      die "dashboard mutation $path transport failed with curl status $curl_status and server completion is unproven; retaining installed recovery assets"
+    fi
+    [[ "$code" == "200" ]] && break
+    if [[ "$code" == "409" ]] && \
+        dashboard_response_code_is 'routing_operation_in_progress'; then
+      if ((SECONDS >= routing_retry_deadline)); then
+        retain_dashboard_mutation_failure "$path" "$code" "$attempts" true
+        die "dashboard mutation $path timed out waiting for the startup routing operation"
+      fi
+      sleep 1
+      continue
+    fi
+    retain_dashboard_mutation_failure "$path" "$code" "$attempts" false
+    die "dashboard mutation $path returned non-retryable HTTP $code"
+  done
   python3 - "$work_dir/dashboard-post.json" <<'PY' >/dev/null
 import json, sys
 assert json.load(open(sys.argv[1], encoding="utf-8")).get("ok") is True
