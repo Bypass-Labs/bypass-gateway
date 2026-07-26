@@ -5,6 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" type="image/svg+xml" href="/logo-shield-dark.svg">
   <title>WebCook Gateway — Live Demo</title>
+  <script>
+    // Establish the requested canvas before CSS is fetched so an embedded light
+    // demo never paints once with the visitor's dark OS preference.
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var requestedTheme = params.get('theme');
+      document.documentElement.setAttribute(
+        'data-theme',
+        requestedTheme === 'dark' || requestedTheme === 'light' ? requestedTheme : 'light'
+      );
+      if (params.has('embed')) document.documentElement.classList.add('workspace-embed');
+    }());
+  </script>
   <link rel="stylesheet" href="/static/workspace.css" />
 </head>
 <body>
@@ -29,7 +42,7 @@
     </div>
   </header>
 
-  <div style="display:flex;align-items:center;gap:12px;padding:8px 24px;background:var(--surface-2,#e8edf4);font-size:12px;color:var(--text-2,#475569);border-bottom:1px solid var(--border,rgba(15,23,42,0.06));">
+  <div class="demo-context-strip" style="display:flex;align-items:center;gap:12px;padding:8px 24px;background:var(--surface-2,#e8edf4);font-size:12px;color:var(--text-2,#475569);border-bottom:1px solid var(--border,rgba(15,23,42,0.06));">
     <span style="flex:1;" data-i18n="demo_strip">Watching: <strong>Meridian Regional Bank</strong> &mdash; a fictional demo company</span>
     <a href="/app?tenant=meridian&amp;demo=1&amp;view=playground" style="font-size:12px;font-weight:500;color:var(--accent,#6366f1);text-decoration:none;" data-i18n="demo_take_control">Take control &rarr;</a>
   </div>

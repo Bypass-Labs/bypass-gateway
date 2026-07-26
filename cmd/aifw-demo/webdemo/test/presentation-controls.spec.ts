@@ -1910,6 +1910,7 @@ test.describe('presentation-safe controls', () => {
     await page.locator('#releaseMetadataRetry').dispatchEvent('click');
 
     await expect(page.locator('#releaseMetadataStatus')).not.toHaveClass(/error/);
+    await expect(page.locator('#releaseMetadataStatus')).toBeHidden();
     await expect(page.locator('#releaseMetadataMessage')).toContainText('Evaluation release v2.4.1');
     await expect(page.locator('#releaseMetadataRetry')).toBeHidden();
     const windows = page.locator('[data-release-artifact="wcf-client-windows-amd64.msi"]');
@@ -1922,6 +1923,20 @@ test.describe('presentation-safe controls', () => {
     await expect(windows.locator('xpath=..').locator('[data-release-validation]')).toContainText('device CA trust');
     await expect(windows.locator('xpath=..').locator('[data-release-validation]')).toContainText('inspected HTTPS');
     await expect(windows.locator('xpath=..').locator('[data-release-validation]')).toContainText('Claude policy block');
+    const machineRelease = JSON.parse(await page.locator('#releaseMachineMetadata').textContent() || '{}');
+    expect(machineRelease).toMatchObject({
+      softwareVersion: '2.4.1',
+      datePublished: '2026-07-14',
+      releaseStatus: 'evaluation',
+    });
+    expect(machineRelease.distribution).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        name: 'wcf-client-windows-amd64.msi',
+        sha256: 'a'.repeat(64),
+        signingState: 'authenticode_verified',
+        nativeValidationState: 'upgrade_smoke_passed',
+      }),
+    ]));
     await expect(page.getByRole('link', {name:'Download for Windows'})).toHaveAttribute('href', '/downloads/wcf-client.msi?version=2.4.1');
     // The public "open the complete checksum file" link was removed from the decluttered
     // download page; the per-artifact SHA-256 remains in the DOM (asserted above).
@@ -4300,6 +4315,53 @@ test.describe('presentation-safe controls', () => {
     expect(draft.rules.length).toBeGreaterThan(0);
     expect(draft.rules.some((rule: { method?: string }) => rule.method === 'semantic')).toBe(false);
     expect(draft.rules).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Project Atlas', method: 'keyword' })]));
+  });
+
+  test('onboarding uses the wider dashboard layout and responsive single-column controls', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto('/onboarding');
+    const shellWidth = (await page.locator('.ob-wrap').boundingBox())?.width || 0;
+    expect(shellWidth).toBeGreaterThan(1050);
+
+    await page.getByText('Organization', { exact: true }).click();
+    await page.locator('#orgName').fill('Layout Review Org');
+    await page.locator('#orgEmail').fill('layout@example.com');
+    await page.locator('#obNext').click();
+    await expect(page.getByRole('heading', { name: 'What are you protecting?' })).toBeVisible();
+    const useCaseBoxes = await page.locator('.ob-uc-card').evaluateAll(elements => elements.map(element => {
+      const box = element.getBoundingClientRect();
+      return { top: Math.round(box.top), left: Math.round(box.left), width: Math.round(box.width) };
+    }));
+    expect(useCaseBoxes).toHaveLength(3);
+    expect(new Set(useCaseBoxes.map(box => box.top)).size).toBe(1);
+    expect(useCaseBoxes.every(box => box.width > 280)).toBe(true);
+    await expect(page.locator('.ob-uc-ic svg')).toHaveCount(3);
+
+    await page.locator('.ob-uc-card').first().click();
+    await page.locator('#obNext').click();
+    await page.locator('#obNext').click();
+    await expect(page.getByRole('heading', { name: 'Detection rules & default action' })).toBeVisible();
+    const enforcementDesktop = await page.locator('.ob-enf-card').evaluateAll(elements => elements.map(element => {
+      const box = element.getBoundingClientRect();
+      return { top: Math.round(box.top), width: Math.round(box.width) };
+    }));
+    expect(enforcementDesktop).toHaveLength(3);
+    expect(new Set(enforcementDesktop.map(box => box.top)).size).toBe(1);
+    expect(enforcementDesktop.every(box => box.width > 280)).toBe(true);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const enforcementMobile = await page.locator('.ob-enf-card').evaluateAll(elements => elements.map(element => {
+      const box = element.getBoundingClientRect();
+      return { top: Math.round(box.top), left: Math.round(box.left), right: Math.round(box.right) };
+    }));
+    expect(enforcementMobile[1].top).toBeGreaterThan(enforcementMobile[0].top);
+    expect(enforcementMobile[2].top).toBeGreaterThan(enforcementMobile[1].top);
+    expect(enforcementMobile.every(box => box.left >= 0 && box.right <= 390)).toBe(true);
+    const pageWidth = await page.evaluate(() => ({
+      client: document.documentElement.clientWidth,
+      scroll: document.documentElement.scrollWidth,
+    }));
+    expect(pageWidth.scroll).toBeLessThanOrEqual(pageWidth.client + 1);
   });
 
   test('reskinned overview reports stats failure, marks summary data unavailable, and shows the backend enforcement mode', async ({ page }) => {

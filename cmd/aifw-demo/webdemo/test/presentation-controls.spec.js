@@ -501,6 +501,10 @@ describe('presentation control contracts', () => {
 
   test('workspace chrome renders translations as text and makes no live-model claim', () => {
     expect(workspace).toContain('<span class="pulse-dot" aria-hidden="true"></span> <span data-i18n="stage_live" id="stage-source">');
+    expect(workspace).toContain('class="demo-context-strip"');
+    expect(workspace).toContain("document.documentElement.classList.add('workspace-embed')");
+    expect(workspace.indexOf("document.documentElement.setAttribute(\n        'data-theme'"))
+      .toBeLessThan(workspace.indexOf('<link rel="stylesheet" href="/static/workspace.css"'));
     expect(workspaceI18n).toContain("'demo_strip': 'Watching: Meridian Regional Bank — a fictional demo company'");
     expect(workspaceI18n).toContain("'demo_take_control': 'Перейти к управлению →'");
     expect(workspaceI18n).not.toContain("'stage_live': '<span");
@@ -510,6 +514,24 @@ describe('presentation control contracts', () => {
     expect(workspaceI18n).not.toContain('Claude Sonnet 4.5');
     expect(workspaceBootstrap).not.toContain('cal.com/meridian-demo');
     expect(readFileSync(new URL('../rail-templates.js', import.meta.url), 'utf8')).toContain('data-cta="navigate:get-started"');
+  });
+
+  test('onboarding uses the dashboard-width card system and unbranded contextual help', () => {
+    expect(onboarding).toContain('.ob-wrap { max-width: 1180px;');
+    expect(onboarding).toContain('.ob-enf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));');
+    expect(onboarding).toContain('class="ob-enf-head"');
+    expect(onboarding).toContain("'claude.title':'Need Help?'");
+    expect(onboarding).toContain("'claude.fab':'Need Help?'");
+    expect(onboarding).toContain('<div class="cp-title" id="cpTitle">Need Help?</div>');
+    expect(onboarding).not.toContain("'claude.fab':'Ask Claude'");
+  });
+
+  test('the fictional demo alert queue is populated from its seeded review fixtures', () => {
+    expect(app).toContain("id:'demo-credential-review'");
+    expect(app).toContain("id:'demo-shadow-apps'");
+    expect(app).toContain("id:'demo-high-risk-identities'");
+    expect(app).toContain("id:'demo-break-glass'");
+    expect(app).toContain('30-day Meridian dataset');
   });
 
   test('workspace checks scenario responses and the compliance rail uses backend status only', () => {
