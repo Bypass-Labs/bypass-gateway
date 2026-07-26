@@ -81,6 +81,41 @@ while SELinux is Enforcing.
 
 ## Install, enroll, and start
 
+### Headless three-command journey
+
+When the organization App ID already exists, a GUI-less Linux user can use
+process-scoped enforcement without installing GNOME/KDE or system-wide CA
+trust:
+
+```sh
+sudo apt install ./wcf-client-linux-amd64.deb
+wcf-client enroll --tenant-url https://gateway.example.com --app-id "$WCF_APP_ID"
+wcf-client start --headless --foreground
+```
+
+In a second terminal, run the protected application with:
+
+```sh
+wcf-client run -- codex exec "your prompt"
+wcf-client doctor --headless
+```
+
+`run --` supplies the loopback HTTP(S) proxy and the exact local WCF CA
+certificate only to its child process. It does not modify the shell, desktop
+proxy, or system trust store. The status API reports `coverage_mode=process`,
+`process_enforcement_ready=true`, and `ready=true` when the local CA, proxy,
+and signed policy are ready. A supported desktop reports
+`coverage_mode=desktop`; there, `ready` requires host routing and exact system
+trust. The legacy `enforcement_ready` field continues to mean complete host
+routing plus system trust.
+
+On a systemd desktop, the existing user service and automatic GNOME/KDE routing
+remain available. On a systemd headless host, the service can host the local
+proxy while applications use `run --`. In a container or minimal host without
+a systemd user manager, `start --headless --foreground` is the supported
+lifecycle. A missing desktop or systemd user manager never invalidates the
+local CA used by process-scoped enforcement.
+
 Verify the artifact against the SHA-256 checksum in the release manifest, then
 install the package matching the machine architecture and distribution family:
 

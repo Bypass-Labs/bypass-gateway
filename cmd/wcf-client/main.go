@@ -28,6 +28,19 @@ var (
 )
 
 func main() {
+	args, command, err := parseUserCommand(os.Args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	os.Args = args
+	if command.kind == userCommandRun || command.kind == userCommandDoctor {
+		code := executeUserCommand(command, os.Stdout, os.Stderr)
+		if code != 0 {
+			os.Exit(code)
+		}
+		return
+	}
 	// Package-owned platform helpers must dispatch before flag registration,
 	// logging, or profile-path evaluation. Privileged broker mode must never
 	// create state in root's home, and watchdog mode must not start the client.
@@ -733,7 +746,7 @@ func main() {
 }
 
 func browserAutolaunchAllowed() bool {
-	return !runningAsBackgroundService()
+	return !runningAsBackgroundService() && os.Getenv("WCF_HEADLESS") != "1"
 }
 
 func logEnforcementEnabled(logger *slog.Logger) {

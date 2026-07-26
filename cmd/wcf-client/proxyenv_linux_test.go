@@ -32,6 +32,36 @@ type fakeLinuxRoutingHost struct {
 	failCount int
 }
 
+func TestHeadlessMissingSystemdUserManagerIsConclusiveUnsupported(t *testing.T) {
+	oldRun := linuxRoutingRunCommand
+	oldLookPath := linuxRoutingLookPath
+	oldGetenv := linuxRoutingGetenv
+	oldConfigDir := linuxRoutingUserConfigDir
+	t.Cleanup(func() {
+		linuxRoutingRunCommand = oldRun
+		linuxRoutingLookPath = oldLookPath
+		linuxRoutingGetenv = oldGetenv
+		linuxRoutingUserConfigDir = oldConfigDir
+	})
+
+	linuxRoutingGetenv = func(string) string { return "" }
+	linuxRoutingLookPath = func(name string) (string, error) {
+		if name == "systemctl" {
+			return "/usr/bin/systemctl", nil
+		}
+		return "", errors.New("not found")
+	}
+	linuxRoutingRunCommand = func(string, ...string) (string, error) {
+		return "", errors.New("Failed to connect to bus: No medium found")
+	}
+	linuxRoutingUserConfigDir = func() (string, error) { return t.TempDir(), nil }
+
+	health := inspectLinuxSystemProxy("127.0.0.1:8400", "127.0.0.1:8401", "/tmp/wfca.crt")
+	if health.State != routingStateUnsupported || health.Ready || health.Partial {
+		t.Fatalf("headless health = %+v, want conclusive unsupported", health)
+	}
+}
+
 func newFakeLinuxRoutingHost(commands ...string) *fakeLinuxRoutingHost {
 	available := make(map[string]bool, len(commands))
 	for _, command := range commands {
