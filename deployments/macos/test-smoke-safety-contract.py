@@ -514,6 +514,8 @@ require(app_id_lines == [
 require(
     'assert_managed_pattern_file_absent "$label removal output"' in SMOKE and
     '"$managed_sensitive_patterns" "$remove_stdout" "$remove_stderr"' in SMOKE and
+    '"$evidence_dir/managed-$label-remove-failure.stderr.log"' in SMOKE and
+    'assert_managed_pattern_file_absent "$label failed removal output"' in SMOKE and
     SMOKE.count('    "$phase_stdout"\n    "$phase_stderr"\n    "$wcf_dir/wcf-client.log"') == 4 and
     '  "$work_dir/managed-provenance-install.stdout.log"' in SMOKE and
     '  "$work_dir/managed-valid-install.stdout.log"' in SMOKE,
