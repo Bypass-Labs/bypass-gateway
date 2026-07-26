@@ -33,6 +33,9 @@ type fakeDarwinLaunchctl struct {
 	bootstrapWhileProfileLocked bool
 	kickstartInvoked            bool
 	startupPrintsRemaining      int
+	shutdownPrintsRemaining     int
+	shutdownStarted             bool
+	bootoutErrorUnloads         bool
 }
 
 func (f *fakeDarwinLaunchctl) run(args ...string) (string, error) {
@@ -40,6 +43,12 @@ func (f *fakeDarwinLaunchctl) run(args ...string) (string, error) {
 	f.calls = append(f.calls, call)
 	if err := f.failOnce[args[0]]; err != nil {
 		delete(f.failOnce, args[0])
+		if args[0] == "bootout" && f.bootoutErrorUnloads {
+			f.loaded = false
+			f.running = false
+			f.path = ""
+			f.program = ""
+		}
 		return "injected " + args[0] + " failure", err
 	}
 	switch args[0] {
@@ -52,6 +61,16 @@ func (f *fakeDarwinLaunchctl) run(args ...string) (string, error) {
 			if f.startupPrintsRemaining == 0 {
 				f.running = true
 				f.pid++
+			}
+		}
+		if f.shutdownStarted && f.shutdownPrintsRemaining > 0 {
+			f.shutdownPrintsRemaining--
+			if f.shutdownPrintsRemaining == 0 {
+				f.loaded = false
+				f.running = false
+				f.path = ""
+				f.program = ""
+				return "Could not find service \"" + launchAgentLabel + "\"", fakeDarwinLaunchctlExitError{code: 113, text: "not found"}
 			}
 		}
 		state := "waiting"
@@ -96,6 +115,11 @@ func (f *fakeDarwinLaunchctl) run(args ...string) (string, error) {
 	case "bootout":
 		if !f.loaded {
 			return "Could not find service \"" + launchAgentLabel + "\"", fakeDarwinLaunchctlExitError{code: 113, text: "not found"}
+		}
+		if f.shutdownPrintsRemaining > 0 {
+			f.running = false
+			f.shutdownStarted = true
+			return "", nil
 		}
 		f.loaded = false
 		f.running = false
@@ -530,6 +554,37 @@ func TestDarwinRemovePreservesPlistWhenBootoutFailsAndIsIdempotent(t *testing.T)
 	}
 	if err := removeDarwinService(deps); err != nil {
 		t.Fatalf("idempotent removal failed: %v", err)
+	}
+}
+
+func TestDarwinRemoveAcceptsBootoutErrorAfterOwnedServiceDisappears(t *testing.T) {
+	home, _, cfg, deps, fake := newDarwinServiceTestFixture(t)
+	if err := installDarwinService(cfg, deps); err != nil {
+		t.Fatal(err)
+	}
+	plistPath := filepath.Join(home, "Library", "LaunchAgents", launchAgentLabel+".plist")
+	fake.bootoutErrorUnloads = true
+	fake.failOnce["bootout"] = fakeDarwinLaunchctlExitError{code: 5, text: "transient bootout result"}
+	if err := removeDarwinService(deps); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(plistPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("plist still exists after conclusively stopped service: %v", err)
+	}
+}
+
+func TestDarwinRemoveWaitsForOwnedServiceToDisappearAfterBootout(t *testing.T) {
+	home, _, cfg, deps, fake := newDarwinServiceTestFixture(t)
+	if err := installDarwinService(cfg, deps); err != nil {
+		t.Fatal(err)
+	}
+	plistPath := filepath.Join(home, "Library", "LaunchAgents", launchAgentLabel+".plist")
+	fake.shutdownPrintsRemaining = 5
+	if err := removeDarwinService(deps); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(plistPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("plist still exists after delayed launchd removal: %v", err)
 	}
 }
 
