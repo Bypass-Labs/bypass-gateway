@@ -519,7 +519,9 @@ def wait_gateway_usage_receipt(
         count:matches.length,
         receipts:matches.map(event=>({
           request_id:event.request_id||'',path:event.path||'',host:event.host||'',
-          status_code:event.status_code||0,
+          provider:event.provider||'',model:event.model||'',
+          input_tokens:event.input_tokens||0,output_tokens:event.output_tokens||0,
+          total_tokens:event.total_tokens||0,status_code:event.status_code||0,
         })),
       };
     })()
@@ -593,7 +595,14 @@ def expected_cases(corpus_path: Path, desktop_report_path: Path) -> list[dict[st
             report.get("custom_exception_pair_verified") is True and
             report.get("custom_priority_override_verified") is True,
             "desktop oracle does not prove every managed/custom control")
-    cases = [{"id": "baseline", "sample": "ordinary synthetic hello"}]
+    cases = [{
+        "id": "baseline",
+        "sample": "ordinary synthetic Gemini credential-free acceptance",
+        "request_style": "gemini_streamgenerate",
+        "expected_model": "gemini-2.5-flash",
+        "expected_input_tokens": 7,
+        "expected_output_tokens": 3,
+    }]
     for item in corpus:
         require(isinstance(item.get("id"), str) and isinstance(item.get("sample"), str) and
                 isinstance(item.get("near_miss"), str) and item["near_miss"],
@@ -705,6 +714,8 @@ def exercise_case(
 ) -> dict[str, Any]:
     slug = urllib.parse.quote(item["id"], safe="-")
     url = f"{base_url.rstrip('/')}/{urllib.parse.quote(profile_name, safe='-')}/{slug}"
+    if item.get("request_style") == "gemini_streamgenerate":
+        url += "?wcf_fixture=gemini_streamgenerate"
     target, session = target_session(endpoint, url)
     try:
         wait_document(session)
@@ -760,7 +771,11 @@ def exercise_case(
                 timeout=20.0,
             )
             require(state.get("overlay") is False, f"allowed case {item['id']} showed a block overlay")
-        request_path = urllib.parse.urlsplit(url).path + "/v1/chat/completions"
+        request_path = (
+            "/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate"
+            if item.get("request_style") == "gemini_streamgenerate"
+            else urllib.parse.urlsplit(url).path + "/v1/chat/completions"
+        )
         usage_receipt = None
         if not item["expected_block"] and gateway_usage_context is not None:
             gateway_url, device_id = gateway_usage_context
@@ -785,6 +800,10 @@ def exercise_case(
             "submission_count": state.get("submissions"),
             "overlay": state.get("overlay"),
             "response_status": (state.get("response") or {}).get("status"),
+            "request_style": item.get("request_style", "chat_completions"),
+            "expected_model": item.get("expected_model", "claude-smoke"),
+            "expected_input_tokens": item.get("expected_input_tokens", 3),
+            "expected_output_tokens": item.get("expected_output_tokens", 2),
             "usage_receipt": usage_receipt,
         }
     finally:
