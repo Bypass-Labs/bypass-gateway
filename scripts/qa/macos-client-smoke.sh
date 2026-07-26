@@ -2367,6 +2367,7 @@ assert s["version"] == sys.argv[2] and s["policy_source"] == "gateway"
 assert s["policy_sync_ready"] and s["enforcement_on"]
 assert s["tls_inspect"] and not s["tls_trusted"] and not s["system_proxy_set"]
 assert not s["enforcement_ready"] and not s["routing_partial"]
+assert not s["tls_trust_cleanup_required"] and s["routing_state"] == "inactive"
 PY
 }
 
@@ -2384,6 +2385,7 @@ allowed = (
     "enforcement_on", "policy_source", "policy_sync_error", "tls_inspect",
     "tls_trusted", "system_proxy_set", "enforcement_ready", "routing_state",
     "routing_code", "routing_partial", "routing_busy", "routing_operation",
+    "tls_trust_state", "tls_trust_cleanup_required",
 )
 payload = {
     "ok": False,
@@ -4012,6 +4014,34 @@ PY
   2>"$evidence_dir/dashboard-enrollment.stderr.log"
 [[ ! -e "$enrollment_secret" && ! -L "$enrollment_secret" ]] || \
   die 'dashboard enrollment helper retained its one-use App ID file'
+printf '==> Restoring inactive routing and trust after completed enrollment\n'
+dashboard_post '/api/proxy-env' '{"enable":false}'
+wait_until 'post-enrollment routing and trust cleanup' 90 routing_disabled
+python3 - "$work_dir/status.json" \
+  "$evidence_dir/post-enrollment-routing-cleanup.json" <<'PY'
+import json
+import os
+import sys
+
+status = json.load(open(sys.argv[1], encoding="utf-8"))
+assert not status["system_proxy_set"] and not status["tls_trusted"]
+assert not status["tls_trust_cleanup_required"] and not status["routing_partial"]
+assert status["routing_state"] == "inactive"
+payload = {
+    "ok": True,
+    "qualification_contract": "macos_post_enrollment_routing_cleanup_v1",
+    "enrollment_handler_completed": True,
+    "routing_state": "inactive",
+    "routing_partial": False,
+    "system_proxy_set": False,
+    "tls_trusted": False,
+    "tls_trust_cleanup_required": False,
+}
+descriptor = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+    json.dump(payload, stream, indent=2, sort_keys=True)
+    stream.write("\n")
+PY
 [[ -f "$client_config" && "$(stat -f '%Lp' "$client_config")" == '600' ]] || \
   die 'enrollment config is missing or not private'
 python3 - "$client_config" <<'PY' >"$evidence_dir/enrollment-summary.json"
@@ -4034,12 +4064,13 @@ assert result == {
     "authenticated": True,
     "browser": "Google Chrome",
     "connect_clicked": True,
+    "enrollment_post_completed": True,
     "enrolled": True,
     "isolated_profile": True,
     "javascript_exceptions": 0,
     "join_organization_clicked": True,
     "ok": True,
-    "qualification_contract": "macos_installed_dashboard_enrollment_v1",
+    "qualification_contract": "macos_installed_dashboard_enrollment_v2",
     "status_app_id_omitted": True,
     "tenant_url_entered": True,
 }
@@ -4156,6 +4187,7 @@ s = json.load(open(sys.argv[1], encoding="utf-8"))
 assert s["version"] == sys.argv[2] and s["policy_source"] == "gateway"
 assert s["tls_inspect"] and not s["tls_trusted"] and not s["system_proxy_set"]
 assert not s["enforcement_ready"] and not s["routing_partial"]
+assert not s["tls_trust_cleanup_required"] and s["routing_state"] == "inactive"
 PY
 
 printf '==> Creating the isolated TLS upstream and enabling native trust/routing\n'
