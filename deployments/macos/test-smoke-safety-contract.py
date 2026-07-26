@@ -115,6 +115,27 @@ require("same-version package reinstall stability (this is not upgrade evidence)
         "same-version reinstall is mislabeled as upgrade evidence")
 require("same_package_reinstall_restart" not in SMOKE,
         "legacy ambiguous reinstall evidence label remains")
+initial_gateway_policy_start = SMOKE.index("initial_gateway_policy_ready()")
+initial_gateway_policy_end = SMOKE.index("\n}\n", initial_gateway_policy_start)
+initial_gateway_policy = SMOKE[
+    initial_gateway_policy_start:initial_gateway_policy_end
+]
+for initial_gateway_check in (
+    'dashboard_status || return 1',
+    's["version"] == sys.argv[2] and s["policy_source"] == "gateway"',
+    's["policy_sync_ready"] and s["enforcement_on"]',
+    's["tls_inspect"] and not s["tls_trusted"] and not s["system_proxy_set"]',
+    'not s["enforcement_ready"] and not s["routing_partial"]',
+):
+    require(
+        initial_gateway_check in initial_gateway_policy,
+        f"initial LaunchAgent policy wait omits {initial_gateway_check!r}",
+    )
+require(
+    "wait_until 'LaunchAgent client and initial signed gateway policy' 45 "
+    "initial_gateway_policy_ready" in SMOKE,
+    "initial LaunchAgent policy wait accepts a ready persisted policy before gateway sync",
+)
 require("--proxy-env-probe" in SMOKE and "launchctl getenv NO_PROXY" in SMOKE,
         "watchdog/host NO_PROXY protection is absent")
 require("preserve_client_recovery=1" in SMOKE,
