@@ -485,3 +485,49 @@ Files:
 - [v] Review and commit one focused fix, push the branch, open PR #91, and synchronize #61 as `WIP` + `Pending PR` with exact commit and validation evidence.
 - [ ] Drive protected CI and review to merge, then publish the next qualified release without letting optional macOS alpha block Windows/Linux/extension artifacts.
 - [ ] Wait for the QA watcher; hand WA the exact installed build and issue-specific real-client verification steps without racing it with a manual install.
+
+## Feature — super-admin tenant operations dashboard
+
+Files:
+- `.env.example`
+- `cmd/aifw-demo/client_auth.go`
+- `cmd/aifw-demo/fleet.go`
+- `cmd/aifw-demo/individual_join.go`
+- `cmd/aifw-demo/individual_profiles.go`
+- `cmd/aifw-demo/join_api.go`
+- `cmd/aifw-demo/join_api_test.go`
+- `cmd/aifw-demo/orgregistry.go`
+- `cmd/aifw-demo/orgregistry_create_test.go`
+- `cmd/aifw-demo/policy_state_store_test.go`
+- `cmd/aifw-demo/server.go`
+- `cmd/aifw-demo/superadmin.go`
+- `cmd/aifw-demo/superadmin_lifecycle.go`
+- `cmd/aifw-demo/superadmin_lifecycle_integration_test.go`
+- `cmd/aifw-demo/superadmin_lifecycle_test.go`
+- `cmd/aifw-demo/superadmin_readmodel.go`
+- `cmd/aifw-demo/superadmin_readmodel_test.go`
+- `cmd/aifw-demo/superadmin_test.go`
+- `cmd/aifw-demo/upstream_real.go`
+- `cmd/aifw-demo/webdemo/super-admin.html`
+- `cmd/aifw-demo/webdemo/test/super-admin.spec.js`
+- `cmd/aifw-demo/webdemo/test/super-admin.spec.ts`
+- `docs/super-admin-dashboard.md`
+- `internal/store/migrate/sql/0041_super_admin_tenant_lifecycle.sql`
+- `internal/store/migrate/versionpin.go`
+- `internal/store/migrate/versionpin_test.go`
+- `internal/tenant/memory.go`
+- `internal/tenant/memory_test.go`
+- `tasks/lessons.md`
+- `tasks/todo.md`
+
+- [v] Create an isolated worktree from exact `origin/main` and record clean Go + web-unit baselines.
+- [v] Confirm the implementation contract and deletion coverage from existing auth, tenant lifecycle, telemetry, pricing, onboarding, credentials, sessions, caches, audit, and GDPR persistence before finalizing schema changes.
+- [v] Add security, aggregation, isolation, cost-accounting, funnel, health/risk, and safe-lifecycle regressions.
+- [v] Implement an environment-configured, fail-closed super-admin session namespace with constant-time credential verification, hardened cookie, nonce CSP, CSRF, and bounded/pruning rate limiting.
+- [v] Implement cross-tenant read models with explicit source/formula/coverage metadata, activity-vs-heartbeat freshness, timestamped funnel evidence, historical/active device scope, and no silent estimates or App-ID leakage.
+- [v] Implement transactional tenant scheduled deletion and recovery: exact target, typed confirmation, reason, current-password reauthentication, audit, credential/device/session invalidation, tombstone, recovery deadline, restore, and permanent-purge blocked state.
+- [v] Build the super-admin control-room worklist, lifecycle signal rail, tenant drilldown, provider/model cost provenance, adoption, health/risk, Recovery queue, and safe lifecycle UI.
+- [v] Generate an ignored mode-0600 local development credential file and disclose it only to the coordinating root agent.
+- [v] Document actual `cmd/aifw-demo` configuration, data semantics, unavailable/estimated states, security boundary, and operational workflow without advertising unrelated Compose surfaces.
+- [v] Run focused tests, full Go/web suites, browser acceptance, PostgreSQL lifecycle/rollback/expiry, vet/fmt, clean-env startup, secret scan, desktop/mobile visual QA, and evidence-backed security self-review.
+- [ ] Commit verified checkpoints, push `agent/super-admin-dashboard`, and open a PR only if validation and security review are clean.

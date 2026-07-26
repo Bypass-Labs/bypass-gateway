@@ -579,10 +579,11 @@ func usageCostUSD(inputTok, outputTok int) float64 {
 // the demo's live mode is intentionally single-process and strictly
 // bounded (default 6 RPM / IP).
 type ipRateLimiter struct {
-	mu        sync.Mutex
-	perMinute int
-	windows   map[string]*ipWindow
-	now       func() time.Time
+	mu         sync.Mutex
+	perMinute  int
+	maxEntries int
+	windows    map[string]*ipWindow
+	now        func() time.Time
 }
 
 type ipWindow struct {
@@ -592,9 +593,10 @@ type ipWindow struct {
 
 func newIPRateLimiter(perMinute int, now func() time.Time) *ipRateLimiter {
 	return &ipRateLimiter{
-		perMinute: perMinute,
-		windows:   make(map[string]*ipWindow),
-		now:       now,
+		perMinute:  perMinute,
+		maxEntries: 4096,
+		windows:    make(map[string]*ipWindow),
+		now:        now,
 	}
 }
 
@@ -602,8 +604,12 @@ func (r *ipRateLimiter) allow(ip string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.now()
+	r.pruneExpiredLocked(now)
 	w, ok := r.windows[ip]
-	if !ok || now.Sub(w.startedAt) >= time.Minute {
+	if !ok {
+		if len(r.windows) >= r.maxEntries {
+			return false
+		}
 		r.windows[ip] = &ipWindow{startedAt: now, count: 1}
 		return true
 	}
@@ -618,14 +624,23 @@ func (r *ipRateLimiter) remaining(ip string) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.now()
+	r.pruneExpiredLocked(now)
 	w, ok := r.windows[ip]
-	if !ok || now.Sub(w.startedAt) >= time.Minute {
+	if !ok {
 		return r.perMinute
 	}
 	if w.count >= r.perMinute {
 		return 0
 	}
 	return r.perMinute - w.count
+}
+
+func (r *ipRateLimiter) pruneExpiredLocked(now time.Time) {
+	for key, window := range r.windows {
+		if now.Sub(window.startedAt) >= time.Minute {
+			delete(r.windows, key)
+		}
+	}
 }
 
 // truncate shortens a string for error surfaces so upstream error

@@ -100,3 +100,24 @@ func TestMemory_ContextCancelled(t *testing.T) {
 		t.Errorf("byiss: want canceled, got %v", err)
 	}
 }
+
+func TestMemory_RemoveEvictsTenantAndIssuerIndexes(t *testing.T) {
+	a := validTenant()
+	s, err := NewMemoryStore([]*Tenant{a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed, err := s.Remove(context.Background(), a.ID)
+	if err != nil || !removed {
+		t.Fatalf("remove = %t, %v", removed, err)
+	}
+	if _, err := s.Get(context.Background(), a.ID); !errors.Is(err, ErrTenantNotFound) {
+		t.Fatalf("removed tenant lookup error = %v", err)
+	}
+	if matches, err := s.ByIssuer(context.Background(), a.Issuers[0]); err != nil || len(matches) != 0 {
+		t.Fatalf("removed issuer matches = %+v, %v", matches, err)
+	}
+	if removed, err := s.Remove(context.Background(), a.ID); err != nil || removed {
+		t.Fatalf("second remove = %t, %v", removed, err)
+	}
+}

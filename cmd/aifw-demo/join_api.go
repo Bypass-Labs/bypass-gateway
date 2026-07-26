@@ -276,6 +276,15 @@ func (s *demoServer) resolveOnboardingWorkspace(ctx context.Context, id verified
 	if membership.TenantID != profile.JoinedTenantID {
 		return resolvedOnboardingWorkspace{}, errors.New("joined profile membership is inconsistent")
 	}
+	if _, err := s.rt.orgRegistry.LookupByTenant(ctx, membership.TenantID); err != nil {
+		if errors.Is(err, ErrOrgDeletionPending) {
+			return resolvedOnboardingWorkspace{}, ErrOrgDeletionPending
+		}
+		if errors.Is(err, ErrOrgNotFound) {
+			return resolvedOnboardingWorkspace{}, errOnboardingWorkspaceUnauthorized
+		}
+		return resolvedOnboardingWorkspace{}, fmt.Errorf("resolve membership organization: %w", err)
+	}
 	return resolvedOnboardingWorkspace{
 		Type: workspaceOrganizationMember, TenantID: membership.TenantID, Role: membership.Role,
 		Profile: &profile, Membership: &membership,
@@ -652,6 +661,12 @@ func writeOnboardingAuthError(w http.ResponseWriter, err error) {
 }
 
 func writeOnboardingResolutionError(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrOrgDeletionPending) {
+		writeOnboardingError(w, http.StatusGone, "organization_recovery_pending",
+			"This organization is unavailable while account recovery is pending.",
+			"Contact the platform owner. A restored organization requires a fresh session.")
+		return
+	}
 	if errors.Is(err, errOnboardingWorkspaceUnauthorized) {
 		writeOnboardingError(w, http.StatusForbidden, "workspace_not_registered", "This session has no registered workspace access.", "Sign in again or ask an organization administrator to issue a new invitation.")
 		return

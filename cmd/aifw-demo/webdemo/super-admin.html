@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>WebCook · Portfolio Control</title>
+  <style nonce="{{SUPER_ADMIN_NONCE}}">
+    :root {
+      --navy:#07182f; --navy-2:#0c2342; --navy-3:#163759;
+      --paper:#f5f7f8; --white:#fff; --ink:#132238; --slate:#526174; --muted:#8290a1;
+      --line:#dce3e8; --line-soft:#e9eef1; --green:#29c977; --green-dark:#08794a;
+      --green-soft:#e9f9f0; --amber:#d99117; --amber-soft:#fff7e5;
+      --coral:#db5a55; --coral-soft:#fff0ef; --blue:#3674c8; --blue-soft:#edf5ff;
+      --mono:"IBM Plex Mono","SFMono-Regular",Consolas,monospace;
+      --body:"IBM Plex Sans","Segoe UI",sans-serif;
+      --display:"Bricolage Grotesque","Space Grotesk","Segoe UI",sans-serif;
+      --shadow:0 20px 55px rgba(7,24,47,.10); --radius:14px;
+    }
+    *{box-sizing:border-box}
+    html,body{min-height:100%;margin:0}
+    body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--body);-webkit-font-smoothing:antialiased}
+    button,input,select,textarea{font:inherit}
+    button{cursor:pointer}
+    button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
+      outline:3px solid rgba(41,201,119,.35);outline-offset:2px
+    }
+    [hidden]{display:none!important}
+
+    .login-shell{min-height:100vh;display:grid;grid-template-columns:minmax(280px,1fr) minmax(420px,560px)}
+    .login-story{background:var(--navy);color:white;padding:clamp(38px,7vw,96px);display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+    .login-story:after{content:"";position:absolute;width:560px;height:560px;border:1px solid rgba(41,201,119,.18);border-radius:50%;right:-280px;bottom:-250px;box-shadow:0 0 0 80px rgba(41,201,119,.025),0 0 0 160px rgba(41,201,119,.018)}
+    .brand{display:flex;align-items:center;gap:12px;position:relative;z-index:1}
+    .brand img{width:32px;height:32px}
+    .brand strong{font:700 18px var(--display);letter-spacing:-.02em}
+    .brand span{color:#9eb0c3;font:11px var(--mono);letter-spacing:.11em;text-transform:uppercase}
+    .story-copy{max-width:620px;position:relative;z-index:1}
+    .eyebrow{font:700 11px var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--green)}
+    h1{font:650 clamp(42px,5vw,72px)/.98 var(--display);letter-spacing:-.055em;margin:20px 0}
+    .story-copy p{max-width:520px;color:#aec0d1;font-size:17px}
+    .story-list{display:flex;gap:8px;flex-wrap:wrap;margin-top:26px}
+    .story-list span{border:1px solid rgba(255,255,255,.13);border-radius:999px;padding:8px 12px;color:#d5e0ea;font:11px var(--mono)}
+    .login-meta{position:relative;z-index:1;color:#7890a8;font:11px var(--mono)}
+    .login-panel{background:white;display:flex;align-items:center;justify-content:center;padding:48px}
+    .login-card{width:min(100%,390px)}
+    .login-card h2{font:650 30px var(--display);letter-spacing:-.035em;margin:0 0 8px}
+    .login-card>p{color:var(--slate);margin:0 0 30px}
+    label{display:block;font-weight:650;font-size:12px;margin:18px 0 7px}
+    input,textarea,select{width:100%;border:1px solid var(--line);border-radius:9px;background:white;color:var(--ink);padding:11px 12px}
+    textarea{min-height:90px;resize:vertical}
+    input:hover,textarea:hover,select:hover{border-color:#b8c4ce}
+    .button{border:0;border-radius:9px;background:var(--navy);color:white;padding:11px 15px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+    .button:hover{background:var(--navy-2)}
+    .button.primary{background:var(--green);color:var(--navy)}
+    .button.primary:hover{background:#4bdd91}
+    .button.danger{background:var(--coral)}
+    .button.ghost{background:white;color:var(--ink);border:1px solid var(--line)}
+    .button.small{font-size:12px;padding:8px 11px}
+    .login-card .button{width:100%;margin-top:22px}
+    .form-error,.load-error{background:var(--coral-soft);color:#8f302d;border:1px solid #f0c3c0;border-radius:9px;padding:10px 12px;margin-top:14px;font-size:12px}
+    .security-note{display:flex;gap:9px;color:var(--muted);font-size:11px;margin-top:18px}
+    .security-note b{color:var(--green-dark)}
+
+    .app-shell{min-height:100vh}
+    .topbar{height:68px;background:var(--navy);color:white;display:flex;align-items:center;padding:0 26px;gap:24px;position:sticky;top:0;z-index:20}
+    .topbar .brand{min-width:235px}
+    .topbar-title{padding-left:22px;border-left:1px solid rgba(255,255,255,.13)}
+    .topbar-title strong{display:block;font:650 15px var(--display)}
+    .topbar-title span{color:#91a5ba;font:10px var(--mono);text-transform:uppercase;letter-spacing:.1em}
+    .topbar-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+    .topbar .button.ghost{background:transparent;color:#d2deea;border-color:rgba(255,255,255,.15)}
+    .live-pill{display:flex;align-items:center;gap:7px;color:#a9b9c8;font:10px var(--mono);text-transform:uppercase;letter-spacing:.08em;margin-right:8px}
+    .live-pill:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(41,201,119,.12)}
+
+    .summary-strip{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));background:white;border-bottom:1px solid var(--line);padding:0 26px}
+    .summary-cell{padding:17px 20px;border-right:1px solid var(--line-soft);min-width:0}
+    .summary-cell:first-child{padding-left:0}
+    .summary-cell:last-child{border:0}
+    .summary-label{color:var(--muted);font:10px var(--mono);letter-spacing:.09em;text-transform:uppercase}
+    .summary-value{font:650 23px var(--display);letter-spacing:-.035em;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .summary-sub{color:var(--slate);font-size:11px;margin-top:1px}
+    .summary-cell.alert .summary-value{color:var(--coral)}
+
+    .funnel-wrap{background:white;border-bottom:1px solid var(--line);padding:18px 26px}
+    .section-kicker{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+    .section-kicker h2{font:650 14px var(--display);margin:0}
+    .section-kicker p{margin:0;color:var(--muted);font-size:11px}
+    .funnel{display:grid;grid-template-columns:repeat(5,1fr);gap:0}
+    .funnel-step{position:relative;border:0;background:transparent;text-align:left;padding:0 16px 0 0;min-width:0}
+    .funnel-step:not(:last-child):after{content:"";position:absolute;height:1px;background:var(--line);left:28px;right:0;top:14px}
+    .funnel-node{position:relative;z-index:1;width:29px;height:29px;border-radius:50%;display:grid;place-items:center;background:var(--navy);color:white;font:700 10px var(--mono);border:4px solid white;box-shadow:0 0 0 1px var(--line)}
+    .funnel-step.active .funnel-node{background:var(--green);color:var(--navy);box-shadow:0 0 0 2px rgba(41,201,119,.25)}
+    .funnel-label{font-weight:700;font-size:12px;margin-top:8px}
+    .funnel-meta{color:var(--muted);font:10px var(--mono);margin-top:2px}
+    .dropoff{color:var(--coral)}
+
+    .workspace{padding:20px 26px 32px}
+    .toolbar{display:flex;align-items:center;gap:9px;margin-bottom:14px}
+    .search{position:relative;min-width:280px;max-width:480px;flex:1}
+    .search input{padding-left:36px;background:white}
+    .search:before{content:"⌕";position:absolute;left:12px;top:8px;color:var(--muted);font-size:18px}
+    .segmented{display:inline-flex;background:#e9edef;border-radius:9px;padding:3px}
+    .segmented button{border:0;background:transparent;color:var(--slate);font-weight:650;font-size:11px;padding:7px 11px;border-radius:7px}
+    .segmented button.active{background:white;color:var(--ink);box-shadow:0 1px 3px rgba(7,24,47,.1)}
+    .filter-select{width:auto;min-width:150px;padding:8px 30px 8px 10px}
+    .toolbar-count{margin-left:auto;color:var(--muted);font:11px var(--mono)}
+
+    .board-grid{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;align-items:start}
+    .board,.detail-rail,.recovery-section{background:white;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:0 1px 2px rgba(7,24,47,.025)}
+    .board-scroll{overflow:auto}
+    table{border-collapse:collapse;width:100%;min-width:920px}
+    th{background:#f9fafb;color:var(--muted);font:700 9px var(--mono);letter-spacing:.08em;text-transform:uppercase;text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+    td{padding:12px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+    tbody tr{transition:background .12s}
+    tbody tr:hover,tbody tr.selected{background:#f4fbf7}
+    tbody tr{cursor:pointer}
+    .tenant-name{font:650 13px var(--display)}
+    .tenant-email{font-size:10px;color:var(--muted);margin-top:2px}
+    .mono{font-family:var(--mono);font-size:11px}
+    .badge{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:4px 8px;font:700 9px var(--mono);text-transform:uppercase;letter-spacing:.04em}
+    .badge:before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+    .badge.healthy{background:var(--green-soft);color:var(--green-dark)}
+    .badge.setup,.badge.stale,.badge.cost_visibility{background:var(--amber-soft);color:#88590c}
+    .badge.recovery{background:var(--coral-soft);color:#a63d38}
+    .stage{display:flex;align-items:center;gap:3px}
+    .stage i{display:block;width:18px;height:4px;border-radius:4px;background:#e2e8ec}
+    .stage i.on{background:var(--green)}
+    .cell-main{font-weight:700;font-size:12px}
+    .cell-sub{color:var(--muted);font-size:10px;margin-top:2px}
+    .cost-unpriced{color:#9a650f}
+    .empty{padding:52px 30px;text-align:center;color:var(--muted)}
+    .empty strong{display:block;color:var(--ink);font:650 17px var(--display);margin-bottom:5px}
+
+    .detail-rail{position:sticky;top:88px}
+    .detail-empty{padding:38px 24px;color:var(--muted);text-align:center}
+    .detail-head{padding:18px;border-bottom:1px solid var(--line);background:linear-gradient(135deg,#f8fbfa,#fff)}
+    .detail-head-top{display:flex;gap:10px;align-items:flex-start}
+    .tenant-mark{width:36px;height:36px;border-radius:10px;background:var(--navy);color:white;display:grid;place-items:center;font:700 13px var(--mono)}
+    .detail-head h3{font:650 18px var(--display);letter-spacing:-.025em;margin:0}
+    .detail-head p{color:var(--muted);font-size:11px;margin:3px 0 0;overflow-wrap:anywhere}
+    .detail-section{padding:16px 18px;border-bottom:1px solid var(--line-soft)}
+    .detail-section:last-child{border:0}
+    .detail-section h4{font:700 9px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:0 0 11px}
+    .kv{display:grid;grid-template-columns:1fr auto;gap:8px 12px;font-size:11px}
+    .kv span:nth-child(odd){color:var(--slate)}
+    .kv span:nth-child(even){font-family:var(--mono);text-align:right}
+    .feature-list{display:flex;flex-wrap:wrap;gap:6px}
+    .feature{border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:10px;color:var(--slate)}
+    .coverage-track{height:5px;background:#e8ecef;border-radius:9px;overflow:hidden;margin:9px 0 6px}
+    .coverage-track span{display:block;height:100%;background:var(--green)}
+    .provenance{font-size:10px;color:var(--muted)}
+    .notice{border-radius:9px;padding:10px 11px;font-size:11px;margin-top:10px}
+    .notice.warn{background:var(--amber-soft);color:#79520f}
+    .notice.danger{background:var(--coral-soft);color:#923b37}
+    .danger-zone{background:#fffafa}
+    .danger-zone .button{width:100%}
+
+    .recovery-section{margin-top:16px}
+    .recovery-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);background:#fffafa}
+    .recovery-head h3{font:650 14px var(--display);margin:0;color:#8f3834}
+    .recovery-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0}
+    .recovery-card{padding:15px 16px;border-right:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);display:flex;align-items:center;gap:12px}
+    .recovery-card strong{font:650 13px var(--display)}
+    .countdown{color:var(--coral);font:11px var(--mono);margin-left:auto}
+
+    dialog{width:min(520px,calc(100vw - 30px));border:0;border-radius:16px;padding:0;box-shadow:var(--shadow)}
+    dialog::backdrop{background:rgba(3,14,29,.62);backdrop-filter:blur(3px)}
+    .dialog-head{padding:19px 21px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;gap:12px}
+    .dialog-head h3{font:650 20px var(--display);margin:0}
+    .dialog-head p{color:var(--muted);font-size:11px;margin:4px 0 0}
+    .dialog-close{margin-left:auto;background:transparent;border:0;font-size:20px;color:var(--muted)}
+    .dialog-body{padding:18px 21px}
+    .dialog-actions{display:flex;justify-content:flex-end;gap:8px;padding:15px 21px;border-top:1px solid var(--line);background:#fafbfb}
+    .confirm-hint{font:11px var(--mono);background:#f1f4f5;border-radius:7px;padding:8px 9px}
+    .credential{font:12px var(--mono);overflow-wrap:anywhere;background:var(--navy);color:#dff9ea;padding:13px;border-radius:9px;margin:12px 0}
+    .credential-warning{color:#8d5b0b;font-size:11px;background:var(--amber-soft);padding:9px;border-radius:8px}
+
+    .toast{position:fixed;right:24px;bottom:24px;background:var(--navy);color:white;padding:11px 14px;border-radius:9px;box-shadow:var(--shadow);font-size:12px;z-index:80}
+    .skeleton{height:13px;border-radius:6px;background:linear-gradient(90deg,#edf0f2,#f7f8f9,#edf0f2);background-size:200%;animation:shimmer 1.2s infinite}
+    @keyframes shimmer{to{background-position:-200% 0}}
+    @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;scroll-behavior:auto!important;transition:none!important}}
+    @media(max-width:1050px){.board-grid{grid-template-columns:1fr}.detail-rail{position:static}.summary-strip{grid-template-columns:repeat(3,1fr)}}
+    @media(max-width:760px){
+      .login-shell{grid-template-columns:1fr}.login-story{min-height:40vh;padding:32px}.login-meta{display:none}.login-panel{padding:34px 22px}
+      .topbar{padding:0 15px;gap:8px}.topbar .brand{min-width:0;flex:1}.topbar-actions{flex:0 0 auto}.topbar .button{white-space:nowrap}.topbar .brand span,.topbar-title,.live-pill{display:none}.summary-strip{grid-template-columns:repeat(2,1fr);padding:0 15px}
+      .funnel-wrap,.workspace{padding-left:15px;padding-right:15px}.funnel-label{font-size:9px}.funnel-meta{display:none}
+      .toolbar{flex-wrap:wrap}.search{min-width:100%}.toolbar-count{margin-left:0}.filter-select{flex:1}
+    }
+  </style>
+</head>
+<body>
+  <main id="loginShell" class="login-shell">
+    <section class="login-story">
+      <div class="brand">
+        <img src="/logo-shield.svg" alt="">
+        <div><strong>WebCook</strong><br><span>Portfolio control</span></div>
+      </div>
+      <div class="story-copy">
+        <div class="eyebrow">Platform owner access</div>
+        <h1>Every tenant.<br>One flight board.</h1>
+        <p>See adoption, rollout health, activity and cost coverage—then make lifecycle changes with an audited recovery path.</p>
+        <div class="story-list"><span>Isolated session</span><span>Audited changes</span><span>Configurable recovery</span></div>
+      </div>
+      <div class="login-meta">SUPER-ADMIN / SEPARATE AUTHORITY PLANE</div>
+    </section>
+    <section class="login-panel">
+      <form id="loginForm" class="login-card">
+        <div class="eyebrow">Restricted console</div>
+        <h2>Sign in to portfolio control</h2>
+        <p>This credential is separate from every tenant administrator.</p>
+        <label for="email">Operator email</label>
+        <input id="email" name="email" type="email" autocomplete="username" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button class="button primary" type="submit">Enter control room <span aria-hidden="true">→</span></button>
+        <div id="loginError" class="form-error" role="alert" hidden></div>
+        <div class="security-note"><b>●</b><span>30-minute encrypted session. No credential or session token is stored in browser storage.</span></div>
+      </form>
+    </section>
+  </main>
+
+  <main id="appShell" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="brand"><img src="/logo-shield.svg" alt=""><div><strong>WebCook</strong><br><span>Portfolio control</span></div></div>
+      <div class="topbar-title"><strong>Tenant flight board</strong><span id="operator">Authenticated operator</span></div>
+      <div class="topbar-actions">
+        <span class="live-pill">Live portfolio</span>
+        <button id="refreshButton" class="button ghost small" type="button">Refresh</button>
+        <button id="logoutButton" class="button ghost small" type="button">Sign out</button>
+      </div>
+    </header>
+
+    <section id="summaryStrip" class="summary-strip" aria-label="Portfolio summary">
+      <div class="summary-cell"><div class="summary-label">Portfolio</div><div class="summary-value skeleton"></div></div>
+      <div class="summary-cell"><div class="summary-label">Active</div><div class="summary-value skeleton"></div></div>
+      <div class="summary-cell"><div class="summary-label">Needs attention</div><div class="summary-value skeleton"></div></div>
+      <div class="summary-cell"><div class="summary-label">Recovery queue</div><div class="summary-value skeleton"></div></div>
+      <div class="summary-cell"><div class="summary-label">Observed cost</div><div class="summary-value skeleton"></div></div>
+    </section>
+
+    <section class="funnel-wrap">
+      <div class="section-kicker"><h2>Activation rail</h2><p>Select a stage to focus the worklist</p></div>
+      <div id="funnel" class="funnel" aria-label="Tenant activation funnel"></div>
+    </section>
+
+    <section class="workspace">
+      <div class="toolbar">
+        <div class="search"><input id="searchInput" type="search" placeholder="Search tenant, owner, or SSO…" aria-label="Search tenants"></div>
+        <div class="segmented" aria-label="Portfolio view">
+          <button type="button" data-view="active" class="active">Active</button>
+          <button type="button" data-view="attention">Attention</button>
+          <button type="button" data-view="all">All</button>
+        </div>
+        <select id="riskFilter" class="filter-select" aria-label="Filter by risk">
+          <option value="">All health states</option>
+          <option value="healthy">Healthy</option><option value="setup">Needs setup</option>
+          <option value="stale">Stale</option><option value="cost_visibility">Cost visibility</option>
+        </select>
+        <span id="toolbarCount" class="toolbar-count"></span>
+      </div>
+
+      <div id="loadError" class="load-error" role="alert" hidden></div>
+      <div class="board-grid">
+        <section class="board" aria-label="Tenant worklist">
+          <div class="board-scroll">
+            <table>
+              <thead><tr><th>Tenant</th><th>Health</th><th>Activation</th><th>Fleet</th><th>Observed usage</th><th>Cost coverage</th><th>Last activity</th></tr></thead>
+              <tbody id="tenantRows"></tbody>
+            </table>
+          </div>
+          <div id="emptyState" class="empty" hidden><strong>No tenants match this view</strong>Clear a filter or select another funnel stage.</div>
+        </section>
+        <aside id="detailRail" class="detail-rail" aria-label="Tenant detail">
+          <div class="detail-empty">Select a tenant row to inspect adoption, cost provenance, and lifecycle controls.</div>
+        </aside>
+      </div>
+
+      <section id="recoverySection" class="recovery-section" hidden>
+        <div class="recovery-head"><h3>Recovery queue</h3><span class="mono">Access revoked · evidence retained</span></div>
+        <div id="recoveryList" class="recovery-list"></div>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="lifecycleDialog">
+    <form id="lifecycleForm">
+      <div class="dialog-head"><div><h3 id="dialogTitle"></h3><p id="dialogSubtitle"></p></div><button class="dialog-close" type="button" data-close aria-label="Close">×</button></div>
+      <div class="dialog-body">
+        <div id="dialogNotice" class="notice danger"></div>
+        <label for="confirmTenant">Type the tenant ID to confirm</label>
+        <div id="confirmHint" class="confirm-hint"></div>
+        <input id="confirmTenant" name="confirmTenant" autocomplete="off" required>
+        <label for="reason">Reason for the audit trail</label>
+        <textarea id="reason" name="reason" maxlength="500" required></textarea>
+        <div class="security-note"><b>●</b><span>Retained in tenant state and immutable audit evidence. Do not enter secrets or unnecessary personal data.</span></div>
+        <label for="currentPassword">Re-enter your operator password</label>
+        <input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" required>
+        <div id="dialogError" class="form-error" role="alert" hidden></div>
+      </div>
+      <div class="dialog-actions"><button type="button" class="button ghost" data-close>Cancel</button><button id="confirmAction" class="button danger" type="submit">Confirm</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="credentialDialog">
+    <div class="dialog-head"><div><h3>New enrollment App ID</h3><p>Shown once after a successful restore</p></div><button class="dialog-close" type="button" data-credential-close aria-label="Close">×</button></div>
+    <div class="dialog-body">
+      <div class="credential-warning">Copy this now. It is not saved in browser storage, and every old App ID remains invalid.</div>
+      <div id="restoredCredential" class="credential"></div>
+      <button id="copyCredential" class="button primary" type="button">Copy App ID</button>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script nonce="{{SUPER_ADMIN_NONCE}}">
+    (() => {
+      'use strict';
+      const state = { csrf:'', portfolio:null, selected:'', stage:'', view:'active', credential:'' };
+      const $ = id => document.getElementById(id);
+      const h = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const api = async (path, options={}) => {
+        const res = await fetch(path, { credentials:'same-origin', ...options });
+        const text = await res.text();
+        let body = {};
+        if (text) { try { body = JSON.parse(text); } catch { body = { error:'Unexpected server response' }; } }
+        if (!res.ok) { const error = new Error(body.error || 'Request failed'); error.status=res.status; error.body=body; throw error; }
+        return body;
+      };
+      const money = cost => {
+        const tokens = (cost?.priced_input_tokens||0)+(cost?.priced_output_tokens||0)+(cost?.unpriced_input_tokens||0)+(cost?.unpriced_output_tokens||0);
+        if (!tokens) return 'No usage';
+        if (!cost.estimated) return 'Unpriced';
+        return '$'+Number(cost.estimated_usd||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+(cost.coverage_complete?'':' est.');
+      };
+      const compact = value => Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1}).format(value||0);
+      const date = value => value ? new Date(value).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'}) : 'Never';
+      const initials = value => String(value||'?').split(/[-_\s]/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();
+      const stageIndex = stage => ['provisioned','enrolled','policy','first_activity','recent'].indexOf(stage);
+      const toast = message => { $('toast').textContent=message; $('toast').hidden=false; clearTimeout(toast.timer); toast.timer=setTimeout(()=>$('toast').hidden=true,2800); };
+      const resetLifecycleInputs = () => {
+        $('confirmTenant').value=''; $('reason').value=''; $('currentPassword').value='';
+        $('dialogError').textContent=''; $('dialogError').hidden=true; state.pendingAction=null;
+      };
+      const clearCredential = () => { state.credential=''; $('restoredCredential').textContent=''; };
+      const clearSensitiveUI = () => {
+        if ($('lifecycleDialog').open) $('lifecycleDialog').close(); else resetLifecycleInputs();
+        if ($('credentialDialog').open) $('credentialDialog').close(); else clearCredential();
+      };
+      const showLogin = message => {
+        clearSensitiveUI(); $('password').value='';
+        $('appShell').hidden=true; $('loginShell').hidden=false; state.csrf=''; state.portfolio=null;
+        if (message) { $('loginError').textContent=message; $('loginError').hidden=false; }
+      };
+      const showApp = session => {
+        state.csrf=session.csrf_token; $('operator').textContent=session.operator||'Authenticated operator';
+        $('loginShell').hidden=true; $('appShell').hidden=false; loadPortfolio();
+      };
+
+      async function boot() {
+        try { showApp(await api('/api/super-admin/session')); }
+        catch (error) { showLogin(error.status===503?'Super-admin access is not configured on this gateway.':''); }
+      }
+      $('loginForm').addEventListener('submit', async event => {
+        event.preventDefault(); $('loginError').hidden=true;
+        const submit=event.submitter; submit.disabled=true;
+        try {
+          const body=await api('/api/super-admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value,password:$('password').value})});
+          $('password').value=''; showApp({csrf_token:body.csrf_token,operator:$('email').value});
+        } catch(error) { $('loginError').textContent=error.message; $('loginError').hidden=false; }
+        finally { $('password').value=''; submit.disabled=false; }
+      });
+      $('logoutButton').addEventListener('click', async () => {
+        try {
+          await api('/api/super-admin/logout',{method:'POST',headers:{'X-CSRF-Token':state.csrf}});
+          showLogin(''); $('email').focus();
+        } catch(error) {
+          if (error.status===401) { showLogin('Your operator session expired. Sign in again.'); $('email').focus(); return; }
+          $('loadError').textContent='Sign-out failed; this session may still be active. Retry before leaving this console.';
+          $('loadError').hidden=false;
+        }
+      });
+      $('refreshButton').addEventListener('click', loadPortfolio);
+
+      async function loadPortfolio() {
+        $('loadError').hidden=true; $('refreshButton').disabled=true;
+        try {
+          state.portfolio=await api('/api/super-admin/overview');
+          const all=[...(state.portfolio.tenants||[]),...(state.portfolio.recovery_queue||[])];
+          if (!all.some(t=>t.tenant_id===state.selected)) state.selected=state.portfolio.tenants?.[0]?.tenant_id||state.portfolio.recovery_queue?.[0]?.tenant_id||'';
+          render();
+        } catch(error) {
+          if (error.status===401) return showLogin('Your operator session expired. Sign in again.');
+          $('loadError').textContent=error.message+' '; const retry=document.createElement('button'); retry.className='button ghost small'; retry.textContent='Retry'; retry.onclick=loadPortfolio;
+          $('loadError').append(retry); $('loadError').hidden=false;
+        } finally { $('refreshButton').disabled=false; }
+      }
+
+      function render() {
+        renderSummary(); renderFunnel(); renderRows(); renderRecovery(); renderDetail();
+      }
+      function renderSummary() {
+        const p=state.portfolio,s=p.summary,c=s.cost||{};
+        const coverage=c.priced_token_coverage_percent||0;
+        $('summaryStrip').innerHTML=`
+          <div class="summary-cell"><div class="summary-label">Portfolio</div><div class="summary-value">${h(s.total_tenants)}</div><div class="summary-sub">global dynamic organizations</div></div>
+          <div class="summary-cell"><div class="summary-label">Active</div><div class="summary-value">${h(s.active_tenants)}</div><div class="summary-sub">global active cohort</div></div>
+          <div class="summary-cell ${s.needs_attention?'alert':''}"><div class="summary-label">Needs attention</div><div class="summary-value">${h(s.needs_attention)}</div><div class="summary-sub">setup, stale, or coverage</div></div>
+          <div class="summary-cell ${s.recovery_queue?'alert':''}"><div class="summary-label">Recovery queue</div><div class="summary-value">${h(s.recovery_queue)}</div><div class="summary-sub">access already revoked</div></div>
+          <div class="summary-cell"><div class="summary-label">Observed cost</div><div class="summary-value">${h(money(c))}</div><div class="summary-sub">${h(coverage.toFixed(1))}% exact-price coverage</div></div>`;
+      }
+      function renderFunnel() {
+        $('funnel').innerHTML=(state.portfolio.funnel||[]).map(step=>`
+          <button class="funnel-step ${state.stage===step.key?'active':''}" type="button" data-stage="${h(step.key)}" aria-pressed="${state.stage===step.key}">
+            <span class="funnel-node">${h(step.count)}</span><div class="funnel-label">${h(step.label)}</div>
+            <div class="funnel-meta">${h(step.count)}/${h(step.cohort_denominator)} active cohort${step.dropoff?` · <span class="dropoff">−${h(step.dropoff)}</span>`:''}</div>
+          </button>`).join('');
+        document.querySelectorAll('[data-stage]').forEach(button=>button.onclick=()=>{ state.stage=state.stage===button.dataset.stage?'':button.dataset.stage; renderFunnel(); renderRows(); });
+      }
+      function visibleTenants() {
+        const query=$('searchInput').value.trim().toLowerCase(),risk=$('riskFilter').value;
+        let tenants=state.portfolio?.tenants||[];
+        if (state.view==='attention') tenants=tenants.filter(t=>t.risk!=='healthy');
+        if (risk) tenants=tenants.filter(t=>t.risk===risk);
+        if (state.stage) tenants=tenants.filter(t=>(t.funnel_reached||[]).includes(state.stage));
+        if (query) tenants=tenants.filter(t=>(t.tenant_id+' '+t.admin_email+' '+t.sso_provider).toLowerCase().includes(query));
+        return tenants;
+      }
+      function costCell(cost) {
+        const coverage=Number(cost?.priced_token_coverage_percent||0);
+        if (!cost?.estimated && ((cost?.unpriced_input_tokens||0)+(cost?.unpriced_output_tokens||0)>0)) return `<div class="cell-main cost-unpriced">Unpriced usage</div><div class="cell-sub">0% exact-price coverage</div>`;
+        return `<div class="cell-main">${h(money(cost))}</div><div class="cell-sub">${h(coverage.toFixed(1))}% exact-priced</div>`;
+      }
+      function renderRows() {
+        const tenants=visibleTenants(); $('toolbarCount').textContent=`${tenants.length} matching · totals stay global`;
+        $('tenantRows').innerHTML=tenants.map(t=>{
+          const index=stageIndex(t.funnel_stage);
+          const stage=`<span class="stage" aria-label="${h(t.funnel_stage)}">${[0,1,2,3,4].map(i=>`<i class="${i<=index?'on':''}"></i>`).join('')}</span>`;
+          return `<tr tabindex="0" data-tenant="${h(t.tenant_id)}" class="${state.selected===t.tenant_id?'selected':''}">
+            <td><div class="tenant-name">${h(t.tenant_id)}</div><div class="tenant-email">${h(t.admin_email)}</div></td>
+            <td><span class="badge ${h(t.risk)}">${h(t.risk.replace('_',' '))}</span></td>
+            <td>${stage}<div class="cell-sub">${h(t.funnel_stage.replace('_',' '))}</div></td>
+            <td><div class="cell-main">${h(t.active_device_count)} active</div><div class="cell-sub">${h(t.device_count)} historical · ${h(Object.keys(t.features?.active_platforms||{}).join(', ')||'no active platform')}</div></td>
+            <td><div class="cell-main">${h(compact((t.input_tokens||0)+(t.output_tokens||0)))} tokens</div><div class="cell-sub">${h(t.activity_events)} retained events (max 1,000)</div></td>
+            <td>${costCell(t.cost)}</td><td><div class="mono">${h(date(t.last_activity_at))}</div></td></tr>`;
+        }).join('');
+        $('emptyState').hidden=tenants.length!==0;
+        document.querySelectorAll('[data-tenant]').forEach(row=>{
+          const choose=()=>{state.selected=row.dataset.tenant;renderRows();renderDetail()};
+          row.onclick=choose;row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}};
+        });
+      }
+      function selectedTenant() {
+        return [...(state.portfolio?.tenants||[]),...(state.portfolio?.recovery_queue||[])].find(t=>t.tenant_id===state.selected);
+      }
+      function renderDetail() {
+        const t=selectedTenant(); if(!t){$('detailRail').innerHTML='<div class="detail-empty">Select a tenant to inspect.</div>';return}
+        const activePlatforms=Object.entries(t.features?.active_platforms||{}).map(([name,count])=>`<span class="feature">${h(name)} active · ${h(count)}</span>`).join('');
+        const historicalPlatforms=Object.entries(t.features?.historical_platforms||{}).map(([name,count])=>`<span class="feature">${h(name)} historical · ${h(count)}</span>`).join('');
+        const sources=Object.entries(t.features?.activity_sources||{}).map(([name,count])=>`<span class="feature">${h(name)} activity · ${h(count)}</span>`).join('');
+        const costLines=(t.cost_breakdown||[]).map(line=>`<div class="kv" style="padding-top:9px"><span>${h(line.provider)} / ${h(line.model)}</span><span>${h(money(line))}</span><span>Tokens</span><span>${h(compact((line.input_tokens||0)+(line.output_tokens||0)))}</span><span>Exact-price coverage</span><span>${h(Number(line.priced_token_coverage_percent||0).toFixed(1))}%</span></div>`).join('');
+        const unpriced=(t.cost?.unpriced_models||[]).map(h).join(', ');
+        const coverage=Number(t.cost?.priced_token_coverage_percent||0);
+        const pending=t.lifecycle_state==='deletion_pending';
+        const recoveryExpired=pending&&t.recovery_expires_at&&new Date(t.recovery_expires_at).getTime()<=Date.now();
+        const lifecycleControl=recoveryExpired
+          ? '<div class="notice danger">Recovery expired. Restore is no longer available, and permanent purge remains unsupported.</div>'
+          : `<div class="notice ${pending?'warn':'danger'}">${pending?'Restore creates a fresh App ID. Old sessions, invitations, refresh tokens, and device credentials stay dead.':'Scheduled deletion revokes access immediately and moves this tenant into the configured recovery window.'}</div><button type="button" class="button ${pending?'primary':'danger'} small" data-lifecycle="${pending?'restore':'schedule-delete'}">${pending?'Restore tenant':'Schedule deletion'}</button>`;
+        $('detailRail').innerHTML=`
+          <div class="detail-head"><div class="detail-head-top"><div class="tenant-mark">${h(initials(t.tenant_id))}</div><div><h3>${h(t.tenant_id)}</h3><p>${h(t.admin_email)} · ${h(t.sso_provider||'no SSO')}</p></div></div><div style="margin-top:12px"><span class="badge ${h(t.risk)}">${h(t.risk.replace('_',' '))}</span></div></div>
+          <div class="detail-section"><h4>Status rationale</h4><div class="notice ${t.risk==='healthy'?'':'warn'}">${h(t.risk_reason)}</div></div>
+          <div class="detail-section"><h4>Flight data</h4><div class="kv"><span>Lifecycle revision</span><span>${h(t.lifecycle_revision)}</span><span>Activation</span><span>${h(t.funnel_stage)}</span><span>Fleet</span><span>${h(t.active_device_count)} active / ${h(t.device_count)} historical</span><span>Device heartbeat</span><span>${h(date(t.device_last_seen_at))}</span><span>Last AI activity</span><span>${h(date(t.last_activity_at))}</span><span>Versions</span><span>${h((t.versions||[]).join(', ')||'—')}</span></div></div>
+          <div class="detail-section"><h4>Activation evidence</h4><div class="kv"><span>Cohort</span><span>${h(t.funnel_evidence?.cohort_denominator||0)} active tenants</span><span>Created</span><span>${h(date(t.funnel_evidence?.created_at))}</span><span>First enrolled</span><span>${h(date(t.funnel_evidence?.first_enrolled_at))}</span><span>Policy configured</span><span>${h(t.funnel_evidence?.policy_configured_at?date(t.funnel_evidence.policy_configured_at):t.funnel_evidence?.policy_timestamp_status||'Not configured')}</span><span>First activity</span><span>${h(date(t.funnel_evidence?.first_activity_at))}</span><span>Last activity</span><span>${h(date(t.funnel_evidence?.last_activity_at))}</span></div></div>
+          <div class="detail-section"><h4>Feature adoption</h4><div class="feature-list">${activePlatforms||'<span class="feature">No active endpoint platform</span>'}${historicalPlatforms}${sources}<span class="feature">Policy ${t.features?.policy_managed?'managed':'not started'}</span><span class="feature">${h(t.features?.custom_tools||0)} tools</span><span class="feature">${h(t.features?.members||0)} members</span></div></div>
+          <div class="detail-section"><h4>Cost provenance</h4><div class="kv"><span>Estimate</span><span>${h(money(t.cost))}</span><span>Priced tokens</span><span>${h(compact((t.cost?.priced_input_tokens||0)+(t.cost?.priced_output_tokens||0)))}</span><span>Unpriced tokens</span><span>${h(compact((t.cost?.unpriced_input_tokens||0)+(t.cost?.unpriced_output_tokens||0)))}</span></div><div class="coverage-track"><span style="width:${Math.max(0,Math.min(100,coverage))}%"></span></div><div class="provenance">${h(coverage.toFixed(1))}% exact provider/model coverage · ${h(t.cost?.catalog_version||'no catalog')} · newest 1,000 retained Activity events · no provider invoices</div>${costLines}${unpriced?`<div class="notice warn">Unpriced: ${unpriced}</div>`:''}</div>
+          ${pending?`<div class="detail-section"><h4>Recovery deadline</h4><div class="kv"><span>Deleted</span><span>${h(date(t.deleted_at))}</span><span>Restore before</span><span>${h(date(t.recovery_expires_at))}</span></div><div class="notice danger">${h(t.delete_reason||'No reason recorded')}</div></div>`:''}
+          <div class="detail-section danger-zone"><h4>Lifecycle</h4>${lifecycleControl}</div>`;
+        const action=$('detailRail').querySelector('[data-lifecycle]'); if(action) action.onclick=()=>openLifecycle(action.dataset.lifecycle,t);
+      }
+      function renderRecovery() {
+        const queue=state.portfolio?.recovery_queue||[]; $('recoverySection').hidden=!queue.length;
+        $('recoveryList').innerHTML=queue.map(t=>{
+          const ms=new Date(t.recovery_expires_at)-Date.now(),expired=ms<=0,days=Math.max(0,Math.ceil(ms/86400000));
+          return `<button type="button" class="recovery-card" data-recovery="${h(t.tenant_id)}"><span class="tenant-mark">${h(initials(t.tenant_id))}</span><span><strong>${h(t.tenant_id)}</strong><br><span class="cell-sub">${h(t.delete_reason||'Recovery hold')}</span></span><span class="countdown">${expired?'Recovery expired':h(days)+'d left'}</span></button>`;
+        }).join('');
+        document.querySelectorAll('[data-recovery]').forEach(button=>button.onclick=()=>{state.selected=button.dataset.recovery;renderRows();renderDetail();$('detailRail').scrollIntoView({behavior:'smooth',block:'start'})});
+      }
+      function openLifecycle(action,tenant) {
+        state.pendingAction={action,tenant};
+        const restore=action==='restore';
+        $('dialogTitle').textContent=restore?'Restore tenant':'Schedule tenant deletion';
+        $('dialogSubtitle').textContent=tenant.tenant_id+' · lifecycle revision '+tenant.lifecycle_revision;
+        $('dialogNotice').textContent=restore?'A fresh App ID will be shown once. Existing credentials and enrolled devices will not revive.':'Access is revoked immediately. Durable evidence is retained and permanent purge remains unsupported.';
+        $('confirmHint').textContent=tenant.tenant_id;$('confirmTenant').value='';$('reason').value='';$('currentPassword').value='';$('dialogError').hidden=true;
+        $('confirmAction').textContent=restore?'Restore tenant':'Revoke access & schedule deletion';
+        $('confirmAction').className='button '+(restore?'primary':'danger');
+        $('lifecycleDialog').showModal();$('confirmTenant').focus();
+      }
+      document.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>$('lifecycleDialog').close());
+      $('lifecycleDialog').addEventListener('close',resetLifecycleInputs);
+      $('lifecycleForm').addEventListener('submit',async event=>{
+        event.preventDefault();const {action,tenant}=state.pendingAction;const submit=$('confirmAction');submit.disabled=true;$('dialogError').hidden=true;
+        try{
+          const body=await api(`/api/super-admin/tenants/${encodeURIComponent(tenant.tenant_id)}/lifecycle/${action}`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':state.csrf},body:JSON.stringify({confirm_tenant_id:$('confirmTenant').value,reason:$('reason').value,current_password:$('currentPassword').value,expected_revision:tenant.lifecycle_revision})});
+          $('currentPassword').value='';$('lifecycleDialog').close();
+          if(action==='restore'&&body.tenant?.app_id){state.credential=body.tenant.app_id;$('restoredCredential').textContent=state.credential;$('credentialDialog').showModal()}
+          toast(action==='restore'?'Tenant restored. Reauthentication and re-enrollment are required.':'Tenant access revoked and recovery window started.');
+          await loadPortfolio();
+        }catch(error){if(error.status===401)return showLogin('Your operator session expired. Sign in again.');$('dialogError').textContent=error.message;$('dialogError').hidden=false}
+        finally{submit.disabled=false}
+      });
+      const closeCredential=()=>{$('credentialDialog').close()};
+      $('credentialDialog').addEventListener('close',clearCredential);
+      document.querySelectorAll('[data-credential-close]').forEach(button=>button.onclick=closeCredential);
+      $('copyCredential').onclick=async()=>{if(!state.credential)return;await navigator.clipboard.writeText(state.credential);toast('App ID copied')};
+      $('searchInput').addEventListener('input',renderRows);$('riskFilter').addEventListener('change',renderRows);
+      document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>{state.view=button.dataset.view;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b===button));renderRows()});
+      boot();
+    })();
+  </script>
+</body>
+</html>

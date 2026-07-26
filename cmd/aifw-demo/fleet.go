@@ -327,7 +327,7 @@ func registerClientEnrollmentContext(ctx context.Context, fleetStore *FleetStore
 func lockClientEnrollmentOrgPG(ctx context.Context, tx *sql.Tx, tenantID, appID string) error {
 	var lockedTenantID string
 	err := tx.QueryRowContext(ctx, `SELECT tenant_id FROM demo.org_registry
-		WHERE tenant_id = $1 AND app_id = $2
+		WHERE tenant_id = $1 AND app_id = $2 AND lifecycle_state = 'active'
 		FOR SHARE`, tenantID, appID).Scan(&lockedTenantID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errClientEnrollmentAppChanged

@@ -1,5 +1,24 @@
 # Lessons Log
 
+## Authority-plane contracts must stay literal from schema through UI and runbook
+For privileged lifecycle features, do not let a name imply behavior that does not
+exist: a restore deadline is `recovery_expires_at`, never `purge_after`, when no
+automatic purge occurs. Carry the same literal semantics through JSON, UI copy,
+tests, and docs. Likewise, separate AI activity freshness from device heartbeats,
+label historical versus active fleet measures, expose funnel denominators/timestamps,
+and state whether summary values remain global when the worklist is filtered.
+
+Treat disabled example configuration as a tested state. Optional authority-plane
+knobs must all be blank in a copyable `.env.example`; a documented default belongs
+in comments and code, not as a nonempty value that accidentally signals config
+intent. Execute the exact runbook command from a clean environment so hidden
+provider-key or database assumptions are caught.
+
+Privileged browser flows must clear plaintext fields and one-time credentials on
+every close path, including Escape and session expiry. Never show logout as
+successful after a network/server failure, and never keep an expired recovery
+action enabled just because the tombstone remains visible for review.
+
 ## After editing webdemo HTML (login.html / app.html), run BOTH test runners
 `cmd/aifw-demo/webdemo/test/*.spec.js` are **vitest** unit tests (`npm run test:unit`)
 that pin **exact source-string** snippets of login.html/app.html/onboarding.html
