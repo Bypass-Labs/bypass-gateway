@@ -2370,6 +2370,44 @@ assert not s["enforcement_ready"] and not s["routing_partial"]
 PY
 }
 
+retain_initial_gateway_policy_failure() {
+  dashboard_status || return 0
+  python3 - "$work_dir/status.json" \
+    "$evidence_dir/initial-gateway-policy-failure.json" <<'PY'
+import json
+import os
+import sys
+
+status = json.load(open(sys.argv[1], encoding="utf-8"))
+allowed = (
+    "platform", "version", "enrolled", "authenticated", "policy_sync_ready",
+    "enforcement_on", "policy_source", "policy_sync_error", "tls_inspect",
+    "tls_trusted", "system_proxy_set", "enforcement_ready", "routing_state",
+    "routing_code", "routing_partial", "routing_busy", "routing_operation",
+)
+payload = {
+    "ok": False,
+    "qualification_contract": "macos_initial_gateway_policy_failure_v1",
+    "status": {key: status[key] for key in allowed if key in status},
+}
+descriptor = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+    json.dump(payload, stream, indent=2, sort_keys=True)
+    stream.write("\n")
+PY
+}
+
+wait_for_initial_gateway_policy() {
+  local deadline=$((SECONDS + 45))
+  until initial_gateway_policy_ready; do
+    if ((SECONDS >= deadline)); then
+      retain_initial_gateway_policy_failure
+      return 1
+    fi
+    sleep 1
+  done
+}
+
 enforcement_ready() {
   dashboard_status || return 1
   python3 - "$work_dir/status.json" <<'PY' >/dev/null 2>&1
@@ -4021,7 +4059,8 @@ assert p["RunAtLoad"] is True and p["KeepAlive"] is True and p["ProcessType"] ==
 PY
 ! grep -Eq -- '--(app-id|tenant-url|mode|listen|dashboard|auth-token)' "$launch_plist" || \
   die 'LaunchAgent leaked mutable enrollment/runtime arguments'
-wait_until 'LaunchAgent client and initial signed gateway policy' 45 initial_gateway_policy_ready
+wait_for_initial_gateway_policy || \
+  die 'timed out waiting for LaunchAgent client and initial signed gateway policy'
 [[ -f "$ca_cert" && -f "$ca_key" && "$(stat -f '%Lp' "$ca_key")" == '600' ]] || \
   die 'client CA material was not created privately'
 python3 - "$work_dir/status.json" "$expected_version" <<'PY'
