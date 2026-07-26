@@ -11,8 +11,10 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/aifw/aifw/internal/controlplane"
+	jwtv5 "github.com/golang-jwt/jwt/v5"
 )
 
 type verifiedIdentity struct {
@@ -21,6 +23,7 @@ type verifiedIdentity struct {
 	Roles      []string
 	AuthSource string
 	Gateway    bool
+	IssuedAt   time.Time
 }
 
 var (
@@ -124,10 +127,18 @@ func (s *demoServer) authOnboardingUser(r *http.Request) (verifiedIdentity, erro
 			if err != nil {
 				return verifiedIdentity{}, err
 			}
-			return verifiedIdentity{
+			issuedAt, err := loginTokenIssuedAt(claims)
+			if err != nil {
+				return verifiedIdentity{}, err
+			}
+			identity := verifiedIdentity{
 				Email: email, TenantID: tenantID, Roles: claimRoles(claims["roles"]),
-				AuthSource: authSource, Gateway: true,
-			}, nil
+				AuthSource: authSource, Gateway: true, IssuedAt: issuedAt,
+			}
+			if err := s.validateIdentityLifecycle(r.Context(), identity); err != nil {
+				return verifiedIdentity{}, err
+			}
+			return identity, nil
 		}
 	}
 
@@ -145,7 +156,43 @@ func (s *demoServer) authOnboardingUser(r *http.Request) (verifiedIdentity, erro
 	if email == "" {
 		return verifiedIdentity{}, errors.New("login token missing email")
 	}
-	return verifiedIdentity{Email: email, AuthSource: authSourceFirebase}, nil
+	issuedAt, err := loginTokenIssuedAt(claims)
+	if err != nil {
+		return verifiedIdentity{}, err
+	}
+	return verifiedIdentity{Email: email, AuthSource: authSourceFirebase, IssuedAt: issuedAt}, nil
+}
+
+func loginTokenIssuedAt(claims jwtv5.MapClaims) (time.Time, error) {
+	issuedAt, err := claims.GetIssuedAt()
+	if err != nil || issuedAt == nil || issuedAt.Time.IsZero() {
+		return time.Time{}, errors.New("login token missing valid issued-at time")
+	}
+	return issuedAt.Time.UTC(), nil
+}
+
+func (s *demoServer) validateIdentityLifecycle(ctx context.Context, identity verifiedIdentity) error {
+	if !identity.Gateway || s == nil || s.rt == nil || s.rt.orgRegistry == nil {
+		return nil
+	}
+	rec, err := s.rt.orgRegistry.LookupByTenantIncludingDeleted(ctx, identity.TenantID)
+	if errors.Is(err, ErrOrgNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %v", errControlPlaneUnavailable, err)
+	}
+	return validateResolvedOrgLifecycle(rec, identity.IssuedAt)
+}
+
+func validateResolvedOrgLifecycle(rec *OrgRecord, issuedAt time.Time) error {
+	if rec == nil || rec.LifecycleState != orgLifecycleActive {
+		return ErrOrgDeletionPending
+	}
+	if issuedAt.IsZero() || issuedAt.Before(rec.SessionValidAfter.UTC()) {
+		return errors.New("login session predates the organization lifecycle")
+	}
+	return nil
 }
 
 func webAuthSourceClaim(value any) (string, error) {
@@ -261,9 +308,12 @@ func (s *demoServer) authenticateControlPlane(r *http.Request) (controlplane.Pri
 		if strings.EqualFold(tenantID, "admin") {
 			tenantID = "meridian"
 			if s.rt.orgRegistry != nil {
-				rec, lookupErr := s.rt.orgRegistry.LookupByEmail(r.Context(), id.Email)
+				rec, lookupErr := s.rt.orgRegistry.LookupByEmailIncludingDeleted(r.Context(), id.Email)
 				switch {
 				case lookupErr == nil:
+					if lifecycleErr := validateResolvedOrgLifecycle(rec, id.IssuedAt); lifecycleErr != nil {
+						return controlplane.Principal{}, lifecycleErr
+					}
 					tenantID = rec.TenantID
 				case errors.Is(lookupErr, ErrOrgNotFound):
 					// Legacy unregistered admin tokens remain Meridian-scoped.
@@ -306,7 +356,7 @@ func (s *demoServer) authenticateControlPlane(r *http.Request) (controlplane.Pri
 	if s.rt == nil || s.rt.orgRegistry == nil {
 		return controlplane.Principal{}, errors.New("organization registry unavailable")
 	}
-	rec, lookupErr := s.rt.orgRegistry.LookupByEmail(r.Context(), id.Email)
+	rec, lookupErr := s.rt.orgRegistry.LookupByEmailIncludingDeleted(r.Context(), id.Email)
 	if lookupErr != nil {
 		if errors.Is(lookupErr, ErrOrgNotFound) {
 			return controlplane.Principal{}, errors.New("authenticated user is not an organization admin")
@@ -318,6 +368,9 @@ func (s *demoServer) authenticateControlPlane(r *http.Request) (controlplane.Pri
 	}
 	if !adminAuthSourceMatches(rec, id.AuthSource) {
 		return controlplane.Principal{}, errors.New("authenticated provider is not linked to the organization administrator")
+	}
+	if err := validateResolvedOrgLifecycle(rec, id.IssuedAt); err != nil {
+		return controlplane.Principal{}, err
 	}
 	return controlplane.Principal{
 		Subject: id.Email,

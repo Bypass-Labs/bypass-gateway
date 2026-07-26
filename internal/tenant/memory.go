@@ -121,6 +121,35 @@ func (s *MemoryStore) Upsert(t *Tenant) error {
 	return nil
 }
 
+// Remove evicts one tenant from the primary and issuer indexes. It returns
+// false when the tenant was already absent, making lifecycle cache eviction
+// safe to retry after a committed database transaction.
+func (s *MemoryStore) Remove(ctx context.Context, tenantID string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	current, exists := s.byID[tenantID]
+	if !exists {
+		return false, nil
+	}
+	for _, iss := range current.Issuers {
+		s.removeIssuerLocked(iss, tenantID)
+	}
+	delete(s.byID, tenantID)
+	for i, candidate := range s.all {
+		if candidate.ID == tenantID {
+			s.all = append(s.all[:i], s.all[i+1:]...)
+			break
+		}
+	}
+	return true, nil
+}
+
 // removeIssuerLocked removes the tenant with the given ID from the issuer
 // index entry for iss. Must be called with s.mu held.
 func (s *MemoryStore) removeIssuerLocked(iss, tenantID string) {

@@ -69,6 +69,9 @@ var costSavingsHTML []byte
 //go:embed webdemo/workspace.html
 var workspaceHTML []byte
 
+//go:embed webdemo/super-admin.html
+var superAdminHTML []byte
+
 //go:embed webdemo/docs.html
 var docsHTML []byte
 
@@ -293,6 +296,7 @@ type demoServer struct {
 	http               *http.Server
 	lis                net.Listener
 	downloadHTTPClient *http.Client
+	superAdmin         *superAdminService
 	provisionMu        sync.Mutex
 	deviceAuthMu       sync.Mutex
 }
@@ -303,11 +307,18 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	if rt != nil && rt.policyStore != nil {
 		rt.policyStore.BindReferenceCatalogs(rt.toolsStore, rt.roleMgr)
 	}
+	superAdminConfig, superAdminEnabled, err := loadSuperAdminConfig(addr)
+	if err != nil {
+		return nil, fmt.Errorf("super-admin config: %w", err)
+	}
 	lis, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, fmt.Errorf("demo server listen: %w", err)
 	}
 	s := &demoServer{rt: rt, lis: lis}
+	if superAdminEnabled {
+		s.superAdmin = newSuperAdminService(s, superAdminConfig)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/login", s.handleLogin)
@@ -316,6 +327,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/app", s.handleApp)
 	mux.HandleFunc("/demo", s.handleDemo)
 	mux.HandleFunc("/workspace", s.handleWorkspaceRedirect)
+	mux.HandleFunc("/super-admin", s.handleSuperAdminPage)
 	mux.HandleFunc("/contact", s.handleMarketing)
 	mux.HandleFunc("/ru/", s.handleMarketing)
 	mux.HandleFunc("/ru", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/ru/", http.StatusMovedPermanently) })
@@ -367,6 +379,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/auth/login", s.handleAuthLogin)
 	mux.HandleFunc("/api/auth/register", s.handleAuthRegister)
 	mux.HandleFunc("/api/auth/password-reset", s.handleAuthPasswordReset)
+	mux.HandleFunc("/api/super-admin/", s.handleSuperAdminAPI)
 	mux.HandleFunc("/api/onboarding/status", s.handleOnboardingStatus)
 	mux.HandleFunc("/api/onboarding/skip", s.handleOnboardingSkip)
 	mux.HandleFunc("/api/onboarding/invitation/resume", s.handleOnboardingInvitationResume)
@@ -639,6 +652,10 @@ func (s *demoServer) handleAuthSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace, err := s.resolveOnboardingWorkspace(r.Context(), id)
+	if errors.Is(err, ErrOrgDeletionPending) {
+		writeJSON(w, http.StatusGone, map[string]string{"error": "organization recovery is pending; sign in again after restoration"})
+		return
+	}
 	if errors.Is(err, errOnboardingWorkspaceUnauthorized) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "workspace access is not registered"})
 		return
@@ -1186,6 +1203,30 @@ func (s *demoServer) handleDemo(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(workspaceHTML)
+}
+
+func (s *demoServer) handleSuperAdminPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", http.MethodGet+", "+http.MethodHead)
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+	nonce, err := randomURLToken(18)
+	if err != nil {
+		http.Error(w, "super-admin page unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	csp := "default-src 'none'; script-src 'nonce-" + nonce +
+		"'; style-src-elem 'nonce-" + nonce +
+		"'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", csp)
+	w.Header().Set("X-Frame-Options", "DENY")
+	if r.Method == http.MethodGet {
+		page := bytes.ReplaceAll(superAdminHTML, []byte("{{SUPER_ADMIN_NONCE}}"), []byte(nonce))
+		_, _ = w.Write(page)
+	}
 }
 
 func (s *demoServer) handleWorkspaceRedirect(w http.ResponseWriter, r *http.Request) {

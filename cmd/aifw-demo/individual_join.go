@@ -148,7 +148,7 @@ func (s *IndividualProfileStore) PreviewInvitation(ctx context.Context, email, r
 		var invitation OrganizationInvitation
 		var consumedAt sql.NullTime
 		err := s.db.QueryRowContext(ctx, `SELECT tenant_id, invitee_hash, role, created_at, expires_at, consumed_at
-			FROM demo.org_invitations WHERE token_hash = $1`, tokenHash).
+			FROM demo.org_invitations WHERE token_hash = $1 AND revoked_at IS NULL`, tokenHash).
 			Scan(&invitation.TenantID, &invitation.InviteeHash, &invitation.Role,
 				&invitation.CreatedAt, &invitation.ExpiresAt, &consumedAt)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -173,6 +173,9 @@ func (s *IndividualProfileStore) PreviewInvitation(ctx context.Context, email, r
 	invitation, ok := s.invitations[hex.EncodeToString(tokenHash)]
 	s.mu.RUnlock()
 	if !ok {
+		return OrganizationInvitationPreview{}, ErrInvitationInvalid
+	}
+	if invitation.RevokedAt != nil {
 		return OrganizationInvitationPreview{}, ErrInvitationInvalid
 	}
 	if invitation.ConsumedAt != nil {
@@ -319,6 +322,9 @@ func (s *IndividualProfileStore) joinOrganizationMemory(ctx context.Context, can
 		if !ok {
 			return OrganizationJoinResult{}, ErrInvitationInvalid
 		}
+		if invitation.RevokedAt != nil {
+			return OrganizationJoinResult{}, ErrInvitationInvalid
+		}
 		if invitation.ConsumedAt != nil {
 			return OrganizationJoinResult{}, ErrInvitationUsed
 		}
@@ -418,7 +424,7 @@ func (s *IndividualProfileStore) joinOrganizationPG(ctx context.Context, candida
 		var consumedBy []byte
 		err := tx.QueryRowContext(ctx, `SELECT id, tenant_id, invitee_hash, role, created_at,
 			       expires_at, consumed_at, consumed_by
-			FROM demo.org_invitations WHERE token_hash = $1 FOR UPDATE`, candidate.CredentialHash).
+			FROM demo.org_invitations WHERE token_hash = $1 AND revoked_at IS NULL FOR UPDATE`, candidate.CredentialHash).
 			Scan(&invitationID, &invitation.TenantID, &invitation.InviteeHash, &invitation.Role,
 				&invitation.CreatedAt, &invitation.ExpiresAt, &consumedAt, &consumedBy)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -546,7 +552,7 @@ func (s *IndividualProfileStore) joinOrganizationPG(ctx context.Context, candida
 	if invitationID != "" {
 		result, err := tx.ExecContext(ctx, `UPDATE demo.org_invitations
 			SET consumed_at = $1, consumed_by = $2
-			WHERE id = $3 AND consumed_at IS NULL`, now, candidate.IdentityKey, invitationID)
+			WHERE id = $3 AND consumed_at IS NULL AND revoked_at IS NULL`, now, candidate.IdentityKey, invitationID)
 		if err != nil {
 			return OrganizationJoinResult{}, fmt.Errorf("consume organization invitation: %w", err)
 		}
