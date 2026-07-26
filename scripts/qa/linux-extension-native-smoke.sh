@@ -787,11 +787,24 @@ for event in usage_events:
     if receipt.get("request_id") != request_id or receipt.get("path") != event.get("path") or \
             receipt.get("host") != event.get("host") or receipt.get("status_code") != event.get("status_code"):
         fail(f"gateway usage receipt diverged from the final report for {case.get('id')}")
+    expected_model = case.get("expected_model", "claude-smoke")
+    expected_input_tokens = case.get("expected_input_tokens", 3)
+    expected_output_tokens = case.get("expected_output_tokens", 2)
+    expected_total_tokens = expected_input_tokens + expected_output_tokens
+    if receipt.get("provider") != event.get("provider") or \
+            receipt.get("model") != event.get("model") or \
+            receipt.get("input_tokens") != event.get("input_tokens") or \
+            receipt.get("output_tokens") != event.get("output_tokens") or \
+            receipt.get("total_tokens") != event.get("total_tokens"):
+        fail(f"gateway usage model/token receipt diverged for {case.get('id')}")
     if event.get("usage_schema_version") != 2 or event.get("source") != "extension" or \
             event.get("version") != expected_extension_version or event.get("app_id") != "smoke-new-app" or \
             event.get("hostname") != "browser-extension" or event.get("username") != "browser@example.test" or \
             event.get("host") != case.get("domain") or event.get("provider") != case.get("domain") or \
-            event.get("status_code") != 200 or event.get("model") != "claude-smoke":
+            event.get("status_code") != 200 or event.get("model") != expected_model or \
+            event.get("input_tokens") != expected_input_tokens or \
+            event.get("output_tokens") != expected_output_tokens or \
+            event.get("total_tokens") != expected_total_tokens:
         fail(f"extension usage envelope is wrong for {case.get('id')}")
     if (event.get("matched_rules") or []) != (case.get("expected_matched_rules") or []) or \
             (event.get("rule_outcomes") or []) != (case.get("expected_rule_outcomes") or []):
