@@ -193,7 +193,13 @@ func installDarwinService(cfg *Config, deps darwinServiceDependencies) error {
 		}
 		return fmt.Errorf("install macOS LaunchAgent: acquire exclusive profile lock: %w", err)
 	}
-	defer instanceRelease()
+	releaseInstanceLock := func() {
+		if instanceRelease != nil {
+			instanceRelease()
+			instanceRelease = nil
+		}
+	}
+	defer releaseInstanceLock()
 
 	// Capture only after the old process has stopped and released its profile
 	// lock. Existing configuration is never rewritten by service repair; this
@@ -201,6 +207,9 @@ func installDarwinService(cfg *Config, deps darwinServiceDependencies) error {
 	configBefore, err := captureDarwinServiceFile(cfg.path, uid)
 	if err != nil {
 		if serviceStopped {
+			// The restored client must be able to claim the profile lock during
+			// startup. Holding it here makes launchd wait on the installer.
+			releaseInstanceLock()
 			restartErr := startDarwinLaunchAgent(deps, domainTarget, serviceTarget, plistPath, oldProgram)
 			return errors.Join(fmt.Errorf("install macOS LaunchAgent: snapshot current client configuration: %w", err),
 				wrapDarwinServiceRestartError(restartErr))
@@ -217,6 +226,13 @@ func installDarwinService(cfg *Config, deps darwinServiceDependencies) error {
 				return errors.Join(cause, fmt.Errorf("install macOS LaunchAgent rollback could not stop the partial service; preserved current files for recovery: %w", err))
 			}
 		}
+		if instanceRelease == nil {
+			reacquired, err := acquireDarwinServiceInstanceLock(deps, filepath.Dir(cfg.path))
+			if err != nil {
+				return errors.Join(cause, fmt.Errorf("install macOS LaunchAgent rollback could not reacquire the profile lock; preserved current files for recovery: %w", err))
+			}
+			instanceRelease = reacquired
+		}
 		var rollbackErrs []error
 		if plistMutationAttempted {
 			if err := restoreDarwinServiceFile(plistBefore, uid); err != nil {
@@ -229,6 +245,7 @@ func installDarwinService(cfg *Config, deps darwinServiceDependencies) error {
 			}
 		}
 		if serviceBefore.loaded && serviceStopped && len(rollbackErrs) == 0 {
+			releaseInstanceLock()
 			if err := startDarwinLaunchAgent(deps, domainTarget, serviceTarget, plistPath, oldProgram); err != nil {
 				rollbackErrs = append(rollbackErrs, fmt.Errorf("restore prior LaunchAgent runtime: %w", err))
 			}
@@ -250,6 +267,11 @@ func installDarwinService(cfg *Config, deps darwinServiceDependencies) error {
 		return rollback(fmt.Errorf("install macOS LaunchAgent: write plist: %w", err))
 	}
 
+	// launchd starts the client synchronously enough that the new process can
+	// attempt its single-instance lock before kickstart returns. Release the
+	// installer transaction's lock first or both processes can wait until the
+	// launchctl command reaches its timeout.
+	releaseInstanceLock()
 	serviceMutationAttempted = true
 	if err := startDarwinLaunchAgent(deps, domainTarget, serviceTarget, plistPath, exePath); err != nil {
 		return rollback(fmt.Errorf("install macOS LaunchAgent: start service: %w", err))
