@@ -132,9 +132,16 @@ for initial_gateway_check in (
         f"initial LaunchAgent policy wait omits {initial_gateway_check!r}",
     )
 require(
-    "wait_until 'LaunchAgent client and initial signed gateway policy' 45 "
-    "initial_gateway_policy_ready" in SMOKE,
+    "wait_for_initial_gateway_policy()" in SMOKE and
+    "until initial_gateway_policy_ready; do" in SMOKE and
+    "local deadline=$((SECONDS + 45))" in SMOKE and
+    "wait_for_initial_gateway_policy ||" in SMOKE,
     "initial LaunchAgent policy wait accepts a ready persisted policy before gateway sync",
+)
+require(
+    "retain_initial_gateway_policy_failure" in SMOKE and
+    "initial-gateway-policy-failure.json" in SMOKE,
+    "initial LaunchAgent policy failure does not retain a sanitized status snapshot",
 )
 require("--proxy-env-probe" in SMOKE and "launchctl getenv NO_PROXY" in SMOKE,
         "watchdog/host NO_PROXY protection is absent")
