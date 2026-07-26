@@ -441,6 +441,22 @@ func TestUserServiceInstallersPersistBeforeStarting(t *testing.T) {
 	}
 }
 
+func TestMainCompletesInitialPolicySyncBeforeStartupRouting(t *testing.T) {
+	source, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(source)
+	syncCall := strings.Index(text, "startupEnforcer.Start()")
+	routingCall := strings.Index(text, "if shouldAutoActivateRouting(cfg.Snapshot())")
+	if syncCall < 0 || routingCall < 0 || syncCall >= routingCall {
+		t.Fatal("initial policy sync must complete before startup routing can claim the native routing lock")
+	}
+	if strings.Contains(text, `goSafe("initial_policy_sync", startupEnforcer.Start)`) {
+		t.Fatal("initial policy sync still races startup routing in a goroutine")
+	}
+}
+
 func TestCleanupClientInstallationRetainsOwnershipStateUntilOSCleanupSucceeds(t *testing.T) {
 	var calls []string
 	attempt := 0
