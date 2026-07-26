@@ -2357,6 +2357,19 @@ assert s["policy_sync_ready"] and s["enforcement_on"]
 PY
 }
 
+initial_gateway_policy_ready() {
+  dashboard_status || return 1
+  python3 - "$work_dir/status.json" "$expected_version" <<'PY' >/dev/null 2>&1
+import json, sys
+s = json.load(open(sys.argv[1], encoding="utf-8"))
+assert s["platform"] == "darwin" and s["enrolled"] and s["authenticated"]
+assert s["version"] == sys.argv[2] and s["policy_source"] == "gateway"
+assert s["policy_sync_ready"] and s["enforcement_on"]
+assert s["tls_inspect"] and not s["tls_trusted"] and not s["system_proxy_set"]
+assert not s["enforcement_ready"] and not s["routing_partial"]
+PY
+}
+
 enforcement_ready() {
   dashboard_status || return 1
   python3 - "$work_dir/status.json" <<'PY' >/dev/null 2>&1
@@ -4008,7 +4021,7 @@ assert p["RunAtLoad"] is True and p["KeepAlive"] is True and p["ProcessType"] ==
 PY
 ! grep -Eq -- '--(app-id|tenant-url|mode|listen|dashboard|auth-token)' "$launch_plist" || \
   die 'LaunchAgent leaked mutable enrollment/runtime arguments'
-wait_until 'LaunchAgent client and initial signed policy' 45 policy_ready
+wait_until 'LaunchAgent client and initial signed gateway policy' 45 initial_gateway_policy_ready
 [[ -f "$ca_cert" && -f "$ca_key" && "$(stat -f '%Lp' "$ca_key")" == '600' ]] || \
   die 'client CA material was not created privately'
 python3 - "$work_dir/status.json" "$expected_version" <<'PY'
