@@ -630,10 +630,14 @@ func main() {
 		}
 	}()
 	// The restored bundle or explicit no-bundle fail-closed state is already
-	// published. Refresh asynchronously so PAC and recovery endpoints become
-	// available immediately even when the gateway is offline.
+	// published and both listeners are serving. Complete the first bounded
+	// gateway sync before startup routing takes the native routing-operation
+	// lock. Starting these concurrently lets a slow Keychain/routing inspection
+	// reject fresh policy publication and can leave a healthy LaunchAgent on its
+	// persisted LKG until the routing operation finally returns. Start performs
+	// one deadline-bounded sync and then leaves periodic refresh asynchronous.
 	if startupEnforcer != nil {
-		goSafe("initial_policy_sync", startupEnforcer.Start)
+		startupEnforcer.Start()
 	}
 
 	// Route the system through WCF automatically once the selected mode is
