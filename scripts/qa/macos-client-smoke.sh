@@ -297,9 +297,9 @@ root_upstream_hits=""
 root_upstream_hits_dev=""
 root_upstream_hits_ino=""
 installed_binary='/Library/Application Support/WebCook/WCF Client/wcf-client'
-installed_link='/usr/local/bin/wcf-client'
+installed_link='/Library/Application Support/WebCook/WCF Client/bin/wcf-client'
 installed_uninstaller='/Library/Application Support/WebCook/WCF Client/uninstall.sh'
-installed_uninstall_link='/usr/local/bin/wcf-client-uninstall'
+installed_uninstall_link='/Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall'
 installed_owner='/Library/Application Support/WebCook/WCF Client/installation-owner'
 installed_uninstall_recovery='/Library/Application Support/WebCook/WCF Client/uninstall-recovery'
 installed_mutator='/Library/Application Support/WebCook/WCF Client/wcf-routing-mutator'
@@ -3174,8 +3174,9 @@ component="$expanded/wcf-client-component.pkg"
 payload_root="$component/Payload"
 payload_binary="$payload_root/Library/Application Support/WebCook/WCF Client/wcf-client"
 [[ -x "$payload_binary" ]] || die 'package payload client is missing or not executable'
-[[ -L "$payload_root/usr/local/bin/wcf-client" ]] || die 'package payload command is not a symlink'
-[[ "$(readlink "$payload_root/usr/local/bin/wcf-client")" == "$installed_binary" ]] || \
+[[ -L "$payload_root/Library/Application Support/WebCook/WCF Client/bin/wcf-client" ]] || \
+  die 'package payload command is not a symlink'
+[[ "$(readlink "$payload_root/Library/Application Support/WebCook/WCF Client/bin/wcf-client")" == "$installed_binary" ]] || \
   die 'package payload command points outside the stable install path'
 payload_uninstaller="$payload_root/Library/Application Support/WebCook/WCF Client/uninstall.sh"
 payload_mutator="$payload_root/Library/Application Support/WebCook/WCF Client/wcf-routing-mutator"
@@ -3196,9 +3197,10 @@ for payload_hash in "$payload_binary_sha256" "$payload_uninstaller_sha256" \
   "$payload_launcher_info_sha256" "$payload_launcher_resources_sha256"; do
   [[ "$payload_hash" =~ ^[0-9a-f]{64}$ ]] || die 'package payload has an invalid SHA-256 identity'
 done
-[[ -x "$payload_uninstaller" && -L "$payload_root/usr/local/bin/wcf-client-uninstall" ]] || \
+[[ -x "$payload_uninstaller" && \
+  -L "$payload_root/Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall" ]] || \
   die 'package payload does not contain its protected uninstaller command'
-[[ "$(readlink "$payload_root/usr/local/bin/wcf-client-uninstall")" == "$installed_uninstaller" ]] || \
+[[ "$(readlink "$payload_root/Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall")" == "$installed_uninstaller" ]] || \
   die 'package uninstall command points outside the stable install path'
 sh -n "$payload_uninstaller"
 for package_script in preinstall postinstall postinstall-policy; do
@@ -3220,9 +3222,10 @@ expected_dirs = {
     "Applications/WebCook Firewall.app/Contents/_CodeSignature",
     "Library", "Library/Application Support", "Library/Application Support/WebCook",
     "Library/Application Support/WebCook/WCF Client",
+    "Library/Application Support/WebCook/WCF Client/bin",
     "Library/Application Support/WebCook/WCF Client/Run",
     "Library/Application Support/WebCook/WCF Client/Routing Broker",
-    "Library/LaunchDaemons", "usr", "usr/local", "usr/local/bin",
+    "Library/LaunchDaemons",
 }
 expected_files = {
     "Applications/WebCook Firewall.app/Contents/Info.plist",
@@ -3234,8 +3237,8 @@ expected_files = {
     "Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist",
 }
 expected_links = {
-    "usr/local/bin/wcf-client": "/Library/Application Support/WebCook/WCF Client/wcf-client",
-    "usr/local/bin/wcf-client-uninstall": "/Library/Application Support/WebCook/WCF Client/uninstall.sh",
+    "Library/Application Support/WebCook/WCF Client/bin/wcf-client": "/Library/Application Support/WebCook/WCF Client/wcf-client",
+    "Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall": "/Library/Application Support/WebCook/WCF Client/uninstall.sh",
 }
 dirs, files, links = set(), set(), {}
 for base, names, filenames in os.walk(root, followlinks=False):
@@ -3511,12 +3514,13 @@ expected = {
     "Library/Application Support/WebCook/WCF Client",
     "Library/Application Support/WebCook/WCF Client/Routing Broker",
     "Library/Application Support/WebCook/WCF Client/Run",
+    "Library/Application Support/WebCook/WCF Client/bin",
+    "Library/Application Support/WebCook/WCF Client/bin/wcf-client",
+    "Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall",
     "Library/Application Support/WebCook/WCF Client/uninstall.sh",
     "Library/Application Support/WebCook/WCF Client/wcf-client",
     "Library/Application Support/WebCook/WCF Client/wcf-routing-mutator",
     "Library/LaunchDaemons", "Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist",
-    "usr", "usr/local", "usr/local/bin", "usr/local/bin/wcf-client",
-    "usr/local/bin/wcf-client-uninstall",
 }
 
 def read_lines(path):

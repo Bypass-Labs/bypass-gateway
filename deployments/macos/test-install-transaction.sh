@@ -25,7 +25,7 @@ broker_journal="$broker_state/pac-transaction.json"
 broker_socket="$broker_runtime/routing.sock"
 launch_daemons="$work/Library/LaunchDaemons"
 broker_plist="$launch_daemons/ai.webcook.wcf-client.routing-broker.plist"
-cli_dir="$work/usr/local/bin"
+cli_dir="$install_dir/bin"
 binary_link="$cli_dir/wcf-client"
 uninstaller_link="$cli_dir/wcf-client-uninstall"
 owner_file="$install_dir/installation-owner"
@@ -58,7 +58,7 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 mkdir -m 0700 -p "$fake_bin" "$private_db" "$fixture_home"
-mkdir -m 0755 -p "$launch_daemons" "$cli_dir"
+mkdir -m 0755 -p "$launch_daemons"
 mkdir -m 0775 -p "$applications"
 chmod 0775 "$applications"
 fixture_gid="$(stat -f '%g' "$applications")"
@@ -129,8 +129,8 @@ make_fake pkgutil \
   'case "${1:-}" in' \
   '  --pkg-info) [ -s "$WCF_TEST_RECEIPT" ] && printf "package-id: ai.webcook.wcf-client\nversion: %s\nvolume: /\nlocation: \ninstall-time: 123\n" "$(cat "$WCF_TEST_RECEIPT")" ;;' \
   '  --pkg-info-plist) [ -s "$WCF_TEST_RECEIPT" ] && printf "fixture receipt\n" ;;' \
-  '  --files) [ -s "$WCF_TEST_RECEIPT" ] && printf "%s\n" "Applications" "Applications/WebCook Firewall.app" "Applications/WebCook Firewall.app/Contents" "Applications/WebCook Firewall.app/Contents/Info.plist" "Applications/WebCook Firewall.app/Contents/MacOS" "Applications/WebCook Firewall.app/Contents/MacOS/WebCook Firewall" "Applications/WebCook Firewall.app/Contents/_CodeSignature" "Applications/WebCook Firewall.app/Contents/_CodeSignature/CodeResources" "Library" "Library/Application Support" "Library/Application Support/WebCook" "Library/Application Support/WebCook/WCF Client" "Library/Application Support/WebCook/WCF Client/Routing Broker" "Library/Application Support/WebCook/WCF Client/Run" "Library/Application Support/WebCook/WCF Client/uninstall.sh" "Library/Application Support/WebCook/WCF Client/wcf-client" "Library/Application Support/WebCook/WCF Client/wcf-routing-mutator" "Library/LaunchDaemons" "Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist" "usr" "usr/local" "usr/local/bin" "usr/local/bin/wcf-client" "usr/local/bin/wcf-client-uninstall" ;;' \
-  '  --lsbom) [ -s "$WCF_TEST_RECEIPT" ] && printf "%s\n" "." "./Applications" "./Applications/WebCook Firewall.app" "./Applications/WebCook Firewall.app/Contents" "./Applications/WebCook Firewall.app/Contents/Info.plist" "./Applications/WebCook Firewall.app/Contents/MacOS" "./Applications/WebCook Firewall.app/Contents/MacOS/WebCook Firewall" "./Applications/WebCook Firewall.app/Contents/_CodeSignature" "./Applications/WebCook Firewall.app/Contents/_CodeSignature/CodeResources" "./Library" "./Library/Application Support" "./Library/Application Support/WebCook" "./Library/Application Support/WebCook/WCF Client" "./Library/Application Support/WebCook/WCF Client/Routing Broker" "./Library/Application Support/WebCook/WCF Client/Run" "./Library/Application Support/WebCook/WCF Client/uninstall.sh" "./Library/Application Support/WebCook/WCF Client/wcf-client" "./Library/Application Support/WebCook/WCF Client/wcf-routing-mutator" "./Library/LaunchDaemons" "./Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist" "./usr" "./usr/local" "./usr/local/bin" "./usr/local/bin/wcf-client" "./usr/local/bin/wcf-client-uninstall" ;;' \
+  '  --files) [ -s "$WCF_TEST_RECEIPT" ] && printf "%s\n" "Applications" "Applications/WebCook Firewall.app" "Applications/WebCook Firewall.app/Contents" "Applications/WebCook Firewall.app/Contents/Info.plist" "Applications/WebCook Firewall.app/Contents/MacOS" "Applications/WebCook Firewall.app/Contents/MacOS/WebCook Firewall" "Applications/WebCook Firewall.app/Contents/_CodeSignature" "Applications/WebCook Firewall.app/Contents/_CodeSignature/CodeResources" "Library" "Library/Application Support" "Library/Application Support/WebCook" "Library/Application Support/WebCook/WCF Client" "Library/Application Support/WebCook/WCF Client/Routing Broker" "Library/Application Support/WebCook/WCF Client/Run" "Library/Application Support/WebCook/WCF Client/bin" "Library/Application Support/WebCook/WCF Client/bin/wcf-client" "Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall" "Library/Application Support/WebCook/WCF Client/uninstall.sh" "Library/Application Support/WebCook/WCF Client/wcf-client" "Library/Application Support/WebCook/WCF Client/wcf-routing-mutator" "Library/LaunchDaemons" "Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist" ;;' \
+  '  --lsbom) [ -s "$WCF_TEST_RECEIPT" ] && printf "%s\n" "." "./Applications" "./Applications/WebCook Firewall.app" "./Applications/WebCook Firewall.app/Contents" "./Applications/WebCook Firewall.app/Contents/Info.plist" "./Applications/WebCook Firewall.app/Contents/MacOS" "./Applications/WebCook Firewall.app/Contents/MacOS/WebCook Firewall" "./Applications/WebCook Firewall.app/Contents/_CodeSignature" "./Applications/WebCook Firewall.app/Contents/_CodeSignature/CodeResources" "./Library" "./Library/Application Support" "./Library/Application Support/WebCook" "./Library/Application Support/WebCook/WCF Client" "./Library/Application Support/WebCook/WCF Client/Routing Broker" "./Library/Application Support/WebCook/WCF Client/Run" "./Library/Application Support/WebCook/WCF Client/bin" "./Library/Application Support/WebCook/WCF Client/bin/wcf-client" "./Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall" "./Library/Application Support/WebCook/WCF Client/uninstall.sh" "./Library/Application Support/WebCook/WCF Client/wcf-client" "./Library/Application Support/WebCook/WCF Client/wcf-routing-mutator" "./Library/LaunchDaemons" "./Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist" ;;' \
   '  *) exit 64 ;;' \
   'esac'
 make_fake plutil \

@@ -28,7 +28,7 @@ const (
 	darwinLaunchStartRetryDelay    = 100 * time.Millisecond
 	darwinServiceLockAttempts      = 50
 	darwinServiceLockRetryDelay    = 100 * time.Millisecond
-	darwinPackagedCommandLink      = "/usr/local/bin/wcf-client"
+	darwinPackagedCommandLink      = "/Library/Application Support/WebCook/WCF Client/bin/wcf-client"
 	darwinPackagedExecutable       = "/Library/Application Support/WebCook/WCF Client/wcf-client"
 )
 

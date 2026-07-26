@@ -2,8 +2,10 @@
 
 The release package installs the universal client at
 `/Library/Application Support/WebCook/WCF Client/wcf-client` and exposes
-`/usr/local/bin/wcf-client` as a stable command. It also installs the protected
-`/usr/local/bin/wcf-client-uninstall` removal command, the root-only
+`/Library/Application Support/WebCook/WCF Client/bin/wcf-client` as a stable,
+product-owned command. It also installs the protected
+`/Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall`
+removal command, the root-only
 `wcf-routing-mutator`, and the
 `ai.webcook.wcf-client.routing-broker` root LaunchDaemon. It also installs the
 signed `/Applications/WebCook Firewall.app` bundle, presented to the user in

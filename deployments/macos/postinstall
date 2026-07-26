@@ -27,8 +27,9 @@ root_uid=0
 binary="/Library/Application Support/WebCook/WCF Client/wcf-client"
 install_dir="/Library/Application Support/WebCook/WCF Client"
 uninstaller="$install_dir/uninstall.sh"
-binary_link="/usr/local/bin/wcf-client"
-uninstaller_link="/usr/local/bin/wcf-client-uninstall"
+command_dir="$install_dir/bin"
+binary_link="$command_dir/wcf-client"
+uninstaller_link="$command_dir/wcf-client-uninstall"
 owner_file="$install_dir/installation-owner"
 broker_label="ai.webcook.wcf-client.routing-broker"
 broker_target="system/$broker_label"
@@ -423,6 +424,7 @@ validate_landed_payload() {
   safe_root_directory "/Library/Application Support/WebCook"
   safe_applications_directory
   [ "$(stat -f '%u:%Lp' "$install_dir" 2>/dev/null || true)" = "0:755" ] && \
+    [ "$(stat -f '%u:%Lp' "$command_dir" 2>/dev/null || true)" = "0:755" ] && \
     [ "$(stat -f '%u:%Lp' "$broker_runtime" 2>/dev/null || true)" = "0:755" ] && \
     [ "$(stat -f '%u:%Lp' "$broker_state_dir" 2>/dev/null || true)" = "0:700" ] || \
     die "landed package directories are unsafe"
