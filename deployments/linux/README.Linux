@@ -18,6 +18,21 @@ installation. Those operations belong to the signed-in user.
 Install and enroll
 ------------------
 
+Headless quick start (existing App ID):
+
+       sudo apt install ./wcf-client-linux-amd64.deb
+       wcf-client enroll --tenant-url https://gateway.example.com --app-id "$WCF_APP_ID"
+       wcf-client start --headless --foreground
+
+Then, from another terminal:
+
+       wcf-client run -- codex exec "your prompt"
+       wcf-client doctor --headless
+
+The foreground mode works without a systemd user manager. `run --` configures
+only its child process with WCF's loopback proxy and exact local CA. It does not
+claim or require host-wide desktop routing.
+
 1. Verify the package against the SHA-256 checksum published with the release.
 2. Install the package as an administrator:
 

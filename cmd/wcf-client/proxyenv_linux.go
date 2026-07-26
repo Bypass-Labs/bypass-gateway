@@ -320,11 +320,12 @@ func inspectLinuxSystemProxy(proxyAddr, dashboardAddr, caCertPath string) system
 
 	manager := map[string]string{}
 	managerReadable := false
+	var managerInspectionErr error
 	if systemctl, lookErr := linuxRoutingLookPath("systemctl"); lookErr == nil {
 		var managerErr error
 		manager, managerErr = readLinuxSystemdEnvironment(systemctl)
 		if managerErr != nil {
-			observation.InspectionError = errors.Join(observation.InspectionError, managerErr)
+			managerInspectionErr = managerErr
 		} else {
 			managerReadable = true
 		}
@@ -408,6 +409,12 @@ func inspectLinuxSystemProxy(proxyAddr, dashboardAddr, caCertPath string) system
 			Detail: "Automatic operating system routing requires a supported GNOME or KDE user session.",
 		}
 	}
+	// A systemctl executable inside a minimal container is not proof of a user
+	// manager. With no desktop and no durable/current WCF environment values,
+	// that manager error cannot conceal host routing and is conclusively
+	// unsupported. Everywhere else it remains an unknown/error state so startup
+	// reconciliation continues to fail closed.
+	observation.InspectionError = errors.Join(observation.InspectionError, managerInspectionErr)
 	health := classifyRoutingCoverage(observation)
 	if health.State == routingStatePartial {
 		health.Detail = fmt.Sprintf(
