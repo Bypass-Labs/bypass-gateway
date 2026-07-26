@@ -68,6 +68,46 @@ class FixturePageTests(unittest.TestCase):
                 self.assertEqual(payload.count('rel="icon" href="data:,"'), 1)
                 self.assertNotIn("/favicon.ico", payload)
                 self.assertIn('id="wcf-extension-e2e-prompt"', payload)
+                self.assertIn("gemini_streamgenerate", payload)
+                self.assertIn("BardFrontendService/StreamGenerate", payload)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
+                os.close(descriptor)
+
+    def test_gemini_streamgenerate_fixture_returns_usage_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            hit_log = pathlib.Path(directory) / "hits.jsonl"
+            hit_log.touch(mode=0o600)
+            server, thread, descriptor = self.start_server(hit_log)
+            try:
+                connection = http.client.HTTPConnection(
+                    "127.0.0.1", server.server_address[1], timeout=5
+                )
+                body = json.dumps({
+                    "model": "gemini-2.5-flash",
+                    "contents": [{
+                        "role": "user",
+                        "parts": [{"text": "credential-free marker"}],
+                    }],
+                })
+                connection.request(
+                    "POST",
+                    "/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                response = connection.getresponse()
+                payload = json.loads(response.read())
+                self.assertEqual(response.status, 200)
+                self.assertEqual(
+                    payload["candidates"][0]["content"]["parts"][0]["text"],
+                    "GEMINI-SYNTHETIC-OK",
+                )
+                self.assertEqual(payload["usageMetadata"]["promptTokenCount"], 7)
+                self.assertEqual(payload["usageMetadata"]["candidatesTokenCount"], 3)
+                connection.close()
             finally:
                 server.shutdown()
                 server.server_close()

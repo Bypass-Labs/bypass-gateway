@@ -320,10 +320,12 @@ test.describe('real extension Activity qualification', () => {
       {
         ...common,
         request_id: allowedRequestID,
-        provider: 'Qualification Allowed',
+        provider: 'Gemini',
         host: allowedService!.domain,
-        user_prompt: 'Synthetic allowed extension traffic',
-        ai_response: 'Synthetic allowed response',
+        model: 'gemini-2.5-flash',
+        path: '/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate',
+        user_prompt: 'Synthetic credential-free Gemini StreamGenerate traffic',
+        ai_response: 'GEMINI-SYNTHETIC-OK',
         status_code: 200,
         verdict: 'allow',
         matched_rules: [],
@@ -390,6 +392,19 @@ test.describe('real extension Activity qualification', () => {
       expect(typeof accepted.audit_persisted).toBe('boolean');
       if (process.env.AIFW_DEMO_DATABASE_URL) expect(accepted.audit_persisted).toBe(true);
     }
+    const duplicateGemini = await requireJSON<{
+      ok: boolean;
+      request_id: string;
+      audit_persisted: boolean;
+    }>(await request.post('/api/client/usage', {
+      headers: { Authorization: `Bearer ${enroll.auth_token}` },
+      data: reports[0],
+    }), 'retry identical Gemini StreamGenerate usage');
+    expect(duplicateGemini).toMatchObject({
+      ok: true,
+      request_id: allowedRequestID,
+    });
+    if (process.env.AIFW_DEMO_DATABASE_URL) expect(duplicateGemini.audit_persisted).toBe(true);
 
     const activity = await requireJSON<{ events: ActivityEvent[]; matched_total: number }>(
       await request.get(`/api/admin/activity?tenant_id=${encodeURIComponent(tenantID)}&limit=50`, {
@@ -441,6 +456,8 @@ test.describe('real extension Activity qualification', () => {
     });
     await expect(page.locator('#wcRows .card')).toHaveCount(4);
     await expect(page.locator(`[data-id="${allowedRequestID}"]`)).toContainText('Allowed');
+    await expect(page.locator(`[data-id="${allowedRequestID}"]`)).toContainText('Gemini');
+    await expect(page.locator(`[data-id="${allowedRequestID}"]`)).toContainText('gemini-2.5-flash');
     await expect(page.locator(`[data-id="${managedRequestID}"]`)).toContainText('Monitored');
     await expect(page.locator(`[data-id="${customRequestID}"]`)).toContainText('Blocked');
     await expect(page.locator(`[data-id="${applicationRequestID}"]`)).toContainText('Blocked');
@@ -493,6 +510,7 @@ test.describe('real extension Activity qualification', () => {
     await page.locator('#wcSheetFoot').getByRole('button', { name: 'Close', exact: true }).click();
     await page.locator(`[data-id="${allowedRequestID}"]`).click();
     await expect(page.locator('#wcSheetBody')).toContainText('default policy (Allowed)');
+    await expect(page.locator('#wcSheetBody')).toContainText('GEMINI-SYNTHETIC-OK');
     await expect(page.locator('#wcSheetBody [data-activity-application-evidence]')).toHaveCount(0);
 
     const evidenceReport = {
