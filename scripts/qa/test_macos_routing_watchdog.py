@@ -666,6 +666,27 @@ class WatchdogTests(unittest.TestCase):
             time.sleep(0.02)
         self.fail("timed out waiting for watchdog state")
 
+    def wait_for_watchdog_ready(
+        self,
+        process: subprocess.Popen[bytes],
+        ready_file: Path,
+        timeout: float = 20.0,
+    ) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if ready_file.exists():
+                return
+            returncode = process.poll()
+            if returncode is not None:
+                self.fail(
+                    f"watchdog exited with status {returncode} before becoming ready"
+                )
+            time.sleep(0.02)
+        self.fail(
+            f"timed out after {timeout:g}s waiting for a running watchdog "
+            f"to create {ready_file.name}"
+        )
+
     def stop_process(self, process: subprocess.Popen[bytes]) -> None:
         if process.poll() is None:
             process.kill()
@@ -718,7 +739,7 @@ class WatchdogTests(unittest.TestCase):
         command, event_log, ready_file, finish_file = self.command("clean", os.getpid())
         watchdog = subprocess.Popen(command)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         subprocess.run(
             [str(self.networksetup), "-setautoproxystate", "Wi-Fi", "off"],
             check=True,
@@ -794,7 +815,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         self.wait_for(lambda: self.event_seen(event_log, "watchdog_ready"))
         with self.fixture.lock:
             self.fixture.dashboard_available = False
@@ -862,7 +883,7 @@ class WatchdogTests(unittest.TestCase):
         command, event_log, ready_file, _ = self.command("parent", parent.pid)
         watchdog = subprocess.Popen(command)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         parent.terminate()
         parent.wait(timeout=2)
         self.assertEqual(watchdog.wait(timeout=5), 0)
@@ -876,7 +897,7 @@ class WatchdogTests(unittest.TestCase):
         command, event_log, ready_file, _ = self.command("dashboard", os.getpid())
         watchdog = subprocess.Popen(command)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         started = time.monotonic()
         with self.fixture.lock:
             self.fixture.dashboard_available = False
@@ -896,7 +917,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         self.request_finish(finish_file)
         self.assertEqual(watchdog.wait(timeout=12), 0)
         self.assertIsNotNone(client.poll())
@@ -1004,7 +1025,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         state = self.state()
         state["services"]["Wi-Fi"]["enabled"] = False
         self.state_path.write_text(json.dumps(state), encoding="utf-8")
@@ -1023,7 +1044,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         state = self.state()
         state["services"]["Wi-Fi"] = {"url": FOREIGN_PAC, "enabled": True}
         self.state_path.write_text(json.dumps(state), encoding="utf-8")
@@ -1044,7 +1065,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         state = self.state()
         state["listener_pid"] = client.pid + 1000
         self.state_path.write_text(json.dumps(state), encoding="utf-8")
@@ -1063,7 +1084,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         state = self.state()
         state["proxy_listener_pid"] = client.pid + 1000
         self.state_path.write_text(json.dumps(state), encoding="utf-8")
@@ -1082,7 +1103,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         event_log.unlink()
         self.assertEqual(watchdog.wait(timeout=8), 71)
         final = self.state()
@@ -1099,7 +1120,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         state = self.state()
         state["services"]["Wi-Fi"]["manual_proxies"] = {"-getsecurewebproxy": True}
         self.state_path.write_text(json.dumps(state), encoding="utf-8")
@@ -1130,7 +1151,7 @@ class WatchdogTests(unittest.TestCase):
                 else:
                     watchdog = subprocess.Popen(command, env=environment)
                     self.addCleanup(self.stop_process, watchdog)
-                    self.wait_for(ready_file.exists, timeout=8)
+                    self.wait_for_watchdog_ready(watchdog, ready_file)
                     self.production_plist.write_bytes(b"not a plist")
                     state = self.state()
                     state["launch_agent_loaded"] = True
@@ -1263,7 +1284,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         state = self.state()
         state["launch_agent_loaded"] = True
         self.state_path.write_text(json.dumps(state), encoding="utf-8")
@@ -1284,7 +1305,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         state = self.state()
         state["launch_agent_loaded"] = True
         state["launch_agent_foreign"] = True
@@ -1323,7 +1344,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         self.request_finish(finish_file)
         self.assertEqual(watchdog.wait(timeout=8), 71)
         self.assertIsNotNone(client.poll())
@@ -1339,7 +1360,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         state = self.state()
         state["process_start"] = "Tue Jul 21 12:00:00 2026"
         self.state_path.write_text(json.dumps(state), encoding="utf-8")
@@ -1360,7 +1381,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         self.request_finish(finish_file)
         self.assertEqual(watchdog.wait(timeout=8), 71)
         final = self.state()
@@ -1381,7 +1402,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         parent.terminate()
         parent.wait(timeout=2)
         self.assertEqual(watchdog.wait(timeout=8), 0)
@@ -1400,7 +1421,7 @@ class WatchdogTests(unittest.TestCase):
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
-        self.wait_for(ready_file.exists, timeout=8)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
         with self.fixture.lock:
             self.fixture.dashboard_available = False
         self.assertEqual(watchdog.wait(timeout=8), 70)
