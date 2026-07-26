@@ -1079,7 +1079,7 @@ func TestPublicMacOSSetupUsesPackageAndSecretSafeDashboardFlow(t *testing.T) {
 		"shasum -a 256 wcf-client-macos-universal.pkg",
 		"pkgutil --check-signature wcf-client-macos-universal.pkg",
 		"spctl --assess --type install --verbose=2 wcf-client-macos-universal.pkg",
-		"/usr/local/bin/wcf-client",
+		"/Library/Application Support/WebCook/WCF Client/bin/wcf-client",
 		"Join Organization",
 		"Organization policy active",
 		"Legacy raw-binary fallback",
@@ -1150,7 +1150,7 @@ func TestPublicMacOSSetupUsesPackageAndSecretSafeDashboardFlow(t *testing.T) {
 	for _, required := range []string{
 		"macOS 12, 13, 14, 15 или 26",
 		"Intel или Apple silicon",
-		"/usr/local/bin/wcf-client",
+		"/Library/Application Support/WebCook/WCF Client/bin/wcf-client",
 		"Подключиться к организации",
 	} {
 		if !strings.Contains(russian, required) {

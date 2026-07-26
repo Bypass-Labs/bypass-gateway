@@ -157,14 +157,14 @@
 pkgutil --check-signature wcf-client-macos-universal.pkg
 spctl --assess --type install --verbose=2 wcf-client-macos-universal.pkg
 sudo /usr/sbin/installer -pkg ./wcf-client-macos-universal.pkg -target /</pre>
-              <p class="note">Установщик размещает защищённый клиент в /usr/local/bin/wcf-client. Он не регистрирует пользователя, не меняет Связку ключей или прокси и не создаёт LaunchAgent.</p>
+              <p class="note">Установщик размещает команду в защищённом каталоге продукта WebCook и не изменяет /usr/local/bin. Он не регистрирует пользователя, не меняет Связку ключей или прокси и не создаёт LaunchAgent.</p>
             </div>
           </li>
           <li>
             <div>
               <h3>Зарегистрируйтесь в локальном дашборде</h3>
               <p>Запустите клиент от вошедшего пользователя, никогда через sudo. Откройте <span class="mono">http://127.0.0.1:8401</span>, выберите «Подключиться к организации» и вставьте Tenant URL и App ID там. Не помещайте App ID в команду, журнал или LaunchAgent.</p>
-              <pre class="code">/usr/local/bin/wcf-client</pre>
+              <pre class="code">"/Library/Application Support/WebCook/WCF Client/bin/wcf-client"</pre>
               <p class="note">До включения маршрутизации дождитесь ожидаемых организации и роли, состояния «Политика организации активна» и непустых версий политики и пакета.</p>
             </div>
           </li>
@@ -172,7 +172,7 @@ sudo /usr/sbin/installer -pkg ./wcf-client-macos-universal.pkg -target /</pre>
             <div>
               <h3>Включите маршрутизацию и автозапуск</h3>
               <p>Выберите «Включить системный прокси» в дашборде и разблокируйте текущую Связку ключей, если macOS запросит это. Установленный корневой брокер проверяет владельца установки и применяет PAC через SystemConfiguration без отдельного разрешения networksetup. Когда дашборд сообщит о готовности контроля, зарегистрируйте пользовательский LaunchAgent без sudo:</p>
-              <pre class="code">/usr/local/bin/wcf-client --install</pre>
+              <pre class="code">"/Library/Application Support/WebCook/WCF Client/bin/wcf-client" --install</pre>
               <p class="note">LaunchAgent использует RunAtLoad + KeepAlive. После первого изменения маршрутизации или доверия закройте и снова откройте браузеры и терминалы.</p>
             </div>
           </li>
