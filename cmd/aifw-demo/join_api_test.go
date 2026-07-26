@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -162,6 +163,48 @@ func TestOnboardingInvitationResumeSurvivesBrowserAndServerRestartWithoutExposin
 	cookies := clearRes.Result().Cookies()
 	if clearRes.Code != http.StatusNoContent || len(cookies) != 1 || cookies[0].MaxAge >= 0 {
 		t.Fatalf("resume clear status=%d cookies=%+v", clearRes.Code, cookies)
+	}
+}
+
+func TestFirebaseOrganizationMemberCannotResolveDeletedWorkspaceAndNeedsFreshRestoredSession(t *testing.T) {
+	s, _ := newOnboardingAPITestServer(t)
+	const email = "firebase-member@example.com"
+	if _, err := s.rt.individualProfiles.JoinByAppID(t.Context(), email, authSourceFirebase,
+		"acme", "app-acme", 0, "firebase-member-join-1", onboardingActorForTest()); err != nil {
+		t.Fatal(err)
+	}
+	id := verifiedIdentity{Email: email, AuthSource: authSourceFirebase}
+	workspace, err := s.resolveOnboardingWorkspace(t.Context(), id)
+	if err != nil || workspace.Type != workspaceOrganizationMember || workspace.TenantID != "acme" {
+		t.Fatalf("active member workspace = %+v err=%v", workspace, err)
+	}
+
+	now := time.Now().UTC()
+	if _, err := s.rt.orgRegistry.scheduleDeleteMemory(t.Context(), "acme", "deleted-app-acme", 1,
+		now, now.Add(30*24*time.Hour), bytes.Repeat([]byte{0x52}, 32),
+		"Platform owner placed tenant in recovery"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.resolveOnboardingWorkspace(t.Context(), id); !errors.Is(err, ErrOrgDeletionPending) {
+		t.Fatalf("deleted member workspace error=%v, want ErrOrgDeletionPending", err)
+	}
+	res := httptest.NewRecorder()
+	writeOnboardingResolutionError(res, ErrOrgDeletionPending)
+	if res.Code != http.StatusGone || !strings.Contains(res.Body.String(), "organization_recovery_pending") ||
+		strings.Contains(res.Body.String(), `"token"`) {
+		t.Fatalf("deleted member status=%d body=%s", res.Code, res.Body.String())
+	}
+
+	if _, err := s.rt.orgRegistry.restoreMemory(t.Context(), "acme", "app-acme-restored", 2, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := s.resolveOnboardingWorkspace(t.Context(), id)
+	if err != nil || restored.Type != workspaceOrganizationMember {
+		t.Fatalf("restored member workspace = %+v err=%v", restored, err)
+	}
+	freshToken, err := s.mintOnboardingSession(id, restored)
+	if err != nil || freshToken == "" {
+		t.Fatalf("fresh restored session token=%q err=%v", freshToken, err)
 	}
 }
 

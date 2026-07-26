@@ -325,6 +325,48 @@ func TestFleetActivityMigrationIsSharedBoundedAndRollbackSafe(t *testing.T) {
 	}
 }
 
+func TestSuperAdminTenantLifecycleMigrationIsReversibleAndAudited(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0041_super_admin_tenant_lifecycle.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 41 has no Down section")
+	}
+	for _, statement := range []string{
+		"lifecycle_state TEXT NOT NULL DEFAULT 'active'",
+		"lifecycle_revision BIGINT NOT NULL DEFAULT 1",
+		"session_valid_after TIMESTAMPTZ NOT NULL",
+		"deleted_by_hmac BYTEA",
+		"recovery_expires_at TIMESTAMPTZ",
+		"org_registry_lifecycle_valid",
+		"revoked_at TIMESTAMPTZ",
+		"org_invitations_revocation_valid",
+		"'super_admin.tenant_schedule_delete'",
+		"'super_admin.tenant_restore'",
+	} {
+		if !strings.Contains(up, statement) {
+			t.Fatalf("migration 41 Up is missing %q", statement)
+		}
+	}
+	guard := strings.Index(down, "migration 41 downgrade refused")
+	drop := strings.Index(down, "DROP COLUMN IF EXISTS lifecycle_state")
+	constraint := strings.Index(down, "ALTER TABLE audit_admin DROP CONSTRAINT")
+	if guard < 0 || drop < 0 || constraint < 0 || guard > drop || guard > constraint {
+		t.Fatal("migration 41 Down must reject retained lifecycle evidence before replacing schema or audit constraints")
+	}
+	for _, action := range []string{
+		"'policy.rule_bulk_publish'",
+		"'policy.ai_instruction_retention'",
+		"'onboarding.invitation_create'",
+	} {
+		if strings.Count(up, action) != 1 || strings.Count(down, action) != 1 {
+			t.Fatalf("migration 41 must preserve the current audit action %s in Up and Down", action)
+		}
+	}
+}
+
 func TestShippedFleetRevocationMigrationRemainsImmutable(t *testing.T) {
 	migration, err := fs.ReadFile(FS(), "sql/0025_fleet_device_revocation.sql")
 	if err != nil {

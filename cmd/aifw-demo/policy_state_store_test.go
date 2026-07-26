@@ -22,8 +22,8 @@ type policyOrgRowScanner struct {
 }
 
 func (s policyOrgRowScanner) Scan(dest ...any) error {
-	if len(dest) != 9 {
-		return fmt.Errorf("scan destination count = %d, want 9", len(dest))
+	if len(dest) != 16 {
+		return fmt.Errorf("scan destination count = %d, want 16", len(dest))
 	}
 	*(dest[0].(*string)) = "acme"
 	*(dest[1].(*string)) = "app-acme"
@@ -34,6 +34,13 @@ func (s policyOrgRowScanner) Scan(dest ...any) error {
 	*(dest[6].(*[]byte)) = []byte(`[]`)
 	*(dest[7].(*[]byte)) = s.policyYAML
 	*(dest[8].(*time.Time)) = time.Unix(1700000000, 0).UTC()
+	*(dest[9].(*string)) = orgLifecycleActive
+	*(dest[10].(*int64)) = 1
+	*(dest[11].(*time.Time)) = time.Unix(0, 0).UTC()
+	*(dest[12].(*sql.NullTime)) = sql.NullTime{}
+	*(dest[13].(*[]byte)) = nil
+	*(dest[14].(*sql.NullString)) = sql.NullString{}
+	*(dest[15].(*sql.NullTime)) = sql.NullTime{}
 	return nil
 }
 

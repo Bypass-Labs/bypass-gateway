@@ -30,15 +30,22 @@ type OrgGroup struct {
 
 // OrgRecord holds metadata for a dynamically provisioned org.
 type OrgRecord struct {
-	TenantID        string        `json:"tenant_id"`
-	AppID           string        `json:"app_id"`
-	AdminEmail      string        `json:"admin_email"`
-	AdminAuthSource string        `json:"admin_auth_source"`
-	SSOProvider     string        `json:"sso_provider"` // entra, okta, google, generic
-	EntraTenant     string        `json:"entra_tenant,omitempty"`
-	Groups          []OrgGroup    `json:"groups"`
-	PolicyRoles     []policy.Role `json:"-"`
-	CreatedAt       time.Time     `json:"created_at"`
+	TenantID          string        `json:"tenant_id"`
+	AppID             string        `json:"app_id"`
+	AdminEmail        string        `json:"admin_email"`
+	AdminAuthSource   string        `json:"admin_auth_source"`
+	SSOProvider       string        `json:"sso_provider"` // entra, okta, google, generic
+	EntraTenant       string        `json:"entra_tenant,omitempty"`
+	Groups            []OrgGroup    `json:"groups"`
+	PolicyRoles       []policy.Role `json:"-"`
+	CreatedAt         time.Time     `json:"created_at"`
+	LifecycleState    string        `json:"lifecycle_state"`
+	LifecycleRevision int64         `json:"lifecycle_revision"`
+	SessionValidAfter time.Time     `json:"session_valid_after"`
+	DeletedAt         *time.Time    `json:"deleted_at,omitempty"`
+	DeletedByHMAC     []byte        `json:"-"`
+	DeleteReason      string        `json:"delete_reason,omitempty"`
+	RecoveryExpiresAt *time.Time    `json:"recovery_expires_at,omitempty"`
 }
 
 const (
@@ -46,7 +53,14 @@ const (
 	authSourceBuiltin  = "builtin"
 	authSourceFirebase = "firebase"
 	authSourceNative   = "native"
+
+	orgLifecycleActive          = "active"
+	orgLifecycleDeletionPending = "deletion_pending"
 )
+
+const orgRegistrySelectColumns = `tenant_id, app_id, admin_email, admin_auth_source,
+	sso_provider, entra_tenant, groups, policy_roles, created_at, lifecycle_state,
+	lifecycle_revision, session_valid_after, deleted_at, deleted_by_hmac, delete_reason, recovery_expires_at`
 
 func validAdminAuthSource(source string) bool {
 	switch source {
@@ -62,8 +76,11 @@ func validNewAdminAuthSource(source string) bool {
 }
 
 var (
-	ErrOrgAlreadyExists = errors.New("organization already exists")
-	ErrOrgNotFound      = errors.New("organization not found")
+	ErrOrgAlreadyExists     = errors.New("organization already exists")
+	ErrOrgNotFound          = errors.New("organization not found")
+	ErrOrgDeletionPending   = errors.New("organization deletion is pending")
+	ErrOrgLifecycleConflict = errors.New("organization lifecycle revision conflict")
+	ErrOrgRecoveryExpired   = errors.New("organization recovery deadline expired")
 )
 
 var errInvalidRefreshToken = errors.New("invalid refresh token")
@@ -124,6 +141,9 @@ func (r *OrgRegistry) CreateContext(ctx context.Context, rec *OrgRecord) error {
 	if !validNewAdminAuthSource(rec.AdminAuthSource) {
 		return errors.New("invalid organization administrator authentication source")
 	}
+	if err := initializeNewOrgLifecycle(rec); err != nil {
+		return err
+	}
 	var policyYAML []byte
 	if len(rec.PolicyRoles) > 0 {
 		var err error
@@ -140,6 +160,24 @@ func (r *OrgRegistry) CreateContext(ctx context.Context, rec *OrgRecord) error {
 		return r.createPG(ctx, rec, policyYAML)
 	}
 	return r.createMem(ctx, rec)
+}
+
+func initializeNewOrgLifecycle(rec *OrgRecord) error {
+	if rec.LifecycleState != "" && rec.LifecycleState != orgLifecycleActive {
+		return errors.New("new organization lifecycle must be active")
+	}
+	if rec.LifecycleRevision != 0 && rec.LifecycleRevision != 1 {
+		return errors.New("new organization lifecycle revision must be one")
+	}
+	if rec.DeletedAt != nil || len(rec.DeletedByHMAC) != 0 || rec.DeleteReason != "" || rec.RecoveryExpiresAt != nil {
+		return errors.New("new organization cannot contain deletion metadata")
+	}
+	rec.LifecycleState = orgLifecycleActive
+	rec.LifecycleRevision = 1
+	if rec.SessionValidAfter.IsZero() {
+		rec.SessionValidAfter = time.Unix(0, 0).UTC()
+	}
+	return nil
 }
 
 func (r *OrgRegistry) createPG(ctx context.Context, rec *OrgRecord, policyYAML []byte) error {
@@ -227,8 +265,9 @@ func (r *OrgRegistry) LookupByAppID(ctx context.Context, appID string) (*OrgReco
 		return nil, err
 	}
 	if r.db != nil {
-		return r.scanLookup(ctx, `SELECT tenant_id, app_id, admin_email, admin_auth_source, sso_provider, entra_tenant, groups, policy_roles, created_at
+		rec, err := r.scanLookup(ctx, `SELECT `+orgRegistrySelectColumns+`
 			FROM demo.org_registry WHERE app_id = $1`, appID)
+		return requireActiveOrg(rec, err)
 	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -236,7 +275,7 @@ func (r *OrgRegistry) LookupByAppID(ctx context.Context, appID string) (*OrgReco
 	if !ok {
 		return nil, ErrOrgNotFound
 	}
-	return cloneOrgRecord(rec), nil
+	return requireActiveOrg(cloneOrgRecord(rec), nil)
 }
 
 // LookupByTenant distinguishes a missing tenant from a registry outage.
@@ -248,8 +287,9 @@ func (r *OrgRegistry) LookupByTenant(ctx context.Context, tenantID string) (*Org
 		return nil, err
 	}
 	if r.db != nil {
-		return r.scanLookup(ctx, `SELECT tenant_id, app_id, admin_email, admin_auth_source, sso_provider, entra_tenant, groups, policy_roles, created_at
+		rec, err := r.scanLookup(ctx, `SELECT `+orgRegistrySelectColumns+`
 			FROM demo.org_registry WHERE tenant_id = $1`, tenantID)
+		return requireActiveOrg(rec, err)
 	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -257,7 +297,7 @@ func (r *OrgRegistry) LookupByTenant(ctx context.Context, tenantID string) (*Org
 	if !ok {
 		return nil, ErrOrgNotFound
 	}
-	return cloneOrgRecord(rec), nil
+	return requireActiveOrg(cloneOrgRecord(rec), nil)
 }
 
 // LookupByEmail distinguishes an unknown administrator from a registry outage.
@@ -273,7 +313,66 @@ func (r *OrgRegistry) LookupByEmail(ctx context.Context, email string) (*OrgReco
 		return nil, ErrOrgNotFound
 	}
 	if r.db != nil {
-		return r.scanLookup(ctx, `SELECT tenant_id, app_id, admin_email, admin_auth_source, sso_provider, entra_tenant, groups, policy_roles, created_at
+		rec, err := r.scanLookup(ctx, `SELECT `+orgRegistrySelectColumns+`
+			FROM demo.org_registry WHERE LOWER(admin_email) = LOWER($1) LIMIT 1`, email)
+		return requireActiveOrg(rec, err)
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	rec, ok := r.byEmail[email]
+	if !ok {
+		return nil, ErrOrgNotFound
+	}
+	return requireActiveOrg(cloneOrgRecord(rec), nil)
+}
+
+func requireActiveOrg(rec *OrgRecord, err error) (*OrgRecord, error) {
+	if err != nil {
+		return nil, err
+	}
+	if rec == nil || rec.LifecycleState != orgLifecycleActive {
+		return nil, ErrOrgDeletionPending
+	}
+	return rec, nil
+}
+
+// LookupByTenantIncludingDeleted is reserved for the super-admin lifecycle and
+// stale-session gates. Normal tenant-facing paths must use LookupByTenant.
+func (r *OrgRegistry) LookupByTenantIncludingDeleted(ctx context.Context, tenantID string) (*OrgRecord, error) {
+	if r == nil {
+		return nil, errors.New("organization registry is unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if r.db != nil {
+		return r.scanLookup(ctx, `SELECT `+orgRegistrySelectColumns+`
+			FROM demo.org_registry WHERE tenant_id = $1`, tenantID)
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	rec, ok := r.byTenant[tenantID]
+	if !ok {
+		return nil, ErrOrgNotFound
+	}
+	return cloneOrgRecord(rec), nil
+}
+
+// LookupByEmailIncludingDeleted prevents a deleted administrator identity from
+// using a pre-deletion Firebase session while keeping normal lookups active-only.
+func (r *OrgRegistry) LookupByEmailIncludingDeleted(ctx context.Context, email string) (*OrgRecord, error) {
+	if r == nil {
+		return nil, errors.New("organization registry is unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	email = normalizeIdentityEmail(email)
+	if email == "" {
+		return nil, ErrOrgNotFound
+	}
+	if r.db != nil {
+		return r.scanLookup(ctx, `SELECT `+orgRegistrySelectColumns+`
 			FROM demo.org_registry WHERE LOWER(admin_email) = LOWER($1) LIMIT 1`, email)
 	}
 	r.mu.RLock()
@@ -288,7 +387,23 @@ func (r *OrgRegistry) LookupByEmail(ctx context.Context, email string) (*OrgReco
 // ListAll returns all org records. Used on startup to reload tenants.
 func (r *OrgRegistry) ListAll() ([]*OrgRecord, error) {
 	if r.db != nil {
-		return r.listPG()
+		return r.listPG(false)
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]*OrgRecord, 0, len(r.byTenant))
+	for _, rec := range r.byTenant {
+		if rec.LifecycleState == orgLifecycleActive {
+			out = append(out, cloneOrgRecord(rec))
+		}
+	}
+	return out, nil
+}
+
+// ListAllIncludingDeleted is for the isolated super-admin recovery queue.
+func (r *OrgRegistry) ListAllIncludingDeleted() ([]*OrgRecord, error) {
+	if r.db != nil {
+		return r.listPG(true)
 	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -299,9 +414,13 @@ func (r *OrgRegistry) ListAll() ([]*OrgRecord, error) {
 	return out, nil
 }
 
-func (r *OrgRegistry) listPG() ([]*OrgRecord, error) {
-	rows, err := r.db.Query(`SELECT tenant_id, app_id, admin_email, admin_auth_source, sso_provider, entra_tenant, groups, policy_roles, created_at
-		FROM demo.org_registry ORDER BY created_at`)
+func (r *OrgRegistry) listPG(includeDeleted bool) ([]*OrgRecord, error) {
+	where := ` WHERE lifecycle_state = 'active'`
+	if includeDeleted {
+		where = ""
+	}
+	rows, err := r.db.Query(`SELECT ` + orgRegistrySelectColumns + `
+		FROM demo.org_registry` + where + ` ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -336,8 +455,11 @@ func scanOrgRow(s scanner) (*OrgRecord, error) {
 	var groupsJSON []byte
 	var policyYAML []byte
 	var entraTenant sql.NullString
+	var deletedAt, recoveryExpiresAt sql.NullTime
+	var deleteReason sql.NullString
 	err := s.Scan(&rec.TenantID, &rec.AppID, &rec.AdminEmail, &rec.AdminAuthSource, &rec.SSOProvider,
-		&entraTenant, &groupsJSON, &policyYAML, &rec.CreatedAt)
+		&entraTenant, &groupsJSON, &policyYAML, &rec.CreatedAt, &rec.LifecycleState,
+		&rec.LifecycleRevision, &rec.SessionValidAfter, &deletedAt, &rec.DeletedByHMAC, &deleteReason, &recoveryExpiresAt)
 	if err != nil {
 		return nil, err
 	}
@@ -345,6 +467,15 @@ func scanOrgRow(s scanner) (*OrgRecord, error) {
 		return nil, errors.New("invalid stored organization administrator authentication source")
 	}
 	rec.EntraTenant = entraTenant.String
+	rec.DeleteReason = deleteReason.String
+	if deletedAt.Valid {
+		deleted := deletedAt.Time
+		rec.DeletedAt = &deleted
+	}
+	if recoveryExpiresAt.Valid {
+		recoveryDeadline := recoveryExpiresAt.Time
+		rec.RecoveryExpiresAt = &recoveryDeadline
+	}
 	if len(groupsJSON) > 0 {
 		if err := json.Unmarshal(groupsJSON, &rec.Groups); err != nil {
 			return nil, fmt.Errorf("decode organization groups: %w", err)
@@ -367,7 +498,111 @@ func cloneOrgRecord(rec *OrgRecord) *OrgRecord {
 	cp := *rec
 	cp.Groups = append([]OrgGroup(nil), rec.Groups...)
 	cp.PolicyRoles = clonePolicyRoles(rec.PolicyRoles)
+	cp.DeletedByHMAC = append([]byte(nil), rec.DeletedByHMAC...)
+	if rec.DeletedAt != nil {
+		deletedAt := *rec.DeletedAt
+		cp.DeletedAt = &deletedAt
+	}
+	if rec.RecoveryExpiresAt != nil {
+		recoveryExpiresAt := *rec.RecoveryExpiresAt
+		cp.RecoveryExpiresAt = &recoveryExpiresAt
+	}
 	return &cp
+}
+
+func (r *OrgRegistry) scheduleDeleteMemory(ctx context.Context, tenantID, tombstoneAppID string, expectedRevision int64, now, recoveryExpiresAt time.Time, actorHMAC []byte, reason string) (*OrgRecord, error) {
+	if r == nil || r.db != nil {
+		return nil, errors.New("in-memory organization registry required")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := validateOrgScheduleDeleteInput(tenantID, tombstoneAppID, expectedRevision, now, recoveryExpiresAt, actorHMAC, reason); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rec, ok := r.byTenant[tenantID]
+	if !ok {
+		return nil, ErrOrgNotFound
+	}
+	if rec.LifecycleRevision != expectedRevision || rec.LifecycleState != orgLifecycleActive {
+		return nil, ErrOrgLifecycleConflict
+	}
+	if _, exists := r.byAppID[tombstoneAppID]; exists {
+		return nil, ErrOrgAlreadyExists
+	}
+	delete(r.byAppID, rec.AppID)
+	rec.AppID = tombstoneAppID
+	rec.LifecycleState = orgLifecycleDeletionPending
+	rec.LifecycleRevision++
+	rec.SessionValidAfter = nextJWTSecond(now)
+	deletedAt := now.UTC()
+	rec.DeletedAt = &deletedAt
+	rec.DeletedByHMAC = append([]byte(nil), actorHMAC...)
+	rec.DeleteReason = reason
+	deadline := recoveryExpiresAt.UTC()
+	rec.RecoveryExpiresAt = &deadline
+	r.byAppID[rec.AppID] = rec
+	return cloneOrgRecord(rec), nil
+}
+
+func (r *OrgRegistry) restoreMemory(ctx context.Context, tenantID, newAppID string, expectedRevision int64, now time.Time) (*OrgRecord, error) {
+	if r == nil || r.db != nil {
+		return nil, errors.New("in-memory organization registry required")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if tenantID == "" || tenantID != sanitizeSlug(tenantID) || !validAppID.MatchString(newAppID) ||
+		expectedRevision < 1 || now.IsZero() {
+		return nil, errors.New("invalid organization restore input")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rec, ok := r.byTenant[tenantID]
+	if !ok {
+		return nil, ErrOrgNotFound
+	}
+	if rec.LifecycleRevision != expectedRevision || rec.LifecycleState != orgLifecycleDeletionPending {
+		return nil, ErrOrgLifecycleConflict
+	}
+	if rec.RecoveryExpiresAt == nil || !now.Before(*rec.RecoveryExpiresAt) {
+		return nil, ErrOrgRecoveryExpired
+	}
+	if _, exists := r.byAppID[newAppID]; exists {
+		return nil, ErrOrgAlreadyExists
+	}
+	delete(r.byAppID, rec.AppID)
+	rec.AppID = newAppID
+	rec.LifecycleState = orgLifecycleActive
+	rec.LifecycleRevision++
+	rec.SessionValidAfter = nextJWTSecond(now)
+	rec.DeletedAt = nil
+	rec.DeletedByHMAC = nil
+	rec.DeleteReason = ""
+	rec.RecoveryExpiresAt = nil
+	r.byAppID[newAppID] = rec
+	return cloneOrgRecord(rec), nil
+}
+
+func validateOrgScheduleDeleteInput(tenantID, tombstoneAppID string, expectedRevision int64, now, recoveryExpiresAt time.Time, actorHMAC []byte, reason string) error {
+	reason = strings.TrimSpace(reason)
+	recovery := recoveryExpiresAt.Sub(now)
+	if tenantID == "" || tenantID != sanitizeSlug(tenantID) || !validAppID.MatchString(tombstoneAppID) ||
+		expectedRevision < 1 || now.IsZero() || len(actorHMAC) != sha256.Size ||
+		len(reason) < 8 || len(reason) > 500 || recovery < 24*time.Hour || recovery > 90*24*time.Hour {
+		return errors.New("invalid organization scheduled-deletion input")
+	}
+	return nil
+}
+
+// Gateway JWT iat is encoded at whole-second precision. Lifecycle mutations
+// therefore invalidate sessions at the next whole second: credentials issued
+// in the mutation's second remain stale, while credentials minted after the
+// threshold compare without a nanosecond precision mismatch.
+func nextJWTSecond(now time.Time) time.Time {
+	return now.UTC().Truncate(time.Second).Add(time.Second)
 }
 
 // UpdatePolicyRoles replaces the durable role state for one provisioned org.

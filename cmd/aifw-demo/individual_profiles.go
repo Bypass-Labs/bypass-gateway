@@ -50,14 +50,16 @@ type OrganizationMembership struct {
 }
 
 type OrganizationInvitation struct {
-	ID          string
-	TenantID    string
-	InviteeHash []byte
-	Role        string
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
-	ConsumedAt  *time.Time
-	ConsumedBy  []byte
+	ID           string
+	TenantID     string
+	InviteeHash  []byte
+	Role         string
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+	ConsumedAt   *time.Time
+	ConsumedBy   []byte
+	RevokedAt    *time.Time
+	RevokeReason string
 }
 
 type onboardingIdempotencyReceipt struct {
