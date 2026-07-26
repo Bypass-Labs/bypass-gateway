@@ -22,13 +22,15 @@ func (e fakeDarwinLaunchctlExitError) Error() string { return e.text }
 func (e fakeDarwinLaunchctlExitError) ExitCode() int { return e.code }
 
 type fakeDarwinLaunchctl struct {
-	loaded   bool
-	running  bool
-	path     string
-	program  string
-	pid      int
-	calls    []string
-	failOnce map[string]error
+	loaded                      bool
+	running                     bool
+	path                        string
+	program                     string
+	pid                         int
+	calls                       []string
+	failOnce                    map[string]error
+	profileLockHeld             func() bool
+	kickstartWhileProfileLocked bool
 }
 
 func (f *fakeDarwinLaunchctl) run(args ...string) (string, error) {
@@ -75,6 +77,10 @@ func (f *fakeDarwinLaunchctl) run(args ...string) (string, error) {
 		if !f.loaded {
 			return "service not found", fakeDarwinLaunchctlExitError{code: 113, text: "not found"}
 		}
+		if f.profileLockHeld != nil && f.profileLockHeld() {
+			f.kickstartWhileProfileLocked = true
+			return "profile lock is still held", fakeDarwinLaunchctlExitError{code: 1, text: "profile lock is still held"}
+		}
 		f.running = true
 		f.pid++
 		if f.pid <= 0 {
@@ -108,15 +114,36 @@ func newDarwinServiceTestFixture(t *testing.T) (string, string, *Config, darwinS
 		ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401",
 		path: filepath.Join(home, ".wcf", "client-config.json"),
 	}
-	fake := &fakeDarwinLaunchctl{pid: 1000, failOnce: make(map[string]error)}
+	profileLocked := false
+	fake := &fakeDarwinLaunchctl{
+		pid:             1000,
+		failOnce:        make(map[string]error),
+		profileLockHeld: func() bool { return profileLocked },
+	}
 	deps := darwinServiceDependencies{
-		homeDir:      func() (string, error) { return home, nil },
-		executable:   func() (string, error) { return executable, nil },
-		uid:          os.Getuid,
-		launchctl:    fake.run,
-		instanceLock: func(string) (func(), error) { return func() {}, nil },
+		homeDir:    func() (string, error) { return home, nil },
+		executable: func() (string, error) { return executable, nil },
+		uid:        os.Getuid,
+		launchctl:  fake.run,
+		instanceLock: func(string) (func(), error) {
+			if profileLocked {
+				return nil, errClientInstanceRunning
+			}
+			profileLocked = true
+			return func() { profileLocked = false }, nil
+		},
 	}
 	return home, executable, cfg, deps, fake
+}
+
+func TestDarwinInstallReleasesProfileLockBeforeLaunchingAgent(t *testing.T) {
+	_, _, cfg, deps, fake := newDarwinServiceTestFixture(t)
+	if err := installDarwinService(cfg, deps); err != nil {
+		t.Fatal(err)
+	}
+	if fake.kickstartWhileProfileLocked {
+		t.Fatal("installer held the client profile lock while launchd started the client")
+	}
 }
 
 func TestDarwinLaunchAgentContainsNoRuntimeConfiguration(t *testing.T) {

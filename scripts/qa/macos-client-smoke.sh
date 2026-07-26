@@ -2682,6 +2682,27 @@ assert_managed_runtime_privacy() {
     "$work_dir/status.json"
 }
 
+start_managed_preferences_launchagent() {
+  local label="$1"
+  local phase_stdout="$2"
+  local phase_stderr="$3"
+  local retained_stdout="$evidence_dir/managed-$label-install-failure.stdout.log"
+  local retained_stderr="$evidence_dir/managed-$label-install-failure.stderr.log"
+  if "$installed_binary" --install >"$phase_stdout" 2>"$phase_stderr"; then
+    return
+  fi
+  assert_managed_pattern_file_absent "$label failed startup output" \
+    "$managed_sensitive_patterns" "$phase_stdout" "$phase_stderr"
+  /bin/cp "$phase_stdout" "$retained_stdout"
+  /bin/cp "$phase_stderr" "$retained_stderr"
+  chmod 0600 "$retained_stdout" "$retained_stderr"
+  if [[ -s "$phase_stderr" ]]; then
+    printf 'macos-client-smoke: sanitized installed-client startup failure:\n' >&2
+    sed 's/^/  /' "$phase_stderr" >&2
+  fi
+  die "could not start managed-preferences $label phase"
+}
+
 qualify_rejected_managed_preferences_phase() {
   local label="$1"
   local ignored_before
@@ -2691,8 +2712,7 @@ qualify_rejected_managed_preferences_phase() {
   local -a phase_logs
   ignored_before="$(managed_log_event_count managed_preferences_ignored)"
   enabled_before="$(managed_log_event_count update_check_enabled)"
-  "$installed_binary" --install >"$phase_stdout" 2>"$phase_stderr" || \
-    die "could not start the rejected managed-preferences $label phase"
+  start_managed_preferences_launchagent "$label" "$phase_stdout" "$phase_stderr"
   wait_until "rejected managed-preferences $label LaunchAgent dashboard" 30 dashboard_status
   wait_until "rejected managed-preferences $label signal" 15 \
     managed_log_event_count_greater_than managed_preferences_ignored "$ignored_before"
@@ -2822,8 +2842,7 @@ qualify_managed_preferences_partial_provenance_phase() {
   create_managed_preferences_fixture 0600 full
   seed_managed_preferences_partial_identity "$kind"
   disabled_before="$(managed_log_event_count update_check_disabled)"
-  "$installed_binary" --install >"$phase_stdout" \
-    2>"$phase_stderr" || die "could not start managed partial-provenance phase $kind"
+  start_managed_preferences_launchagent "$kind" "$phase_stdout" "$phase_stderr"
   wait_until "managed partial-provenance $kind dashboard" 30 dashboard_status
   wait_until "managed partial-provenance $kind UpdateCheck opt-out" 15 \
     managed_log_event_count_greater_than update_check_disabled "$disabled_before"
@@ -2932,8 +2951,7 @@ qualify_managed_preferences_explicit_mode_phase() {
   create_managed_preferences_fixture 0600 full
   seed_managed_preferences_explicit_mode "$mode"
   disabled_before="$(managed_log_event_count update_check_disabled)"
-  "$installed_binary" --install >"$phase_stdout" 2>"$phase_stderr" || \
-    die "could not start managed explicit-mode phase $mode"
+  start_managed_preferences_launchagent "$label" "$phase_stdout" "$phase_stderr"
   wait_until "managed explicit-mode $mode dashboard" 30 dashboard_status
   wait_until "managed explicit-mode $mode UpdateCheck opt-out" 15 \
     managed_log_event_count_greater_than update_check_disabled "$disabled_before"
@@ -3028,8 +3046,7 @@ qualify_managed_preferences_safe_variant() {
       die 'binary managed-preferences fixture is not a native binary plist'
   fi
   update_before="$(managed_log_event_count "$update_event")"
-  "$installed_binary" --install >"$phase_stdout" \
-    2>"$phase_stderr" || die "could not start safe managed-preferences phase $label"
+  start_managed_preferences_launchagent "$label" "$phase_stdout" "$phase_stderr"
   wait_until "safe managed-preferences $label dashboard" 30 dashboard_status
   wait_until "safe managed-preferences $label UpdateCheck $expected_update_state state" 15 \
     managed_log_event_count_greater_than "$update_event" "$update_before"
@@ -3640,9 +3657,9 @@ managed_update_env_owned=0
 create_managed_preferences_fixture 0600 full
 seed_managed_preferences_existing_identity
 managed_provenance_disabled_before="$(managed_log_event_count update_check_disabled)"
-"$installed_binary" --install >"$work_dir/managed-provenance-install.stdout.log" \
-  2>"$work_dir/managed-provenance-install.stderr.log" || \
-  die 'could not start the credential-bound managed-preferences provenance phase'
+start_managed_preferences_launchagent provenance \
+  "$work_dir/managed-provenance-install.stdout.log" \
+  "$work_dir/managed-provenance-install.stderr.log"
 wait_until 'credential-bound managed-preferences LaunchAgent dashboard' 30 dashboard_status
 wait_until 'credential-bound managed UpdateCheck opt-out' 15 \
   managed_log_event_count_greater_than update_check_disabled \
@@ -3701,9 +3718,9 @@ reset_managed_preferences_client_phase provenance
 
 create_managed_preferences_fixture 0600 full
 managed_valid_disabled_before="$(managed_log_event_count update_check_disabled)"
-"$installed_binary" --install >"$work_dir/managed-valid-install.stdout.log" \
-  2>"$work_dir/managed-valid-install.stderr.log" || \
-  die 'could not start the valid managed-preferences LaunchAgent phase'
+start_managed_preferences_launchagent valid \
+  "$work_dir/managed-valid-install.stdout.log" \
+  "$work_dir/managed-valid-install.stderr.log"
 wait_until 'valid managed-preferences LaunchAgent dashboard' 30 dashboard_status
 wait_until 'valid managed UpdateCheck opt-out startup application' 15 \
   managed_log_event_count_greater_than update_check_disabled \
