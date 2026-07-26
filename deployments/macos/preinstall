@@ -30,8 +30,9 @@ install_parent="/Library/Application Support/WebCook"
 install_dir="$install_parent/WCF Client"
 binary="$install_dir/wcf-client"
 uninstaller="$install_dir/uninstall.sh"
-binary_link="/usr/local/bin/wcf-client"
-uninstaller_link="/usr/local/bin/wcf-client-uninstall"
+command_dir="$install_dir/bin"
+binary_link="$command_dir/wcf-client"
+uninstaller_link="$command_dir/wcf-client-uninstall"
 owner_file="$install_dir/installation-owner"
 broker_label="ai.webcook.wcf-client.routing-broker"
 broker_target="system/$broker_label"
@@ -323,16 +324,14 @@ Library/Application Support/WebCook
 Library/Application Support/WebCook/WCF Client
 Library/Application Support/WebCook/WCF Client/Routing Broker
 Library/Application Support/WebCook/WCF Client/Run
+Library/Application Support/WebCook/WCF Client/bin
+Library/Application Support/WebCook/WCF Client/bin/wcf-client
+Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall
 Library/Application Support/WebCook/WCF Client/uninstall.sh
 Library/Application Support/WebCook/WCF Client/wcf-client
 Library/Application Support/WebCook/WCF Client/wcf-routing-mutator
 Library/LaunchDaemons
 Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist
-usr
-usr/local
-usr/local/bin
-usr/local/bin/wcf-client
-usr/local/bin/wcf-client-uninstall
 EOF
 }
 
@@ -390,7 +389,8 @@ read_supported_receipt() {
   for receipt_core_path in \
     'Library/Application Support/WebCook/WCF Client/uninstall.sh' \
     'Library/Application Support/WebCook/WCF Client/wcf-client' \
-    'usr/local/bin/wcf-client' 'usr/local/bin/wcf-client-uninstall'; do
+    'Library/Application Support/WebCook/WCF Client/bin/wcf-client' \
+    'Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall'; do
     printf '%s\n' "$receipt_paths" | grep -Fqx "$receipt_core_path" || \
       die "installed package receipt omits a required payload path"
   done
@@ -791,6 +791,7 @@ validate_transaction_payload_transition() {
   done
   validate_transition_directory "$install_parent" 755 "$transition_prior_required"
   validate_transition_directory "$install_dir" 755 "$transition_prior_required"
+  validate_transition_directory "$command_dir" 755 "$transition_prior_required"
   validate_transition_directory "$broker_runtime" 755 "$transition_broker_required"
   validate_transition_directory "$broker_state_dir" 700 "$transition_broker_required"
   transition_launcher_required=0
@@ -805,7 +806,7 @@ validate_transaction_payload_transition() {
   if [ -d "$install_dir" ] && [ ! -L "$install_dir" ]; then
     transition_extra="$(/usr/bin/find "$install_dir" -mindepth 1 -maxdepth 1 \
       ! -name wcf-client ! -name uninstall.sh ! -name wcf-routing-mutator \
-      ! -name Run ! -name 'Routing Broker' ! -name installation-owner -print -quit 2>/dev/null || true)"
+      ! -name Run ! -name 'Routing Broker' ! -name bin ! -name installation-owner -print -quit 2>/dev/null || true)"
     [ -z "$transition_extra" ] || die "install transaction contains an unowned payload object: $transition_extra"
   fi
   if [ -d "$broker_runtime" ] && [ ! -L "$broker_runtime" ]; then
@@ -1128,9 +1129,9 @@ consume_install_request() {
   install_request_present=0
 }
 
-# A privileged package must never traverse a user-writable command directory.
-# Missing payload parents are created by Installer; every existing ancestor is
-# required to be a root-owned, non-writable real directory.
+# A privileged package must only traverse protected system and product-owned
+# directories. Missing payload parents are created by Installer; every
+# existing ancestor is required to be a root-owned, non-writable real directory.
 safe_root_directory /Library
 safe_root_directory "/Library/Application Support"
 [ ! -e "$applications_parent" ] || safe_applications_directory
@@ -1140,9 +1141,7 @@ safe_root_directory /private/var/db
 [ ! -e /Library/LaunchDaemons ] || safe_root_directory /Library/LaunchDaemons
 [ ! -e "$install_parent" ] || safe_root_directory "$install_parent"
 [ ! -e "$install_dir" ] || safe_root_directory "$install_dir"
-safe_root_directory /usr
-[ ! -e /usr/local ] || safe_root_directory /usr/local
-[ ! -e /usr/local/bin ] || safe_root_directory /usr/local/bin
+[ ! -e "$command_dir" ] || safe_root_directory "$command_dir"
 
 validate_candidate_identity
 work="$(mktemp -d "${TMPDIR:-/tmp}/wcf-preinstall.XXXXXX")"

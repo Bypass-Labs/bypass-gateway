@@ -158,7 +158,7 @@ test.describe('download-to-organization handoff', () => {
     const macOSPanel = page.locator('#panel-macos');
     await expect(macOSPanel).toContainText('Verify and install the package');
     await expect(macOSPanel).toContainText('shasum -a 256 wcf-client-macos-universal.pkg');
-    await expect(macOSPanel).toContainText('/usr/local/bin/wcf-client');
+    await expect(macOSPanel).toContainText('/Library/Application Support/WebCook/WCF Client/bin/wcf-client');
     await expect(macOSPanel).toContainText('Join Organization');
     await expect(macOSPanel).toContainText('Legacy raw-binary fallback');
     await expect(macOSPanel).not.toContainText('--app-id');

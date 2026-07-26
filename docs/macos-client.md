@@ -111,18 +111,20 @@ The package installs:
 - `/Applications/WebCook Firewall.app`, the signed Finder and Spotlight entry
   point that opens the fixed protected client without command-line enrollment,
   configuration, or secret arguments;
-- `/usr/local/bin/wcf-client`, a symlink to the executable; and
-- `/usr/local/bin/wcf-client-uninstall`, a symlink to the removal entry point.
+- `/Library/Application Support/WebCook/WCF Client/bin/wcf-client`, a
+  product-owned symlink to the executable; and
+- `/Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall`,
+  a product-owned symlink to the removal entry point.
 
 Before Installer replaces anything, `preinstall` rejects a foreign package
 receipt, executable, uninstaller, command symlink, or unsafe writable/symlinked
 parent. The sole receipt-less migration exception is the exact official
 universal v1.0.223 raw executable, identified by SHA-256
 `a6fbbe9ab226f6c01116a71e42dc591933d16b07673fd010930aa18e3dce637f`.
-No similar exception applies to another raw binary. Existing `/usr/local` and
-`/usr/local/bin` directories must be root-owned real directories that are not
-group- or world-writable; this prevents a privileged package from traversing a
-user-controlled command directory.
+No similar exception applies to another raw binary. The package deliberately
+does not traverse or alter `/usr/local/bin`; its command aliases remain inside
+the root-owned product directory so Homebrew and developer-managed macOS hosts
+retain their existing `/usr/local` authority.
 
 The package declares a canonical `root:admin 0775` `/Applications` parent for
 a newly created payload root. On an existing macOS installation, the installer
@@ -179,7 +181,7 @@ service, or an unresolved protected journal fails explicitly.
 Verify the installed version as the desktop user:
 
 ```sh
-/usr/local/bin/wcf-client --version
+"/Library/Application Support/WebCook/WCF Client/bin/wcf-client" --version
 pkgutil --pkg-info ai.webcook.wcf-client
 ```
 
@@ -267,7 +269,7 @@ device join the organization; treat it like an enrollment password:
 Start the installed client as the signed-in user, without `sudo`:
 
 ```sh
-/usr/local/bin/wcf-client
+"/Library/Application Support/WebCook/WCF Client/bin/wcf-client"
 ```
 
 Open <http://127.0.0.1:8401> if the browser does not open automatically. Choose
@@ -467,7 +469,7 @@ owner is left untouched and may require administrator reconciliation.
 Register the client for login startup as the enrolled user, without `sudo`:
 
 ```sh
-/usr/local/bin/wcf-client --install
+"/Library/Application Support/WebCook/WCF Client/bin/wcf-client" --install
 ```
 
 The client creates a private
@@ -673,7 +675,7 @@ presence alone as active enrollment.
 curl --noproxy '*' http://127.0.0.1:8401/api/health
 launchctl print "gui/$(id -u)/ai.webcook.wcf-client"
 launchctl print system/ai.webcook.wcf-client.routing-broker
-/usr/local/bin/wcf-client --darwin-routing-broker-probe
+"/Library/Application Support/WebCook/WCF Client/bin/wcf-client" --darwin-routing-broker-probe
 stat -f '%Su:%Sg %Lp %N' \
   "/Library/Application Support/WebCook/WCF Client/Run" \
   "/Library/Application Support/WebCook/WCF Client/Run/routing.sock"

@@ -551,15 +551,15 @@ spctl --assess --type install --verbose=2 wcf-client-macos-universal.pkg</pre>
             <pre>sudo /usr/sbin/installer \
     -pkg ./wcf-client-macos-universal.pkg \
     -target /</pre>
-            <p>The installer places the protected universal client at <code>/usr/local/bin/wcf-client</code>. It deliberately does not enroll a user, change Keychain or proxy state, or create a LaunchAgent.</p>
+            <p>The installer places its command inside the protected WebCook product directory and does not alter <code>/usr/local/bin</code>. It deliberately does not enroll a user, change Keychain or proxy state, or create a LaunchAgent.</p>
 
             <h4>3 · Enroll in the local dashboard</h4>
             <p>As the signed-in desktop user, start the client without <code>sudo</code>, then open <code>http://127.0.0.1:8401</code>. Choose <strong>Join Organization</strong> and paste the Tenant URL and App ID there. Wait for the expected organization and role plus <strong>Organization policy active</strong> with nonempty policy and bundle versions.</p>
-            <pre>/usr/local/bin/wcf-client</pre>
+            <pre>"/Library/Application Support/WebCook/WCF Client/bin/wcf-client"</pre>
 
             <h4>4 · Enable routing and login startup</h4>
             <p>Choose <strong>Enable system proxy</strong> in the dashboard and unlock or confirm the current login Keychain if macOS asks. The package-installed root broker authenticates this installation owner and applies PAC through SystemConfiguration; the user does not need a separate <code>networksetup</code> authorization. Once the dashboard reports enforcement ready, register the per-user LaunchAgent without <code>sudo</code>:</p>
-            <pre>/usr/local/bin/wcf-client --install   <span class="c"># per-user RunAtLoad + KeepAlive</span></pre>
+            <pre>"/Library/Application Support/WebCook/WCF Client/bin/wcf-client" --install   <span class="c"># per-user RunAtLoad + KeepAlive</span></pre>
             <p>Quit and reopen browsers and terminals after the first routing or trust change. Package installation requires administrator approval; enrollment, login-Keychain trust, and the LaunchAgent belong to the signed-in user, while bounded PAC mutation is performed by the installed root broker.</p>
 
             <div class="note">

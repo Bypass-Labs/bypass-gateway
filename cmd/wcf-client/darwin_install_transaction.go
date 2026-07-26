@@ -35,8 +35,8 @@ const (
 	darwinInstallUninstaller          = "/Library/Application Support/WebCook/WCF Client/uninstall.sh"
 	darwinInstallMutator              = "/Library/Application Support/WebCook/WCF Client/wcf-routing-mutator"
 	darwinInstallBrokerPlist          = "/Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist"
-	darwinInstallClientLink           = "/usr/local/bin/wcf-client"
-	darwinInstallUninstallerLink      = "/usr/local/bin/wcf-client-uninstall"
+	darwinInstallClientLink           = "/Library/Application Support/WebCook/WCF Client/bin/wcf-client"
+	darwinInstallUninstallerLink      = "/Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall"
 	darwinInstallLauncherApp          = "/Applications/WebCook Firewall.app"
 	darwinInstallLauncherContents     = darwinInstallLauncherApp + "/Contents"
 	darwinInstallLauncherMacOS        = darwinInstallLauncherContents + "/MacOS"
@@ -732,12 +732,13 @@ func currentDarwinInstallReceiptPaths() map[string]bool {
 		"Library/Application Support/WebCook/WCF Client",
 		"Library/Application Support/WebCook/WCF Client/Routing Broker",
 		"Library/Application Support/WebCook/WCF Client/Run",
+		"Library/Application Support/WebCook/WCF Client/bin",
+		"Library/Application Support/WebCook/WCF Client/bin/wcf-client",
+		"Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall",
 		"Library/Application Support/WebCook/WCF Client/uninstall.sh",
 		"Library/Application Support/WebCook/WCF Client/wcf-client",
 		"Library/Application Support/WebCook/WCF Client/wcf-routing-mutator",
 		"Library/LaunchDaemons", "Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist",
-		"usr", "usr/local", "usr/local/bin", "usr/local/bin/wcf-client",
-		"usr/local/bin/wcf-client-uninstall",
 	}
 	result := make(map[string]bool, len(paths))
 	for _, path := range paths {

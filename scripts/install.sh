@@ -57,9 +57,14 @@ case "$BASE_URL" in
   *\?*|*\#*) die "WCF_BASE_URL must not contain a query or fragment" ;;
 esac
 
-DEST="${WCF_DEST:-/usr/local/bin/wcf-client}"
+if [ "$OS" = "darwin" ]; then
+  DEST="${WCF_DEST:-/Library/Application Support/WebCook/WCF Client/bin/wcf-client}"
+else
+  DEST="${WCF_DEST:-/usr/local/bin/wcf-client}"
+fi
 DEST_DIR="$(dirname "$DEST")"
-if [ "$OS" = "darwin" ] && [ "$DEST" != "/usr/local/bin/wcf-client" ]; then
+if [ "$OS" = "darwin" ] && \
+   [ "$DEST" != "/Library/Application Support/WebCook/WCF Client/bin/wcf-client" ]; then
   die "WCF_DEST is not supported for the fixed-path macOS package"
 fi
 
@@ -283,8 +288,8 @@ if [ "$OS" = "darwin" ] && [ "$ARTIFACT" = "wcf-client-macos-universal.pkg" ]; t
   BROKER_STATE="/Library/Application Support/WebCook/WCF Client/Routing Broker"
   BROKER_SOCKET="$BROKER_RUNTIME/routing.sock"
   BROKER_JOURNAL="$BROKER_STATE/pac-transaction.json"
-  INSTALLED_LINK="/usr/local/bin/wcf-client"
-  UNINSTALLER_LINK="/usr/local/bin/wcf-client-uninstall"
+  INSTALLED_LINK="/Library/Application Support/WebCook/WCF Client/bin/wcf-client"
+  UNINSTALLER_LINK="/Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall"
   LAUNCHER_APP="/Applications/WebCook Firewall.app"
   LAUNCHER_EXECUTABLE="$LAUNCHER_APP/Contents/MacOS/WebCook Firewall"
   LAUNCHER_INFO="$LAUNCHER_APP/Contents/Info.plist"
@@ -414,12 +419,10 @@ expected_directories = {
     "Library/Application Support",
     "Library/Application Support/WebCook",
     "Library/Application Support/WebCook/WCF Client",
+    "Library/Application Support/WebCook/WCF Client/bin",
     "Library/Application Support/WebCook/WCF Client/Routing Broker",
     "Library/Application Support/WebCook/WCF Client/Run",
     "Library/LaunchDaemons",
-    "usr",
-    "usr/local",
-    "usr/local/bin",
 }
 expected_files = {
     "Applications/WebCook Firewall.app/Contents/Info.plist",
@@ -431,8 +434,8 @@ expected_files = {
     "Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist",
 }
 expected_links = {
-    "usr/local/bin/wcf-client": "/Library/Application Support/WebCook/WCF Client/wcf-client",
-    "usr/local/bin/wcf-client-uninstall": "/Library/Application Support/WebCook/WCF Client/uninstall.sh",
+    "Library/Application Support/WebCook/WCF Client/bin/wcf-client": "/Library/Application Support/WebCook/WCF Client/wcf-client",
+    "Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall": "/Library/Application Support/WebCook/WCF Client/uninstall.sh",
 }
 actual_directories = set()
 actual_files = set()
@@ -999,12 +1002,13 @@ expected = {
     "Library/Application Support/WebCook/WCF Client",
     "Library/Application Support/WebCook/WCF Client/Routing Broker",
     "Library/Application Support/WebCook/WCF Client/Run",
+    "Library/Application Support/WebCook/WCF Client/bin",
+    "Library/Application Support/WebCook/WCF Client/bin/wcf-client",
+    "Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall",
     "Library/Application Support/WebCook/WCF Client/uninstall.sh",
     "Library/Application Support/WebCook/WCF Client/wcf-client",
     "Library/Application Support/WebCook/WCF Client/wcf-routing-mutator",
     "Library/LaunchDaemons", "Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist",
-    "usr", "usr/local", "usr/local/bin", "usr/local/bin/wcf-client",
-    "usr/local/bin/wcf-client-uninstall",
 }
 
 def read_lines(path):

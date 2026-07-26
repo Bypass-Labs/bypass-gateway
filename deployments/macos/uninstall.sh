@@ -19,8 +19,9 @@ binary="/Library/Application Support/WebCook/WCF Client/wcf-client"
 uninstaller="/Library/Application Support/WebCook/WCF Client/uninstall.sh"
 install_dir="/Library/Application Support/WebCook/WCF Client"
 install_parent="/Library/Application Support/WebCook"
-binary_link="/usr/local/bin/wcf-client"
-uninstaller_link="/usr/local/bin/wcf-client-uninstall"
+command_dir="$install_dir/bin"
+binary_link="$command_dir/wcf-client"
+uninstaller_link="$command_dir/wcf-client-uninstall"
 owner_file="$install_dir/installation-owner"
 recovery_file="$install_dir/uninstall-recovery"
 package_id="ai.webcook.wcf-client"
@@ -116,16 +117,14 @@ Library/Application Support/WebCook
 Library/Application Support/WebCook/WCF Client
 Library/Application Support/WebCook/WCF Client/Routing Broker
 Library/Application Support/WebCook/WCF Client/Run
+Library/Application Support/WebCook/WCF Client/bin
+Library/Application Support/WebCook/WCF Client/bin/wcf-client
+Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall
 Library/Application Support/WebCook/WCF Client/uninstall.sh
 Library/Application Support/WebCook/WCF Client/wcf-client
 Library/Application Support/WebCook/WCF Client/wcf-routing-mutator
 Library/LaunchDaemons
 Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist
-usr
-usr/local
-usr/local/bin
-usr/local/bin/wcf-client
-usr/local/bin/wcf-client-uninstall
 EOF
 }
 
@@ -410,10 +409,8 @@ safe_root_directory "/Library/Application Support"
 safe_applications_directory
 safe_root_directory "$install_parent"
 safe_root_directory "$install_dir"
+[ ! -e "$command_dir" ] || safe_root_directory "$command_dir"
 safe_root_directory /Library/LaunchDaemons
-safe_root_directory /usr
-safe_root_directory /usr/local
-safe_root_directory /usr/local/bin
 safe_root_file "$uninstaller"
 command -v sudo >/dev/null 2>&1 || die "sudo is required to remove package-owned files"
 sudo -v
@@ -938,6 +935,10 @@ fi
 # recovery records until every checked lifecycle release has completed.  A
 # failure at any boundary below therefore leaves this exact direct retry path.
 remove_exact_link "$uninstaller_link" "$uninstaller"
+if exists "$command_dir"; then
+  safe_root_directory "$command_dir"
+  sudo /bin/rmdir "$command_dir" || die "package-owned command directory is not empty"
+fi
 if exists "$recovery_file"; then
   [ -f "$recovery_file" ] && [ ! -L "$recovery_file" ] && \
     [ "$(stat -f '%u:%Lp' "$recovery_file" 2>/dev/null || true)" = "0:600" ] || \

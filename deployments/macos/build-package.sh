@@ -149,7 +149,7 @@ launcher_macos="$launcher_contents/MacOS"
 launcher_executable="$launcher_macos/WebCook Firewall"
 launcher_info="$launcher_contents/Info.plist"
 launch_daemons="$payload/Library/LaunchDaemons"
-cli_dir="$payload/usr/local/bin"
+cli_dir="$install_dir/bin"
 package_scripts="$work/scripts"
 installer_resources="$work/installer-resources"
 mkdir -m 0755 -p "$install_dir" "$runtime_dir" "$launcher_macos" "$launch_daemons" "$cli_dir" \
@@ -192,8 +192,8 @@ for installer_resource in welcome.html conclusion.html; do
     die "installer UI resource mode is not 0644: $installer_resource"
 done
 for payload_directory in "$payload/Library" "$payload/Library/Application Support" \
-  "$payload/Library/Application Support/WebCook" "$install_dir" "$runtime_dir" "$launch_daemons" "$payload/usr" \
-  "$payload/usr/local" "$cli_dir" "$launcher_app" "$launcher_contents" "$launcher_macos"; do
+  "$payload/Library/Application Support/WebCook" "$install_dir" "$runtime_dir" "$launch_daemons" \
+  "$cli_dir" "$launcher_app" "$launcher_contents" "$launcher_macos"; do
   [ -d "$payload_directory" ] && [ ! -L "$payload_directory" ] && \
     [ "$(stat -f '%Lp' "$payload_directory")" = "755" ] || \
     die "payload directory mode is not 0755: $payload_directory"
@@ -490,16 +490,14 @@ LC_ALL=C lsbom -p fMUG "$expanded_bom" | LC_ALL=C sort >"$actual_bom"
   printf '%s\t%s\t%s\t%s\n' './Library/Application Support/WebCook/WCF Client' 'drwxr-xr-x ' root wheel
   printf '%s\t%s\t%s\t%s\n' './Library/Application Support/WebCook/WCF Client/Routing Broker' 'drwx------ ' root wheel
   printf '%s\t%s\t%s\t%s\n' './Library/Application Support/WebCook/WCF Client/Run' 'drwxr-xr-x ' root wheel
+  printf '%s\t%s\t%s\t%s\n' './Library/Application Support/WebCook/WCF Client/bin' 'drwxr-xr-x ' root wheel
+  printf '%s\t%s\t%s\t%s\n' './Library/Application Support/WebCook/WCF Client/bin/wcf-client' 'lrwxr-xr-x ' root wheel
+  printf '%s\t%s\t%s\t%s\n' './Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall' 'lrwxr-xr-x ' root wheel
   printf '%s\t%s\t%s\t%s\n' './Library/Application Support/WebCook/WCF Client/uninstall.sh' '-rwxr-xr-x ' root wheel
   printf '%s\t%s\t%s\t%s\n' './Library/Application Support/WebCook/WCF Client/wcf-client' '-rwxr-xr-x ' root wheel
   printf '%s\t%s\t%s\t%s\n' './Library/Application Support/WebCook/WCF Client/wcf-routing-mutator' '-rwx------ ' root wheel
   printf '%s\t%s\t%s\t%s\n' './Library/LaunchDaemons' 'drwxr-xr-x ' root wheel
   printf '%s\t%s\t%s\t%s\n' './Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist' '-rw-r--r-- ' root wheel
-  printf '%s\t%s\t%s\t%s\n' './usr' 'drwxr-xr-x ' root wheel
-  printf '%s\t%s\t%s\t%s\n' './usr/local' 'drwxr-xr-x ' root wheel
-  printf '%s\t%s\t%s\t%s\n' './usr/local/bin' 'drwxr-xr-x ' root wheel
-  printf '%s\t%s\t%s\t%s\n' './usr/local/bin/wcf-client' 'lrwxr-xr-x ' root wheel
-  printf '%s\t%s\t%s\t%s\n' './usr/local/bin/wcf-client-uninstall' 'lrwxr-xr-x ' root wheel
 } | LC_ALL=C sort >"$expected_bom"
 cmp "$expected_bom" "$actual_bom" >/dev/null || die "package BOM ownership or modes are not exact"
 echo "Built: $output"

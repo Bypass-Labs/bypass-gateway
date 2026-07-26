@@ -62,7 +62,7 @@ make_fake pkgutil \
   '  component="$expanded/wcf-client-component.pkg"' \
   '  payload="$component/Payload"' \
   '  install_dir="$payload/Library/Application Support/WebCook/WCF Client"' \
-  '  cli_dir="$payload/usr/local/bin"' \
+  '  cli_dir="$install_dir/bin"' \
   '  launch_daemons="$payload/Library/LaunchDaemons"' \
   '  applications="$payload/Applications"' \
   '  launcher="$applications/WebCook Firewall.app"' \

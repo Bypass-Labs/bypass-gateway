@@ -527,7 +527,9 @@ release workflow (`scripts/qa/macos-client-smoke.sh`). The release is blocked if
 that harness is missing, non-executable, skips because the host is not clean,
 or does not emit a successful redacted `result.json`. The harness must install
 the package rather than execute a build-tree binary, and it must finish by
-exercising the package-installed `/usr/local/bin/wcf-client-uninstall` command.
+exercising the package-installed
+`/Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall`
+command.
 It first requires a clean worktree at the exact candidate commit, creates a Git
 archive of that commit, and extracts it as a root-owned, read-only
 `/private/var/tmp/wcf-macos-smoke.*/source` tree. It removes extended ACLs and
@@ -662,7 +664,8 @@ Gatekeeper, production, or public-release gates.
    `/Applications/WebCook Firewall.app` is `root:wheel`, signed by the same
    approved Developer ID Application team, and its executable is exactly
    `arm64` plus `x86_64` with a macOS 12.0 minimum.
-4. Start `/usr/local/bin/wcf-client` as the non-root test user. Confirm the
+4. Start `/Library/Application Support/WebCook/WCF Client/bin/wcf-client` as
+   the non-root test user. Confirm the
    setup page is served only on loopback.
 5. In the production admin portal, open **Devices** for the dedicated QA tenant
    and copy the Tenant URL and App ID. Keep the App ID masked except for the
@@ -681,7 +684,8 @@ Gatekeeper, production, or public-release gates.
    enrollment, native routing, Keychain trust, and launchd environment are
    unchanged. Do not supply or record a production Tenant URL or App ID as app
    arguments.
-10. Run `/usr/local/bin/wcf-client --install` as the same user. Inspect the plist
+10. Run `"/Library/Application Support/WebCook/WCF Client/bin/wcf-client" --install`
+    as the same user. Inspect the plist
    and `launchctl print gui/<uid>/ai.webcook.wcf-client`; prove the plist contains
    no Tenant URL, App ID, token, mode, proxy address, or dashboard address.
 11. Close the interactive browser and client as directed by the harness, let the
@@ -783,7 +787,7 @@ gateway control URL. First confirm that the reserved LaunchAgent's printed
 `path` and `program` are the current user's owned plist and the protected
 package executable, then boot it out while retaining the plist. Start that
 same protected executable in the foreground and retain its shell PID. Do not
-use `pgrep`, a name match, the `/usr/local/bin` symlink, or an already-running
+use `pgrep`, a name match, the product command symlink, or an already-running
 LaunchAgent PID as the foreground identity.
 
 ```sh
@@ -1108,7 +1112,7 @@ as the enrolled user, run the protected uninstaller delivered for the exact
 release:
 
 ```sh
-/usr/local/bin/wcf-client-uninstall
+"/Library/Application Support/WebCook/WCF Client/bin/wcf-client-uninstall"
 ```
 
 The native harness must invoke this installed command, not a source-tree copy.
