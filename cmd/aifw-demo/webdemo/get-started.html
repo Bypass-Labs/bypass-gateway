@@ -483,14 +483,14 @@ pkgutil --check-signature wcf-client-macos-universal.pkg
 spctl --assess --type install --verbose=2 wcf-client-macos-universal.pkg
 sudo /usr/sbin/installer -pkg ./wcf-client-macos-universal.pkg -target /</pre></div>
           </div>
-          <p class="note" data-i18n="setup.mac.1.note">The installer places a protected universal client at /usr/local/bin/wcf-client. It does not enroll a user, change Keychain or proxy state, or create a LaunchAgent.</p>
+          <p class="note" data-i18n="setup.mac.1.note">The installer places its command inside the protected WebCook product directory and does not alter /usr/local/bin. It does not enroll a user, change Keychain or proxy state, or create a LaunchAgent.</p>
         </div>
         <div class="setup-block">
           <h4><span class="step-num">2</span> <span data-i18n="setup.mac.2.title">Enroll in the local dashboard</span></h4>
           <p data-i18n="setup.mac.2.desc">Start the installed client as the signed-in user, never with sudo. Open http://127.0.0.1:8401, choose Join Organization, and paste the Tenant URL and App ID there; do not put the App ID in a command or LaunchAgent.</p>
           <div class="exhibit">
             <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
-            <div class="exhibit__body"><pre>/usr/local/bin/wcf-client</pre></div>
+            <div class="exhibit__body"><pre>"/Library/Application Support/WebCook/WCF Client/bin/wcf-client"</pre></div>
           </div>
           <p class="note" data-i18n="setup.mac.2.note">Before enabling routing, wait for the expected organization and role plus Organization policy active with nonempty policy and bundle versions.</p>
         </div>
@@ -499,7 +499,7 @@ sudo /usr/sbin/installer -pkg ./wcf-client-macos-universal.pkg -target /</pre></
           <p data-i18n="setup.mac.3.desc">Choose Enable system proxy in the dashboard and unlock or confirm the current login Keychain if macOS asks. The installed root broker authenticates this installation owner and applies PAC through SystemConfiguration without separate networksetup authorization. When the dashboard reports enforcement ready, register the per-user LaunchAgent without sudo:</p>
           <div class="exhibit">
             <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
-            <div class="exhibit__body"><pre>/usr/local/bin/wcf-client --install</pre></div>
+            <div class="exhibit__body"><pre>"/Library/Application Support/WebCook/WCF Client/bin/wcf-client" --install</pre></div>
           </div>
           <p class="note" data-i18n="setup.mac.3.note">The LaunchAgent belongs to this macOS account and uses RunAtLoad + KeepAlive. Quit and reopen browsers and terminals after the first routing or trust change.</p>
         </div>
@@ -762,7 +762,7 @@ var i18n = {
     'setup.eyebrow': 'Installation', 'setup.title': 'Setup instructions', 'setup.sub': 'Platform-specific steps to install and configure the WCF Client.',
     'setup.tab.mac': 'macOS', 'setup.tab.win': 'Windows', 'setup.tab.linux': 'Linux', 'setup.tab.proxy': 'Proxy config',
     'setup.mac.1.title': 'Verify and install the package', 'setup.mac.1.desc': 'Download the package above and match its complete SHA-256. A production package must also pass the published Apple-signing, Gatekeeper, and native-qualification checks before you approve installation:',
-    'setup.mac.1.note': 'The installer places a protected universal client at /usr/local/bin/wcf-client. It does not enroll a user, change Keychain or proxy state, or create a LaunchAgent.',
+    'setup.mac.1.note': 'The installer places its command inside the protected WebCook product directory and does not alter /usr/local/bin. It does not enroll a user, change Keychain or proxy state, or create a LaunchAgent.',
     'setup.mac.2.title': 'Enroll in the local dashboard', 'setup.mac.2.desc': 'Start the installed client as the signed-in user, never with sudo. Open http://127.0.0.1:8401, choose Join Organization, and paste the Tenant URL and App ID there; do not put the App ID in a command or LaunchAgent.',
     'setup.mac.2.note': 'Before enabling routing, wait for the expected organization and role plus Organization policy active with nonempty policy and bundle versions.',
     'setup.mac.3.title': 'Enable routing and login startup', 'setup.mac.3.desc': 'Choose Enable system proxy in the dashboard and unlock or confirm the current login Keychain if macOS asks. The installed root broker authenticates this installation owner and applies PAC through SystemConfiguration without separate networksetup authorization. When the dashboard reports enforcement ready, register the per-user LaunchAgent without sudo:',
@@ -843,7 +843,7 @@ var i18n = {
     'setup.eyebrow': 'Установка', 'setup.title': 'Инструкция по установке', 'setup.sub': 'Шаги установки и настройки WCF Client для каждой платформы.',
     'setup.tab.mac': 'macOS', 'setup.tab.win': 'Windows', 'setup.tab.linux': 'Linux', 'setup.tab.proxy': 'Настройка прокси',
     'setup.mac.1.title': 'Проверьте и установите пакет', 'setup.mac.1.desc': 'Скачайте пакет выше и полностью сверьте его SHA-256. Перед подтверждением установки production-пакет также должен пройти опубликованные проверки подписи Apple, Gatekeeper и нативной квалификации:',
-    'setup.mac.1.note': 'Установщик размещает защищённый универсальный клиент в /usr/local/bin/wcf-client. Он не регистрирует пользователя, не меняет Связку ключей или прокси и не создаёт LaunchAgent.',
+    'setup.mac.1.note': 'Установщик размещает команду в защищённом каталоге продукта WebCook и не изменяет /usr/local/bin. Он не регистрирует пользователя, не меняет Связку ключей или прокси и не создаёт LaunchAgent.',
     'setup.mac.2.title': 'Зарегистрируйтесь в локальном дашборде', 'setup.mac.2.desc': 'Запустите установленный клиент от вошедшего пользователя, никогда через sudo. Откройте http://127.0.0.1:8401, выберите «Подключиться к организации» и вставьте Tenant URL и App ID там; не помещайте App ID в команду или LaunchAgent.',
     'setup.mac.2.note': 'До включения маршрутизации дождитесь ожидаемых организации и роли, состояния «Политика организации активна» и непустых версий политики и пакета.',
     'setup.mac.3.title': 'Включите маршрутизацию и автозапуск', 'setup.mac.3.desc': 'Выберите «Включить системный прокси» в дашборде и подтвердите только ожидаемые изменения пользовательской Связки ключей и сети. Когда дашборд сообщит о готовности контроля, зарегистрируйте пользовательский LaunchAgent без sudo:',
