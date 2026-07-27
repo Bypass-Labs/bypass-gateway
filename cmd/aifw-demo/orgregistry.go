@@ -188,10 +188,6 @@ func initializeNewOrgLifecycle(rec *OrgRecord) error {
 	return nil
 }
 
-func (r *OrgRegistry) createPG(ctx context.Context, rec *OrgRecord, policyYAML []byte) error {
-	return r.createPGWithExec(ctx, r.db, rec, policyYAML)
-}
-
 func (r *OrgRegistry) createPGWithExec(ctx context.Context, exec sqlContextExecer, rec *OrgRecord, policyYAML []byte) error {
 	groupsJSON, err := json.Marshal(rec.Groups)
 	if err != nil {
