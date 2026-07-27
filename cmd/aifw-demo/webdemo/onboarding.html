@@ -802,10 +802,9 @@ const T = {
     's2r.step1':'Download a client or extension',
     's2r.download':'Download WCF Client (.msi)',
     's2r.downloadBtn':'Download',
-    's2r.checkAvailability':'Check availability',
-    's2r.unavailable':'Unavailable in current release',
-    's2r.macos.pkg':'Signed + notarized package only',
-    's2r.macos.check':'Check current release state',
+    's2r.viewDownloads':'View downloads',
+    's2r.macos.pkg':'Universal package for macOS 12, 13, 14, 15, or 26',
+    's2r.macos.details':'Open the Downloads page for package status and verification details',
     's2r.linux.pkg':'Recommended .deb / .rpm package',
     's2r.comingSoon':'Coming soon',
     's2r.choosePackage':'Recommended package',
@@ -1044,10 +1043,9 @@ const T = {
     's2r.step1':'Скачайте клиент или расширение',
     's2r.download':'Скачать WCF-клиент (.msi)',
     's2r.downloadBtn':'Скачать',
-    's2r.checkAvailability':'Проверить доступность',
-    's2r.unavailable':'Недоступно в текущем релизе',
-    's2r.macos.pkg':'Только подписанный и нотариально подтверждённый пакет',
-    's2r.macos.check':'Проверьте состояние текущего релиза',
+    's2r.viewDownloads':'Открыть загрузки',
+    's2r.macos.pkg':'Универсальный пакет для macOS 12, 13, 14, 15 или 26',
+    's2r.macos.details':'Откройте страницу загрузок, чтобы проверить статус пакета и сведения для верификации',
     's2r.linux.pkg':'Рекомендуемый пакет .deb / .rpm',
     's2r.comingSoon':'Скоро',
     's2r.choosePackage':'Рекомендуемый пакет',
@@ -2172,12 +2170,8 @@ function renderInstallReal() {
   const connColor = clientConnected ? '#1D9E75' : '#888';
   const macOSAvailable = state.downloadAvailability?.macos === 'available';
   const macOSHref = macOSAvailable ? '/downloads/wcf-client-macos' : '/get-started#downloads';
-  const macOSCTA = macOSAvailable
-    ? t('s2r.downloadBtn')
-    : state.downloadAvailability?.macos === 'unpublished'
-      ? t('s2r.unavailable')
-      : t('s2r.checkAvailability');
-  const macOSSubcopy = macOSAvailable ? t('s2r.macos.pkg') : t('s2r.macos.check');
+  const macOSCTA = macOSAvailable ? t('s2r.downloadBtn') : t('s2r.viewDownloads');
+  const macOSSubcopy = macOSAvailable ? t('s2r.macos.pkg') : t('s2r.macos.details');
 
   document.getElementById('obBody').innerHTML = `
     <p class="ob-eyebrow">${t('eyebrow', {n:installStepNum, total:steps().length})}</p>
@@ -2316,9 +2310,7 @@ async function loadDownloadAvailability() {
     const payload = await response.json();
     state.downloadAvailability.macos = Array.isArray(payload?.artifacts) && payload.artifacts.some(artifact =>
       artifact &&
-      artifact.filename === 'wcf-client-macos-universal.pkg' &&
-      artifact.signing_state === 'apple_notarized' &&
-      artifact.native_validation_state === 'production_e2e_upgrade_passed'
+      artifact.filename === 'wcf-client-macos-universal.pkg'
     ) ? 'available' : 'unpublished';
   } catch (_) {
     state.downloadAvailability.macos = 'unknown';
