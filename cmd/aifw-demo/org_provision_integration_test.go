@@ -58,13 +58,13 @@ func newPGOrgProvisionTestServer(t *testing.T, db *sql.DB) *demoServer {
 		t.Fatal(err)
 	}
 	return &demoServer{rt: &demoRuntime{
-		tStore:      tStore,
-		logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
-		orgRegistry: NewPGOrgRegistry(db),
-		accounts:    NewPGAccountStore(db),
+		tStore:       tStore,
+		logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		orgRegistry:  NewPGOrgRegistry(db),
+		accounts:     NewPGAccountStore(db),
 		nativeSignup: true,
-		orgSigner:   signer,
-		roleMgr:     &roleManager{},
+		orgSigner:    signer,
+		roleMgr:      &roleManager{},
 	}}
 }
 
