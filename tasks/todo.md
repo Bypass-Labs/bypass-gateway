@@ -1,3 +1,23 @@
+# GitHub issue #113 — onboarding slug collision
+
+Files: `tasks/todo.md`, `cmd/aifw-demo/orgapi.go`, `cmd/aifw-demo/org_provision_auth_test.go`, `cmd/aifw-demo/org_provision_integration_test.go`, `cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`
+
+- [v] Add a failing regression for two independent authenticated accounts submitting the same organization display name/base slug and prove the current late `/api/org/provision` collision path.
+- [v] Add a focused PostgreSQL-backed integration regression proving concurrent replica-style provisioning allocates distinct tenant IDs without relying on a process-local mutex.
+- [v] Implement bounded server-side tenant allocation plus same-identity idempotent recovery so a completed provision can be retried without creating or leaking another tenant.
+- [v] Preserve onboarding draft/retry behavior and add a production-like browser E2E that uses the real server flow for same-name onboarding, dashboard reachability, tenant isolation, and post-success retry after simulated client-side failure.
+- [v] Run focused Go unit/integration tests, relevant `cmd/aifw-demo` gates, and the focused Playwright/browser suites; record exact before/after commands and results.
+- [ ] Commit verified changes, push `agent/issue-113-onboarding-slug-collision`, and open a PR linked to `#113` without an auto-close keyword.
+
+Results:
+- Before fix: `go test ./cmd/aifw-demo -run 'TestOrgProvision(IsCreateOnly|AllocatesDistinctTenantIDsForSameDisplayName|AllocatesAroundExistingTenantWithoutRegistryRow)$'` failed with late `409` collisions on same-identity retry, same-display-name second-account provisioning, and a pre-existing runtime tenant without a registry row.
+- After fix: `go test ./cmd/aifw-demo -run 'TestOrgProvision(IsCreateOnly|AllocatesDistinctTenantIDsForSameDisplayName|AllocatesAroundExistingTenantWithoutRegistryRow)$'` passed.
+- After fix: `go test ./cmd/aifw-demo` passed.
+- After fix: `go test -v -tags=integration ./cmd/aifw-demo -run 'TestPGOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests$'` skipped in this environment because `TEST_DATABASE_URL` is unset; the PostgreSQL-backed regression is present and ready for CI or a provisioned local database.
+- After fix: `npm ci` passed.
+- After fix: `npm run test:unit` passed (`15 passed`, `153 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts` passed (`8 passed`), including the real-server same-name onboarding collision flow, tenant-isolation proof, and retry recovery after simulated client-side storage failure.
+
 # Handoff — demo policy data migrated to the 11 group-scoped firewall policies
 
 ## What changed (this branch, PR #20 → main)

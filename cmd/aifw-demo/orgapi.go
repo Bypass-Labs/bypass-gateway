@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -9,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -24,6 +26,10 @@ import (
 var validGUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 var validDeviceID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`)
 var validAppID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$`)
+
+const maxOrgProvisionTenantIDAttempts = 32
+
+var errOrgProvisionIdentityConflict = errors.New("authenticated user already has an organization")
 
 // handleAdminEnrollmentCredentials lets the authenticated organization
 // administrator recover the bootstrap credential needed by endpoint clients.
@@ -230,110 +236,221 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	s.provisionMu.Lock()
-	defer s.provisionMu.Unlock()
+	existing, existingErr := s.lookupProvisionedOrgForIdentity(r.Context(), identity)
+	switch {
+	case existingErr == nil && existing != nil:
+		if err := s.respondProvisionedOrg(w, r, identity, existing, "org_provision_recovered"); err != nil {
+			s.rt.logger.Error("org provision: recover existing org", "err", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to recover existing organization"})
+		}
+		return
+	case errors.Is(existingErr, errOrgProvisionIdentityConflict):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": existingErr.Error()})
+		return
+	case existingErr != nil:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization lookup unavailable"})
+		return
+	}
 
-	if _, lookupErr := s.rt.orgRegistry.LookupByTenant(r.Context(), slug); lookupErr == nil {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "tenant already exists"})
-		return
-	} else if !errors.Is(lookupErr, ErrOrgNotFound) {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization lookup unavailable"})
+	for attempt := 0; attempt < maxOrgProvisionTenantIDAttempts; attempt++ {
+		tenantID := orgProvisionTenantIDCandidate(slug, attempt)
+		if tenantID == "" {
+			break
+		}
+		if err := s.ensureProvisionTenantIDAvailable(r.Context(), tenantID); err != nil {
+			if errors.Is(err, ErrOrgAlreadyExists) {
+				continue
+			}
+			if errors.Is(err, tenant.ErrTenantNotFound) {
+				continue
+			}
+			s.rt.logger.Error("org provision: tenant lookup", "tenant", tenantID, "err", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to check tenant"})
+			return
+		}
+
+		rec := &OrgRecord{
+			TenantID:        tenantID,
+			AppID:           generateAppID(),
+			AdminEmail:      req.AdminEmail,
+			AdminAuthSource: identity.AuthSource,
+			SSOProvider:     req.SSOProvider,
+			EntraTenant:     req.EntraTenantID,
+			Groups:          req.Groups,
+			CreatedAt:       time.Now(),
+		}
+		if s.rt.roleMgr != nil {
+			roles := tenantRolesForEnforcementMode(req.EnforcementMode)
+			s.rt.roleMgr.mu.Lock()
+			prepared, prepErr := s.rt.roleMgr.prepareTenantRolesLocked(r.Context(), tenantID, roles)
+			s.rt.roleMgr.mu.Unlock()
+			if prepErr != nil {
+				s.rt.logger.Error("org provision: policy validate", "tenant", tenantID, "err", prepErr)
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to prepare tenant policy"})
+				return
+			}
+			rec.PolicyRoles = prepared.roles
+		}
+		if err := buildTenantFromOrgRecord(rec).Validate(); err != nil {
+			s.rt.logger.Error("org provision: tenant validate", "tenant", tenantID, "err", err)
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid tenant configuration"})
+			return
+		}
+		if err := s.rt.orgRegistry.CreateContext(r.Context(), rec); err != nil {
+			if errors.Is(err, ErrOrgAlreadyExists) {
+				existing, resolveErr := s.resolveProvisionConflict(r.Context(), identity, tenantID)
+				switch {
+				case resolveErr == nil && existing != nil:
+					if err := s.respondProvisionedOrg(w, r, identity, existing, "org_provision_recovered"); err != nil {
+						s.rt.logger.Error("org provision: recover conflicted org", "err", err)
+						writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to recover existing organization"})
+					}
+					return
+				case errors.Is(resolveErr, errOrgProvisionIdentityConflict):
+					writeJSON(w, http.StatusConflict, map[string]string{"error": resolveErr.Error()})
+					return
+				case resolveErr != nil:
+					s.rt.logger.Error("org provision: resolve conflict", "tenant", tenantID, "err", resolveErr)
+					writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization lookup unavailable"})
+					return
+				default:
+					continue
+				}
+			}
+			s.rt.logger.Error("org provision: registry create", "tenant", tenantID, "err", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to register org"})
+			return
+		}
+		if err := s.respondProvisionedOrg(w, r, identity, rec, "org_provisioned"); err != nil {
+			s.rt.logger.Error("org provision: finalize created org", "tenant", tenantID, "err", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create tenant"})
+			return
+		}
 		return
 	}
-	if _, lookupErr := s.rt.orgRegistry.LookupByEmail(r.Context(), identity.Email); lookupErr == nil {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "authenticated user already has an organization"})
-		return
-	} else if !errors.Is(lookupErr, ErrOrgNotFound) {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization lookup unavailable"})
-		return
+
+	writeJSON(w, http.StatusConflict, map[string]string{"error": "could not allocate a unique tenant id"})
+}
+
+func orgProvisionTenantIDCandidate(base string, attempt int) string {
+	if attempt < 0 || base == "" {
+		return ""
 	}
-	if _, err := s.rt.tStore.Get(r.Context(), slug); err == nil {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "tenant already exists"})
-		return
+	if attempt == 0 {
+		return base
+	}
+	suffix := "-" + strconv.Itoa(attempt+1)
+	limit := 63 - len(suffix)
+	if limit < 1 {
+		return ""
+	}
+	trimmed := base
+	if len(trimmed) > limit {
+		trimmed = strings.TrimRight(trimmed[:limit], "-")
+	}
+	if trimmed == "" {
+		return ""
+	}
+	return trimmed + suffix
+}
+
+func (s *demoServer) ensureProvisionTenantIDAvailable(ctx context.Context, tenantID string) error {
+	if _, lookupErr := s.rt.orgRegistry.LookupByTenant(ctx, tenantID); lookupErr == nil || errors.Is(lookupErr, ErrOrgDeletionPending) {
+		return ErrOrgAlreadyExists
+	} else if !errors.Is(lookupErr, ErrOrgNotFound) {
+		return lookupErr
+	}
+	if _, err := s.rt.tStore.Get(ctx, tenantID); err == nil {
+		return ErrOrgAlreadyExists
 	} else if !errors.Is(err, tenant.ErrTenantNotFound) {
-		s.rt.logger.Error("org provision: tenant lookup", "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to check tenant"})
-		return
+		return err
 	}
+	return nil
+}
 
-	// Construct and validate all state before reserving the create-only org row.
-	var preparedRoleState *compiledRoleState
-	rec := &OrgRecord{
-		TenantID:        slug,
-		AppID:           generateAppID(),
-		AdminEmail:      req.AdminEmail,
-		AdminAuthSource: identity.AuthSource,
-		SSOProvider:     req.SSOProvider,
-		EntraTenant:     req.EntraTenantID,
-		Groups:          req.Groups,
-		CreatedAt:       time.Now(),
+func (s *demoServer) lookupProvisionedOrgForIdentity(ctx context.Context, identity verifiedIdentity) (*OrgRecord, error) {
+	rec, lookupErr := s.rt.orgRegistry.LookupByEmail(ctx, identity.Email)
+	switch {
+	case lookupErr == nil && adminAuthSourceMatches(rec, identity.AuthSource):
+		return rec, nil
+	case lookupErr == nil:
+		return nil, errOrgProvisionIdentityConflict
+	case errors.Is(lookupErr, ErrOrgNotFound):
+		return nil, nil
+	default:
+		return nil, lookupErr
 	}
-	if s.rt.roleMgr != nil {
-		roles := tenantRolesForEnforcementMode(req.EnforcementMode)
-		s.rt.roleMgr.mu.Lock()
-		prepared, prepErr := s.rt.roleMgr.prepareTenantRolesLocked(r.Context(), slug, roles)
-		s.rt.roleMgr.mu.Unlock()
-		if prepErr != nil {
-			s.rt.logger.Error("org provision: policy validate", "err", prepErr)
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to prepare tenant policy"})
-			return
-		}
-		rec.PolicyRoles = prepared.roles
-		preparedRoleState = prepared
+}
+
+func (s *demoServer) resolveProvisionConflict(ctx context.Context, identity verifiedIdentity, tenantID string) (*OrgRecord, error) {
+	existing, existingErr := s.lookupProvisionedOrgForIdentity(ctx, identity)
+	switch {
+	case existingErr == nil && existing != nil:
+		return existing, nil
+	case existingErr != nil:
+		return nil, existingErr
 	}
-	t := buildTenantFromOrgRecord(rec)
-	if err := t.Validate(); err != nil {
-		s.rt.logger.Error("org provision: tenant validate", "err", err)
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid tenant configuration"})
-		return
+	if _, lookupErr := s.rt.orgRegistry.LookupByTenant(ctx, tenantID); lookupErr == nil || errors.Is(lookupErr, ErrOrgDeletionPending) {
+		return nil, nil
+	} else if !errors.Is(lookupErr, ErrOrgNotFound) {
+		return nil, lookupErr
 	}
-	adminToken, err := s.rt.orgSigner.SignForAuthSource(identity.Email, slug, []string{"admin"}, identity.AuthSource)
+	return nil, nil
+}
+
+func (s *demoServer) publishProvisionedOrgRuntime(ctx context.Context, rec *OrgRecord) error {
+	if rec == nil {
+		return errors.New("organization record is required")
+	}
+	runtimeTenant := buildTenantFromOrgRecord(rec)
+	existing, created, err := s.rt.tStore.InsertIfAbsent(runtimeTenant)
 	if err != nil {
-		s.rt.logger.Error("org provision: token sign", "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create admin session"})
-		return
+		return err
 	}
-	if err := s.rt.orgRegistry.CreateContext(r.Context(), rec); err != nil {
-		if errors.Is(err, ErrOrgAlreadyExists) {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "tenant already exists"})
-			return
+	if !created {
+		if !reflect.DeepEqual(existing, runtimeTenant) {
+			return fmt.Errorf("%w: runtime tenant %q differs from durable organization", tenant.ErrDuplicateTenant, rec.TenantID)
 		}
-		s.rt.logger.Error("org provision: registry create", "err", err)
-		writeJSON(w, 500, map[string]string{"error": "failed to register org"})
-		return
 	}
-	// The registry reservation happens first, so a concurrent duplicate can
-	// never reach this Upsert and replace an existing tenant.
-	if err := s.rt.tStore.Upsert(t); err != nil {
-		s.rt.logger.Error("org provision: tenant insert", "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create tenant"})
-		return
+	if s.rt.roleMgr == nil || len(rec.PolicyRoles) == 0 {
+		return nil
 	}
+	s.rt.roleMgr.mu.Lock()
+	defer s.rt.roleMgr.mu.Unlock()
+	if s.rt.roleMgr.cat != nil {
+		return s.rt.roleMgr.hydrateTenantRolesLocked(ctx, rec.TenantID, rec.PolicyRoles)
+	}
+	prepared, err := s.rt.roleMgr.prepareTenantRolesLocked(ctx, rec.TenantID, rec.PolicyRoles)
+	if err != nil {
+		return err
+	}
+	s.rt.roleMgr.publishTenantRoleStateLocked(rec.TenantID, prepared)
+	return nil
+}
 
-	// The org insert above persisted the initial roles atomically with the org.
-	// Publish the same validated snapshot for immediate client policy sync.
-	if s.rt.roleMgr != nil {
-		s.rt.roleMgr.mu.Lock()
-		s.rt.roleMgr.publishTenantRoleStateLocked(slug, preparedRoleState)
-		s.rt.roleMgr.mu.Unlock()
+func (s *demoServer) respondProvisionedOrg(w http.ResponseWriter, r *http.Request, identity verifiedIdentity, rec *OrgRecord, event string) error {
+	if err := s.publishProvisionedOrgRuntime(r.Context(), rec); err != nil {
+		return err
 	}
-
-	s.rt.logger.Info("org_provisioned",
-		"tenant", slug,
+	adminToken, err := s.rt.orgSigner.SignForAuthSource(identity.Email, rec.TenantID, []string{"admin"}, identity.AuthSource)
+	if err != nil {
+		return err
+	}
+	s.rt.logger.Info(event,
+		"tenant", rec.TenantID,
 		"admin_auth_source", identity.AuthSource,
-		"sso", req.SSOProvider,
-		"enforcement", req.EnforcementMode,
-		"groups", len(req.Groups),
-		"admin", req.AdminEmail)
-
-	writeJSON(w, 200, map[string]any{
+		"sso", rec.SSOProvider,
+		"groups", len(rec.Groups),
+		"admin", rec.AdminEmail)
+	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":         true,
 		"app_id":     rec.AppID,
-		"tenant_id":  slug,
+		"tenant_id":  rec.TenantID,
 		"tenant_url": tenantURL(r),
 		"token":      adminToken,
 		"email":      identity.Email,
 	})
+	return nil
 }
 
 func validateOrgGroups(groups []OrgGroup) error {
