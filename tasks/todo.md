@@ -129,7 +129,13 @@ Files: `tasks/todo.md`, `cmd/aifw-demo/org_provision_integration_test.go`
 - [v] Confirm the current PostgreSQL-backed regression root cause: GitHub Actions run `30295007251` failed on July 27, 2026 in `TestPGOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests` with `org_provision_integration_test.go:67: ERROR: cannot truncate a table referenced in a foreign key constraint (SQLSTATE 0A000)` after migration `0033_tenant_policy_lifecycle.sql` introduced `org_registry` FK children.
 - [v] Replace the parent-only reset in `org_provision_integration_test.go` with the smallest bounded cleanup that includes the full `org_registry`/`individual_profiles` FK closure without using `CASCADE` or changing product code.
 - [v] Run focused Go checks plus the exact `TestPGOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests` integration case against local PostgreSQL using the CI-style localhost test DSN.
-- [ ] Commit the verified fix on `agent/issue-113-pg-cleanup`, push it, and open a focused PR against `main` linked to `#113` with exact failure and verification evidence.
+- [v] Commit the verified fix on `agent/issue-113-pg-cleanup`, push it, and open a focused PR against `main` linked to `#113` with exact failure and verification evidence.
+
+Results:
+- Fix commit: `4bab12f` (`test: fix pg org provision cleanup`)
+- PR: `https://github.com/webcook-ai/walter/pull/119`
+- Local focused Go check: `go test ./cmd/aifw-demo -run '^TestOrgProvision' -count=1` passed.
+- Local exact integration check: `env AIFW_DEV=1 TEST_DATABASE_URL='postgres://aifw:aifw-ci-only@127.0.0.1:5432/aifw_ci?sslmode=disable' go test -v -tags=integration ./cmd/aifw-demo -run '^TestPGOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests$' -count=1` passed.
 
 ## GitHub issue #36 — live-demo language switch (in progress)
 
