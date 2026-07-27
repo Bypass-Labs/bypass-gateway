@@ -978,6 +978,7 @@ var releaseMessages = {
     linuxRecommendedPackage: function(arch, distro, extension) { return 'Detected ' + arch + '. Recommended ' + extension + ' package for ' + distro + '.'; },
     linuxFallbackPackage: function(arch, extension) { return 'Detected ' + arch + '. Package family not identified; defaulting to ' + extension + '. Open Other Linux downloads if you need RPM or another architecture.'; },
     linuxDefaultPackage: function(arch, extension) { return 'Linux was not detected in this browser. Defaulting to ' + arch + ' ' + extension + '. Open Other Linux downloads if you need a different package family or architecture.'; },
+    linuxDetectedArchUnavailable: function(arch) { return 'Detected ' + arch + '. No compatible artifact is published for this architecture in this release. Open Other Linux downloads for advanced choices.'; },
     linuxRawFallback: function(arch) { return 'No native package is published for ' + arch + ' in this release. Falling back to the standalone binary.'; },
     linuxUnavailable: 'Linux release metadata is still unavailable. Retry after the published metadata loads.'
   },
@@ -1020,6 +1021,7 @@ var releaseMessages = {
     linuxRecommendedPackage: function(arch, distro, extension) { return 'Обнаружено ' + arch + '. Рекомендуем пакет ' + extension + ' для ' + distro + '.'; },
     linuxFallbackPackage: function(arch, extension) { return 'Обнаружено ' + arch + '. Семейство пакета определить не удалось, поэтому выбран ' + extension + '. Откройте раздел «Другие загрузки Linux», если вам нужен RPM или другая архитектура.'; },
     linuxDefaultPackage: function(arch, extension) { return 'Linux в этом браузере не обнаружен. По умолчанию выбран ' + arch + ' ' + extension + '. Откройте раздел «Другие загрузки Linux», если вам нужен другой формат пакета или архитектура.'; },
+    linuxDetectedArchUnavailable: function(arch) { return 'Обнаружено ' + arch + '. Для этой архитектуры в данном релизе не опубликован совместимый файл. Откройте раздел «Другие загрузки Linux» для расширенных вариантов.'; },
     linuxRawFallback: function(arch) { return 'Для ' + arch + ' в этом релизе нет нативного пакета. Используется резервный отдельный бинарник.'; },
     linuxUnavailable: 'Метаданные релиза Linux пока недоступны. Повторите после загрузки опубликованных метаданных.'
   }
@@ -1206,6 +1208,7 @@ async function detectLinuxRecommendationContext() {
   return {
     detectedLinux: detectedLinux,
     arch: arch,
+    archDetected: archDetected,
     distroFamily: parseLinuxFamily(userAgent)
   };
 }
@@ -1217,14 +1220,6 @@ function selectLinuxArtifact(artifacts, arch, family) {
     : [base + '.deb', base + '.rpm', base];
   for (var i = 0; i < preferred.length; i += 1) {
     if (artifacts.has(preferred[i])) return preferred[i];
-  }
-  var alternateArch = arch === 'amd64' ? 'arm64' : 'amd64';
-  var alternateBase = 'wcf-client-linux-' + alternateArch;
-  var alternate = family === 'rpm'
-    ? [alternateBase + '.rpm', alternateBase + '.deb', alternateBase]
-    : [alternateBase + '.deb', alternateBase + '.rpm', alternateBase];
-  for (var j = 0; j < alternate.length; j += 1) {
-    if (artifacts.has(alternate[j])) return alternate[j];
   }
   return '';
 }
@@ -1238,8 +1233,14 @@ async function applyLinuxRecommendation(artifacts, copy, lang) {
   link.setAttribute('aria-disabled', 'true');
   summary.textContent = copy.linuxUnavailable;
   var context = await detectLinuxRecommendationContext();
+  link.setAttribute('href', '/downloads/wcf-client-linux-' + context.arch + '.deb');
   var filename = selectLinuxArtifact(artifacts, context.arch, context.distroFamily || 'deb');
-  if (!filename) return;
+  if (!filename) {
+    if (context.detectedLinux && context.archDetected) {
+      summary.textContent = copy.linuxDetectedArchUnavailable(linuxArchLabel(lang, context.arch));
+    }
+    return;
+  }
   var artifact = artifacts.get(filename);
   if (!artifact) return;
   var extension = filename.endsWith('.rpm') ? '.rpm' : filename.endsWith('.deb') ? '.deb' : 'raw';
