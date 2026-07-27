@@ -1,3 +1,26 @@
+## Task: GitHub issue #121 — restore customer onboarding after public signup
+
+Files: `tasks/todo.md`, `cmd/aifw-demo/server.go`, `cmd/aifw-demo/native_accounts_test.go`, `cmd/aifw-demo/org_provision_auth_test.go`, `cmd/aifw-demo/org_provision_integration_test.go`, `cmd/aifw-demo/webdemo/login.html`, `cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/test/auth-flow.spec.ts`, `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`
+
+- [v] Reproduce the regression on the current `395e58f6` base with focused Go/browser tests: public native signup provisions a tenant immediately and skips localized onboarding.
+- [v] Change native public signup to persist only the account/session, return `needs_onboarding=true`, and preserve localized `/onboarding` or `/join` entry without changing existing login semantics.
+- [v] Keep onboarding completion as the only tenant-creation path and prove retry/reload, same-name distinct allocation, admin grant, no duplicate tenant, no orphaned rollback state, and 403 tenant isolation.
+- [v] Run the exact focused Go, PostgreSQL integration, Playwright, vitest, and `staticcheck` commands; record results here.
+- [ ] Commit the verified fix, push `agent/issue-121-restore-onboarding`, and open a PR against `main` linked to `#121`.
+
+Results:
+- Before fix: `go test ./cmd/aifw-demo -run 'Test(AuthRegister|AuthLogin|NativeSignup|NativeLogin)'` failed because public native signup still returned `needs_onboarding=false`, provisioned a tenant immediately, and skipped the onboarding boundary.
+- Before fix: `npx playwright test cmd/aifw-demo/webdemo/test/auth-flow.spec.ts --grep 'native \(non-Firebase\) signup'` failed because signup stayed on `/login` instead of entering localized onboarding.
+- Before fix: `npx playwright test cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts --grep 'real server signup collision recovery'` failed because the real server flow still assumed direct dashboard provisioning at signup time.
+- After fix: `go test ./cmd/aifw-demo -run 'Test(AuthRegister|AuthLogin|NativeSignup|NativeLogin)'` passed.
+- After fix: `go test ./cmd/aifw-demo` passed.
+- After fix: `go test -tags=integration ./cmd/aifw-demo -run 'TestPG(AuthRegisterThenOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests|OrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests)$'` passed.
+- After fix: `npm run test:unit` passed (`15 passed`, `153 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/auth-flow.spec.ts --grep 'native \(non-Firebase\) signup'` passed (`11 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/auth-flow.spec.ts --grep 'invitation authentication handoff'` passed (`1 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts --grep 'real server signup collision recovery'` passed (`2 passed`).
+- After fix: `go run honnef.co/go/tools/cmd/staticcheck@latest ./cmd/aifw-demo/...` passed.
+
 ## Task: GitHub issue #118 — signup must allocate a tenant atomically
 
 Files: `tasks/todo.md`, `cmd/aifw-demo/server.go`, `cmd/aifw-demo/accounts.go`, `cmd/aifw-demo/orgregistry.go`, `cmd/aifw-demo/wiring.go`, `cmd/aifw-demo/native_accounts_test.go`, `cmd/aifw-demo/org_provision_integration_test.go`, `cmd/aifw-demo/webdemo/login.html`, `cmd/aifw-demo/webdemo/test/auth-flow.spec.ts`, `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`, `cmd/aifw-demo/webdemo/test/activity-linux-installed-real.spec.ts`, `cmd/aifw-demo/webdemo/test/activity-extension-real.spec.ts`
