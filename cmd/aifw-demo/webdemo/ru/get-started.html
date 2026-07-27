@@ -85,9 +85,9 @@
         <div class="card">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5.5" width="12" height="9" rx="1.5"/><path d="M4 18.5h16"/><path class="acc" d="M10.5 18.5h3"/></svg>
           <h3>macOS</h3>
-          <p>Универсальный клиент для Intel и Apple silicon. Новые релизы устанавливаются защищённым пакетом; регистрация, маршрутизация и LaunchAgent остаются пользовательскими.</p>
+          <p>Публичная загрузка macOS доступна только когда неизменяемый релиз публикует подписанный и нотариально подтверждённый универсальный пакет для Intel и Apple silicon. Регистрация, маршрутизация и LaunchAgent остаются пользовательскими.</p>
           <a class="btn btn-primary" style="margin-top:16px" href="/get-started?lang=ru#downloads">Проверить и скачать для macOS</a>
-          <p class="note" style="margin-top:14px">macOS 12, 13, 14, 15 или 26 · Intel или Apple silicon. Старые релизы схемы v2/v3 могут предлагать только резервный оценочный бинарник.</p>
+          <p class="note" style="margin-top:14px">macOS 12, 13, 14, 15 или 26 · Intel или Apple silicon. Если страница проверки загрузки помечает macOS как недоступный, этот релиз не опубликовал подписанный и нотариально подтверждённый пакет.</p>
         </div>
         <div class="card">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path class="acc" d="m14.6 14.6 4.9 4.9"/></svg>
@@ -178,12 +178,9 @@ sudo /usr/sbin/installer -pkg ./wcf-client-macos-universal.pkg -target /</pre>
           </li>
           <li>
             <div>
-              <h3>Учитывайте старый резервный бинарник</h3>
-              <p>Если проверенные метаданные называют <span class="mono">wcf-client-macos-universal</span> вместо <span class="mono">.pkg</span>, это старый вариант только для оценки. Сверьте его SHA-256 и запустите напрямую, но не считайте такой файл установленным или production-квалифицированным клиентом.</p>
-              <pre class="code">shasum -a 256 wcf-client-macos-universal
-chmod +x wcf-client-macos-universal
-./wcf-client-macos-universal</pre>
-              <p class="note">Старый файл может быть без подписи и нотариального подтверждения. Не обходите отказ Gatekeeper и не развёртывайте его во всей организации.</p>
+              <h3>Если macOS недоступен</h3>
+              <p>Публичная кнопка загрузки macOS остаётся отключённой, пока релиз не публикует <span class="mono">wcf-client-macos-universal.pkg</span> с подписью Apple, нотариальным подтверждением и production-квалификацией нативного сценария.</p>
+              <p class="note">Публикация зависит от <span class="mono">MACOS_RELEASE_ENABLED=true</span> и защищённого контура подписи Apple, нотариального подтверждения, stapling и квалификации. Исторические оценочные raw-бинарники не выдаются через публичную загрузку macOS.</p>
             </div>
           </li>
         </ol>

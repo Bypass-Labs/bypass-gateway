@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page, type Route } from '@playwright/test';
 import { join } from 'node:path';
 
 const getStartedPath = join(process.cwd(), 'cmd/aifw-demo/webdemo/get-started.html');
@@ -87,6 +87,42 @@ function stablePublishedMetadataWithoutMacOS() {
   return metadata;
 }
 
+async function mockLinuxClient(
+  page: Page,
+  {
+    userAgent,
+    platform,
+    architecture,
+    bitness,
+  }: {
+    userAgent: string;
+    platform: string;
+    architecture: string;
+    bitness: string;
+  },
+) {
+  await page.addInitScript(value => {
+    Object.defineProperty(navigator, 'platform', {
+      configurable: true,
+      get: () => value.platform,
+    });
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      get: () => value.userAgent,
+    });
+    Object.defineProperty(navigator, 'userAgentData', {
+      configurable: true,
+      get: () => ({
+        platform: 'Linux',
+        getHighEntropyValues: async () => ({
+          architecture: value.architecture,
+          bitness: value.bitness,
+        }),
+      }),
+    });
+  }, { userAgent, platform, architecture, bitness });
+}
+
 async function serveDownloadPage(page: Page, metadata: unknown = publishedMetadata()) {
   await page.route(/\/get-started(?:\?.*)?$/, route => route.fulfill({
     status: 200,
@@ -110,7 +146,7 @@ async function closeAuxiliaryPages(context: BrowserContext, primary: Page) {
 }
 
 test.describe('download-to-organization handoff', () => {
-  test('a complete schema-v3 manifest binds the legacy macOS fallback and every platform download', async ({ page }) => {
+  test('a schema-v3 release keeps stable downloads bound while an unsigned macOS fallback stays disabled', async ({ page }) => {
     await serveDownloadPage(page);
 
     await page.goto('/get-started');
@@ -119,7 +155,17 @@ test.describe('download-to-organization handoff', () => {
     await expect.poll(() => links.evaluateAll(elements => elements.map(element => ({
       bound: element.getAttribute('data-release-bound'),
       disabled: element.getAttribute('aria-disabled'),
-    })))).toEqual(Array.from({ length: 9 }, () => ({ bound: 'true', disabled: null })));
+    })))).toEqual([
+      { bound: 'true', disabled: null },
+      { bound: null, disabled: 'true' },
+      { bound: 'true', disabled: null },
+      { bound: 'true', disabled: null },
+      { bound: 'true', disabled: null },
+      { bound: 'true', disabled: null },
+      { bound: 'true', disabled: null },
+      { bound: 'true', disabled: null },
+      { bound: 'true', disabled: null },
+    ]);
     await expect(page.getByRole('link', { name: 'Download AMD64 .deb' })).toHaveAttribute(
       'href',
       '/downloads/wcf-client-linux-amd64.deb?version=1.2.3',
@@ -127,8 +173,10 @@ test.describe('download-to-organization handoff', () => {
     const macOSLink = page.getByRole('link', { name: 'Download for macOS' });
     await expect(macOSLink).toHaveAttribute('data-download-artifact', 'wcf-client-macos-universal.pkg');
     await expect(macOSLink).toHaveAttribute('data-download-artifact-fallback', 'wcf-client-macos-universal');
-    await expect(macOSLink).toHaveAttribute('data-release-bound', 'true');
-    await expect(macOSLink).toHaveAttribute('href', '/downloads/wcf-client-macos?version=1.2.3');
+    await expect(macOSLink).toHaveAttribute('aria-disabled', 'true');
+    await expect(macOSLink).not.toHaveAttribute('data-release-bound', 'true');
+    await expect(macOSLink).toHaveAttribute('href', '/downloads/wcf-client-macos');
+    await expect(page.locator('[data-platform-state="macos"]')).toContainText('signed and notarized macOS package');
     const macOSMetadata = page.locator('[data-release-artifact="wcf-client-macos-universal.pkg"]');
     await expect(macOSMetadata.locator('[data-release-filename]')).toHaveText('wcf-client-macos-universal');
     await expect(macOSMetadata.locator('[data-release-checksum]')).toHaveText('a'.repeat(64));
@@ -160,7 +208,8 @@ test.describe('download-to-organization handoff', () => {
     await expect(macOSPanel).toContainText('shasum -a 256 wcf-client-macos-universal.pkg');
     await expect(macOSPanel).toContainText('/Library/Application Support/WebCook/WCF Client/bin/wcf-client');
     await expect(macOSPanel).toContainText('Join Organization');
-    await expect(macOSPanel).toContainText('Legacy raw-binary fallback');
+    await expect(macOSPanel).toContainText('If macOS is unavailable');
+    await expect(macOSPanel).toContainText('MACOS_RELEASE_ENABLED=true');
     await expect(macOSPanel).not.toContainText('--app-id');
     await expect(macOSPanel).not.toContainText('curl -fsSL');
 
@@ -170,7 +219,8 @@ test.describe('download-to-organization handoff', () => {
     );
     await expect(macOSPanel).toContainText('Проверьте и установите пакет');
     await expect(macOSPanel).toContainText('Подключиться к организации');
-    await expect(macOSPanel).toContainText('Старый резервный бинарник');
+    await expect(macOSPanel).toContainText('Если macOS недоступна');
+    await expect(macOSPanel).toContainText('MACOS_RELEASE_ENABLED=true');
     await expect(macOSPanel).not.toContainText('--app-id');
   });
 
@@ -184,28 +234,77 @@ test.describe('download-to-organization handoff', () => {
     await expect(macOSLink).toHaveAttribute('aria-disabled', 'true');
     await expect(macOSLink).not.toHaveAttribute('data-release-bound', 'true');
     await expect(macOSLink).toHaveAttribute('href', '/downloads/wcf-client-macos');
+    await expect(page.locator('[data-platform-state="macos"]')).toContainText('Unavailable in this release');
+    await expect(page.locator('[data-platform-state="macos"]')).toContainText('signed and notarized macOS package');
     const macOSMetadata = page.locator('[data-release-artifact="wcf-client-macos-universal.pkg"]');
     await expect(macOSMetadata.locator('[data-release-version]')).toHaveText('Not published in this release');
     await expect(page.getByRole('link', { name: 'Download for Windows' })).toHaveAttribute(
       'data-release-bound',
       'true',
     );
+    await page.locator('[data-linux-other-toggle]').click();
     await expect(page.getByRole('link', { name: 'Download AMD64 .deb' })).toHaveAttribute(
       'data-release-bound',
       'true',
     );
   });
 
-  test('the exact schema-v2 legacy release binds five published artifacts and leaves packages disabled', async ({ page }) => {
+  test('the Linux card recommends the detected package and keeps alternate immutable downloads behind a disclosure', async ({ page }) => {
+    await mockLinuxClient(page, {
+      userAgent: 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
+      platform: 'Linux x86_64',
+      architecture: 'x86',
+      bitness: '64',
+    });
+    await serveDownloadPage(page, stablePublishedMetadataWithoutMacOS());
+
+    await page.goto('/get-started');
+    const recommended = page.locator('[data-linux-recommended-download]');
+    await expect(recommended).toHaveAttribute('data-release-bound', 'true');
+    await expect(recommended).toHaveAttribute('href', '/downloads/wcf-client-linux-amd64.deb?version=1.2.3');
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('AMD64');
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('Debian / Ubuntu');
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('.deb');
+    await expect(page.locator('[data-linux-other-downloads]')).not.toHaveAttribute('open', '');
+    await page.locator('[data-linux-other-toggle]').click();
+    await expect(page.locator('[data-linux-other-downloads]')).toHaveAttribute('open', '');
+    await expect(page.getByRole('link', { name: 'Download AMD64 .rpm' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Download AMD64 standalone binary' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Download ARM64 .deb' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Download ARM64 .rpm' })).toBeVisible();
+    await expect(page.locator('[data-i18n="dl.linux.desc"]')).toContainText('architecture-specific, not universal');
+  });
+
+  test('Linux recommendation switches to ARM64 rpm when the client looks like Fedora on aarch64', async ({ page }) => {
+    await mockLinuxClient(page, {
+      userAgent: 'Mozilla/5.0 (X11; Fedora; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
+      platform: 'Linux arm64',
+      architecture: 'arm',
+      bitness: '64',
+    });
+    await serveDownloadPage(page, stablePublishedMetadataWithoutMacOS());
+
+    await page.goto('/get-started');
+    await expect(page.locator('[data-linux-recommended-download]')).toHaveAttribute(
+      'href',
+      '/downloads/wcf-client-linux-arm64.rpm?version=1.2.3',
+    );
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('ARM64');
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('Fedora / RHEL');
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('.rpm');
+  });
+
+  test('the exact schema-v2 legacy release keeps macOS disabled and leaves unpublished packages unavailable', async ({ page }) => {
     await serveDownloadPage(page, legacyPublishedMetadata());
 
     await page.goto('/get-started');
     await expect(page.locator('#releaseMetadataStatus')).not.toHaveClass(/error/);
     await expect(page.locator('#releaseMetadataStatus')).toBeHidden();
-    await expect(page.locator('[data-download-artifact][data-release-bound="true"]')).toHaveCount(5);
+    await expect(page.locator('[data-download-artifact][data-release-bound="true"]')).toHaveCount(4);
     await expect.poll(() => page.locator('[data-download-artifact][aria-disabled="true"]')
       .evaluateAll(elements => elements.map(element => element.getAttribute('data-download-artifact')).sort()))
       .toEqual([
+        'wcf-client-macos-universal.pkg',
         'wcf-client-linux-amd64.deb',
         'wcf-client-linux-amd64.rpm',
         'wcf-client-linux-arm64.deb',
@@ -223,6 +322,7 @@ test.describe('download-to-organization handoff', () => {
     await expect(checksums).toBeHidden();
     await expect(checksums).toHaveAttribute('href', '/downloads/checksums.txt?version=1.2.3');
     await expect(checksums).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('[data-platform-state="macos"]')).toContainText('signed and notarized macOS package');
   });
 
   test('release provenance stays machine-readable while human setup guidance remains focused', async ({ page }) => {
@@ -463,5 +563,127 @@ test.describe('download-to-organization handoff', () => {
     expect(headRequests).toBe(1);
     await expect.poll(() => artifactRequests).toBe(1);
     await closeAuxiliaryPages(context, page);
+  });
+
+  test('every enabled download CTA stays bound to an accepted immutable artifact response', async ({ page, context }) => {
+    await mockLinuxClient(page, {
+      userAgent: 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
+      platform: 'Linux x86_64',
+      architecture: 'x86',
+      bitness: '64',
+    });
+    await serveDownloadPage(page, packagedMacOSPublishedMetadata());
+
+    const routeToArtifact = new Map<string, string>([
+      ['/downloads/wcf-client.msi?version=1.2.3', '/artifacts/wcf-client-windows-amd64.msi'],
+      ['/downloads/wcf-client-macos?version=1.2.3', '/artifacts/wcf-client-macos-universal.pkg'],
+      ['/downloads/wcf-sensor-chrome.zip?version=1.2.3', '/artifacts/wcf-sensor-chrome.zip'],
+      ['/downloads/wcf-client-linux-amd64.deb?version=1.2.3', '/artifacts/wcf-client-linux-amd64.deb'],
+      ['/downloads/wcf-client-linux-amd64.rpm?version=1.2.3', '/artifacts/wcf-client-linux-amd64.rpm'],
+      ['/downloads/wcf-client-linux-amd64?version=1.2.3', '/artifacts/wcf-client-linux-amd64'],
+      ['/downloads/wcf-client-linux-arm64.deb?version=1.2.3', '/artifacts/wcf-client-linux-arm64.deb'],
+      ['/downloads/wcf-client-linux-arm64.rpm?version=1.2.3', '/artifacts/wcf-client-linux-arm64.rpm'],
+      ['/downloads/wcf-client-linux-arm64?version=1.2.3', '/artifacts/wcf-client-linux-arm64'],
+    ]);
+    const headRequests = new Map<string, number>();
+    const getRequests = new Map<string, number>();
+    await context.route('**/downloads/**', async route => {
+      const request = route.request();
+      const key = new URL(request.url()).pathname + new URL(request.url()).search;
+      const artifact = routeToArtifact.get(key);
+      if (!artifact) throw new Error(`unexpected download route: ${key}`);
+      if (request.method() === 'HEAD') {
+        headRequests.set(key, (headRequests.get(key) || 0) + 1);
+        return route.fulfill({ status: 302, headers: { Location: artifact } });
+      }
+      getRequests.set(key, (getRequests.get(key) || 0) + 1);
+      return route.fulfill({ status: 302, headers: { Location: artifact } });
+    });
+    await context.route('**/artifacts/**', route => route.fulfill({
+      status: 204,
+      contentType: 'application/octet-stream',
+      body: '',
+    }));
+
+    const ctas: Array<{
+      expectedRoute: string;
+      locate: () => Locator;
+      prepare?: () => Promise<void>;
+    }> = [
+      {
+        expectedRoute: '/downloads/wcf-client.msi?version=1.2.3',
+        locate: () => page.getByRole('link', { name: 'Download for Windows' }),
+      },
+      {
+        expectedRoute: '/downloads/wcf-client-macos?version=1.2.3',
+        locate: () => page.getByRole('link', { name: 'Download for macOS' }),
+      },
+      {
+        expectedRoute: '/downloads/wcf-sensor-chrome.zip?version=1.2.3',
+        locate: () => page.getByRole('link', { name: 'Download for Chrome / Edge' }),
+      },
+      {
+        expectedRoute: '/downloads/wcf-client-linux-amd64.deb?version=1.2.3',
+        locate: () => page.locator('[data-linux-recommended-download]'),
+      },
+      {
+        expectedRoute: '/downloads/wcf-client-linux-amd64.deb?version=1.2.3',
+        prepare: async () => {
+          await page.locator('[data-linux-other-toggle]').click();
+        },
+        locate: () => page.getByRole('link', { name: 'Download AMD64 .deb' }),
+      },
+      {
+        expectedRoute: '/downloads/wcf-client-linux-amd64.rpm?version=1.2.3',
+        prepare: async () => {
+          await page.locator('[data-linux-other-toggle]').click();
+        },
+        locate: () => page.getByRole('link', { name: 'Download AMD64 .rpm' }),
+      },
+      {
+        expectedRoute: '/downloads/wcf-client-linux-amd64?version=1.2.3',
+        prepare: async () => {
+          await page.locator('[data-linux-other-toggle]').click();
+        },
+        locate: () => page.getByRole('link', { name: 'Download AMD64 standalone binary' }),
+      },
+      {
+        expectedRoute: '/downloads/wcf-client-linux-arm64.deb?version=1.2.3',
+        prepare: async () => {
+          await page.locator('[data-linux-other-toggle]').click();
+        },
+        locate: () => page.getByRole('link', { name: 'Download ARM64 .deb' }),
+      },
+      {
+        expectedRoute: '/downloads/wcf-client-linux-arm64.rpm?version=1.2.3',
+        prepare: async () => {
+          await page.locator('[data-linux-other-toggle]').click();
+        },
+        locate: () => page.getByRole('link', { name: 'Download ARM64 .rpm' }),
+      },
+      {
+        expectedRoute: '/downloads/wcf-client-linux-arm64?version=1.2.3',
+        prepare: async () => {
+          await page.locator('[data-linux-other-toggle]').click();
+        },
+        locate: () => page.getByRole('link', { name: 'Download ARM64 standalone binary' }),
+      },
+    ];
+
+    for (const cta of ctas) {
+      await page.goto('/get-started');
+      if (cta.prepare) await cta.prepare();
+      const link = cta.locate();
+      await expect(link).toHaveAttribute('data-release-bound', 'true');
+      await expect(link).toHaveAttribute('href', cta.expectedRoute);
+      const previousHeads = headRequests.get(cta.expectedRoute) || 0;
+      const previousGets = getRequests.get(cta.expectedRoute) || 0;
+      await link.click();
+      await expect(page).toHaveURL(/\/join\?source=download$/);
+      await expect(page.getByRole('heading', { name: 'Join an organization' })).toBeVisible();
+      await expect.poll(() => headRequests.get(cta.expectedRoute) || 0).toBe(previousHeads + 1);
+      await expect.poll(() => getRequests.get(cta.expectedRoute) || 0).toBe(previousGets + 1);
+      await closeAuxiliaryPages(context, page);
+    }
   });
 });
