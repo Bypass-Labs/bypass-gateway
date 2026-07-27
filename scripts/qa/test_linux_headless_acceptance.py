@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import pathlib
 import re
+import subprocess
+import tempfile
+import textwrap
 import unittest
 
 
@@ -15,6 +18,11 @@ class LinuxHeadlessAcceptanceHarnessTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.source = HARNESS.read_text(encoding="utf-8")
+
+    def source_block(self, start: str, end: str) -> str:
+        block_start = self.source.index(start)
+        block_end = self.source.index(end, block_start)
+        return self.source[block_start:block_end]
 
     def test_usage_requires_exact_package_gateway_and_evidence_inputs(self) -> None:
         for fragment in (
@@ -129,14 +137,143 @@ class LinuxHeadlessAcceptanceHarnessTests(unittest.TestCase):
         for fragment in (
             '"$installed_client" --uninstall-cleanup',
             'sudo -n apt-get remove -y wcf-client',
-            'restore_hosts_exact || cleanup_failure=1',
-            'assert_clean_state || cleanup_failure=1',
+            'restore_hosts_exact || {',
+            'assert_clean_state || {',
             '[[ ! -e /usr/local/share/ca-certificates/webcook-firewall.crt ]] || return 1',
+            'linux-headless-acceptance: cleanup failed: fixture was not proven clean',
             'ensure_port_free 443 || return 1',
             'result.json',
         ):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, self.source)
+
+    def test_failed_install_still_runs_exit_cleanup_and_restores_fixture(self) -> None:
+        cleanup = self.source_block("cleanup() {", "\n\ntrap cleanup EXIT")
+        install = self.source_block(
+            'dpkg-deb -x "$candidate_deb" "$package_extract_dir"',
+            '\n[[ -x "$installed_client" ]] || die \'installed client binary is missing\'',
+        )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            cleanup_log = root / "cleanup.log"
+            installed_client = root / "fake-root" / "usr" / "bin" / "wcf-client"
+            residue_dir = root / "residue"
+
+            script = textwrap.dedent(
+                f"""\
+                set -Eeuo pipefail
+
+                {cleanup}
+
+                work_dir={str(root / "work")!r}
+                sandbox_home={str(root / "home")!r}
+                evidence_dir={str(root / "evidence")!r}
+                package_extract_dir={str(root / "package")!r}
+                candidate_deb={str(root / "candidate.deb")!r}
+                upstream_hits={str(root / "upstream-hits.jsonl")!r}
+                installed_client={str(installed_client)!r}
+                hosts_backup={str(root / "hosts.before")!r}
+                hosts_candidate={str(root / "hosts.candidate")!r}
+                hosts_before_sha={str(root / "hosts-before.sha256")!r}
+                hosts_after_sha={str(root / "hosts-after.sha256")!r}
+                cleanup_log={str(cleanup_log)!r}
+                residue_dir={str(residue_dir)!r}
+                gateway_pid=''
+                wcf_pid=''
+                upstream_unit='fixture-upstream'
+                upstream_active=0
+                hosts_installed=0
+                package_install_attempted=0
+                main_succeeded=0
+
+                mkdir -p -- "$work_dir" "$sandbox_home" "$evidence_dir" "$package_extract_dir" "$(dirname -- "$installed_client")"
+                : >"$candidate_deb"
+
+                stop_wcf() {{
+                  printf 'stop_wcf\\n' >>"$cleanup_log"
+                }}
+
+                stop_gateway() {{
+                  printf 'stop_gateway\\n' >>"$cleanup_log"
+                }}
+
+                stop_upstream() {{
+                  printf 'stop_upstream\\n' >>"$cleanup_log"
+                }}
+
+                restore_hosts_exact() {{
+                  printf 'restore_hosts_exact\\n' >>"$cleanup_log"
+                }}
+
+                client_env() {{
+                  printf 'client_env:%s\\n' "$*" >>"$cleanup_log"
+                  if [[ "$1" == "$installed_client" && "${{2:-}}" == "--uninstall-cleanup" ]]; then
+                    rm -f -- "$installed_client"
+                    rm -rf -- "$residue_dir/client-state"
+                  fi
+                }}
+
+                sudo() {{
+                  printf 'sudo:%s\\n' "$*" >>"$cleanup_log"
+                  if [[ "${{1:-}}" == "-n" && "${{2:-}}" == "apt-get" && "${{3:-}}" == "install" ]]; then
+                    mkdir -p -- "$residue_dir/client-state"
+                    printf '#!/usr/bin/env bash\\nexit 0\\n' >"$installed_client"
+                    chmod 0755 "$installed_client"
+                    printf 'mutated\\n' >"$residue_dir/client-state/config.json"
+                    return 42
+                  fi
+                  if [[ "${{1:-}}" == "-n" && "${{2:-}}" == "apt-get" && "${{3:-}}" == "remove" ]]; then
+                    rm -f -- "$installed_client"
+                    rm -rf -- "$residue_dir"
+                    return 0
+                  fi
+                  return 0
+                }}
+
+                dpkg-deb() {{
+                  printf 'dpkg-deb:%s\\n' "$*" >>"$cleanup_log"
+                  return 0
+                }}
+
+                assert_clean_state() {{
+                  printf 'assert_clean_state\\n' >>"$cleanup_log"
+                  [[ ! -e "$installed_client" ]] || return 1
+                  [[ ! -e "$residue_dir/client-state/config.json" ]] || return 1
+                }}
+
+                write_result() {{
+                  printf 'write_result\\n' >>"$cleanup_log"
+                }}
+
+                trap cleanup EXIT
+
+                {install}
+                """
+            )
+            result = subprocess.run(
+                ["bash", "-c", script],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+
+            log = cleanup_log.read_text(encoding="utf-8")
+            self.assertEqual(result.returncode, 42, f"stderr={result.stderr}\nlog={log}")
+            self.assertIn(
+                f"client_env:{installed_client} --uninstall-cleanup",
+                log,
+                log,
+            )
+            self.assertIn("sudo:-n apt-get remove -y wcf-client", log, log)
+            self.assertLess(
+                log.index(f"client_env:{installed_client} --uninstall-cleanup"),
+                log.index("sudo:-n apt-get remove -y wcf-client"),
+            )
+            self.assertIn("assert_clean_state", log, log)
+            self.assertFalse(installed_client.exists())
+            self.assertFalse((residue_dir / "client-state" / "config.json").exists())
 
 
 if __name__ == "__main__":
