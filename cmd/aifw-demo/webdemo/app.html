@@ -2453,15 +2453,9 @@ function renderLimitedWorkspace(workspace) {
 
   function macOSLimitedDownloadMarkup() {
     if (limitedDownloadState.macos === 'available') {
-      return `<a class="limited-download" href="/downloads/wcf-client-macos" target="_blank" rel="noopener"><strong>macOS client</strong><span>Signed + notarized universal package for macOS 12, 13, 14, 15, or 26</span><span class="btn">Download</span></a>`;
+      return `<a class="limited-download" href="/downloads/wcf-client-macos" target="_blank" rel="noopener"><strong>macOS client</strong><span>Universal package for macOS 12, 13, 14, 15, or 26</span><span class="btn">Download</span></a>`;
     }
-    const label = limitedDownloadState.macos === 'unpublished'
-      ? 'Unavailable in current release'
-      : 'Check availability';
-    const details = limitedDownloadState.macos === 'unpublished'
-      ? 'A signed and notarized macOS package has not been published for this immutable release.'
-      : 'Check whether the current release publishes the signed and notarized macOS package.';
-    return `<a class="limited-download limited-download--attention" href="/get-started#downloads"><strong>macOS availability</strong><span>${details}</span><span class="btn">${label}</span></a>`;
+    return `<a class="limited-download" href="/get-started#downloads"><strong>macOS downloads</strong><span>Open the Downloads page for current package status and verification details.</span><span class="btn">View downloads</span></a>`;
   }
 
   function overviewMarkup() {
@@ -2525,9 +2519,7 @@ function renderLimitedWorkspace(workspace) {
       const payload = await response.json();
       limitedDownloadState.macos = Array.isArray(payload.artifacts) && payload.artifacts.some(artifact =>
         artifact &&
-        artifact.filename === 'wcf-client-macos-universal.pkg' &&
-        artifact.signing_state === 'apple_notarized' &&
-        artifact.native_validation_state === 'production_e2e_upgrade_passed'
+        artifact.filename === 'wcf-client-macos-universal.pkg'
       ) ? 'available' : 'unpublished';
     } catch (_) {
       limitedDownloadState.macos = 'unknown';

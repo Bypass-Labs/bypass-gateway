@@ -2031,9 +2031,9 @@ test.describe('presentation-safe controls', () => {
 
     await page.goto('/app?view=local');
     await expect(page.getByRole('heading', { name: 'Local setup' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /macOS availability/i })).toHaveAttribute('href', '/get-started#downloads');
-    await expect(page.getByText('A signed and notarized macOS package has not been published for this immutable release.')).toBeVisible();
-    await expect(page.getByText('Unavailable in current release')).toBeVisible();
+    await expect(page.getByRole('link', { name: /macOS downloads/i })).toHaveAttribute('href', '/get-started#downloads');
+    await expect(page.getByText('Open the Downloads page for current package status and verification details.')).toBeVisible();
+    await expect(page.getByText('View downloads')).toBeVisible();
     await expect(page.getByText('Architecture-specific packages with a recommended .deb or .rpm path on the Downloads page')).toBeVisible();
     await expect(page.getByRole('link', { name: /Linux client/i })).toContainText('Recommended package');
   });
@@ -2075,8 +2075,8 @@ test.describe('presentation-safe controls', () => {
     await page.getByRole('button', { name: 'Continue' }).click();
     await expect(page.getByRole('heading', { name: 'Install WCF Client' })).toBeVisible();
     await expect(page.getByRole('link', { name: /macOS/i })).toHaveAttribute('href', '/get-started#downloads');
-    await expect(page.getByText('Check current release state')).toBeVisible();
-    await expect(page.getByText('Unavailable in current release')).toBeVisible();
+    await expect(page.getByText('Open the Downloads page for package status and verification details')).toBeVisible();
+    await expect(page.getByText('View downloads')).toBeVisible();
     await expect(page.getByRole('link', { name: /Linux/i })).toHaveAttribute('href', '/get-started#downloads');
     await expect(page.getByText('Recommended .deb / .rpm package')).toBeVisible();
     await expect(page.getByText('Recommended package')).toBeVisible();
