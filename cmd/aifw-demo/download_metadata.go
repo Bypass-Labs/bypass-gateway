@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -17,6 +18,7 @@ import (
 const (
 	maxReleaseManifestBytes    = 32 << 10
 	maxReleaseChecksumsBytes   = 64 << 10
+	maxReleaseArtifactBytes    = 1 << 30
 	legacyMacOSArtifact        = "wcf-client-macos-universal"
 	macOSPackageArtifact       = "wcf-client-macos-universal.pkg"
 	macOSQualificationArtifact = "wcf-client-macos-universal.pkg.qualification.json"
@@ -65,6 +67,12 @@ type downloadReleaseMetadata struct {
 	Artifacts     []downloadArtifactMetadata `json:"artifacts"`
 	releaseTag    string
 	checksumsSum  string
+}
+
+type resolvedReleaseDownload struct {
+	url      string
+	filename string
+	checksum string
 }
 
 var requiredDownloadArtifacts = []string{
@@ -344,65 +352,168 @@ func immutableReleaseBase(latestBase, tag string) (string, error) {
 	return strings.TrimRight(u.String(), "/"), nil
 }
 
-func resolveReleaseDownloadURL(ctx context.Context, client *http.Client, latestBase, filename, requestedVersion string) (string, error) {
+func resolveReleaseDownload(ctx context.Context, client *http.Client, latestBase, filename, requestedVersion string) (resolvedReleaseDownload, error) {
 	if filename != "checksums.txt" && filename != macOSDownloadAlias {
 		if _, ok := downloadArtifactRoutes[filename]; !ok {
-			return "", errors.New("unknown release artifact")
+			return resolvedReleaseDownload{}, errors.New("unknown release artifact")
 		}
 	}
 
 	metadataBase := latestBase
 	if requestedVersion != "" {
 		if !releaseVersionPattern.MatchString(requestedVersion) {
-			return "", errors.New("invalid requested release version")
+			return resolvedReleaseDownload{}, errors.New("invalid requested release version")
 		}
 		var err error
 		metadataBase, err = immutableReleaseBase(latestBase, "v"+requestedVersion)
 		if err != nil {
-			return "", err
+			return resolvedReleaseDownload{}, err
 		}
 	}
 
 	metadata, err := fetchDownloadReleaseMetadata(ctx, client, metadataBase)
 	if err != nil {
-		return "", err
+		return resolvedReleaseDownload{}, err
 	}
 	if requestedVersion != "" && metadata.Version != requestedVersion {
-		return "", errors.New("immutable release metadata does not match the requested version")
+		return resolvedReleaseDownload{}, errors.New("immutable release metadata does not match the requested version")
 	}
 	if filename == macOSDownloadAlias {
 		if downloadReleaseContainsArtifact(metadata, macOSPackageArtifact) {
 			filename = macOSPackageArtifact
 		} else {
-			return "", errReleaseArtifactUnpublished
+			return resolvedReleaseDownload{}, errReleaseArtifactUnpublished
 		}
-	}
-	if filename != "checksums.txt" && !downloadReleaseContainsArtifact(metadata, filename) {
-		return "", errReleaseArtifactUnpublished
 	}
 	immutableBase, err := immutableReleaseBase(latestBase, metadata.releaseTag)
 	if err != nil {
-		return "", err
+		return resolvedReleaseDownload{}, err
 	}
 	if requestedVersion == "" {
 		immutableMetadata, err := fetchDownloadReleaseMetadata(ctx, client, immutableBase)
 		if err != nil {
-			return "", fmt.Errorf("validate immutable release metadata: %w", err)
+			return resolvedReleaseDownload{}, fmt.Errorf("validate immutable release metadata: %w", err)
 		}
 		if !sameDownloadReleaseMetadata(metadata, immutableMetadata) {
-			return "", errors.New("latest and immutable release metadata do not match")
+			return resolvedReleaseDownload{}, errors.New("latest and immutable release metadata do not match")
 		}
 	}
-	return immutableBase + "/" + filename, nil
+	if filename == "checksums.txt" {
+		return resolvedReleaseDownload{
+			url:      immutableBase + "/checksums.txt",
+			filename: "checksums.txt",
+			checksum: metadata.checksumsSum,
+		}, nil
+	}
+	artifact, ok := downloadReleaseArtifact(metadata, filename)
+	if !ok || !releaseArtifactEnabledForDirectDownload(artifact) {
+		return resolvedReleaseDownload{}, errReleaseArtifactUnpublished
+	}
+	return resolvedReleaseDownload{
+		url:      immutableBase + "/" + filename,
+		filename: filename,
+		checksum: artifact.SHA256,
+	}, nil
+}
+
+func resolveReleaseDownloadURL(ctx context.Context, client *http.Client, latestBase, filename, requestedVersion string) (string, error) {
+	resolved, err := resolveReleaseDownload(ctx, client, latestBase, filename, requestedVersion)
+	if err != nil {
+		return "", err
+	}
+	return resolved.url, nil
 }
 
 func downloadReleaseContainsArtifact(metadata downloadReleaseMetadata, filename string) bool {
+	_, ok := downloadReleaseArtifact(metadata, filename)
+	return ok
+}
+
+func downloadReleaseArtifact(metadata downloadReleaseMetadata, filename string) (downloadArtifactMetadata, bool) {
 	for _, artifact := range metadata.Artifacts {
 		if artifact.Filename == filename {
-			return true
+			return artifact, true
 		}
 	}
-	return false
+	return downloadArtifactMetadata{}, false
+}
+
+func releaseArtifactEnabledForDirectDownload(artifact downloadArtifactMetadata) bool {
+	if artifact.Filename == macOSPackageArtifact {
+		return artifact.SigningState == "apple_notarized" &&
+			artifact.NativeValidationState == "production_e2e_upgrade_passed"
+	}
+	return true
+}
+
+func verifyResolvedReleaseDownload(ctx context.Context, client *http.Client, resolved resolvedReleaseDownload) error {
+	expectedURL, err := url.Parse(resolved.url)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, resolved.url, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/octet-stream, application/zip;q=0.9")
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("unexpected status %d", resp.StatusCode)
+	}
+	if resp.Request == nil || resp.Request.URL == nil ||
+		resp.Request.URL.Scheme != expectedURL.Scheme ||
+		resp.Request.URL.Host != expectedURL.Host ||
+		resp.Request.URL.EscapedPath() != expectedURL.EscapedPath() ||
+		resp.Request.URL.RawQuery != expectedURL.RawQuery {
+		return errors.New("immutable release asset did not stay bound to the requested URL")
+	}
+	contentType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if err != nil || !releaseArtifactContentTypeAllowed(resolved.filename, contentType) {
+		return errors.New("immutable release asset returned an unexpected content type")
+	}
+	disposition, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition"))
+	if err != nil || !strings.EqualFold(disposition, "attachment") || params["filename"] != resolved.filename {
+		return errors.New("immutable release asset attachment metadata did not match the requested artifact")
+	}
+	hasher := sha256.New()
+	written, err := io.Copy(hasher, io.LimitReader(resp.Body, maxReleaseArtifactBytes+1))
+	if err != nil {
+		return err
+	}
+	if written == 0 {
+		return errors.New("immutable release asset was empty")
+	}
+	if written > maxReleaseArtifactBytes {
+		return errors.New("immutable release asset exceeded the size limit")
+	}
+	if fmt.Sprintf("%x", hasher.Sum(nil)) != resolved.checksum {
+		return errors.New("immutable release asset body did not match the published checksum")
+	}
+	return nil
+}
+
+func releaseArtifactContentTypeAllowed(filename, contentType string) bool {
+	switch {
+	case strings.HasSuffix(filename, ".zip"):
+		return contentType == "application/octet-stream" ||
+			contentType == "application/zip" ||
+			contentType == "application/x-zip-compressed"
+	case strings.HasSuffix(filename, ".msi"):
+		return contentType == "application/octet-stream" || contentType == "application/x-msdownload"
+	case strings.HasSuffix(filename, ".pkg"):
+		return contentType == "application/octet-stream" || contentType == "application/x-newton-compatible-pkg"
+	case strings.HasSuffix(filename, ".deb"):
+		return contentType == "application/octet-stream" || contentType == "application/vnd.debian.binary-package"
+	case strings.HasSuffix(filename, ".rpm"):
+		return contentType == "application/octet-stream" || contentType == "application/x-rpm" || contentType == "application/vnd.rpm"
+	default:
+		return contentType == "application/octet-stream"
+	}
 }
 
 func sameDownloadReleaseMetadata(left, right downloadReleaseMetadata) bool {

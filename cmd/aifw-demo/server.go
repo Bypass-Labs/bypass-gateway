@@ -1174,7 +1174,7 @@ func (s *demoServer) redirectDownload(w http.ResponseWriter, r *http.Request, fi
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	target, err := resolveReleaseDownloadURL(ctx, client, base, filename, version)
+	resolved, err := resolveReleaseDownload(ctx, client, base, filename, version)
 	if err != nil {
 		if errors.Is(err, errReleaseArtifactUnpublished) {
 			writeReleaseArtifactUnpublished(w)
@@ -1183,7 +1183,13 @@ func (s *demoServer) redirectDownload(w http.ResponseWriter, r *http.Request, fi
 		writeReleaseDownloadUnavailable(w)
 		return
 	}
-	http.Redirect(w, r, target, http.StatusFound)
+	if r.Method == http.MethodHead && resolved.filename != "checksums.txt" {
+		if err := verifyResolvedReleaseDownload(ctx, client, resolved); err != nil {
+			writeReleaseDownloadUnavailable(w)
+			return
+		}
+	}
+	http.Redirect(w, r, resolved.url, http.StatusFound)
 }
 
 func (s *demoServer) handleOnboarding(w http.ResponseWriter, r *http.Request) {

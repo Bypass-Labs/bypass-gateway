@@ -36,6 +36,91 @@ func releaseMetadataFixture(t *testing.T, manifest, checksums string) *httptest.
 	}))
 }
 
+type releaseFixtureArtifact struct {
+	publishedBody       []byte
+	responseBody        []byte
+	contentType         string
+	dispositionFilename string
+	omitDisposition     bool
+	status              int
+	location            string
+}
+
+func releaseDownloadFixture(t *testing.T, version, manifest string, artifacts map[string]releaseFixtureArtifact) (*httptest.Server, *[]string) {
+	t.Helper()
+	immutablePrefix := "/v" + version + "/"
+	keys := make([]string, 0, len(artifacts))
+	checksums := checksumFor([]byte(manifest)) + "  version.json\n"
+	for name, artifact := range artifacts {
+		if len(artifact.publishedBody) == 0 {
+			t.Fatalf("fixture artifact %s is missing its published body", name)
+		}
+		keys = append(keys, name)
+	}
+	slices.Sort(keys)
+	for _, name := range keys {
+		checksums += checksumFor(artifacts[name].publishedBody) + "  " + name + "\n"
+	}
+	requestedPaths := []string{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestedPaths = append(requestedPaths, r.URL.Path)
+		switch r.URL.Path {
+		case "/latest/version.json", immutablePrefix + "version.json":
+			w.Header().Set("Content-Type", "application/json")
+			if r.Method != http.MethodHead {
+				_, _ = w.Write([]byte(manifest))
+			}
+		case "/latest/checksums.txt", immutablePrefix + "checksums.txt":
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			if r.Method != http.MethodHead {
+				_, _ = w.Write([]byte(checksums))
+			}
+		default:
+			if !strings.HasPrefix(r.URL.Path, immutablePrefix) {
+				http.NotFound(w, r)
+				return
+			}
+			filename := strings.TrimPrefix(r.URL.Path, immutablePrefix)
+			artifact, ok := artifacts[filename]
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			status := artifact.status
+			if status == 0 {
+				status = http.StatusOK
+			}
+			if status == http.StatusOK {
+				contentType := artifact.contentType
+				if contentType == "" {
+					contentType = "application/octet-stream"
+				}
+				w.Header().Set("Content-Type", contentType)
+				if !artifact.omitDisposition {
+					disposition := artifact.dispositionFilename
+					if disposition == "" {
+						disposition = filename
+					}
+					w.Header().Set("Content-Disposition", `attachment; filename="`+disposition+`"`)
+				}
+			}
+			if artifact.location != "" {
+				w.Header().Set("Location", artifact.location)
+			}
+			w.WriteHeader(status)
+			if r.Method == http.MethodHead {
+				return
+			}
+			body := artifact.responseBody
+			if body == nil {
+				body = artifact.publishedBody
+			}
+			_, _ = w.Write(body)
+		}
+	}))
+	return server, &requestedPaths
+}
+
 func checksumFor(body []byte) string {
 	return fmt.Sprintf("%x", sha256.Sum256(body))
 }
@@ -530,22 +615,11 @@ func TestReleaseDownloadsResolveOnlyToValidatedImmutableArtifacts(t *testing.T) 
 			"wcf-sensor-chrome.zip":{"signing":"unpublished","native_validation":"not_run"}
 		}
 	}`
-	checksums := checksumFor([]byte(manifest)) + "  version.json\n" +
-		strings.Repeat("a", 64) + "  wcf-client-windows-amd64.msi\n" +
-		strings.Repeat("b", 64) + "  wcf-client-macos-universal\n" +
-		strings.Repeat("c", 64) + "  wcf-sensor-chrome.zip\n"
-	var requestedPaths []string
-	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requestedPaths = append(requestedPaths, r.URL.Path)
-		switch r.URL.Path {
-		case "/latest/version.json", "/v2.4.1/version.json":
-			_, _ = w.Write([]byte(manifest))
-		case "/latest/checksums.txt", "/v2.4.1/checksums.txt":
-			_, _ = w.Write([]byte(checksums))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
+	fixture, requestedPaths := releaseDownloadFixture(t, "2.4.1", manifest, map[string]releaseFixtureArtifact{
+		"wcf-client-windows-amd64.msi": {publishedBody: []byte("signed windows fixture\n")},
+		"wcf-client-macos-universal":   {publishedBody: []byte("legacy macOS fixture\n")},
+		"wcf-sensor-chrome.zip":        {publishedBody: []byte("extension fixture\n")},
+	})
 	defer fixture.Close()
 	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
 	srv := &demoServer{downloadHTTPClient: fixture.Client()}
@@ -559,18 +633,102 @@ func TestReleaseDownloadsResolveOnlyToValidatedImmutableArtifacts(t *testing.T) 
 	if got := res.Header().Get("Location"); got != want {
 		t.Fatalf("unversioned Location=%q, want %q", got, want)
 	}
-	if !slices.Contains(requestedPaths, "/latest/version.json") || !slices.Contains(requestedPaths, "/v2.4.1/version.json") {
-		t.Fatalf("one unversioned download did not validate both metadata prefixes: %v", requestedPaths)
+	if !slices.Contains(*requestedPaths, "/latest/version.json") ||
+		!slices.Contains(*requestedPaths, "/v2.4.1/version.json") ||
+		!slices.Contains(*requestedPaths, "/v2.4.1/wcf-client-windows-amd64.msi") {
+		t.Fatalf("one unversioned download did not verify both metadata prefixes and the immutable artifact: %v", *requestedPaths)
 	}
 
-	requestedPaths = nil
+	*requestedPaths = nil
 	res = httptest.NewRecorder()
 	srv.handleMSIDownload(res, httptest.NewRequest(http.MethodHead, "/downloads/wcf-client.msi?version=2.4.1", nil))
 	if res.Code != http.StatusFound || res.Header().Get("Location") != want {
 		t.Fatalf("versioned status=%d Location=%q body=%s", res.Code, res.Header().Get("Location"), res.Body.String())
 	}
-	if slices.Contains(requestedPaths, "/latest/version.json") || !slices.Contains(requestedPaths, "/v2.4.1/version.json") {
-		t.Fatalf("versioned download did not remain bound to its immutable metadata: %v", requestedPaths)
+	if slices.Contains(*requestedPaths, "/latest/version.json") ||
+		!slices.Contains(*requestedPaths, "/v2.4.1/version.json") ||
+		!slices.Contains(*requestedPaths, "/v2.4.1/wcf-client-windows-amd64.msi") {
+		t.Fatalf("versioned download did not remain bound to its immutable metadata and artifact: %v", *requestedPaths)
+	}
+}
+
+func TestReleaseDownloadResolutionFailsClosedWhenImmutableArtifactVerificationFails(t *testing.T) {
+	manifest := `{
+		"version":"2.4.1",
+		"tag":"v2.4.1",
+		"published":"2026-07-14",
+		"channel":"evaluation",
+		"artifacts":{
+			"wcf-client-windows-amd64.msi":{"signing":"authenticode_verified","native_validation":"upgrade_smoke_passed"},
+			"wcf-client-macos-universal":{"signing":"unsigned","native_validation":"not_run"},
+			"wcf-sensor-chrome.zip":{"signing":"unpublished","native_validation":"not_run"}
+		}
+	}`
+	baseArtifacts := map[string]releaseFixtureArtifact{
+		"wcf-client-windows-amd64.msi": {publishedBody: []byte("signed windows fixture\n")},
+		"wcf-client-macos-universal":   {publishedBody: []byte("legacy macOS fixture\n")},
+		"wcf-sensor-chrome.zip":        {publishedBody: []byte("extension fixture\n")},
+	}
+	for _, test := range []struct {
+		name   string
+		mutate func(artifacts map[string]releaseFixtureArtifact)
+	}{
+		{
+			name: "body checksum mismatch",
+			mutate: func(artifacts map[string]releaseFixtureArtifact) {
+				spec := artifacts["wcf-client-windows-amd64.msi"]
+				spec.responseBody = []byte("tampered windows fixture\n")
+				artifacts["wcf-client-windows-amd64.msi"] = spec
+			},
+		},
+		{
+			name: "attachment filename mismatch",
+			mutate: func(artifacts map[string]releaseFixtureArtifact) {
+				spec := artifacts["wcf-client-windows-amd64.msi"]
+				spec.dispositionFilename = "foreign-windows.msi"
+				artifacts["wcf-client-windows-amd64.msi"] = spec
+			},
+		},
+		{
+			name: "unexpected content type",
+			mutate: func(artifacts map[string]releaseFixtureArtifact) {
+				spec := artifacts["wcf-client-windows-amd64.msi"]
+				spec.contentType = "text/html; charset=utf-8"
+				artifacts["wcf-client-windows-amd64.msi"] = spec
+			},
+		},
+		{
+			name: "immutable asset redirect",
+			mutate: func(artifacts map[string]releaseFixtureArtifact) {
+				spec := artifacts["wcf-client-windows-amd64.msi"]
+				spec.status = http.StatusFound
+				spec.location = "/v2.4.2/foreign-windows.msi"
+				artifacts["wcf-client-windows-amd64.msi"] = spec
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			artifacts := make(map[string]releaseFixtureArtifact, len(baseArtifacts))
+			for name, artifact := range baseArtifacts {
+				artifacts[name] = artifact
+			}
+			test.mutate(artifacts)
+			fixture, requestedPaths := releaseDownloadFixture(t, "2.4.1", manifest, artifacts)
+			defer fixture.Close()
+			t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
+
+			res := httptest.NewRecorder()
+			(&demoServer{downloadHTTPClient: fixture.Client()}).handleMSIDownload(
+				res,
+				httptest.NewRequest(http.MethodHead, "/downloads/wcf-client.msi?version=2.4.1", nil),
+			)
+			if res.Code != http.StatusServiceUnavailable || res.Header().Get("Location") != "" || res.Header().Get("Retry-After") != "60" {
+				t.Fatalf("status=%d Location=%q retry=%q body=%s", res.Code, res.Header().Get("Location"), res.Header().Get("Retry-After"), res.Body.String())
+			}
+			if !slices.Contains(*requestedPaths, "/v2.4.1/wcf-client-windows-amd64.msi") {
+				t.Fatalf("artifact verification never reached the immutable asset: %v", *requestedPaths)
+			}
+		})
 	}
 }
 
@@ -593,7 +751,17 @@ func TestLinuxReleaseDownloadsResolveToExactPublishedArtifacts(t *testing.T) {
 			"wcf-sensor-chrome.zip":{"signing":"unpublished","native_validation":"not_run"}
 		}
 	}`
-	fixture := releaseMetadataFixture(t, manifest, artifactChecksums(releaseDownloadArtifactOrder))
+	fixture, _ := releaseDownloadFixture(t, "2.4.1", manifest, map[string]releaseFixtureArtifact{
+		"wcf-client-windows-amd64.msi": {publishedBody: []byte("windows fixture\n")},
+		"wcf-client-macos-universal":   {publishedBody: []byte("macOS fixture\n")},
+		"wcf-client-linux-amd64":       {publishedBody: []byte("linux amd64 raw fixture\n")},
+		"wcf-client-linux-arm64":       {publishedBody: []byte("linux arm64 raw fixture\n")},
+		"wcf-client-linux-amd64.deb":   {publishedBody: []byte("linux amd64 deb fixture\n")},
+		"wcf-client-linux-arm64.deb":   {publishedBody: []byte("linux arm64 deb fixture\n")},
+		"wcf-client-linux-amd64.rpm":   {publishedBody: []byte("linux amd64 rpm fixture\n")},
+		"wcf-client-linux-arm64.rpm":   {publishedBody: []byte("linux arm64 rpm fixture\n")},
+		"wcf-sensor-chrome.zip":        {publishedBody: []byte("extension fixture\n")},
+	})
 	defer fixture.Close()
 	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
 	srv := newMinimalServer(t)
@@ -642,6 +810,51 @@ func TestLinuxReleaseDownloadReturnsUnpublishedWhenLegacyManifestDoesNotPublishI
 	}
 	if unpublished["code"] != "release_artifact_unpublished" {
 		t.Fatalf("unpublished Linux code=%q body=%s", unpublished["code"], res.Body.String())
+	}
+}
+
+func TestMacOSPackageDownloadRequiresEnabledSignedState(t *testing.T) {
+	packageDigest := strings.Repeat("b", 64)
+	qualificationDigest := strings.Repeat("f", 64)
+	extensionDigest := strings.Repeat("2", 64)
+	manifest := `{
+		"schema_version":4,
+		"version":"3.1.4",
+		"tag":"v3.1.4",
+		"published":"2026-07-20",
+		"channel":"evaluation",
+		"artifacts":{
+			"wcf-client-windows-amd64.msi":{"signing":"authenticode_verified","native_validation":"upgrade_smoke_passed"},
+			"wcf-client-macos-universal.pkg":{"signing":"unsigned","native_validation":"not_run","sha256":"` + packageDigest + `","qualification":{"filename":"` + macOSQualificationArtifact + `","sha256":"` + qualificationDigest + `"}},
+			"wcf-client-linux-amd64":{"signing":"unsigned","native_validation":"build_smoke_passed"},
+			"wcf-client-linux-arm64":{"signing":"unsigned","native_validation":"build_smoke_passed"},
+			"wcf-client-linux-amd64.deb":{"signing":"unsigned","native_validation":"install_smoke_passed"},
+			"wcf-client-linux-arm64.deb":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-client-linux-amd64.rpm":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-client-linux-arm64.rpm":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-sensor-chrome.zip":{"signing":"unpublished","native_validation":"passed","sha256":"` + extensionDigest + `"}
+		}
+	}`
+	checksums := artifactChecksums(releaseDownloadArtifactsForSchema(4)) +
+		qualificationDigest + "  " + macOSQualificationArtifact + "\n"
+	fixture := releaseMetadataFixture(t, manifest, checksums)
+	defer fixture.Close()
+	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
+
+	res := httptest.NewRecorder()
+	(&demoServer{downloadHTTPClient: fixture.Client()}).handleMacOSDownload(
+		res,
+		httptest.NewRequest(http.MethodHead, "/downloads/wcf-client-macos?version=3.1.4", nil),
+	)
+	if res.Code != http.StatusNotFound || res.Header().Get("Location") != "" || res.Header().Get("Retry-After") != "" {
+		t.Fatalf("status=%d Location=%q retry=%q body=%s", res.Code, res.Header().Get("Location"), res.Header().Get("Retry-After"), res.Body.String())
+	}
+	var unpublished map[string]string
+	if err := json.Unmarshal(res.Body.Bytes(), &unpublished); err != nil {
+		t.Fatalf("parse unpublished macOS response: %v", err)
+	}
+	if unpublished["code"] != "release_artifact_unpublished" {
+		t.Fatalf("unpublished macOS code=%q body=%s", unpublished["code"], res.Body.String())
 	}
 }
 
