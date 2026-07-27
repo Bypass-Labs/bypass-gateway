@@ -118,8 +118,18 @@ Files: `cmd/wcf-client/dashboard_security.go`, `cmd/wcf-client/dashboard_securit
 - [v] Record PM approval to make email verification optional temporarily and remove `needs-pm` before changing auth behavior.
 - [v] Add a failing deployment-contract regression proving both candidate preflight and the live service enable the existing explicit unverified-native-signup opt-in.
 - [v] Enable the approved opt-in in both launch paths without adding credentials, a reset endpoint, or a new authentication bypass.
+
 - [v] Verify deployment contracts plus the existing native register/login/onboarding browser and Go Acceptance coverage.
 - [v] Push the focused commit, then immediately update issue #35 and PR #34 with the evidence.
+
+## GitHub issue #113 — PostgreSQL org provisioning cleanup regression
+
+Files: `tasks/todo.md`, `cmd/aifw-demo/org_provision_integration_test.go`
+
+- [v] Confirm the current PostgreSQL-backed regression root cause: GitHub Actions run `30295007251` failed on July 27, 2026 in `TestPGOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests` with `org_provision_integration_test.go:67: ERROR: cannot truncate a table referenced in a foreign key constraint (SQLSTATE 0A000)` after migration `0033_tenant_policy_lifecycle.sql` introduced `org_registry` FK children.
+- [v] Replace the parent-only reset in `org_provision_integration_test.go` with the smallest bounded cleanup that includes the full `org_registry`/`individual_profiles` FK closure without using `CASCADE` or changing product code.
+- [v] Run focused Go checks plus the exact `TestPGOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests` integration case against local PostgreSQL using the CI-style localhost test DSN.
+- [ ] Commit the verified fix on `agent/issue-113-pg-cleanup`, push it, and open a focused PR against `main` linked to `#113` with exact failure and verification evidence.
 
 ## GitHub issue #36 — live-demo language switch (in progress)
 
