@@ -802,8 +802,13 @@ const T = {
     's2r.step1':'Download a client or extension',
     's2r.download':'Download WCF Client (.msi)',
     's2r.downloadBtn':'Download',
+    's2r.checkAvailability':'Check availability',
+    's2r.unavailable':'Unavailable in current release',
+    's2r.macos.pkg':'Signed + notarized package only',
+    's2r.macos.check':'Check current release state',
+    's2r.linux.pkg':'Recommended .deb / .rpm package',
     's2r.comingSoon':'Coming soon',
-    's2r.choosePackage':'Choose package',
+    's2r.choosePackage':'Recommended package',
     's2r.step2':'Copy your enrollment credentials',
     's2r.step2post':'Connect your client after setup',
     's2r.credNote':'Your Tenant URL and App ID will be generated when you finish this setup. You can download the client now and connect it afterward.',
@@ -1039,8 +1044,13 @@ const T = {
     's2r.step1':'Скачайте клиент или расширение',
     's2r.download':'Скачать WCF-клиент (.msi)',
     's2r.downloadBtn':'Скачать',
+    's2r.checkAvailability':'Проверить доступность',
+    's2r.unavailable':'Недоступно в текущем релизе',
+    's2r.macos.pkg':'Только подписанный и нотариально подтверждённый пакет',
+    's2r.macos.check':'Проверьте состояние текущего релиза',
+    's2r.linux.pkg':'Рекомендуемый пакет .deb / .rpm',
     's2r.comingSoon':'Скоро',
-    's2r.choosePackage':'Выбрать пакет',
+    's2r.choosePackage':'Рекомендуемый пакет',
     's2r.step2':'Скопируйте учётные данные для подключения',
     's2r.step2post':'Подключите клиент после настройки',
     's2r.credNote':'URL тенанта и App ID будут сгенерированы после завершения настройки. Скачайте клиент сейчас и подключите его после.',
@@ -1542,6 +1552,7 @@ const state = {
   testPrompt: '',
   testResult: null,
   setupConversationId: null,
+  downloadAvailability: { macos: 'unknown' },
 };
 
 const onboardingDraftKey = (() => {
@@ -2159,6 +2170,14 @@ function renderInstallReal() {
   const tenantUrl = location.origin;
   const clientConnected = state.clientConnected || false;
   const connColor = clientConnected ? '#1D9E75' : '#888';
+  const macOSAvailable = state.downloadAvailability?.macos === 'available';
+  const macOSHref = macOSAvailable ? '/downloads/wcf-client-macos' : '/get-started#downloads';
+  const macOSCTA = macOSAvailable
+    ? t('s2r.downloadBtn')
+    : state.downloadAvailability?.macos === 'unpublished'
+      ? t('s2r.unavailable')
+      : t('s2r.checkAvailability');
+  const macOSSubcopy = macOSAvailable ? t('s2r.macos.pkg') : t('s2r.macos.check');
 
   document.getElementById('obBody').innerHTML = `
     <p class="ob-eyebrow">${t('eyebrow', {n:installStepNum, total:steps().length})}</p>
@@ -2239,13 +2258,13 @@ function renderInstallReal() {
           </span>
         </a>
         <!-- macOS -->
-        <a href="/downloads/wcf-client-macos" class="ob-dl-card" style="text-decoration:none;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;background:var(--surface-2);border:1.5px solid var(--accent);border-radius:var(--radius-md);cursor:pointer;transition:border-color .15s,box-shadow .15s;">
+        <a href="${macOSHref}" class="ob-dl-card" style="text-decoration:none;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;background:var(--surface-2);border:1.5px solid var(--accent);border-radius:var(--radius-md);cursor:pointer;transition:border-color .15s,box-shadow .15s;">
           <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C9 2 7 4.5 7 4.5S5.5 3 4 4.5C2.5 6 4 8 4 8s-2 2.5 0 5c1 1.3 2.5 2 4 4.5C9.5 19.5 10 22 12 22c2 0 2.5-2.5 4-4.5 1.5-2.5 3-3.2 4-4.5 2-2.5 0-5 0-5s1.5-2-0-3.5C18.5 3 17 4.5 17 4.5S15 2 12 2z"/></svg>
           <span style="font-weight:600;font-size:13px;">macOS</span>
-          <span style="font-size:11px;color:var(--text-3);">Universal binary</span>
+          <span style="font-size:11px;color:var(--text-3);">${macOSSubcopy}</span>
           <span style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:12px;font-weight:500;color:var(--accent);">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            ${t('s2r.downloadBtn')}
+            ${macOSCTA}
           </span>
         </a>
         <!-- Chrome Extension -->
@@ -2262,7 +2281,7 @@ function renderInstallReal() {
         <a href="/get-started#downloads" class="ob-dl-card" style="text-decoration:none;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;background:var(--surface-2);border:1.5px solid var(--accent);border-radius:var(--radius-md);cursor:pointer;transition:border-color .15s,box-shadow .15s;">
           <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M8 12v2c0 1-1 3-3 5"/><path d="M16 12v2c0 1 1 3 3 5"/><path d="M7 22c1-2 2-3 5-3s4 1 5 3"/></svg>
           <span style="font-weight:600;font-size:13px;">Linux</span>
-          <span style="font-size:11px;color:var(--text-3);">.deb / .rpm / binary</span>
+          <span style="font-size:11px;color:var(--text-3);">${t('s2r.linux.pkg')}</span>
           <span style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:12px;font-weight:500;color:var(--accent);">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             ${t('s2r.choosePackage')}
@@ -2284,6 +2303,27 @@ function renderInstallReal() {
     </div>
 
   `;
+}
+
+async function loadDownloadAvailability() {
+  try {
+    const response = await fetch('/api/downloads/metadata', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) throw new Error('download metadata unavailable');
+    const payload = await response.json();
+    state.downloadAvailability.macos = Array.isArray(payload?.artifacts) && payload.artifacts.some(artifact =>
+      artifact &&
+      artifact.filename === 'wcf-client-macos-universal.pkg' &&
+      artifact.signing_state === 'apple_notarized' &&
+      artifact.native_validation_state === 'production_e2e_upgrade_passed'
+    ) ? 'available' : 'unpublished';
+  } catch (_) {
+    state.downloadAvailability.macos = 'unknown';
+  }
+  if (!isDemo && steps()[currentStep] === 'install') renderInstallReal();
 }
 
 function copySourceText(id) {
@@ -3594,6 +3634,7 @@ document.getElementById('fabLabel').textContent = t('claude.fab');
 
 initSetupAssistantCapability();
 render();
+loadDownloadAvailability();
 
 </script>
 </body>

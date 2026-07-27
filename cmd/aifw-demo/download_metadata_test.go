@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -119,14 +120,11 @@ func TestDownloadMetadataUsesPublishedManifestAndChecksums(t *testing.T) {
 		linuxRPM.SigningState != "unsigned" || linuxRPM.NativeValidationState != "package_smoke_passed" {
 		t.Fatalf("unexpected Linux rpm metadata: %+v", linuxRPM)
 	}
-	legacyMacOSURL, err := resolveReleaseDownloadURL(
+	_, err := resolveReleaseDownloadURL(
 		t.Context(), fixture.Client(), fixture.URL+"/latest", macOSDownloadAlias, "",
 	)
-	if err != nil {
-		t.Fatalf("resolve schema-v3 macOS fallback: %v", err)
-	}
-	if !strings.HasSuffix(legacyMacOSURL, "/v2.4.1/"+legacyMacOSArtifact) {
-		t.Fatalf("schema-v3 macOS alias target = %q, want immutable raw fallback", legacyMacOSURL)
+	if !errors.Is(err, errReleaseArtifactUnpublished) {
+		t.Fatalf("resolve schema-v3 macOS fallback error = %v, want %v", err, errReleaseArtifactUnpublished)
 	}
 }
 
@@ -266,6 +264,23 @@ func TestSchemaFourAllowsStableReleaseWhileMacOSRemainsAlpha(t *testing.T) {
 		t.Context(), fixture.Client(), fixture.URL+"/latest", macOSDownloadAlias, "",
 	); err == nil {
 		t.Fatal("macOS alias resolved even though the alpha package was not published")
+	}
+
+	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
+	res := httptest.NewRecorder()
+	(&demoServer{downloadHTTPClient: fixture.Client()}).handleMacOSDownload(
+		res,
+		httptest.NewRequest(http.MethodGet, "/downloads/wcf-client-macos", nil),
+	)
+	if res.Code != http.StatusNotFound || res.Header().Get("Retry-After") != "" || res.Header().Get("Location") != "" {
+		t.Fatalf("unpublished macOS route status=%d retry=%q Location=%q body=%s", res.Code, res.Header().Get("Retry-After"), res.Header().Get("Location"), res.Body.String())
+	}
+	var unpublished map[string]string
+	if err := json.Unmarshal(res.Body.Bytes(), &unpublished); err != nil {
+		t.Fatalf("parse unpublished macOS response: %v", err)
+	}
+	if unpublished["code"] != "release_artifact_unpublished" {
+		t.Fatalf("unpublished macOS code=%q body=%s", unpublished["code"], res.Body.String())
 	}
 }
 
@@ -607,7 +622,7 @@ func TestLinuxReleaseDownloadsResolveToExactPublishedArtifacts(t *testing.T) {
 	}
 }
 
-func TestLinuxReleaseDownloadFailsClosedWhenLegacyManifestDoesNotPublishIt(t *testing.T) {
+func TestLinuxReleaseDownloadReturnsUnpublishedWhenLegacyManifestDoesNotPublishIt(t *testing.T) {
 	manifest := `{"schema_version":2,"version":"2.4.1","tag":"v2.4.1","published":"2026-07-14"}`
 	fixture := releaseMetadataFixture(t, manifest, artifactChecksums(requiredDownloadArtifacts))
 	defer fixture.Close()
@@ -618,8 +633,15 @@ func TestLinuxReleaseDownloadFailsClosedWhenLegacyManifestDoesNotPublishIt(t *te
 		res,
 		httptest.NewRequest(http.MethodGet, "/downloads/wcf-client-linux-amd64.deb?version=2.4.1", nil),
 	)
-	if res.Code != http.StatusServiceUnavailable || res.Header().Get("Location") != "" {
-		t.Fatalf("unpublished Linux package status=%d Location=%q body=%s", res.Code, res.Header().Get("Location"), res.Body.String())
+	if res.Code != http.StatusNotFound || res.Header().Get("Retry-After") != "" || res.Header().Get("Location") != "" {
+		t.Fatalf("unpublished Linux package status=%d retry=%q Location=%q body=%s", res.Code, res.Header().Get("Retry-After"), res.Header().Get("Location"), res.Body.String())
+	}
+	var unpublished map[string]string
+	if err := json.Unmarshal(res.Body.Bytes(), &unpublished); err != nil {
+		t.Fatalf("parse unpublished Linux response: %v", err)
+	}
+	if unpublished["code"] != "release_artifact_unpublished" {
+		t.Fatalf("unpublished Linux code=%q body=%s", unpublished["code"], res.Body.String())
 	}
 }
 
@@ -1082,7 +1104,9 @@ func TestPublicMacOSSetupUsesPackageAndSecretSafeDashboardFlow(t *testing.T) {
 		"/Library/Application Support/WebCook/WCF Client/bin/wcf-client",
 		"Join Organization",
 		"Organization policy active",
-		"Legacy raw-binary fallback",
+		"If macOS is unavailable",
+		"MACOS_RELEASE_ENABLED=true",
+		"Historical raw evaluation binaries are not surfaced through the public macOS download",
 	} {
 		if !strings.Contains(macPanel, required) {
 			t.Errorf("macOS setup panel is missing %q", required)
@@ -1123,7 +1147,8 @@ func TestPublicMacOSSetupUsesPackageAndSecretSafeDashboardFlow(t *testing.T) {
 		"macOS 12, 13, 14, 15, and 26",
 		"Intel and Apple silicon",
 		"Join Organization",
-		"Schema-v2/v3 release metadata",
+		"If Get started marks macOS unavailable",
+		"MACOS_RELEASE_ENABLED=true",
 	} {
 		if !strings.Contains(docsMacPanel, required) {
 			t.Errorf("public macOS documentation is missing %q", required)
@@ -1152,18 +1177,62 @@ func TestPublicMacOSSetupUsesPackageAndSecretSafeDashboardFlow(t *testing.T) {
 		"Intel или Apple silicon",
 		"/Library/Application Support/WebCook/WCF Client/bin/wcf-client",
 		"Подключиться к организации",
+		"Если macOS недоступен",
+		"MACOS_RELEASE_ENABLED=true",
 	} {
 		if !strings.Contains(russian, required) {
 			t.Errorf("Russian public macOS copy is missing %q", required)
 		}
 	}
-	if strings.Contains(russianMacPanel, "--app-id") || strings.Contains(russianMacPanel, "curl -fsSL") {
-		t.Fatal("Russian macOS setup still presents raw or command-line-secret enrollment as primary")
+	for _, forbidden := range []string{
+		"--app-id",
+		"curl -fsSL",
+		"chmod +x wcf-client-macos-universal",
+		"./wcf-client-macos-universal\n",
+	} {
+		if strings.Contains(russianMacPanel, forbidden) {
+			t.Fatalf("Russian macOS setup still presents raw or command-line-secret enrollment as primary: %s", forbidden)
+		}
+	}
+
+	russianDocsBytes, err := os.ReadFile("webdemo/ru/docs.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	russianDocs := string(russianDocsBytes)
+	russianDocsMacStart := strings.Index(russianDocs, `data-ppanel="mac"`)
+	if russianDocsMacStart < 0 {
+		t.Fatal("Russian documentation is missing the bounded macOS deployment panel")
+	}
+	russianDocsMacEnd := strings.Index(russianDocs[russianDocsMacStart:], `data-ppanel="linux"`)
+	if russianDocsMacEnd < 0 {
+		t.Fatal("Russian documentation is missing the end of the macOS deployment panel")
+	}
+	russianDocsMacPanel := russianDocs[russianDocsMacStart : russianDocsMacStart+russianDocsMacEnd]
+	for _, required := range []string{
+		"wcf-client-macos-universal.pkg",
+		"/Library/Application Support/WebCook/WCF Client/bin/wcf-client",
+		"Join Organization",
+		"Если Get started помечает macOS как недоступный",
+		"MACOS_RELEASE_ENABLED=true",
+	} {
+		if !strings.Contains(russianDocsMacPanel, required) {
+			t.Errorf("Russian public macOS documentation is missing %q", required)
+		}
+	}
+	if strings.Contains(russianDocsMacPanel, "./wcf-client \\\n") || strings.Contains(russianDocsMacPanel, "curl -fsSL") {
+		t.Fatal("Russian macOS documentation still presents raw or command-line-secret enrollment as primary")
 	}
 
 	app := string(appHTML)
-	if !strings.Contains(app, "macOS 12, 13, 14, 15, or 26 · Intel or Apple silicon") {
-		t.Fatal("local-setup download card is missing the exact macOS support contract")
+	for _, required := range []string{
+		"Signed + notarized universal package for macOS 12, 13, 14, 15, or 26",
+		"Check whether the current release publishes the signed and notarized macOS package.",
+		"Unavailable in current release",
+	} {
+		if !strings.Contains(app, required) {
+			t.Fatalf("local-setup download card is missing %q", required)
+		}
 	}
 	if strings.Contains(app, "macOS 12+") || strings.Contains(app, "macOS 12, 13, 14, 15, or 26 · universal binary") {
 		t.Fatal("local-setup download card still uses open-ended or raw-binary macOS copy")

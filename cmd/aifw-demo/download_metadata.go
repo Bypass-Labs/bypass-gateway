@@ -24,8 +24,9 @@ const (
 )
 
 var (
-	releaseVersionPattern  = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
-	releaseChecksumPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	releaseVersionPattern         = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+	releaseChecksumPattern        = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	errReleaseArtifactUnpublished = errors.New("requested release artifact is not published")
 )
 
 type releaseManifestArtifact struct {
@@ -370,13 +371,14 @@ func resolveReleaseDownloadURL(ctx context.Context, client *http.Client, latestB
 		return "", errors.New("immutable release metadata does not match the requested version")
 	}
 	if filename == macOSDownloadAlias {
-		filename = legacyMacOSArtifact
 		if downloadReleaseContainsArtifact(metadata, macOSPackageArtifact) {
 			filename = macOSPackageArtifact
+		} else {
+			return "", errReleaseArtifactUnpublished
 		}
 	}
 	if filename != "checksums.txt" && !downloadReleaseContainsArtifact(metadata, filename) {
-		return "", errors.New("requested release artifact is not published")
+		return "", errReleaseArtifactUnpublished
 	}
 	immutableBase, err := immutableReleaseBase(latestBase, metadata.releaseTag)
 	if err != nil {
@@ -439,6 +441,14 @@ func writeReleaseDownloadUnavailable(w http.ResponseWriter) {
 	writeJSON(w, http.StatusServiceUnavailable, map[string]string{
 		"code":  "release_download_unavailable",
 		"error": "the verified release download is temporarily unavailable",
+	})
+}
+
+func writeReleaseArtifactUnpublished(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusNotFound, map[string]string{
+		"code":  "release_artifact_unpublished",
+		"error": "the requested release artifact is not published for this immutable release",
 	})
 }
 
