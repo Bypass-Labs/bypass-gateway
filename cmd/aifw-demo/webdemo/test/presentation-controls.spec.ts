@@ -1953,6 +1953,135 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('[data-i18n="setup.linux.3.desc"]')).toContainText('кнопку Enable routing');
   });
 
+  test('mobile Downloads keeps macOS absence explicit and the Linux recommendation reachable', async ({ page }) => {
+    await page.route('**/api/downloads/metadata', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        schema_version: 4,
+        version: '2.4.1',
+        release_date: '2026-07-14',
+        channel: 'evaluation',
+        checksums_url: '/downloads/checksums.txt?version=2.4.1',
+        artifacts: [
+          { filename: 'wcf-client-windows-amd64.msi', download_url: '/downloads/wcf-client.msi?version=2.4.1', sha256: 'a'.repeat(64), signing_state: 'authenticode_verified', native_validation_state: 'upgrade_smoke_passed' },
+          { filename: 'wcf-client-linux-amd64', download_url: '/downloads/wcf-client-linux-amd64?version=2.4.1', sha256: 'b'.repeat(64), signing_state: 'unsigned', native_validation_state: 'build_smoke_passed' },
+          { filename: 'wcf-client-linux-arm64', download_url: '/downloads/wcf-client-linux-arm64?version=2.4.1', sha256: 'c'.repeat(64), signing_state: 'unsigned', native_validation_state: 'build_smoke_passed' },
+          { filename: 'wcf-client-linux-amd64.deb', download_url: '/downloads/wcf-client-linux-amd64.deb?version=2.4.1', sha256: 'd'.repeat(64), signing_state: 'unsigned', native_validation_state: 'install_smoke_passed' },
+          { filename: 'wcf-client-linux-arm64.deb', download_url: '/downloads/wcf-client-linux-arm64.deb?version=2.4.1', sha256: 'e'.repeat(64), signing_state: 'unsigned', native_validation_state: 'package_smoke_passed' },
+          { filename: 'wcf-client-linux-amd64.rpm', download_url: '/downloads/wcf-client-linux-amd64.rpm?version=2.4.1', sha256: 'f'.repeat(64), signing_state: 'unsigned', native_validation_state: 'package_smoke_passed' },
+          { filename: 'wcf-client-linux-arm64.rpm', download_url: '/downloads/wcf-client-linux-arm64.rpm?version=2.4.1', sha256: '1'.repeat(64), signing_state: 'unsigned', native_validation_state: 'package_smoke_passed' },
+          { filename: 'wcf-sensor-chrome.zip', download_url: '/downloads/wcf-sensor-chrome.zip?version=2.4.1', sha256: '2'.repeat(64), signing_state: 'unpublished', native_validation_state: 'not_run' },
+        ],
+      }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/get-started');
+      await expect(page.locator('[data-platform-state="macos"]')).toContainText('Unavailable in this release');
+      await expect(page.locator('[data-linux-recommended-download]')).toBeVisible();
+      await expect(page.locator('[data-linux-recommended-summary]')).toContainText('.deb');
+      await page.locator('[data-linux-other-toggle]').click();
+      await expect(page.locator('[data-linux-other-downloads]')).toHaveAttribute('open', '');
+      await expect(page.getByRole('link', { name: 'Download ARM64 .rpm' })).toBeVisible();
+      const width = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(width).toBeLessThanOrEqual(viewport.width);
+    }
+  });
+
+  test('limited Local setup renders an explicit macOS unavailable state and Linux recommendation', async ({ page }) => {
+    await seedSession(page);
+    await serveCurrentDashboard(page);
+    await mockAPIs(page);
+    await page.route('**/api/auth/session', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'Cache-Control': 'no-store' },
+      body: JSON.stringify({
+        tenant_id: 'selfserve',
+        demo: false,
+        workspace_type: 'individual',
+        role: 'individual',
+        needs_onboarding: false,
+        can_join_organization: true,
+      }),
+    }));
+    await page.route('**/api/downloads/metadata', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        schema_version: 4,
+        version: '2.4.1',
+        release_date: '2026-07-14',
+        channel: 'evaluation',
+        checksums_url: '/downloads/checksums.txt?version=2.4.1',
+        artifacts: [
+          { filename: 'wcf-client-windows-amd64.msi', download_url: '/downloads/wcf-client.msi?version=2.4.1', sha256: 'a'.repeat(64), signing_state: 'authenticode_verified', native_validation_state: 'upgrade_smoke_passed' },
+          { filename: 'wcf-client-linux-amd64', download_url: '/downloads/wcf-client-linux-amd64?version=2.4.1', sha256: 'b'.repeat(64), signing_state: 'unsigned', native_validation_state: 'build_smoke_passed' },
+          { filename: 'wcf-client-linux-arm64', download_url: '/downloads/wcf-client-linux-arm64?version=2.4.1', sha256: 'c'.repeat(64), signing_state: 'unsigned', native_validation_state: 'build_smoke_passed' },
+          { filename: 'wcf-client-linux-amd64.deb', download_url: '/downloads/wcf-client-linux-amd64.deb?version=2.4.1', sha256: 'd'.repeat(64), signing_state: 'unsigned', native_validation_state: 'install_smoke_passed' },
+          { filename: 'wcf-client-linux-arm64.deb', download_url: '/downloads/wcf-client-linux-arm64.deb?version=2.4.1', sha256: 'e'.repeat(64), signing_state: 'unsigned', native_validation_state: 'package_smoke_passed' },
+          { filename: 'wcf-client-linux-amd64.rpm', download_url: '/downloads/wcf-client-linux-amd64.rpm?version=2.4.1', sha256: 'f'.repeat(64), signing_state: 'unsigned', native_validation_state: 'package_smoke_passed' },
+          { filename: 'wcf-client-linux-arm64.rpm', download_url: '/downloads/wcf-client-linux-arm64.rpm?version=2.4.1', sha256: '1'.repeat(64), signing_state: 'unsigned', native_validation_state: 'package_smoke_passed' },
+          { filename: 'wcf-sensor-chrome.zip', download_url: '/downloads/wcf-sensor-chrome.zip?version=2.4.1', sha256: '2'.repeat(64), signing_state: 'unpublished', native_validation_state: 'not_run' },
+        ],
+      }),
+    }));
+
+    await page.goto('/app?view=local');
+    await expect(page.getByRole('heading', { name: 'Local setup' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /macOS availability/i })).toHaveAttribute('href', '/get-started#downloads');
+    await expect(page.getByText('A signed and notarized macOS package has not been published for this immutable release.')).toBeVisible();
+    await expect(page.getByText('Unavailable in current release')).toBeVisible();
+    await expect(page.getByText('Architecture-specific packages with a recommended .deb or .rpm path on the Downloads page')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Linux client/i })).toContainText('Recommended package');
+  });
+
+  test('onboarding install step keeps macOS availability explicit and sends Linux to the recommended package flow', async ({ page }) => {
+    await seedSession(page);
+    await serveCurrentDashboard(page);
+    await mockAPIs(page);
+    await page.route('**/api/org/lookup*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ found: true, tenant_id: 'acme' }),
+    }));
+    await page.route('**/api/downloads/metadata', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        schema_version: 4,
+        version: '2.4.1',
+        release_date: '2026-07-14',
+        channel: 'evaluation',
+        checksums_url: '/downloads/checksums.txt?version=2.4.1',
+        artifacts: [
+          { filename: 'wcf-client-windows-amd64.msi', download_url: '/downloads/wcf-client.msi?version=2.4.1', sha256: 'a'.repeat(64), signing_state: 'authenticode_verified', native_validation_state: 'upgrade_smoke_passed' },
+          { filename: 'wcf-client-linux-amd64', download_url: '/downloads/wcf-client-linux-amd64?version=2.4.1', sha256: 'b'.repeat(64), signing_state: 'unsigned', native_validation_state: 'build_smoke_passed' },
+          { filename: 'wcf-client-linux-arm64', download_url: '/downloads/wcf-client-linux-arm64?version=2.4.1', sha256: 'c'.repeat(64), signing_state: 'unsigned', native_validation_state: 'build_smoke_passed' },
+          { filename: 'wcf-client-linux-amd64.deb', download_url: '/downloads/wcf-client-linux-amd64.deb?version=2.4.1', sha256: 'd'.repeat(64), signing_state: 'unsigned', native_validation_state: 'install_smoke_passed' },
+          { filename: 'wcf-client-linux-arm64.deb', download_url: '/downloads/wcf-client-linux-arm64.deb?version=2.4.1', sha256: 'e'.repeat(64), signing_state: 'unsigned', native_validation_state: 'package_smoke_passed' },
+          { filename: 'wcf-client-linux-amd64.rpm', download_url: '/downloads/wcf-client-linux-amd64.rpm?version=2.4.1', sha256: 'f'.repeat(64), signing_state: 'unsigned', native_validation_state: 'package_smoke_passed' },
+          { filename: 'wcf-client-linux-arm64.rpm', download_url: '/downloads/wcf-client-linux-arm64.rpm?version=2.4.1', sha256: '1'.repeat(64), signing_state: 'unsigned', native_validation_state: 'package_smoke_passed' },
+          { filename: 'wcf-sensor-chrome.zip', download_url: '/downloads/wcf-sensor-chrome.zip?version=2.4.1', sha256: '2'.repeat(64), signing_state: 'unpublished', native_validation_state: 'not_run' },
+        ],
+      }),
+    }));
+
+    await page.goto('/onboarding');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('checkbox', { name: /Workforce AI/i }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { name: 'Install WCF Client' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /macOS/i })).toHaveAttribute('href', '/get-started#downloads');
+    await expect(page.getByText('Check current release state')).toBeVisible();
+    await expect(page.getByText('Unavailable in current release')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Linux/i })).toHaveAttribute('href', '/get-started#downloads');
+    await expect(page.getByText('Recommended .deb / .rpm package')).toBeVisible();
+    await expect(page.getByText('Recommended package')).toBeVisible();
+  });
+
   test('production tenants never paint demo chrome while tenant code is delayed', async ({ page }) => {
     await page.addInitScript(() => {
       const visibleFrames: string[] = [];

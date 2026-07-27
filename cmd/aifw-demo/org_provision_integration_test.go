@@ -37,10 +37,13 @@ func newPGOrgProvisionTestDB(t *testing.T) *sql.DB {
 	if err := migrate.Up(context.Background(), db, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`TRUNCATE demo.org_registry, demo.native_accounts`); err != nil {
+	const resetOrgProvisionTables = `TRUNCATE demo.onboarding_idempotency,
+		demo.org_memberships, demo.org_invitations, demo.individual_profiles, demo.org_registry,
+		demo.native_accounts`
+	if _, err := db.Exec(resetOrgProvisionTables); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = db.Exec(`TRUNCATE demo.org_registry, demo.native_accounts`) })
+	t.Cleanup(func() { _, _ = db.Exec(resetOrgProvisionTables) })
 	return db
 }
 
