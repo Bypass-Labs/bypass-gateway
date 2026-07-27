@@ -53,6 +53,12 @@ async function seedSession(page: Page) {
   });
 }
 
+const FIXED_ACTIVITY_FIXTURE_TIME = '2026-07-20T12:00:00Z';
+
+async function freezeActivityFixtureClock(page: Page, time: number | string | Date = FIXED_ACTIVITY_FIXTURE_TIME) {
+  await page.clock.setFixedTime(time);
+}
+
 async function startSignedOutBrowser(page: Page) {
   // Establish the test origin once so the shared dashboard seed cannot race a
   // direct login navigation, then remove every credential before opening it.
@@ -837,6 +843,7 @@ test.describe('presentation-safe controls', () => {
 
   test('Overview, Alerts, Activity, and People share range, verdict, and human identity semantics', async ({ page }) => {
     const now = Date.now();
+    await freezeActivityFixtureClock(page, now);
     const isoAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
     const events = [{
       request_id: 'range-person-block-now', timestamp: isoAgo(0.1), verdict: 'block', source: 'windows',
@@ -2460,6 +2467,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('dashboard dialogs preserve focus in rule drawers and close current sheets with Escape', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?view=rules');
     const newRule = page.getByRole('button', { name: 'Create rule' });
     await newRule.click();
@@ -2560,6 +2568,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('384px dashboard header and activity cards remain usable without overlap', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     await page.setViewportSize({ width: 384, height: 824 });
     await page.route('**/api/admin/activity*', route => route.fulfill({
       status: 200,
@@ -2721,6 +2730,7 @@ test.describe('presentation-safe controls', () => {
       }),
     }));
 
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?tenant=acme&view=apps');
     await expect(page.locator('.arow')).toHaveCount(13);
     const applicationSearch = page.getByRole('searchbox', { name:'Search applications' });
@@ -2866,6 +2876,7 @@ test.describe('presentation-safe controls', () => {
         }),
       });
     });
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?tenant=acme&view=activity');
     const cards = page.locator('#wcRows .card');
     await expect(cards).toHaveCount(25);
@@ -2895,6 +2906,7 @@ test.describe('presentation-safe controls', () => {
         filters:{providers:['openai'],models:['gpt-test'],users:['analyst@acme.test'],verdicts:['block'],rule_outcomes:['block']},
       }),
     }));
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?tenant=acme&view=activity');
     await page.locator('#wcRows .card').click();
     const detail=page.locator('#wcSheetBody');
@@ -4139,6 +4151,7 @@ test.describe('presentation-safe controls', () => {
       });
     });
 
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?tenant=acme&view=activity');
     await expect.poll(() => activityQueries).toEqual([
       { limit:500, offset:0 }, { limit:500, offset:500 }, { limit:500, offset:1000 },
@@ -4222,6 +4235,7 @@ test.describe('presentation-safe controls', () => {
         all_total:1, matched_total:1,
       }),
     }));
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?view=activity');
     await page.locator('#wcRows .card').click();
     await expect(page.locator('[data-audit-request-id]')).toHaveText('event-audit-001');
@@ -4465,6 +4479,7 @@ test.describe('presentation-safe controls', () => {
       });
     });
 
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?tenant=acme&view=activity');
     const event = page.locator('#wcRows .card[data-id="audit-real-001"]');
     await expect(event).toHaveCount(1);
