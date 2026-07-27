@@ -166,6 +166,7 @@ test.describe('download-to-organization handoff', () => {
       { bound: 'true', disabled: null },
       { bound: 'true', disabled: null },
     ]);
+    await page.locator('[data-linux-other-toggle]').click();
     await expect(page.getByRole('link', { name: 'Download AMD64 .deb' })).toHaveAttribute(
       'href',
       '/downloads/wcf-client-linux-amd64.deb?version=1.2.3',
@@ -294,6 +295,73 @@ test.describe('download-to-organization handoff', () => {
     await expect(page.locator('[data-linux-recommended-summary]')).toContainText('.rpm');
   });
 
+  test('Linux recommendation stays unavailable when only the opposite architecture is published', async ({ page }) => {
+    await mockLinuxClient(page, {
+      userAgent: 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
+      platform: 'Linux x86_64',
+      architecture: 'x86',
+      bitness: '64',
+    });
+    await serveDownloadPage(page, stablePublishedMetadataWithoutMacOS());
+
+    await page.goto('/get-started');
+    await page.evaluate(async () => {
+      const copy = (window as typeof window & {
+        releaseMessages: {
+          en: unknown;
+        };
+        applyLinuxRecommendation: (artifacts: Map<string, { download_url: string }>, copy: unknown, lang: string) => Promise<void>;
+      }).releaseMessages.en;
+      const artifacts = new Map([
+        ['wcf-client-linux-arm64.deb', { download_url: '/downloads/wcf-client-linux-arm64.deb?version=1.2.3' }],
+        ['wcf-client-linux-arm64.rpm', { download_url: '/downloads/wcf-client-linux-arm64.rpm?version=1.2.3' }],
+        ['wcf-client-linux-arm64', { download_url: '/downloads/wcf-client-linux-arm64?version=1.2.3' }],
+      ]);
+      await (window as typeof window & {
+        applyLinuxRecommendation: (artifacts: Map<string, { download_url: string }>, copy: unknown, lang: string) => Promise<void>;
+      }).applyLinuxRecommendation(artifacts, copy, 'en');
+    });
+
+    const recommended = page.locator('[data-linux-recommended-download]');
+    await expect(recommended).toHaveAttribute('href', '/downloads/wcf-client-linux-amd64.deb');
+    await expect(recommended).toHaveAttribute('aria-disabled', 'true');
+    await expect(recommended).not.toHaveAttribute('data-release-bound', 'true');
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('Detected AMD64');
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('No compatible artifact is published for this architecture in this release.');
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('Open Other Linux downloads for advanced choices.');
+  });
+
+  test('ARM64 recommendation never falls back to published AMD64 artifacts', async ({ page }) => {
+    await mockLinuxClient(page, {
+      userAgent: 'Mozilla/5.0 (X11; Fedora; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
+      platform: 'Linux arm64',
+      architecture: 'arm',
+      bitness: '64',
+    });
+    await serveDownloadPage(page, stablePublishedMetadataWithoutMacOS());
+
+    await page.goto('/get-started');
+    await page.evaluate(async () => {
+      const target = window as typeof window & {
+        releaseMessages: { en: unknown };
+        applyLinuxRecommendation: (artifacts: Map<string, { download_url: string }>, copy: unknown, lang: string) => Promise<void>;
+      };
+      const artifacts = new Map([
+        ['wcf-client-linux-amd64.deb', { download_url: '/downloads/wcf-client-linux-amd64.deb?version=1.2.3' }],
+        ['wcf-client-linux-amd64.rpm', { download_url: '/downloads/wcf-client-linux-amd64.rpm?version=1.2.3' }],
+        ['wcf-client-linux-amd64', { download_url: '/downloads/wcf-client-linux-amd64?version=1.2.3' }],
+      ]);
+      await target.applyLinuxRecommendation(artifacts, target.releaseMessages.en, 'en');
+    });
+
+    const recommended = page.locator('[data-linux-recommended-download]');
+    await expect(recommended).toHaveAttribute('href', '/downloads/wcf-client-linux-arm64.deb');
+    await expect(recommended).toHaveAttribute('aria-disabled', 'true');
+    await expect(recommended).not.toHaveAttribute('data-release-bound', 'true');
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('Detected ARM64 / AArch64.');
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('No compatible artifact is published for this architecture in this release.');
+  });
+
   test('the exact schema-v2 legacy release keeps macOS disabled and leaves unpublished packages unavailable', async ({ page }) => {
     await serveDownloadPage(page, legacyPublishedMetadata());
 
@@ -304,12 +372,13 @@ test.describe('download-to-organization handoff', () => {
     await expect.poll(() => page.locator('[data-download-artifact][aria-disabled="true"]')
       .evaluateAll(elements => elements.map(element => element.getAttribute('data-download-artifact')).sort()))
       .toEqual([
-        'wcf-client-macos-universal.pkg',
         'wcf-client-linux-amd64.deb',
         'wcf-client-linux-amd64.rpm',
         'wcf-client-linux-arm64.deb',
         'wcf-client-linux-arm64.rpm',
+        'wcf-client-macos-universal.pkg',
       ]);
+    await page.locator('[data-linux-other-toggle]').click();
     await expect(page.getByRole('link', { name: 'Download AMD64 standalone binary' })).toHaveAttribute(
       'href',
       '/downloads/wcf-client-linux-amd64?version=1.2.3',
@@ -430,6 +499,7 @@ test.describe('download-to-organization handoff', () => {
 
     await page.goto('/get-started');
     const links = page.locator('[data-download-artifact]');
+    await page.locator('[data-linux-other-toggle]').click();
     const linuxLink = page.getByRole('link', { name: 'Download AMD64 .deb' });
     await expect(page.locator('#releaseMetadataStatus')).toHaveClass(/error/);
     await expect.poll(() => links.evaluateAll(elements => elements.map(element => ({
@@ -454,6 +524,7 @@ test.describe('download-to-organization handoff', () => {
       bound: element.hasAttribute('data-release-bound'),
       disabled: element.getAttribute('aria-disabled'),
     })))).toEqual(Array.from({ length: 9 }, () => ({ bound: false, disabled: 'true' })));
+    await page.locator('[data-linux-other-toggle]').click();
     await expect(page.getByRole('link', { name: 'Download ARM64 .rpm' })).toHaveAttribute(
       'href',
       '/downloads/wcf-client-linux-arm64.rpm',
@@ -553,6 +624,7 @@ test.describe('download-to-organization handoff', () => {
     }));
 
     await page.goto('/get-started');
+    await page.locator('[data-linux-other-toggle]').click();
     const link = page.getByRole('link', { name: 'Download AMD64 .deb' });
     await expect(link).toHaveAttribute('data-release-bound', 'true');
     await expect(link).toHaveAttribute('href', '/downloads/wcf-client-linux-amd64.deb?version=1.2.3');
