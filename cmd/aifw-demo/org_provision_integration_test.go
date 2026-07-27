@@ -19,6 +19,15 @@ import (
 	"github.com/aifw/aifw/internal/tenant"
 )
 
+// PostgreSQL rejects truncating a referenced parent unless every referencing
+// table is included in the same statement, even when those tables are empty.
+const pgOrgProvisionResetSQL = `TRUNCATE
+	demo.onboarding_idempotency,
+	demo.org_memberships,
+	demo.org_invitations,
+	demo.individual_profiles,
+	demo.org_registry`
+
 func newPGOrgProvisionTestDB(t *testing.T) *sql.DB {
 	t.Helper()
 	dsn := strings.TrimSpace(os.Getenv("TEST_DATABASE_URL"))
@@ -37,10 +46,10 @@ func newPGOrgProvisionTestDB(t *testing.T) *sql.DB {
 	if err := migrate.Up(context.Background(), db, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`TRUNCATE demo.org_registry`); err != nil {
+	if _, err := db.Exec(pgOrgProvisionResetSQL); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = db.Exec(`TRUNCATE demo.org_registry`) })
+	t.Cleanup(func() { _, _ = db.Exec(pgOrgProvisionResetSQL) })
 	return db
 }
 
