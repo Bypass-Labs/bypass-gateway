@@ -1095,7 +1095,21 @@ const T = {
   }
 };
 
-let lang = localStorage.getItem('wcf-lang') || 'en';
+function resolveOnboardingLang() {
+  try {
+    const qp = new URLSearchParams(location.search).get('lang');
+    if (qp === 'en' || qp === 'ru') {
+      localStorage.setItem('wcf-lang', qp);
+      return qp;
+    }
+    const stored = localStorage.getItem('wcf-lang');
+    if (stored === 'en' || stored === 'ru') return stored;
+  } catch (_) {}
+  return 'en';
+}
+
+let lang = resolveOnboardingLang();
+document.documentElement.lang = lang;
 let setupAssistantAvailable = false;
 
 // Detect demo vs production mode from ?mode=demo in URL
@@ -1917,6 +1931,10 @@ function renderAccount() {
 window.setLang = l => {
   lang = l;
   localStorage.setItem('wcf-lang', l);
+  document.documentElement.lang = l;
+  const url = new URL(location.href);
+  url.searchParams.set('lang', l);
+  history.replaceState(null, '', url);
   document.getElementById('cpInput').placeholder = t('claude.ph');
   document.getElementById('fabLabel').textContent = t('claude.fab');
   document.getElementById('cpTitle').textContent = t('claude.title');

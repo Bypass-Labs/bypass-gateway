@@ -137,7 +137,7 @@ func TestPGOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests(t *t
 	}
 }
 
-func TestPGAuthRegisterAllocatesDistinctTenantIDsAcrossReplicaStyleRequests(t *testing.T) {
+func TestPGAuthRegisterThenOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests(t *testing.T) {
 	db := newPGOrgProvisionTestDB(t)
 	servers := []*demoServer{
 		newPGOrgProvisionTestServer(t, db),
@@ -148,11 +148,12 @@ func TestPGAuthRegisterAllocatesDistinctTenantIDsAcrossReplicaStyleRequests(t *t
 
 	type result struct {
 		status   int
+		token    string
 		tenantID string
 		body     string
 		err      error
 	}
-	results := make(chan result, len(servers))
+	registerResults := make(chan result, len(servers))
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	for i, srv := range servers {
@@ -167,21 +168,67 @@ func TestPGAuthRegisterAllocatesDistinctTenantIDsAcrossReplicaStyleRequests(t *t
 			srv.handleAuthRegister(res, req)
 			var body map[string]any
 			_ = json.Unmarshal(res.Body.Bytes(), &body)
-			tenantID, _ := body["tenant_id"].(string)
-			results <- result{status: res.Code, tenantID: tenantID, body: res.Body.String()}
+			token, _ := body["token"].(string)
+			registerResults <- result{status: res.Code, token: token, body: res.Body.String()}
 		}()
 	}
 	close(start)
 	wg.Wait()
-	close(results)
+	close(registerResults)
 
-	var tenantIDs []string
-	for result := range results {
+	tokens := make([]string, 0, len(servers))
+	for result := range registerResults {
 		if result.err != nil {
 			t.Fatal(result.err)
 		}
 		if result.status != http.StatusCreated {
 			t.Fatalf("status = %d, want %d body=%s", result.status, http.StatusCreated, result.body)
+		}
+		if result.token == "" {
+			t.Fatalf("missing token in body=%s", result.body)
+		}
+		tokens = append(tokens, result.token)
+	}
+
+	var preProvisionOrgCount int
+	if err := db.QueryRow(`SELECT count(*) FROM demo.org_registry`).Scan(&preProvisionOrgCount); err != nil {
+		t.Fatal(err)
+	}
+	if preProvisionOrgCount != 0 {
+		t.Fatalf("org registry rows after signup = %d, want 0", preProvisionOrgCount)
+	}
+
+	provisionResults := make(chan result, len(servers))
+	start = make(chan struct{})
+	wg = sync.WaitGroup{}
+	for i, srv := range servers {
+		i, srv := i, srv
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			req := httptest.NewRequest(http.MethodPost, "/api/org/provision",
+				strings.NewReader(orgProvisionBodyForEmailAndSlug(emails[i], "Replica Collision Org")))
+			req.Header.Set("Authorization", "Bearer "+tokens[i])
+			res := httptest.NewRecorder()
+			<-start
+			srv.handleOrgProvision(res, req)
+			var body map[string]any
+			_ = json.Unmarshal(res.Body.Bytes(), &body)
+			tenantID, _ := body["tenant_id"].(string)
+			provisionResults <- result{status: res.Code, tenantID: tenantID, body: res.Body.String()}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(provisionResults)
+
+	var tenantIDs []string
+	for result := range provisionResults {
+		if result.err != nil {
+			t.Fatal(result.err)
+		}
+		if result.status != http.StatusOK {
+			t.Fatalf("provision status = %d, want %d body=%s", result.status, http.StatusOK, result.body)
 		}
 		if result.tenantID == "" {
 			t.Fatalf("missing tenant_id in body=%s", result.body)

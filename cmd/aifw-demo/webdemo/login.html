@@ -222,13 +222,6 @@ const MSAL_LOGIN_TIMEOUT_MS = 120000;
 const AUTH_BOOTSTRAP_MESSAGE = 'Sign-in is still loading. Please wait a moment and try again.';
 const DEADLINE_ERROR_CODE = 'auth/deadline-exceeded';
 const INVALID_RESPONSE_ERROR_CODE = 'auth/invalid-json-response';
-const signupLegacyProvisionKeys = ['wcf-app-id', 'wcf-onboarding', 'wcf-ob-tenant-url', 'wcf-ob-app-id', 'wcf-ob-owner'];
-const signupLocalProgress = { completion_scope: 'local_setup_progress', evidence: false };
-const signupOnboardingTasks = [
-  { id: 'share-creds', done: false, ...signupLocalProgress },
-  { id: 'connect-user', done: false, ...signupLocalProgress },
-  { id: 'configure-sso', done: false, ...signupLocalProgress },
-];
 
 function showAuthBootstrapPending(event) {
   event?.preventDefault?.();
@@ -268,6 +261,29 @@ function validatedReturnTo() {
 	if (target.pathname !== '/app' && target.pathname !== '/join') return '';
     return target.pathname + target.search + target.hash;
   } catch (_) { return ''; }
+}
+
+function currentAuthLang() {
+  const qp = new URLSearchParams(location.search).get('lang');
+  if (qp === 'en' || qp === 'ru') return qp;
+  try {
+    const stored = localStorage.getItem('wcf-lang');
+    if (stored === 'en' || stored === 'ru') return stored;
+  } catch (_) {}
+  return '';
+}
+
+function localizedAuthPath(path) {
+  const target = new URL(path, location.origin);
+  const lang = currentAuthLang();
+  if (lang) target.searchParams.set('lang', lang);
+  return target.pathname + target.search + target.hash;
+}
+
+function pendingWorkspaceTarget() {
+  const returnTo = validatedReturnTo();
+  if (returnTo.startsWith('/join')) return returnTo;
+  return localizedAuthPath('/onboarding');
 }
 
 // ─── Optional Firebase auth ──────────────────────────────────────────
@@ -590,8 +606,7 @@ async function redirectAfterAuth(email) {
   }
 	if (data?.workspace_type === 'pending' && data?.needs_onboarding === true) {
     localStorage.removeItem('wcf-tenant');
-	const returnTo = validatedReturnTo();
-	location.replace(returnTo.startsWith('/join') ? returnTo : '/onboarding');
+	location.replace(pendingWorkspaceTarget());
     return;
   }
 	if (!['individual', 'organization_admin', 'organization_member'].includes(data?.workspace_type) || !data.tenant_id) {
@@ -615,40 +630,22 @@ function normalizeTenantID(value) {
   return /^[a-z0-9](?:[a-z0-9-]{0,62})$/.test(tenantID) ? tenantID : '';
 }
 
-function signupProvisionStorageKey(base, tenantID) {
-  return `${base}:${tenantID}`;
+function onboardingDraftStorageKey(email) {
+  return 'wcf-onboarding-config-draft:' + encodeURIComponent(String(email || '').trim().toLowerCase() || 'anonymous');
 }
 
-function persistNativeSignupWorkspace(data) {
-  const responseToken = typeof data?.token === 'string' ? data.token.trim() : '';
-  const responseEmail = typeof data?.email === 'string' ? data.email.trim() : '';
-  const tenantID = normalizeTenantID(data?.tenant_id);
-  const tenantURL = String(data?.tenant_url || '').trim();
-  const appID = String(data?.app_id || '').trim();
-  if (!responseToken || !responseEmail || !tenantID || !tenantURL || !appID) {
-    throw new Error('native signup response is incomplete');
-  }
-  const writtenKeys = [];
-  const writeKey = (key, value) => {
-    localStorage.setItem(key, value);
-    writtenKeys.push(key);
-  };
-  try {
-    for (const key of signupLegacyProvisionKeys) localStorage.removeItem(key);
-    writeKey(signupProvisionStorageKey('wcf-app-id', tenantID), appID);
-    writeKey(signupProvisionStorageKey('wcf-onboarding', tenantID), JSON.stringify(signupOnboardingTasks));
-    writeKey(signupProvisionStorageKey('wcf-ob-tenant-url', tenantID), tenantURL);
-    writeKey(signupProvisionStorageKey('wcf-ob-app-id', tenantID), appID);
-    writeKey(signupProvisionStorageKey('wcf-ob-owner', tenantID), responseEmail.toLowerCase());
-    writeKey('wcf-auth-token', responseToken);
-    writeKey('wcf-auth-email', responseEmail);
-    writeKey('wcf-auth-source', data?.auth_source === 'native' ? 'native' : 'builtin');
-    writeKey('wcf-tenant', tenantID);
-    return tenantID;
-  } catch (error) {
-    for (const key of writtenKeys) localStorage.removeItem(key);
-    throw error;
-  }
+function persistSignupOnboardingDraft(email, organizationName) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const normalizedOrganization = String(organizationName || '').trim();
+  if (!normalizedEmail || !normalizedOrganization) return;
+  localStorage.setItem(onboardingDraftStorageKey(normalizedEmail), JSON.stringify({
+    version: 1,
+    status: 'draft-not-enforced',
+    saved_at: new Date().toISOString(),
+    accountType: 'org',
+    orgName: normalizedOrganization,
+    email: normalizedEmail,
+  }));
 }
 
 function tenantDashboardTarget(tenantID) {
@@ -662,15 +659,6 @@ function tenantDashboardTarget(tenantID) {
     }
   }
   return '/app?tenant=' + encodeURIComponent(tenantID);
-}
-
-function nativeSignupDashboardTarget(tenantID) {
-  const target = new URL(tenantDashboardTarget(tenantID), location.origin);
-  if (target.pathname === '/app') {
-    target.searchParams.set('new', '1');
-    target.searchParams.set('view', 'tasks');
-  }
-  return target.pathname + target.search;
 }
 
 function showError(msg) {
@@ -799,11 +787,6 @@ window.handleEmailAuth = async function(e) {
     }
     if (res.ok) {
       try {
-        if (createTenantOnSignup) {
-          const tenantID = persistNativeSignupWorkspace(data);
-          location.replace(nativeSignupDashboardTarget(tenantID));
-          return;
-        }
         const responseToken = typeof data?.token === 'string' ? data.token.trim() : '';
         const responseEmail = typeof data?.email === 'string' ? data.email.trim() : '';
         const onboarding = data?.needs_onboarding === true;
@@ -813,9 +796,9 @@ window.handleEmailAuth = async function(e) {
         localStorage.setItem('wcf-auth-email', responseEmail);
 	    localStorage.setItem('wcf-auth-source', data?.auth_source === 'native' ? 'native' : 'builtin');
         if (onboarding) {
+          if (createTenantOnSignup) persistSignupOnboardingDraft(responseEmail, organizationName);
           localStorage.removeItem('wcf-tenant');
-		  const returnTo = validatedReturnTo();
-		  location.replace(returnTo.startsWith('/join') ? returnTo : '/onboarding');
+		  location.replace(pendingWorkspaceTarget());
           return;
         }
         location.replace(tenantDashboardTarget(tenantID));
@@ -882,8 +865,7 @@ window.handleEmailAuth = async function(e) {
         if (onboarding) {
           // A native account with no org yet — send them to onboarding.
           localStorage.removeItem('wcf-tenant');
-		  const returnTo = validatedReturnTo();
-		  location.replace(returnTo.startsWith('/join') ? returnTo : '/onboarding');
+		  location.replace(pendingWorkspaceTarget());
         } else if (callback) {
           redirectToClient(callback, exchangeToken, responseEmail);
         } else {
@@ -1144,7 +1126,7 @@ if (!logoutRequested && localStorage.getItem('wcf-auth-token')) {
     redirectToClient(callback, token, email);
   } else if (!callback && authSource === 'builtin') {
     const tenantID = normalizeTenantID(localStorage.getItem('wcf-tenant'));
-	location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/onboarding');
+	location.replace(tenantID ? tenantDashboardTarget(tenantID) : pendingWorkspaceTarget());
   } else if (!callback) {
     redirectAfterAuth(localStorage.getItem('wcf-auth-email') || '');
   }
