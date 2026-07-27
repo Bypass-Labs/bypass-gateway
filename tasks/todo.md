@@ -531,3 +531,15 @@ Files:
 - [v] Document actual `cmd/aifw-demo` configuration, data semantics, unavailable/estimated states, security boundary, and operational workflow without advertising unrelated Compose surfaces.
 - [v] Run focused tests, full Go/web suites, browser acceptance, PostgreSQL lifecycle/rollback/expiry, vet/fmt, clean-env startup, secret scan, desktop/mobile visual QA, and evidence-backed security self-review.
 - [ ] Commit verified checkpoints, push `agent/super-admin-dashboard`, and open a PR only if validation and security review are clean.
+
+## GitHub issue #93 — bounded Linux headless acceptance harness (in progress)
+
+Files:
+- `scripts/qa/linux-headless-acceptance.sh`
+- `scripts/qa/test_linux_headless_acceptance.py`
+- `tasks/todo.md`
+
+- [ ] Reconfirm the exact issue contract from `CLAUDE.md`, the full GitHub thread, and the existing Linux QA primitives before editing source.
+- [ ] Build one bounded harness that installs the exact published AMD64 `.deb`, uses the owned loopback enrollment smoke gateway plus the existing fake TLS upstream, and drives `enroll`, `start --headless --foreground`, `doctor --headless`, and `run --` without product behavior changes.
+- [ ] Assert exact process/readiness identity, Linux-source gateway Activity, restart persistence, sanitized retained evidence, exact cleanup, and post-run clean state.
+- [ ] Add focused deterministic contract checks for the harness itself and run the applicable local validation before any commit or PR handoff.
