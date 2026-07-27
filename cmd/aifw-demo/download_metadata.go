@@ -24,8 +24,8 @@ const (
 )
 
 var (
-	releaseVersionPattern  = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
-	releaseChecksumPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	releaseVersionPattern         = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+	releaseChecksumPattern        = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	errReleaseArtifactUnpublished = errors.New("requested release artifact is not published")
 )
 
