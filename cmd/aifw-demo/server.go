@@ -1169,6 +1169,10 @@ func (s *demoServer) redirectDownload(w http.ResponseWriter, r *http.Request, fi
 	defer cancel()
 	target, err := resolveReleaseDownloadURL(ctx, client, base, filename, version)
 	if err != nil {
+		if errors.Is(err, errReleaseArtifactUnpublished) {
+			writeReleaseArtifactUnpublished(w)
+			return
+		}
 		writeReleaseDownloadUnavailable(w)
 		return
 	}

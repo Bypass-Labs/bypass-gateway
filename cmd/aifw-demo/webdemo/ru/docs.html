@@ -553,23 +553,37 @@ msiexec /i .\wcf-client.msi /qn /norestart</pre>
           </div>
 
           <div class="ppanel" id="platform-panel-mac" data-ppanel="mac" role="tabpanel" aria-labelledby="platform-tab-mac" hidden>
-            <h4>1 · Скачайте клиент</h4>
-            <pre>curl -fsSL https://gateway.webcook.app/downloads/wcf-client-macos -o wcf-client
-chmod +x wcf-client</pre>
-            <h4>2 · Подключитесь в режиме организации</h4>
-            <pre><span class="c"># Режим организации — подключение к вашему тенанту</span>
-./wcf-client \
-    --tenant-url https://gateway.webcook.app \
-    --app-id    app_meridian_7f3c9a2e5b1d4f60</pre>
-            <h4>3 · Запуск при входе (опционально)</h4>
-            <p>Зарегистрируйте LaunchAgent, чтобы клиент запускался автоматически:</p>
-            <pre>./wcf-client --install   <span class="c"># ~/Library/LaunchAgents/ai.webcook.wcf-client.plist</span></pre>
-            <p>Затем откройте <code>http://localhost:8401</code>, чтобы завершить настройку и наблюдать за трафиком.</p>
+            <h4>1 · Скачайте и проверьте пакет</h4>
+            <p>Используйте проверенную загрузку macOS на странице <a href="/get-started?lang=ru#downloads" class="inline">Get started</a>. Универсальный пакет поддерживает Intel и Apple silicon на macOS 12, 13, 14, 15 и 26. Полностью сверяйте опубликованный SHA-256. Для production-развёртывания остановитесь, если метаданные релиза не подтверждают ожидаемые подпись Apple, нотариальное подтверждение и нативную квалификацию; не обходите Gatekeeper.</p>
+            <pre>shasum -a 256 wcf-client-macos-universal.pkg
+pkgutil --check-signature wcf-client-macos-universal.pkg
+spctl --assess --type install --verbose=2 wcf-client-macos-universal.pkg</pre>
+
+            <h4>2 · Установите с подтверждением администратора</h4>
+            <p>Откройте пакет в Finder или установите его из терминала администратора:</p>
+            <pre>sudo /usr/sbin/installer \
+    -pkg ./wcf-client-macos-universal.pkg \
+    -target /</pre>
+            <p>Установщик размещает команду в защищённом каталоге продукта WebCook и не изменяет <code>/usr/local/bin</code>. Он намеренно не подключает пользователя, не меняет Связку ключей или прокси и не создаёт LaunchAgent.</p>
+
+            <h4>3 · Подключитесь через локальный дашборд</h4>
+            <p>От имени вошедшего пользователя рабочего стола запустите клиент без <code>sudo</code>, затем откройте <code>http://127.0.0.1:8401</code>. Выберите <strong>Join Organization</strong> и вставьте Tenant URL и App ID туда. Дождитесь ожидаемых организации и роли, а также состояния <strong>Organization policy active</strong> с непустыми версиями политики и пакета.</p>
+            <pre>"/Library/Application Support/WebCook/WCF Client/bin/wcf-client"</pre>
+
+            <h4>4 · Включите маршрутизацию и автозапуск при входе</h4>
+            <p>Выберите <strong>Enable system proxy</strong> в дашборде и разблокируйте или подтвердите текущую login Keychain, если macOS запросит это. Установленный корневой брокер проверяет владельца этой установки и применяет PAC через SystemConfiguration; отдельное разрешение <code>networksetup</code> пользователю не требуется. Когда дашборд покажет готовность контроля, зарегистрируйте пользовательский LaunchAgent без <code>sudo</code>:</p>
+            <pre>"/Library/Application Support/WebCook/WCF Client/bin/wcf-client" --install   <span class="c"># RunAtLoad + KeepAlive для текущего пользователя</span></pre>
+            <p>После первого изменения маршрутизации или доверия закройте и снова откройте браузеры и терминалы. Установка пакета требует подтверждения администратора; регистрация, доверие login Keychain и LaunchAgent принадлежат вошедшему пользователю, а ограниченное изменение PAC выполняет установленный корневой брокер.</p>
+
+            <div class="note">
+              <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+              <p><strong>Если Get started помечает macOS как недоступный.</strong> Остановитесь. Этот неизменяемый релиз не публикует подписанный и нотариально подтверждённый пакет. Публикация зависит от <code>MACOS_RELEASE_ENABLED=true</code> и защищённого контура подписи Apple, нотариального подтверждения, stapling и квалификации; не подставляйте исторические raw-бинарники и не обходите Gatekeeper.</p>
+            </div>
           </div>
 
           <div class="ppanel" id="platform-panel-linux" data-ppanel="linux" role="tabpanel" aria-labelledby="platform-tab-linux" hidden>
             <h4>1 · Скачайте и проверьте нативный пакет</h4>
-            <p>На странице загрузок выберите <code>.deb</code> или <code>.rpm</code> для архитектуры <code>amd64</code> либо <code>arm64</code>. Сверьте файл с <code>checksums.txt</code> и установите пакет вместо отдельного бинарника для ознакомления:</p>
+            <p>На странице загрузок используйте рекомендованный Linux-пакет для архитектуры <code>amd64</code> либо <code>arm64</code>. Раздел <strong>Other Linux downloads</strong> открывайте только если нужен другой <code>.deb</code>, <code>.rpm</code> или отдельный бинарник для ознакомления. Сверьте выбранный файл с <code>checksums.txt</code> и установите пакет вместо отдельного бинарника для ознакомления:</p>
             <pre><span class="c"># Debian / Ubuntu, пример AMD64</span>
 grep -E '  wcf-client-linux-amd64\.deb$' checksums.txt &gt; wcf-package-checksum.txt &amp;&amp;
   test "$(wc -l &lt; wcf-package-checksum.txt)" -eq 1 &amp;&amp;
