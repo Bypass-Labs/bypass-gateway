@@ -766,7 +766,7 @@ var i18n = {
     'dl.win.permissions': 'Administrator approval is required for the per-machine MSI. The client runs in the signed-in user\'s session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the WebCook CA for all users on the device; routing remains scoped to the signed-in user.',
     'dl.mac.title': 'macOS', 'dl.mac.desc': 'The public macOS download is available only when this immutable release publishes a signed and notarized universal package for Intel and Apple silicon.',
     'dl.mac.btn': 'Download for macOS', 'dl.mac.reqs': 'Target: macOS 12, 13, 14, 15, or 26 &middot; Intel or Apple silicon',
-    'dl.mac.permissions': 'Installing a package requires administrator approval. Verify its published SHA-256 and the artifact-specific signing and native-validation states below; do not bypass Gatekeeper. Older schema-v2/v3 releases can instead provide a raw evaluation fallback that may be unsigned and unnotarized.',
+    'dl.mac.permissions': 'Installing a package requires administrator approval. Verify the published SHA-256 plus the signing and native-validation states for this exact artifact, and do not bypass Gatekeeper. If macOS is unavailable for this release, wait for a signed and notarized package instead of trying an older evaluation build.',
     'dl.mac.state.loading': 'Checking whether this release publishes a signed and notarized macOS package...',
     'dl.linux.title': 'Linux', 'dl.linux.desc': 'Choose the package for your distribution and CPU architecture. Linux artifacts are architecture-specific, not universal. Use the standalone binary only when a package is not suitable.',
     'dl.linux.primary.kicker': 'Recommended download', 'dl.linux.primary.title': 'Best match for this device',
@@ -809,7 +809,7 @@ var i18n = {
     'setup.mac.3.title': 'Enable routing and login startup', 'setup.mac.3.desc': 'Choose Enable system proxy in the dashboard and unlock or confirm the current login Keychain if macOS asks. The installed root broker authenticates this installation owner and applies PAC through SystemConfiguration without separate networksetup authorization. When the dashboard reports enforcement ready, register the per-user LaunchAgent without sudo:',
     'setup.mac.3.note': 'The LaunchAgent belongs to this macOS account and uses RunAtLoad + KeepAlive. Quit and reopen browsers and terminals after the first routing or trust change.',
     'setup.mac.4.title': 'If macOS is unavailable', 'setup.mac.4.desc': 'The public macOS CTA stays disabled unless the release publishes wcf-client-macos-universal.pkg with Apple signing, notarization, and production native qualification.',
-    'setup.mac.4.note': 'Historical raw evaluation binaries are not surfaced through the public macOS download. Publication depends on MACOS_RELEASE_ENABLED=true plus the protected Apple signing, notarization, stapling, and qualification workflow.',
+    'setup.mac.4.note': 'Publication depends on MACOS_RELEASE_ENABLED=true plus the protected Apple signing, notarization, stapling, and qualification workflow. If this release has no public macOS package, do not substitute an older evaluation build.',
     'setup.win.1.title': 'Run the MSI installer', 'setup.win.1.desc': 'Verify the published SHA-256 above, then run the per-machine MSI with administrator approval. It installs wcf-client.exe and a Start menu shortcut.',
     'setup.win.2.title': 'Run in the signed-in user\'s session', 'setup.win.2.desc': 'Open WCF Dashboard from the Start menu. Windows service mode is intentionally unavailable because routing and interactive credentials belong to the signed-in user. Enabling TLS inspection requests administrator approval for device-wide WebCook CA trust. Managed deployment must provide a per-user startup task.',
     'setup.win.3.title': 'Run manually (alternative)', 'setup.win.3.desc': 'Or run the client directly in PowerShell:',
@@ -846,7 +846,7 @@ var i18n = {
     'dl.win.permissions': 'Для установки MSI на компьютер нужно подтверждение администратора. Клиент работает в сеансе вошедшего пользователя; режим службы Windows недоступен, поскольку маршрутизация, учётные данные и доверие CA относятся к пользователю. Автоматическая маршрутизация и TLS-инспекция меняют прокси и хранилище доверия текущего пользователя только после подтверждения.',
     'dl.mac.title': 'macOS', 'dl.mac.desc': 'Публичная загрузка macOS доступна только тогда, когда этот неизменяемый релиз публикует подписанный и нотариально подтверждённый универсальный пакет для Intel и Apple silicon.',
     'dl.mac.btn': 'Скачать для macOS', 'dl.mac.reqs': 'Целевая система: macOS 12, 13, 14, 15 или 26 &middot; Intel или Apple silicon',
-    'dl.mac.permissions': 'Установка пакета требует подтверждения администратора. Сверьте опубликованный SHA-256 и состояния подписи и нативной проверки именно этого артефакта; не обходите Gatekeeper. Старые релизы схемы v2/v3 могут вместо пакета предлагать оценочный бинарник без подписи и нотариального подтверждения.',
+    'dl.mac.permissions': 'Установка пакета требует подтверждения администратора. Сверьте опубликованный SHA-256, а также состояния подписи и нативной проверки именно этого артефакта; не обходите Gatekeeper. Если macOS для этого релиза недоступна, дождитесь подписанного и нотариально подтверждённого пакета вместо старой оценочной сборки.',
     'dl.mac.state.loading': 'Проверяем, опубликован ли для этого релиза подписанный и нотариально подтверждённый пакет macOS...',
     'dl.linux.title': 'Linux', 'dl.linux.desc': 'Выберите пакет для вашего дистрибутива и архитектуры процессора. Артефакты Linux зависят от архитектуры и не являются универсальными. Используйте отдельный бинарник, только если пакет не подходит.',
     'dl.linux.primary.kicker': 'Рекомендуемая загрузка', 'dl.linux.primary.title': 'Лучший вариант для этого устройства',
@@ -889,7 +889,7 @@ var i18n = {
     'setup.mac.3.title': 'Включите маршрутизацию и автозапуск', 'setup.mac.3.desc': 'Выберите «Включить системный прокси» в дашборде и подтвердите только ожидаемые изменения пользовательской Связки ключей и сети. Когда дашборд сообщит о готовности контроля, зарегистрируйте пользовательский LaunchAgent без sudo:',
     'setup.mac.3.note': 'LaunchAgent принадлежит этому аккаунту macOS и использует RunAtLoad + KeepAlive. После первого изменения маршрутизации или доверия закройте и снова откройте браузеры и терминалы.',
     'setup.mac.4.title': 'Если macOS недоступна', 'setup.mac.4.desc': 'Публичная кнопка загрузки macOS остаётся отключённой, пока релиз не публикует wcf-client-macos-universal.pkg с подписью Apple, нотариальным подтверждением и production-квалификацией.',
-    'setup.mac.4.note': 'Исторические raw-бинарники для оценки не выводятся через публичную загрузку macOS. Публикация зависит от MACOS_RELEASE_ENABLED=true и защищённого workflow подписи Apple, notarization, stapling и квалификации.',
+    'setup.mac.4.note': 'Публикация зависит от MACOS_RELEASE_ENABLED=true и защищённого контура подписи Apple, нотариального подтверждения, stapling и квалификации. Если публичного пакета macOS для этого релиза нет, не заменяйте его старой оценочной сборкой.',
     'setup.win.1.title': 'Запустите MSI-установщик', 'setup.win.1.desc': 'Проверьте опубликованный SHA-256 выше, затем запустите MSI для установки на компьютер с подтверждением администратора. Он устанавливает wcf-client.exe и ярлык в меню «Пуск».',
     'setup.win.2.title': 'Запустите в сеансе вошедшего пользователя', 'setup.win.2.desc': 'Откройте WCF Dashboard из меню «Пуск». Режим службы Windows намеренно недоступен, поскольку маршрутизация, доверие CA и интерактивные учётные данные относятся к пользователю. Для управляемого развёртывания нужна задача автозапуска от имени пользователя.',
     'setup.win.3.title': 'Запустить вручную (альтернатива)', 'setup.win.3.desc': 'Или запустите клиент напрямую в PowerShell:',
@@ -945,10 +945,12 @@ var releaseMessages = {
     error: 'Published release metadata is unavailable. Do not install an artifact until its SHA-256 can be verified.',
     readyEvaluation: function(version, date) { return 'Evaluation release v' + version + ' · published ' + date + ' · SHA-256 values loaded'; },
     readyProduction: function(version, date) { return 'Production release v' + version + ' · published ' + date + ' · SHA-256 values loaded'; },
+    macOSDownloadCTA: 'Download for macOS',
+    macOSUnavailableCTA: 'Unavailable in this release',
     macOSUnavailable: function(version) { return 'Unavailable in this release. The immutable v' + version + ' release does not publish a signed and notarized macOS package.'; },
     macOSUnavailableGeneric: 'Release state unavailable. Wait for published metadata before attempting a macOS install.',
     macOSPackageAvailable: 'Signed and notarized universal package published for this release.',
-    macOSLegacyBlocked: 'This release does not publish a signed and notarized macOS package. Historical raw evaluation binaries are not offered on the public download CTA.',
+    macOSLegacyBlocked: 'This release does not publish a signed and notarized macOS package. Wait for a published package instead of trying an older evaluation build.',
     downloadChecking: 'Confirming that the selected artifact is available...',
     downloadStarted: 'Download started. Continuing to organization setup...',
     downloadFailed: 'The download could not be started. Check the release status and try the platform download again.',
@@ -988,10 +990,12 @@ var releaseMessages = {
     error: 'Опубликованные метаданные релиза недоступны. Не устанавливайте файл, пока его SHA-256 нельзя проверить.',
     readyEvaluation: function(version, date) { return 'Оценочный релиз v' + version + ' · опубликован ' + date + ' · SHA-256 загружены'; },
     readyProduction: function(version, date) { return 'Производственный релиз v' + version + ' · опубликован ' + date + ' · SHA-256 загружены'; },
+    macOSDownloadCTA: 'Скачать для macOS',
+    macOSUnavailableCTA: 'Недоступно в этом релизе',
     macOSUnavailable: function(version) { return 'Недоступно в этом релизе. Неизменяемый релиз v' + version + ' не публикует подписанный и нотариально подтверждённый пакет macOS.'; },
     macOSUnavailableGeneric: 'Состояние релиза недоступно. Дождитесь опубликованных метаданных, прежде чем пытаться установить macOS-пакет.',
     macOSPackageAvailable: 'Для этого релиза опубликован подписанный и нотариально подтверждённый универсальный пакет.',
-    macOSLegacyBlocked: 'В этом релизе нет подписанного и нотариально подтверждённого пакета macOS. Исторические оценочные raw-бинарники не предлагаются через публичную кнопку загрузки.',
+    macOSLegacyBlocked: 'В этом релизе нет подписанного и нотариально подтверждённого пакета macOS. Дождитесь опубликованного пакета вместо старой оценочной сборки.',
     downloadChecking: 'Проверяем доступность выбранного файла...',
     downloadStarted: 'Загрузка началась. Переходим к настройке организации...',
     downloadFailed: 'Не удалось начать загрузку. Проверьте состояние релиза и повторите загрузку для своей платформы.',
@@ -1147,6 +1151,12 @@ function setPlatformState(platform, message, importance) {
   if (!node) return;
   node.textContent = message;
   if (importance) node.setAttribute('data-state-importance', importance);
+}
+
+function setMacOSDownloadLabel(copy, available) {
+  var link = document.querySelector('[data-download-artifact="wcf-client-macos-universal.pkg"]');
+  if (!link) return;
+  link.textContent = available ? copy.macOSDownloadCTA : copy.macOSUnavailableCTA;
 }
 
 function linuxArchLabel(lang, arch) {
@@ -1323,6 +1333,7 @@ function setMachineReleaseMetadata(payload, copy) {
 function setReleaseMetadataUnavailable(copy) {
   setMachineReleaseMetadata(null, copy);
   setPlatformState('macos', copy.macOSUnavailableGeneric, 'warning');
+  setMacOSDownloadLabel(copy, false);
   document.querySelectorAll('[data-release-artifact]').forEach(function(card) {
     card.querySelector('[data-release-version]').textContent = copy.unavailable;
     var filename = card.querySelector('[data-release-filename]');
@@ -1430,6 +1441,7 @@ async function loadReleaseMetadata() {
         if (artifact.filename === 'wcf-client-macos-universal.pkg' &&
             artifact.signing_state === 'apple_notarized' &&
             artifact.native_validation_state === 'production_e2e_upgrade_passed') {
+          setMacOSDownloadLabel(copy, true);
           setPlatformState('macos', copy.macOSPackageAvailable, 'ok');
         } else {
           setPlatformState('macos', copy.macOSLegacyBlocked, 'warning');

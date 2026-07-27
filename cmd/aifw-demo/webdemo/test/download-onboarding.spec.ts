@@ -171,9 +171,10 @@ test.describe('download-to-organization handoff', () => {
       'href',
       '/downloads/wcf-client-linux-amd64.deb?version=1.2.3',
     );
-    const macOSLink = page.getByRole('link', { name: 'Download for macOS' });
+    const macOSLink = page.locator('[data-download-artifact="wcf-client-macos-universal.pkg"]');
     await expect(macOSLink).toHaveAttribute('data-download-artifact', 'wcf-client-macos-universal.pkg');
     await expect(macOSLink).toHaveAttribute('data-download-artifact-fallback', 'wcf-client-macos-universal');
+    await expect(macOSLink).toHaveText('Unavailable in this release');
     await expect(macOSLink).toHaveAttribute('aria-disabled', 'true');
     await expect(macOSLink).not.toHaveAttribute('data-release-bound', 'true');
     await expect(macOSLink).toHaveAttribute('href', '/downloads/wcf-client-macos');
@@ -231,7 +232,8 @@ test.describe('download-to-organization handoff', () => {
     await page.goto('/get-started');
     await expect(page.locator('#releaseMetadataStatus')).not.toHaveClass(/error/);
     await expect(page.locator('[data-download-artifact][data-release-bound="true"]')).toHaveCount(8);
-    const macOSLink = page.getByRole('link', { name: 'Download for macOS' });
+    const macOSLink = page.locator('[data-download-artifact="wcf-client-macos-universal.pkg"]');
+    await expect(macOSLink).toHaveText('Unavailable in this release');
     await expect(macOSLink).toHaveAttribute('aria-disabled', 'true');
     await expect(macOSLink).not.toHaveAttribute('data-release-bound', 'true');
     await expect(macOSLink).toHaveAttribute('href', '/downloads/wcf-client-macos');
@@ -248,6 +250,43 @@ test.describe('download-to-organization handoff', () => {
       'data-release-bound',
       'true',
     );
+  });
+
+  test('the public RU landing reaches the maintained translated downloads page and keeps macOS visibly unavailable on desktop and mobile', async ({ page, context }) => {
+    let macOSDownloadRequests = 0;
+    await page.route('**/api/downloads/metadata', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(stablePublishedMetadataWithoutMacOS()),
+    }));
+    await context.route('**/downloads/wcf-client-macos*', route => {
+      macOSDownloadRequests++;
+      return route.fulfill({ status: 302, headers: { Location: '/artifacts/wcf-client-macos-universal.pkg' } });
+    });
+
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/ru/');
+      await Promise.all([
+        page.waitForURL(/\/get-started\?lang=ru$/),
+        page.getByRole('link', { name: 'Варианты развёртывания' }).click(),
+      ]);
+
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+      const macOSLink = page.locator('[data-download-artifact="wcf-client-macos-universal.pkg"]');
+      await expect(macOSLink).toHaveText('Недоступно в этом релизе');
+      await expect(macOSLink).toHaveAttribute('aria-disabled', 'true');
+      await expect(macOSLink).not.toHaveAttribute('data-release-bound', 'true');
+      await expect(page.locator('[data-platform-state="macos"]')).toContainText('Недоступно в этом релизе');
+      await expect(page.locator('#panel-macos')).toContainText('не заменяйте его старой оценочной сборкой');
+      await expect(page.locator('body')).not.toContainText('raw-бинар');
+
+      await macOSLink.evaluate(element => element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+      await expect(page.locator('#downloadInitiationStatus')).toHaveAttribute('role', 'alert');
+      await expect(page).toHaveURL(/\/get-started\?lang=ru$/);
+    }
+
+    expect(macOSDownloadRequests).toBe(0);
   });
 
   test('the Linux card recommends the detected package and keeps alternate immutable downloads behind a disclosure', async ({ page }) => {
