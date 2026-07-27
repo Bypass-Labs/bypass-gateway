@@ -141,25 +141,33 @@ func (r *OrgRegistry) CreateContext(ctx context.Context, rec *OrgRecord) error {
 	if !validNewAdminAuthSource(rec.AdminAuthSource) {
 		return errors.New("invalid organization administrator authentication source")
 	}
-	if err := initializeNewOrgLifecycle(rec); err != nil {
+	policyYAML, err := r.prepareNewRecord(ctx, rec)
+	if err != nil {
 		return err
+	}
+	if r.db != nil {
+		return r.createPGWithExec(ctx, r.db, rec, policyYAML)
+	}
+	return r.createMem(ctx, rec)
+}
+
+func (r *OrgRegistry) prepareNewRecord(ctx context.Context, rec *OrgRecord) ([]byte, error) {
+	if err := initializeNewOrgLifecycle(rec); err != nil {
+		return nil, err
 	}
 	var policyYAML []byte
 	if len(rec.PolicyRoles) > 0 {
 		var err error
 		policyYAML, err = encodePolicyRoles(rec.TenantID, rec.PolicyRoles)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		rec.PolicyRoles, err = decodePolicyRoles(ctx, rec.TenantID, policyYAML)
 		if err != nil {
-			return err
+			return nil, err
 		}
 	}
-	if r.db != nil {
-		return r.createPG(ctx, rec, policyYAML)
-	}
-	return r.createMem(ctx, rec)
+	return policyYAML, nil
 }
 
 func initializeNewOrgLifecycle(rec *OrgRecord) error {
@@ -180,12 +188,12 @@ func initializeNewOrgLifecycle(rec *OrgRecord) error {
 	return nil
 }
 
-func (r *OrgRegistry) createPG(ctx context.Context, rec *OrgRecord, policyYAML []byte) error {
+func (r *OrgRegistry) createPGWithExec(ctx context.Context, exec sqlContextExecer, rec *OrgRecord, policyYAML []byte) error {
 	groupsJSON, err := json.Marshal(rec.Groups)
 	if err != nil {
 		return fmt.Errorf("marshal groups: %w", err)
 	}
-	result, err := r.db.ExecContext(ctx, `
+	result, err := exec.ExecContext(ctx, `
 		INSERT INTO demo.org_registry (tenant_id, app_id, admin_email, admin_auth_source, sso_provider, entra_tenant, groups, policy_roles, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT DO NOTHING`,
