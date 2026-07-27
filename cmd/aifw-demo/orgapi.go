@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -401,8 +402,18 @@ func (s *demoServer) publishProvisionedOrgRuntime(ctx context.Context, rec *OrgR
 	if rec == nil {
 		return errors.New("organization record is required")
 	}
-	if err := s.rt.tStore.Upsert(buildTenantFromOrgRecord(rec)); err != nil {
-		return err
+	runtimeTenant := buildTenantFromOrgRecord(rec)
+	if err := s.rt.tStore.Create(runtimeTenant); err != nil {
+		if !errors.Is(err, tenant.ErrDuplicateTenant) {
+			return err
+		}
+		existing, lookupErr := s.rt.tStore.Get(ctx, rec.TenantID)
+		if lookupErr != nil {
+			return lookupErr
+		}
+		if !reflect.DeepEqual(existing, runtimeTenant) {
+			return fmt.Errorf("%w: runtime tenant %q differs from durable organization", tenant.ErrDuplicateTenant, rec.TenantID)
+		}
 	}
 	if s.rt.roleMgr == nil || len(rec.PolicyRoles) == 0 {
 		return nil

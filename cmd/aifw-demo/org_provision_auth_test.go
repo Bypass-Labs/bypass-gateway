@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -353,6 +355,56 @@ func TestOrgProvisionAllocatesAroundExistingTenantWithoutRegistryRow(t *testing.
 	}
 	if tenantID, _ := body["tenant_id"].(string); tenantID == "" || tenantID == "acme-bank" {
 		t.Fatalf("allocated tenant_id = %q, want a collision-safe tenant", tenantID)
+	}
+}
+
+func TestPublishProvisionedOrgRuntimeDoesNotReplaceTenantCreatedAfterAvailabilityCheck(t *testing.T) {
+	s := newOrgProvisionAuthTestServer(t)
+	rec := &OrgRecord{
+		TenantID:        "acme-bank",
+		AppID:           "wcf_provision_secret",
+		AdminEmail:      "admin@example.com",
+		AdminAuthSource: authSourceBuiltin,
+		SSOProvider:     "none",
+		CreatedAt:       time.Now(),
+	}
+
+	if err := s.ensureProvisionTenantIDAvailable(context.Background(), rec.TenantID); err != nil {
+		t.Fatalf("availability check error = %v", err)
+	}
+	if err := s.rt.orgRegistry.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+
+	existing := buildTenantFromOrgRecord(&OrgRecord{
+		TenantID:    rec.TenantID,
+		AdminEmail:  "other-admin@example.com",
+		SSOProvider: "entra",
+		EntraTenant: "11111111-1111-1111-1111-111111111111",
+	})
+	if err := s.rt.tStore.Upsert(existing); err != nil {
+		t.Fatal(err)
+	}
+
+	err := s.publishProvisionedOrgRuntime(context.Background(), rec)
+	if !errors.Is(err, tenant.ErrDuplicateTenant) {
+		t.Fatalf("publish error = %v, want %v", err, tenant.ErrDuplicateTenant)
+	}
+
+	got, lookupErr := s.rt.tStore.Get(context.Background(), rec.TenantID)
+	if lookupErr != nil {
+		t.Fatal(lookupErr)
+	}
+	if got != existing {
+		t.Fatalf("runtime tenant was replaced: got=%+v want=%+v", got, existing)
+	}
+
+	stored, ok := s.rt.orgRegistry.GetByTenant(rec.TenantID)
+	if !ok {
+		t.Fatal("durable org record disappeared")
+	}
+	if stored.AppID != rec.AppID || stored.AdminEmail != rec.AdminEmail {
+		t.Fatalf("durable org mutated: got=%+v want tenant=%q app=%q admin=%q", stored, rec.TenantID, rec.AppID, rec.AdminEmail)
 	}
 }
 
