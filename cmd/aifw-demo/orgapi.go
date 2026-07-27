@@ -403,14 +403,11 @@ func (s *demoServer) publishProvisionedOrgRuntime(ctx context.Context, rec *OrgR
 		return errors.New("organization record is required")
 	}
 	runtimeTenant := buildTenantFromOrgRecord(rec)
-	if err := s.rt.tStore.Create(runtimeTenant); err != nil {
-		if !errors.Is(err, tenant.ErrDuplicateTenant) {
-			return err
-		}
-		existing, lookupErr := s.rt.tStore.Get(ctx, rec.TenantID)
-		if lookupErr != nil {
-			return lookupErr
-		}
+	existing, created, err := s.rt.tStore.InsertIfAbsent(runtimeTenant)
+	if err != nil {
+		return err
+	}
+	if !created {
 		if !reflect.DeepEqual(existing, runtimeTenant) {
 			return fmt.Errorf("%w: runtime tenant %q differs from durable organization", tenant.ErrDuplicateTenant, rec.TenantID)
 		}

@@ -271,6 +271,56 @@ func TestOrgProvisionIsCreateOnly(t *testing.T) {
 	}
 }
 
+func TestOrgProvisionRecoveryRequiresMatchingRuntimeTenant(t *testing.T) {
+	s := newOrgProvisionAuthTestServer(t)
+	rec := &OrgRecord{
+		TenantID: "acme-bank", AppID: "wcf_recovery_secret", AdminEmail: "admin@example.com",
+		AdminAuthSource: authSourceBuiltin, SSOProvider: "none", CreatedAt: time.Now(),
+	}
+	if err := s.rt.orgRegistry.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	conflicting := buildTenantFromOrgRecord(&OrgRecord{
+		TenantID:    rec.TenantID,
+		AdminEmail:  "other-admin@example.com",
+		SSOProvider: "entra",
+		EntraTenant: "11111111-1111-1111-1111-111111111111",
+	})
+	if err := s.rt.tStore.Upsert(conflicting); err != nil {
+		t.Fatal(err)
+	}
+
+	token, err := s.rt.orgSigner.Sign("admin@example.com", "tenant-a", []string{"user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/org/provision", strings.NewReader(orgProvisionBody()))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	s.handleOrgProvision(res, req)
+
+	if res.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusInternalServerError, res.Body.String())
+	}
+	if !strings.Contains(res.Body.String(), "failed to recover existing organization") {
+		t.Fatalf("body = %s, want recovery failure", res.Body.String())
+	}
+	current, err := s.rt.tStore.Get(context.Background(), rec.TenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current != conflicting {
+		t.Fatalf("recovery replaced conflicting runtime tenant: got=%+v want=%+v", current, conflicting)
+	}
+	stored, ok := s.rt.orgRegistry.GetByTenant(rec.TenantID)
+	if !ok {
+		t.Fatal("durable organization disappeared during recovery")
+	}
+	if stored.AppID != rec.AppID || stored.AdminEmail != rec.AdminEmail || stored.SSOProvider != rec.SSOProvider {
+		t.Fatalf("durable organization mutated during recovery: got=%+v want=%+v", stored, rec)
+	}
+}
+
 func TestOrgProvisionAllocatesDistinctTenantIDsForSameDisplayName(t *testing.T) {
 	s := newOrgProvisionAuthTestServer(t)
 	tests := []struct {

@@ -87,24 +87,39 @@ func (s *MemoryStore) ByIssuer(ctx context.Context, iss string) ([]*Tenant, erro
 
 // Create validates the tenant and inserts it only when its ID is absent.
 func (s *MemoryStore) Create(t *Tenant) error {
+	_, created, err := s.InsertIfAbsent(t)
+	if err != nil {
+		return err
+	}
+	if !created {
+		return fmt.Errorf("%w: %q", ErrDuplicateTenant, t.ID)
+	}
+	return nil
+}
+
+// InsertIfAbsent validates the tenant and atomically inserts it only when its
+// ID is absent. When the tenant already exists, the stored entry is returned so
+// callers can safely inspect the exact conflicting value without a second
+// lookup that could observe a later replacement.
+func (s *MemoryStore) InsertIfAbsent(t *Tenant) (*Tenant, bool, error) {
 	if t == nil {
-		return fmt.Errorf("%w: nil tenant", ErrInvalidTenant)
+		return nil, false, fmt.Errorf("%w: nil tenant", ErrInvalidTenant)
 	}
 	if err := t.Validate(); err != nil {
-		return err
+		return nil, false, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, exists := s.byID[t.ID]; exists {
-		return fmt.Errorf("%w: %q", ErrDuplicateTenant, t.ID)
+	if existing, exists := s.byID[t.ID]; exists {
+		return existing, false, nil
 	}
 	s.all = append(s.all, t)
 	s.byID[t.ID] = t
 	for _, iss := range t.Issuers {
 		s.byIssuer[iss] = append(s.byIssuer[iss], t)
 	}
-	return nil
+	return t, true, nil
 }
 
 // Upsert validates the tenant and inserts or replaces it in the store.
