@@ -575,3 +575,25 @@ Files:
 - [v] Document actual `cmd/aifw-demo` configuration, data semantics, unavailable/estimated states, security boundary, and operational workflow without advertising unrelated Compose surfaces.
 - [v] Run focused tests, full Go/web suites, browser acceptance, PostgreSQL lifecycle/rollback/expiry, vet/fmt, clean-env startup, secret scan, desktop/mobile visual QA, and evidence-backed security self-review.
 - [ ] Commit verified checkpoints, push `agent/super-admin-dashboard`, and open a PR only if validation and security review are clean.
+
+## GitHub issue #114 — production downloads honesty and Linux recommendation UX
+
+Files:
+- `cmd/aifw-demo/download_metadata.go`
+- `cmd/aifw-demo/download_metadata_test.go`
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/docs.html`
+- `cmd/aifw-demo/webdemo/get-started.html`
+- `cmd/aifw-demo/webdemo/onboarding.html`
+- `cmd/aifw-demo/webdemo/ru/docs.html`
+- `cmd/aifw-demo/webdemo/ru/get-started.html`
+- `cmd/aifw-demo/webdemo/test/download-onboarding.spec.ts`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`
+- `tasks/todo.md`
+
+- [v] Reproduce the live contract break in tests and from production evidence: macOS CTA/route absence must be distinct from transient metadata failure, and Linux must stop presenting six equal-priority choices.
+- [v] Make the direct download contract honest and immutable: keep future signed/notarized macOS package publication bound to immutable release metadata when present, but return an explicit unpublished state and disable the CTA when the current release omits macOS.
+- [v] Simplify the landing-page Linux UX with client-side architecture and distro/package-manager-aware recommendation plus an Other Linux downloads disclosure that preserves every alternate immutable link and raw binary.
+- [v] Keep the authenticated dashboard Downloads card, onboarding install step, and English/Russian docs consistent with the release-bound state instead of advertising an active macOS download or a universal Linux artifact.
+- [v] Add permanent rendered release/download regressions that exercise every enabled CTA, prove immutable version binding, verify missing artifacts disable visibly, and cover desktop/mobile-supported presentation.
+- [ ] Run the focused Go and Playwright release/download gates, record exact results, then commit, push `agent/issue-114-downloads-production`, and open the PR against `main` with the required production evidence and deployment-scope statement.

@@ -201,7 +201,7 @@
   .limited-list{border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);overflow:hidden;}
   .limited-row{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px 18px;border-bottom:1px solid var(--border);}.limited-row:last-child{border-bottom:0;}
   .limited-row-main{min-width:0;}.limited-row-main strong{display:block;font-weight:550;}.limited-row-main span{display:block;color:var(--text-2);font-size:12px;margin-top:3px;overflow-wrap:anywhere;}
-  .limited-downloads{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;}.limited-download{display:flex;min-height:130px;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:16px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);text-decoration:none;color:var(--text);}.limited-download:hover{border-color:var(--accent);}.limited-download span{color:var(--text-2);font-size:12px;}
+  .limited-downloads{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;}.limited-download{display:flex;min-height:130px;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:16px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);text-decoration:none;color:var(--text);}.limited-download:hover{border-color:var(--accent);}.limited-download span{color:var(--text-2);font-size:12px;}.limited-download--attention{border-style:dashed;background:color-mix(in srgb,var(--surface) 80%,#fff3f5 20%);}
   @media(max-width:720px){.limited-grid,.limited-downloads{grid-template-columns:1fr;}.limited-band,.limited-row{align-items:flex-start;flex-direction:column;}.limited-band .btn,.limited-row .btn{width:100%;}}
 
   /* Bounded collection controls */
@@ -2449,6 +2449,20 @@ function renderLimitedWorkspace(workspace) {
   const passwordItem = document.getElementById('changePasswordMenuItem');
   if (passwordItem) passwordItem.hidden = true;
   window.doLogout = limitedWorkspaceLogout;
+  const limitedDownloadState = { macos: 'unknown' };
+
+  function macOSLimitedDownloadMarkup() {
+    if (limitedDownloadState.macos === 'available') {
+      return `<a class="limited-download" href="/downloads/wcf-client-macos" target="_blank" rel="noopener"><strong>macOS client</strong><span>Signed + notarized universal package for macOS 12, 13, 14, 15, or 26</span><span class="btn">Download</span></a>`;
+    }
+    const label = limitedDownloadState.macos === 'unpublished'
+      ? 'Unavailable in current release'
+      : 'Check availability';
+    const details = limitedDownloadState.macos === 'unpublished'
+      ? 'A signed and notarized macOS package has not been published for this immutable release.'
+      : 'Check whether the current release publishes the signed and notarized macOS package.';
+    return `<a class="limited-download limited-download--attention" href="/get-started#downloads"><strong>macOS availability</strong><span>${details}</span><span class="btn">${label}</span></a>`;
+  }
 
   function overviewMarkup() {
     return `<section class="limited-section">
@@ -2467,8 +2481,8 @@ function renderLimitedWorkspace(workspace) {
     return `<section class="limited-section"><h1>Local setup</h1><p class="subtitle">Install the client, then open its local dashboard to enroll, configure routing, and review on-device activity.</p>
       <div class="limited-downloads">
         <a class="limited-download" href="/downloads/wcf-client.msi" target="_blank" rel="noopener"><strong>Windows client</strong><span>Windows 10+ · x64 MSI</span><span class="btn">Download</span></a>
-        <a class="limited-download" href="/downloads/wcf-client-macos" target="_blank" rel="noopener"><strong>macOS client</strong><span>macOS 12, 13, 14, 15, or 26 · Intel or Apple silicon</span><span class="btn">Download</span></a>
-        <a class="limited-download" href="/get-started#downloads"><strong>Linux client</strong><span>AMD64 / ARM64 · .deb, .rpm, or binary</span><span class="btn">Choose package</span></a>
+        ${macOSLimitedDownloadMarkup()}
+        <a class="limited-download" href="/get-started#downloads"><strong>Linux client</strong><span>Architecture-specific packages with a recommended .deb or .rpm path on the Downloads page</span><span class="btn">Recommended package</span></a>
         <a class="limited-download" href="/downloads/wcf-sensor-chrome.zip" target="_blank" rel="noopener"><strong>Browser sensor</strong><span>Chrome or Edge 116+</span><span class="btn">Download</span></a>
       </div>
       <div class="limited-band" style="margin-top:20px"><div><h2>Client dashboard</h2><p>The installed client serves its local controls on this device.</p></div><a class="btn" href="http://localhost:8401" target="_blank" rel="noopener">Open local dashboard</a></div>
@@ -2503,6 +2517,23 @@ function renderLimitedWorkspace(workspace) {
   window.addEventListener('popstate', () => show(new URLSearchParams(location.search).get('view'), 'none'));
   const requested = new URLSearchParams(location.search).get('view');
   show(Object.hasOwn(renderers, requested) ? requested : 'overview', 'replace');
+
+  (async () => {
+    try {
+      const response = await fetch('/api/downloads/metadata', { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error('download metadata unavailable');
+      const payload = await response.json();
+      limitedDownloadState.macos = Array.isArray(payload.artifacts) && payload.artifacts.some(artifact =>
+        artifact &&
+        artifact.filename === 'wcf-client-macos-universal.pkg' &&
+        artifact.signing_state === 'apple_notarized' &&
+        artifact.native_validation_state === 'production_e2e_upgrade_passed'
+      ) ? 'available' : 'unpublished';
+    } catch (_) {
+      limitedDownloadState.macos = 'unknown';
+    }
+    if ((new URLSearchParams(location.search).get('view') || 'overview') === 'local') show('local', 'replace');
+  })();
 }
 
 async function initializeAuthenticatedWorkspace(authenticatedWorkspace) {
