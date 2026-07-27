@@ -1,3 +1,13 @@
+# Task: Correct PR #111 Activity fixture clock stability
+
+Files: `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts` and
+`tasks/todo.md`.
+
+- [v] Prove the PR review defect by moving the browser clock past the new 30-day Activity cutoff on the unchanged paging fixture.
+- [v] Freeze the scoped Activity-facing fixtures so the exact `#67` range cases and the 1,300-row paging regression stay inside the intended window.
+- [v] Run the focused affected Activity Playwright tests and the applicable local gate from `CLAUDE.md`.
+- [ ] Commit and push one logical correction so PR #111 points at the new head.
+
 # Handoff — demo policy data migrated to the 11 group-scoped firewall policies
 
 ## GitHub issue #67 — Activity range scoping
