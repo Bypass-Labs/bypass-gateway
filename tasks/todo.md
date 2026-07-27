@@ -539,7 +539,8 @@ Files:
 - `scripts/qa/test_linux_headless_acceptance.py`
 - `tasks/todo.md`
 
-- [ ] Reconfirm the exact issue contract from `CLAUDE.md`, the full GitHub thread, and the existing Linux QA primitives before editing source.
-- [ ] Build one bounded harness that installs the exact published AMD64 `.deb`, uses the owned loopback enrollment smoke gateway plus the existing fake TLS upstream, and drives `enroll`, `start --headless --foreground`, `doctor --headless`, and `run --` without product behavior changes.
-- [ ] Assert exact process/readiness identity, Linux-source gateway Activity, restart persistence, sanitized retained evidence, exact cleanup, and post-run clean state.
-- [ ] Add focused deterministic contract checks for the harness itself and run the applicable local validation before any commit or PR handoff.
+- [v] Reconfirm the exact correction scope from `/Users/stepan/dev/walter/CLAUDE.md`, the full PR #112 review thread, and the existing Linux QA harness/test surface.
+- [v] Add a failing regression that forces a partially mutating `apt-get install` failure and proves the `EXIT` cleanup path still uninstalls/removes residue and restores a clean fixture.
+- [v] Arm package-cleanup ownership immediately before the install transaction, keep cleanup idempotent, and fail visibly when restoration or clean-state proof is missing.
+- [v] Run bash syntax, the focused Python regression, and the relevant harness tests.
+- [ ] Commit and push one logical correction to PR #112.

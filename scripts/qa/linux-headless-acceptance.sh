@@ -552,8 +552,13 @@ assert_clean_state() {
   ensure_port_free 8400 || return 1
   ensure_port_free 8401 || return 1
   ensure_port_free 443 || return 1
-  sha256sum /etc/hosts >"$hosts_after_sha"
-  [[ "$(awk '{print $1}' "$hosts_before_sha")" == "$(awk '{print $1}' "$hosts_after_sha")" ]] || return 1
+  if [[ -f "$hosts_before_sha" ]]; then
+    sha256sum /etc/hosts >"$hosts_after_sha"
+    [[ "$(awk '{print $1}' "$hosts_before_sha")" == "$(awk '{print $1}' "$hosts_after_sha")" ]] || return 1
+  else
+    ! awk '!/^[[:space:]]*#/ {for(i=2;i<=NF;i++) if($i=="claude.ai") found=1} END {exit found?0:1}' \
+      /etc/hosts || return 1
+  fi
 }
 
 write_result() {
@@ -626,26 +631,49 @@ PY
 }
 
 cleanup() {
-  local exit_code=$? cleanup_failure=0
+  local exit_code=$? cleanup_failure=0 verify_clean_state=0
   set +e
 
-  stop_wcf || cleanup_failure=1
-  stop_gateway || cleanup_failure=1
-  stop_upstream || cleanup_failure=1
-  restore_hosts_exact || cleanup_failure=1
+  stop_wcf || {
+    printf 'linux-headless-acceptance: cleanup failed: could not stop the headless client\n' >&2
+    cleanup_failure=1
+  }
+  stop_gateway || {
+    printf 'linux-headless-acceptance: cleanup failed: could not stop the smoke gateway\n' >&2
+    cleanup_failure=1
+  }
+  stop_upstream || {
+    printf 'linux-headless-acceptance: cleanup failed: could not stop the TLS upstream fixture\n' >&2
+    cleanup_failure=1
+  }
+  restore_hosts_exact || {
+    printf 'linux-headless-acceptance: cleanup failed: could not restore /etc/hosts exactly\n' >&2
+    cleanup_failure=1
+  }
 
   if ((package_install_attempted == 1)); then
+    verify_clean_state=1
     if [[ -x "$installed_client" ]]; then
       client_env "$installed_client" --uninstall-cleanup \
-        >"$work_dir/uninstall-cleanup.stdout.log" 2>"$work_dir/uninstall-cleanup.stderr.log" || cleanup_failure=1
+        >"$work_dir/uninstall-cleanup.stdout.log" 2>"$work_dir/uninstall-cleanup.stderr.log" || {
+          printf 'linux-headless-acceptance: cleanup failed: installed client --uninstall-cleanup did not complete\n' >&2
+          cleanup_failure=1
+        }
     fi
     sudo -n apt-get remove -y wcf-client \
-      >"$work_dir/apt-remove.stdout.log" 2>"$work_dir/apt-remove.stderr.log" || cleanup_failure=1
+      >"$work_dir/apt-remove.stdout.log" 2>"$work_dir/apt-remove.stderr.log" || {
+        printf 'linux-headless-acceptance: cleanup failed: apt-get remove wcf-client did not complete\n' >&2
+        cleanup_failure=1
+      }
     package_install_attempted=0
   fi
 
-  if [[ -f "$hosts_before_sha" ]]; then
-    assert_clean_state || cleanup_failure=1
+  [[ -f "$hosts_before_sha" ]] && verify_clean_state=1
+  if ((verify_clean_state == 1)); then
+    assert_clean_state || {
+      printf 'linux-headless-acceptance: cleanup failed: restoration or clean-state verification did not pass\n' >&2
+      cleanup_failure=1
+    }
   fi
 
   if ((main_succeeded == 1)) && ((cleanup_failure == 0)) && ((exit_code == 0)); then
@@ -656,6 +684,7 @@ cleanup() {
   rm -rf -- "$work_dir"
 
   if ((cleanup_failure != 0)); then
+    printf 'linux-headless-acceptance: cleanup failed: fixture was not proven clean\n' >&2
     exit 1
   fi
   exit "$exit_code"
@@ -685,9 +714,9 @@ sha256sum "$candidate_deb" | awk '{print "candidate_sha256=" $1}' >"$evidence_di
 
 log_step 'Installing the exact published package and verifying the payload identity'
 dpkg-deb -x "$candidate_deb" "$package_extract_dir"
+package_install_attempted=1
 sudo -n apt-get install -y --no-install-recommends "$candidate_deb" \
   >"$work_dir/apt-install.stdout.log" 2>"$work_dir/apt-install.stderr.log"
-package_install_attempted=1
 [[ -x "$installed_client" ]] || die 'installed client binary is missing'
 cmp -s -- "$installed_client" "$package_extract_dir/usr/bin/wcf-client" || \
   die 'installed client bytes do not match the supplied package payload'
