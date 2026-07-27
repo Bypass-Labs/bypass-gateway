@@ -839,6 +839,7 @@ const T = {
     'claude.welcome':'Hi! I\'m your WebCook Gateway setup assistant. I can help you configure detection rules, write OPA policies, choose the right default action, and answer any questions about the gateway. What would you like to know?',
     'claude.unavailable':'The setup assistant is unavailable on this server.',
     'prov.title':'Organization provisioned','prov.sub':'The tenant record was created. Setup checklist completion is local progress only; verify enrolled-device health and covered traffic before claiming protection or compliance.',
+    'prov.recover':'The organization was created as {tenant}, but this browser did not finish saving the session handoff. Retry to recover the existing organization and continue safely.',
     'prov.tenantUrl':'Tenant URL','prov.appId':'App ID (secret)',
     'prov.copy':'Copy','prov.copied':'Copied!',
     'prov.instructions':'Local setup checklist (not evidence of protection or compliance):',
@@ -1080,6 +1081,7 @@ const T = {
     'claude.welcome':'Привет! Я ваш ассистент по настройке WebCook Gateway. Помогу настроить правила, написать OPA-политики и ответить на вопросы о шлюзе. Чем могу помочь?',
     'claude.unavailable':'Ассистент по настройке недоступен на этом сервере.',
     'prov.title':'Организация создана','prov.sub':'Запись тенанта создана. Выполнение пунктов списка означает только локальный прогресс настройки; перед заявлениями о защите или соответствии проверьте состояние подключённых устройств и охваченный трафик.',
+    'prov.recover':'Организация уже создана как {tenant}, но этот браузер не завершил сохранение сессии. Повторите попытку, чтобы безопасно восстановить существующую организацию и продолжить.',
     'prov.tenantUrl':'URL тенанта','prov.appId':'App ID (секрет)',
     'prov.copy':'Копировать','prov.copied':'Скопировано!',
     'prov.instructions':'Локальный список настройки (не доказательство защиты или соответствия):',
@@ -1356,6 +1358,22 @@ function saveProvisionedTenantState(data, connectedSSOProvider) {
   return tenantId;
 }
 
+function showProvisionRecovery(tenantSlug, provisionedTenantId, error) {
+  const body = document.getElementById('obBody');
+  const details = String(error?.message || '').trim();
+  body.innerHTML = `<div style="text-align:center;padding:40px 0;max-width:680px;margin:0 auto;">
+    <div style="color:var(--success-fg);font-size:14px;margin-bottom:12px;">${t('prov.title')}</div>
+    <div style="font-size:12px;color:var(--text-2);margin-bottom:12px;">${t('prov.recover', { tenant: provisionedTenantId })}</div>
+    ${details ? `<div style="font-size:12px;color:var(--warning-fg);">${details}</div>` : ''}
+  </div>`;
+  const next = document.getElementById('obNext');
+  const back = document.getElementById('obBack');
+  back.style.display = 'none';
+  next.style.display = '';
+  next.textContent = t('btn.retry');
+  next.onclick = () => { void provisionOrg(tenantSlug); };
+}
+
 // Org provisioning — works with or without SSO.
 // If SSO is configured (entra/okta/google/generic), sends those details.
 // Otherwise sends sso_provider:"none" — admin can link an IdP later.
@@ -1402,17 +1420,26 @@ async function provisionOrg(tenantSlug) {
       throw new Error(data.error || 'Unknown error');
     }
     const provisionedTenantId = normalizeProvisionTenantId(data.tenant_id);
+    let handoffError = null;
     try {
       saveProvisionedTenantState(data, connectedSSOProvider);
     } catch (storageError) {
       // Provisioning already succeeded server-side; a browser storage failure must
       // not turn the success page into a retry that can only conflict.
       console.error('Could not save tenant-scoped onboarding state', storageError);
+      handoffError = storageError;
     }
     try {
       if (data.token) localStorage.setItem('wcf-auth-token', data.token);
       if (data.email) localStorage.setItem('wcf-auth-email', data.email);
-    } catch(_) {}
+    } catch (authStorageError) {
+      console.error('Could not save recovered admin session', authStorageError);
+      handoffError = handoffError || authStorageError;
+    }
+    if (handoffError) {
+      showProvisionRecovery(tenantSlug, provisionedTenantId, handoffError);
+      return;
+    }
     // Rule and policy selections are retained as an explicit deployment draft.
     // The provisioning API applies only the tenant-wide enforcement mode.
     persistConfigurationDraft(provisionedTenantId);

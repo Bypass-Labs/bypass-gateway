@@ -1,9 +1,117 @@
 import { expect, test, type Page } from '@playwright/test';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
 const webdemoDir = join(process.cwd(), 'cmd/aifw-demo/webdemo');
 const onboardingPath = join(webdemoDir, 'onboarding.html');
 const apiPath = join(webdemoDir, 'api.js');
+const authSessionPath = join(webdemoDir, 'auth-session.js');
+const goBinary = process.env.AIFW_GO_BINARY || 'go';
+
+type DemoServerHandle = {
+  origin: string;
+  close: () => Promise<void>;
+};
+
+async function startRealDemoServer(): Promise<DemoServerHandle> {
+  const port = 49100 + Math.floor(Math.random() * 500);
+  const origin = `http://127.0.0.1:${port}`;
+  const child = spawn(goBinary, ['run', './cmd/aifw-demo', '-addr', `127.0.0.1:${port}`, '-configs', 'configs/demo'], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      AIFW_DEMO_IGNORE_ENV_FILE: '1',
+      AIFW_DEMO_SCRIPTED_ONLY: '1',
+      AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP: '1',
+      DEMO_ADMIN_EMAIL: '',
+      DEMO_ADMIN_PASSWORD: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const logs: string[] = [];
+  child.stdout?.on('data', chunk => logs.push(String(chunk)));
+  child.stderr?.on('data', chunk => logs.push(String(chunk)));
+
+  const deadline = Date.now() + 240_000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) {
+      throw new Error(`demo server exited early (${child.exitCode}): ${logs.join('')}`);
+    }
+    try {
+      const response = await fetch(`${origin}/readyz`);
+      if (response.ok) {
+        return {
+          origin,
+          close: async () => {
+            if (child.exitCode !== null) return;
+            child.kill('SIGTERM');
+            await new Promise<void>(resolve => {
+              const timer = setTimeout(() => {
+                child.kill('SIGKILL');
+                resolve();
+              }, 10_000);
+              child.once('exit', () => {
+                clearTimeout(timer);
+                resolve();
+              });
+            });
+          },
+        };
+      }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  child.kill('SIGKILL');
+  throw new Error(`demo server did not become ready: ${logs.join('')}`);
+}
+
+async function reachReviewStep(page: Page, origin: string, email: string, password: string, organizationName: string) {
+  await page.goto(`${origin}/login?signup=1`);
+  await expect(page.locator('#loginTitle')).toHaveText('Create your account');
+  await page.locator('#loginEmail').fill(email);
+  await page.locator('#loginPassword').fill(password);
+  const registerResponse = page.waitForResponse(response => (
+    new URL(response.url()).pathname === '/api/auth/register' &&
+    response.request().method() === 'POST'
+  ));
+  await page.locator('#loginForm').evaluate((form: HTMLFormElement) => form.requestSubmit());
+  expect((await registerResponse).status()).toBe(201);
+  await expect(page).toHaveURL(/\/onboarding(?:\?|$)/, { timeout: 15_000 });
+
+  await page.locator('.ob-choice').filter({ hasText: 'Organization' }).click();
+  await page.locator('#orgName').fill(organizationName);
+  await page.locator('#orgEmail').fill(email);
+  await page.locator('#obNext').click();
+  await page.locator('.ob-uc-card').first().click();
+  for (const expectedStep of [2, 3, 4, 5]) {
+    await page.locator('#obNext').click();
+    await expect.poll(() => page.locator('.ob-step').evaluateAll(steps => (
+      steps.findIndex(step => step.classList.contains('active'))
+    ))).toBe(expectedStep);
+  }
+}
+
+async function provisionOrganization(page: Page) {
+  const provisionResponse = page.waitForResponse(response => (
+    new URL(response.url()).pathname === '/api/org/provision' &&
+    response.request().method() === 'POST'
+  ));
+  const dashboardResponse = page.waitForResponse(response => (
+    new URL(response.url()).pathname === '/app' &&
+    response.request().resourceType() === 'document'
+  ));
+  await page.locator('#obNext').click();
+  const provision = await provisionResponse;
+  const dashboard = await dashboardResponse;
+  await page.waitForURL(/\/app\?tenant=[^&]+/, { timeout: 20_000 });
+  await page.waitForLoadState('domcontentloaded');
+  return {
+    provision,
+    dashboard,
+    tenantID: new URL(page.url()).searchParams.get('tenant') || '',
+  };
+}
 
 async function prepareOnboarding(page: Page) {
   await page.addInitScript(() => {
@@ -37,6 +145,11 @@ async function prepareOnboarding(page: Page) {
     status: 200,
     contentType: 'text/javascript',
     path: apiPath,
+  }));
+  await page.route('**/static/auth-session.js*', route => route.fulfill({
+    status: 200,
+    contentType: 'text/javascript',
+    path: authSessionPath,
   }));
   await page.route('**/app**', route => route.fulfill({
     status: 200,
@@ -280,5 +393,177 @@ test.describe('onboarding tenant storage and copy controls', () => {
     }));
     expect(state).toMatchObject({ token: null, email: null, tenant: null, draft: true });
     expect(state.intent?.nonce).toBeTruthy();
+  });
+
+  test('storage handoff failures stay on onboarding and retry the same provisioned tenant safely', async ({ page }) => {
+    let provisionCalls = 0;
+    await page.route('**/api/org/provision', route => {
+      if (route.request().method() === 'POST') provisionCalls++;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          tenant_id: 'presentation-org',
+          tenant_url: 'https://presentation.example',
+          app_id: 'wcf_presentation_secret',
+          email: 'admin@example.com',
+        }),
+      });
+    });
+
+    await page.goto('/onboarding');
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      const target = window as typeof window & { __breakProvisionStorage?: boolean };
+      target.__breakProvisionStorage = true;
+      Storage.prototype.setItem = function(key: string, value: string) {
+        if (target.__breakProvisionStorage && key !== 'wcf-auth-token' && key !== 'wcf-auth-email') {
+          throw new Error('simulated storage failure');
+        }
+        return original.call(this, key, value);
+      };
+    });
+    await page.locator('#obNext').click();
+    await page.locator('.ob-uc-card').first().click();
+    for (let step = 0; step < 4; step++) await page.locator('#obNext').click();
+
+    const firstProvision = page.waitForResponse(response => (
+      new URL(response.url()).pathname === '/api/org/provision' &&
+      response.request().method() === 'POST'
+    ));
+    await page.locator('#obNext').click();
+    expect((await firstProvision).status()).toBe(200);
+    await expect(page).toHaveURL(/\/onboarding$/);
+    await expect(page.locator('#obBody')).toContainText('presentation-org');
+    await expect(page.locator('#obNext')).toHaveText('Retry');
+
+    await page.evaluate(() => {
+      (window as typeof window & { __breakProvisionStorage?: boolean }).__breakProvisionStorage = false;
+    });
+    await page.locator('#obNext').click();
+    await page.waitForURL(/\/app\?tenant=presentation-org&new=1&view=tasks/);
+    expect(provisionCalls).toBeGreaterThanOrEqual(2);
+  });
+});
+
+test.describe.serial('real server onboarding collision recovery', () => {
+  let demo: DemoServerHandle;
+
+  test.beforeAll(async () => {
+    demo = await startRealDemoServer();
+  });
+
+  test.afterAll(async () => {
+    await demo.close();
+  });
+
+  test('two independent accounts using the same organization name receive distinct tenant IDs and remain isolated', async ({ browser, request }) => {
+    const organizationName = `Collision Real Estate ${randomUUID().slice(0, 8)}`;
+    const firstContext = await browser.newContext();
+    const secondContext = await browser.newContext();
+    const firstPage = await firstContext.newPage();
+    const secondPage = await secondContext.newPage();
+
+    try {
+      const firstEmail = `collision-${randomUUID()}@example.test`;
+      const secondEmail = `collision-${randomUUID()}@example.test`;
+      const password = `Qa-${randomUUID()}-A9!`;
+
+      await reachReviewStep(firstPage, demo.origin, firstEmail, password, organizationName);
+      const first = await provisionOrganization(firstPage);
+      expect(first.provision.status()).toBe(200);
+      expect(first.dashboard.status()).toBe(200);
+      const firstTenantID = first.tenantID;
+      const firstToken = await firstPage.evaluate(() => localStorage.getItem('wcf-auth-token') || '');
+
+      await reachReviewStep(secondPage, demo.origin, secondEmail, password, organizationName);
+      const second = await provisionOrganization(secondPage);
+      expect(second.provision.status()).toBe(200);
+      expect(second.dashboard.status()).toBe(200);
+      const secondTenantID = second.tenantID;
+      const secondToken = await secondPage.evaluate(() => localStorage.getItem('wcf-auth-token') || '');
+
+      expect(firstTenantID).not.toBe('');
+      expect(secondTenantID).not.toBe('');
+      expect(secondTenantID).not.toBe(firstTenantID);
+      await expect(firstPage).toHaveURL(new RegExp(`/app\\?tenant=${firstTenantID}(&|$)`));
+      await expect(secondPage).toHaveURL(new RegExp(`/app\\?tenant=${secondTenantID}(&|$)`));
+
+      const firstOwn = await request.get(`${demo.origin}/api/admin/roles?tenant_id=${encodeURIComponent(firstTenantID)}`, {
+        headers: { Authorization: `Bearer ${firstToken}` },
+      });
+      const firstCross = await request.get(`${demo.origin}/api/admin/roles?tenant_id=${encodeURIComponent(secondTenantID)}`, {
+        headers: { Authorization: `Bearer ${firstToken}` },
+      });
+      const secondOwn = await request.get(`${demo.origin}/api/admin/roles?tenant_id=${encodeURIComponent(secondTenantID)}`, {
+        headers: { Authorization: `Bearer ${secondToken}` },
+      });
+      const secondCross = await request.get(`${demo.origin}/api/admin/roles?tenant_id=${encodeURIComponent(firstTenantID)}`, {
+        headers: { Authorization: `Bearer ${secondToken}` },
+      });
+
+      expect(firstOwn.status()).toBe(200);
+      expect(secondOwn.status()).toBe(200);
+      expect(firstCross.status()).toBe(403);
+      expect(secondCross.status()).toBe(403);
+    } finally {
+      await firstContext.close();
+      await secondContext.close();
+    }
+  });
+
+  test('a retry after client-side storage failure recovers the existing organization instead of colliding or duplicating', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const email = `recovery-${randomUUID()}@example.test`;
+    const password = `Qa-${randomUUID()}-A9!`;
+    const organizationName = `Recovery Collision ${randomUUID().slice(0, 8)}`;
+
+    try {
+      await reachReviewStep(page, demo.origin, email, password, organizationName);
+      await page.evaluate(() => {
+        const original = Storage.prototype.setItem;
+        const target = window as typeof window & { __breakProvisionStorage?: boolean };
+        target.__breakProvisionStorage = true;
+        Storage.prototype.setItem = function(key: string, value: string) {
+          if (target.__breakProvisionStorage && key !== 'wcf-auth-token' && key !== 'wcf-auth-email') {
+            throw new Error('simulated storage failure');
+          }
+          return original.call(this, key, value);
+        };
+      });
+
+      const firstProvision = page.waitForResponse(response => (
+        new URL(response.url()).pathname === '/api/org/provision' &&
+        response.request().method() === 'POST'
+      ));
+      await page.locator('#obNext').click();
+      const firstResponse = await firstProvision;
+      expect(firstResponse.status()).toBe(200);
+      const tenantID = await page.locator('#obBody').textContent().then(text => {
+        const match = String(text || '').match(/created as ([a-z0-9]+(?:-[a-z0-9]+)*)/i);
+        return match ? match[1] : '';
+      });
+
+      await expect(page).toHaveURL(/\/onboarding$/);
+      await expect(page.locator('#obBody')).toContainText(tenantID);
+      await expect(page.locator('#obNext')).toHaveText('Retry');
+
+      await page.evaluate(() => {
+        (window as typeof window & { __breakProvisionStorage?: boolean }).__breakProvisionStorage = false;
+      });
+
+      const secondProvision = page.waitForResponse(response => (
+        new URL(response.url()).pathname === '/api/org/provision' &&
+        response.request().method() === 'POST'
+      ));
+      await page.locator('#obNext').click();
+      const secondResponse = await secondProvision;
+      expect(secondResponse.status()).toBe(200);
+      await expect(page).toHaveURL(new RegExp(`/app\\?tenant=${tenantID}&new=1&view=tasks$`));
+    } finally {
+      await context.close();
+    }
   });
 });

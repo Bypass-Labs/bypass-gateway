@@ -297,7 +297,6 @@ type demoServer struct {
 	lis                net.Listener
 	downloadHTTPClient *http.Client
 	superAdmin         *superAdminService
-	provisionMu        sync.Mutex
 	deviceAuthMu       sync.Mutex
 }
 
