@@ -66,48 +66,27 @@ async function startRealDemoServer(): Promise<DemoServerHandle> {
   throw new Error(`demo server did not become ready: ${logs.join('')}`);
 }
 
-async function reachReviewStep(page: Page, origin: string, email: string, password: string, organizationName: string) {
+async function signUpOrganization(page: Page, origin: string, email: string, password: string, organizationName: string) {
   await page.goto(`${origin}/login?signup=1`);
   await expect(page.locator('#loginTitle')).toHaveText('Create your account');
   await page.locator('#loginEmail').fill(email);
   await page.locator('#loginPassword').fill(password);
+  await page.locator('#loginOrganization').fill(organizationName);
   const registerResponse = page.waitForResponse(response => (
     new URL(response.url()).pathname === '/api/auth/register' &&
-    response.request().method() === 'POST'
-  ));
-  await page.locator('#loginForm').evaluate((form: HTMLFormElement) => form.requestSubmit());
-  expect((await registerResponse).status()).toBe(201);
-  await expect(page).toHaveURL(/\/onboarding(?:\?|$)/, { timeout: 15_000 });
-
-  await page.locator('.ob-choice').filter({ hasText: 'Organization' }).click();
-  await page.locator('#orgName').fill(organizationName);
-  await page.locator('#orgEmail').fill(email);
-  await page.locator('#obNext').click();
-  await page.locator('.ob-uc-card').first().click();
-  for (const expectedStep of [2, 3, 4, 5]) {
-    await page.locator('#obNext').click();
-    await expect.poll(() => page.locator('.ob-step').evaluateAll(steps => (
-      steps.findIndex(step => step.classList.contains('active'))
-    ))).toBe(expectedStep);
-  }
-}
-
-async function provisionOrganization(page: Page) {
-  const provisionResponse = page.waitForResponse(response => (
-    new URL(response.url()).pathname === '/api/org/provision' &&
     response.request().method() === 'POST'
   ));
   const dashboardResponse = page.waitForResponse(response => (
     new URL(response.url()).pathname === '/app' &&
     response.request().resourceType() === 'document'
   ));
-  await page.locator('#obNext').click();
-  const provision = await provisionResponse;
+  await page.locator('#loginForm').evaluate((form: HTMLFormElement) => form.requestSubmit());
+  const register = await registerResponse;
   const dashboard = await dashboardResponse;
   await page.waitForURL(/\/app\?tenant=[^&]+/, { timeout: 20_000 });
   await page.waitForLoadState('domcontentloaded');
   return {
-    provision,
+    register,
     dashboard,
     tenantID: new URL(page.url()).searchParams.get('tenant') || '',
   };
@@ -447,7 +426,7 @@ test.describe('onboarding tenant storage and copy controls', () => {
   });
 });
 
-test.describe.serial('real server onboarding collision recovery', () => {
+test.describe.serial('real server signup collision recovery', () => {
   let demo: DemoServerHandle;
 
   test.beforeAll(async () => {
@@ -470,16 +449,14 @@ test.describe.serial('real server onboarding collision recovery', () => {
       const secondEmail = `collision-${randomUUID()}@example.test`;
       const password = `Qa-${randomUUID()}-A9!`;
 
-      await reachReviewStep(firstPage, demo.origin, firstEmail, password, organizationName);
-      const first = await provisionOrganization(firstPage);
-      expect(first.provision.status()).toBe(200);
+      const first = await signUpOrganization(firstPage, demo.origin, firstEmail, password, organizationName);
+      expect(first.register.status()).toBe(201);
       expect(first.dashboard.status()).toBe(200);
       const firstTenantID = first.tenantID;
       const firstToken = await firstPage.evaluate(() => localStorage.getItem('wcf-auth-token') || '');
 
-      await reachReviewStep(secondPage, demo.origin, secondEmail, password, organizationName);
-      const second = await provisionOrganization(secondPage);
-      expect(second.provision.status()).toBe(200);
+      const second = await signUpOrganization(secondPage, demo.origin, secondEmail, password, organizationName);
+      expect(second.register.status()).toBe(201);
       expect(second.dashboard.status()).toBe(200);
       const secondTenantID = second.tenantID;
       const secondToken = await secondPage.evaluate(() => localStorage.getItem('wcf-auth-token') || '');
@@ -513,57 +490,40 @@ test.describe.serial('real server onboarding collision recovery', () => {
     }
   });
 
-  test('a retry after client-side storage failure recovers the existing organization instead of colliding or duplicating', async ({ browser }) => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
+  test('a signup retry with the same credentials reuses the existing organization instead of duplicating it', async ({ browser }) => {
+    const firstContext = await browser.newContext();
+    const retryContext = await browser.newContext();
+    const page = await firstContext.newPage();
+    const retryPage = await retryContext.newPage();
     const email = `recovery-${randomUUID()}@example.test`;
     const password = `Qa-${randomUUID()}-A9!`;
     const organizationName = `Recovery Collision ${randomUUID().slice(0, 8)}`;
 
     try {
-      await reachReviewStep(page, demo.origin, email, password, organizationName);
-      await page.evaluate(() => {
-        const original = Storage.prototype.setItem;
-        const target = window as typeof window & { __breakProvisionStorage?: boolean };
-        target.__breakProvisionStorage = true;
-        Storage.prototype.setItem = function(key: string, value: string) {
-          if (target.__breakProvisionStorage && key !== 'wcf-auth-token' && key !== 'wcf-auth-email') {
-            throw new Error('simulated storage failure');
-          }
-          return original.call(this, key, value);
-        };
-      });
+      const first = await signUpOrganization(page, demo.origin, email, password, organizationName);
+      expect(first.register.status()).toBe(201);
+      const firstTenantID = first.tenantID;
+      expect(firstTenantID).not.toBe('');
 
-      const firstProvision = page.waitForResponse(response => (
-        new URL(response.url()).pathname === '/api/org/provision' &&
+      await retryPage.goto(`${demo.origin}/login?signup=1`);
+      await retryPage.locator('#loginEmail').fill(email);
+      await retryPage.locator('#loginPassword').fill(password);
+      await retryPage.locator('#loginOrganization').fill(organizationName);
+      const retryRegister = retryPage.waitForResponse(response => (
+        new URL(response.url()).pathname === '/api/auth/register' &&
         response.request().method() === 'POST'
       ));
-      await page.locator('#obNext').click();
-      const firstResponse = await firstProvision;
-      expect(firstResponse.status()).toBe(200);
-      const tenantID = await page.locator('#obBody').textContent().then(text => {
-        const match = String(text || '').match(/created as ([a-z0-9]+(?:-[a-z0-9]+)*)/i);
-        return match ? match[1] : '';
-      });
-
-      await expect(page).toHaveURL(/\/onboarding$/);
-      await expect(page.locator('#obBody')).toContainText(tenantID);
-      await expect(page.locator('#obNext')).toHaveText('Retry');
-
-      await page.evaluate(() => {
-        (window as typeof window & { __breakProvisionStorage?: boolean }).__breakProvisionStorage = false;
-      });
-
-      const secondProvision = page.waitForResponse(response => (
-        new URL(response.url()).pathname === '/api/org/provision' &&
-        response.request().method() === 'POST'
+      const retryDashboard = retryPage.waitForResponse(response => (
+        new URL(response.url()).pathname === '/app' &&
+        response.request().resourceType() === 'document'
       ));
-      await page.locator('#obNext').click();
-      const secondResponse = await secondProvision;
-      expect(secondResponse.status()).toBe(200);
-      await expect(page).toHaveURL(new RegExp(`/app\\?tenant=${tenantID}&new=1&view=tasks$`));
+      await retryPage.locator('#loginForm').evaluate((form: HTMLFormElement) => form.requestSubmit());
+      expect((await retryRegister).status()).toBe(200);
+      expect((await retryDashboard).status()).toBe(200);
+      await retryPage.waitForURL(new RegExp(`/app\\?tenant=${firstTenantID}(?:&|$)`));
     } finally {
-      await context.close();
+      await firstContext.close().catch(() => {});
+      await retryContext.close().catch(() => {});
     }
   });
 });

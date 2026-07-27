@@ -38,7 +38,8 @@ func newPGOrgProvisionTestDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	const resetOrgProvisionTables = `TRUNCATE demo.onboarding_idempotency,
-		demo.org_memberships, demo.org_invitations, demo.individual_profiles, demo.org_registry`
+		demo.org_memberships, demo.org_invitations, demo.individual_profiles, demo.org_registry,
+		demo.native_accounts`
 	if _, err := db.Exec(resetOrgProvisionTables); err != nil {
 		t.Fatal(err)
 	}
@@ -57,11 +58,13 @@ func newPGOrgProvisionTestServer(t *testing.T, db *sql.DB) *demoServer {
 		t.Fatal(err)
 	}
 	return &demoServer{rt: &demoRuntime{
-		tStore:      tStore,
-		logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
-		orgRegistry: NewPGOrgRegistry(db),
-		orgSigner:   signer,
-		roleMgr:     &roleManager{},
+		tStore:       tStore,
+		logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		orgRegistry:  NewPGOrgRegistry(db),
+		accounts:     NewPGAccountStore(db),
+		nativeSignup: true,
+		orgSigner:    signer,
+		roleMgr:      &roleManager{},
 	}}
 }
 
@@ -131,5 +134,76 @@ func TestPGOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests(t *t
 	}
 	if count != 2 {
 		t.Fatalf("org registry rows = %d, want 2", count)
+	}
+}
+
+func TestPGAuthRegisterAllocatesDistinctTenantIDsAcrossReplicaStyleRequests(t *testing.T) {
+	db := newPGOrgProvisionTestDB(t)
+	servers := []*demoServer{
+		newPGOrgProvisionTestServer(t, db),
+		newPGOrgProvisionTestServer(t, db),
+	}
+	emails := []string{"signup-replica-one@example.test", "signup-replica-two@example.test"}
+	password := "Qa-shared-password-A9!"
+
+	type result struct {
+		status   int
+		tenantID string
+		body     string
+		err      error
+	}
+	results := make(chan result, len(servers))
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i, srv := range servers {
+		i, srv := i, srv
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			req := httptest.NewRequest(http.MethodPost, "/api/auth/register",
+				strings.NewReader(`{"email":"`+emails[i]+`","password":"`+password+`","organization_name":"Replica Collision Org"}`))
+			res := httptest.NewRecorder()
+			<-start
+			srv.handleAuthRegister(res, req)
+			var body map[string]any
+			_ = json.Unmarshal(res.Body.Bytes(), &body)
+			tenantID, _ := body["tenant_id"].(string)
+			results <- result{status: res.Code, tenantID: tenantID, body: res.Body.String()}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+
+	var tenantIDs []string
+	for result := range results {
+		if result.err != nil {
+			t.Fatal(result.err)
+		}
+		if result.status != http.StatusCreated {
+			t.Fatalf("status = %d, want %d body=%s", result.status, http.StatusCreated, result.body)
+		}
+		if result.tenantID == "" {
+			t.Fatalf("missing tenant_id in body=%s", result.body)
+		}
+		tenantIDs = append(tenantIDs, result.tenantID)
+	}
+	if len(tenantIDs) != 2 || tenantIDs[0] == tenantIDs[1] {
+		t.Fatalf("tenant allocations = %+v, want two distinct IDs", tenantIDs)
+	}
+
+	var orgCount int
+	if err := db.QueryRow(`SELECT count(*) FROM demo.org_registry`).Scan(&orgCount); err != nil {
+		t.Fatal(err)
+	}
+	if orgCount != 2 {
+		t.Fatalf("org registry rows = %d, want 2", orgCount)
+	}
+	var accountCount int
+	if err := db.QueryRow(`SELECT count(*) FROM demo.native_accounts`).Scan(&accountCount); err != nil {
+		t.Fatal(err)
+	}
+	if accountCount != 2 {
+		t.Fatalf("native account rows = %d, want 2", accountCount)
 	}
 }

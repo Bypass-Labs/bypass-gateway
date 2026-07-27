@@ -240,12 +240,9 @@ async function downloadExactExtensionFromOnboarding(page: Page): Promise<void> {
     /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/,
   );
 
-  const downloadControl = page.locator(
-    'a.ob-dl-card[href="/downloads/wcf-sensor-chrome.zip"]',
-  );
+  const downloadControl = page.locator('a[href="/downloads/wcf-sensor-chrome.zip"]').first();
   await expect(downloadControl).toBeVisible();
   await expect(downloadControl).toBeEnabled();
-  await expect(downloadControl).toContainText('Chrome Extension');
   await expect(downloadControl).toContainText('Browser sensor');
   await expect(downloadControl).toContainText('Download');
   await expect(downloadControl).toHaveAttribute('href', '/downloads/wcf-sensor-chrome.zip');
@@ -418,44 +415,25 @@ async function registerOrganization(page: Page, email: string, password: string,
   await expect(page.locator('#loginTitle')).toHaveText('Create your account');
   await page.locator('#loginEmail').fill(email);
   await page.locator('#loginPassword').fill(password);
+  await page.locator('#loginOrganization').fill(name);
   const registerResponse = page.waitForResponse(response => (
     new URL(response.url()).origin === demoOrigin &&
     new URL(response.url()).pathname === '/api/auth/register' &&
     response.request().method() === 'POST'
+  ));
+  const dashboardResponse = page.waitForResponse(response => (
+    new URL(response.url()).origin === demoOrigin &&
+    new URL(response.url()).pathname === '/app' &&
+    response.request().resourceType() === 'document'
   ));
   const createAccount = page.getByRole('button', { name: 'Create account', exact: true });
   await expect(createAccount).toBeVisible();
   await expect(createAccount).toBeEnabled();
   await createAccount.click();
   expect((await registerResponse).status()).toBe(201);
-  await expect(page).toHaveURL(/\/onboarding(?:\?|$)/, { timeout: 15_000 });
-
-  await page.locator('.ob-choice').filter({ hasText: 'Organization' }).click();
-  await page.locator('#orgName').fill(name);
-  await page.locator('#orgEmail').fill(email);
-  await page.locator('#obNext').click();
-  await expect.poll(() => page.locator('.ob-step').evaluateAll(steps => (
-    steps.findIndex(step => step.classList.contains('active'))
-  ))).toBe(1);
-  await page.locator('.ob-uc-card').first().click();
-  await page.locator('#obNext').click();
-  await expect.poll(() => page.locator('.ob-step').evaluateAll(steps => (
-    steps.findIndex(step => step.classList.contains('active'))
-  ))).toBe(2);
-  await downloadExactExtensionFromOnboarding(page);
-  for (const expectedStep of [3, 4, 5]) {
-    await page.locator('#obNext').click();
-    await expect.poll(() => page.locator('.ob-step').evaluateAll(steps => (
-      steps.findIndex(step => step.classList.contains('active'))
-    ))).toBe(expectedStep);
-  }
-  const provisionResponse = page.waitForResponse(response => (
-    new URL(response.url()).pathname === '/api/org/provision' &&
-    response.request().method() === 'POST'
-  ));
-  await page.locator('#obNext').click();
-  expect((await provisionResponse).status()).toBe(200);
+  expect((await dashboardResponse).status()).toBe(200);
   await expect(page).toHaveURL(/\/app\?.*\btenant=[^&]+/, { timeout: 20_000 });
+  await downloadExactExtensionFromOnboarding(page);
 }
 
 async function createActiveRule(

@@ -165,6 +165,10 @@
           <label class="login-label" for="loginEmail" data-i18n="login.email">Email</label>
           <input class="login-input" id="loginEmail" type="email" placeholder="you@company.com" required autocomplete="email">
         </div>
+        <div class="login-field" id="loginOrganizationField" style="display:none;">
+          <label class="login-label" for="loginOrganization" data-i18n="login.organization">Organization</label>
+          <input class="login-input" id="loginOrganization" type="text" placeholder="Acme Bank" autocomplete="organization">
+        </div>
         <div class="login-field">
           <label class="login-label" for="loginPassword" data-i18n="login.password">Password</label>
           <input class="login-input" id="loginPassword" type="password" placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;" required autocomplete="current-password" minlength="6">
@@ -218,6 +222,13 @@ const MSAL_LOGIN_TIMEOUT_MS = 120000;
 const AUTH_BOOTSTRAP_MESSAGE = 'Sign-in is still loading. Please wait a moment and try again.';
 const DEADLINE_ERROR_CODE = 'auth/deadline-exceeded';
 const INVALID_RESPONSE_ERROR_CODE = 'auth/invalid-json-response';
+const signupLegacyProvisionKeys = ['wcf-app-id', 'wcf-onboarding', 'wcf-ob-tenant-url', 'wcf-ob-app-id', 'wcf-ob-owner'];
+const signupLocalProgress = { completion_scope: 'local_setup_progress', evidence: false };
+const signupOnboardingTasks = [
+  { id: 'share-creds', done: false, ...signupLocalProgress },
+  { id: 'connect-user', done: false, ...signupLocalProgress },
+  { id: 'configure-sso', done: false, ...signupLocalProgress },
+];
 
 function showAuthBootstrapPending(event) {
   event?.preventDefault?.();
@@ -604,6 +615,42 @@ function normalizeTenantID(value) {
   return /^[a-z0-9](?:[a-z0-9-]{0,62})$/.test(tenantID) ? tenantID : '';
 }
 
+function signupProvisionStorageKey(base, tenantID) {
+  return `${base}:${tenantID}`;
+}
+
+function persistNativeSignupWorkspace(data) {
+  const responseToken = typeof data?.token === 'string' ? data.token.trim() : '';
+  const responseEmail = typeof data?.email === 'string' ? data.email.trim() : '';
+  const tenantID = normalizeTenantID(data?.tenant_id);
+  const tenantURL = String(data?.tenant_url || '').trim();
+  const appID = String(data?.app_id || '').trim();
+  if (!responseToken || !responseEmail || !tenantID || !tenantURL || !appID) {
+    throw new Error('native signup response is incomplete');
+  }
+  const writtenKeys = [];
+  const writeKey = (key, value) => {
+    localStorage.setItem(key, value);
+    writtenKeys.push(key);
+  };
+  try {
+    for (const key of signupLegacyProvisionKeys) localStorage.removeItem(key);
+    writeKey(signupProvisionStorageKey('wcf-app-id', tenantID), appID);
+    writeKey(signupProvisionStorageKey('wcf-onboarding', tenantID), JSON.stringify(signupOnboardingTasks));
+    writeKey(signupProvisionStorageKey('wcf-ob-tenant-url', tenantID), tenantURL);
+    writeKey(signupProvisionStorageKey('wcf-ob-app-id', tenantID), appID);
+    writeKey(signupProvisionStorageKey('wcf-ob-owner', tenantID), responseEmail.toLowerCase());
+    writeKey('wcf-auth-token', responseToken);
+    writeKey('wcf-auth-email', responseEmail);
+    writeKey('wcf-auth-source', data?.auth_source === 'native' ? 'native' : 'builtin');
+    writeKey('wcf-tenant', tenantID);
+    return tenantID;
+  } catch (error) {
+    for (const key of writtenKeys) localStorage.removeItem(key);
+    throw error;
+  }
+}
+
 function tenantDashboardTarget(tenantID) {
   localStorage.setItem('wcf-tenant', tenantID);
   const returnTo = validatedReturnTo();
@@ -615,6 +662,15 @@ function tenantDashboardTarget(tenantID) {
     }
   }
   return '/app?tenant=' + encodeURIComponent(tenantID);
+}
+
+function nativeSignupDashboardTarget(tenantID) {
+  const target = new URL(tenantDashboardTarget(tenantID), location.origin);
+  if (target.pathname === '/app') {
+    target.searchParams.set('new', '1');
+    target.searchParams.set('view', 'tasks');
+  }
+  return target.pathname + target.search;
 }
 
 function showError(msg) {
@@ -647,6 +703,7 @@ function syncLoginControls() {
     submit,
     document.getElementById('btnGoogle'),
     document.getElementById('loginEmail'),
+    document.getElementById('loginOrganization'),
     document.getElementById('loginPassword'),
     document.querySelector('#loginToggle button'),
     resetButton,
@@ -699,14 +756,21 @@ window.handleEmailAuth = async function(e) {
   e.preventDefault();
   if (authInFlight || passwordResetInFlight) return;
   const submittedSignUp = isSignUp;
+  const createTenantOnSignup = !validatedReturnTo().startsWith('/join');
   hideError();
   hideLoginStatus();
   setLoading(true);
   const email = document.getElementById('loginEmail').value.trim();
+  const organizationName = document.getElementById('loginOrganization').value.trim();
   const password = document.getElementById('loginPassword').value;
 
   // Native (non-Firebase) signup — create the account and auto-log in.
   if (submittedSignUp && nativeSignup) {
+    if (createTenantOnSignup && !organizationName) {
+      showError('Enter your organization name.');
+      setLoading(false);
+      return;
+    }
     let res, data;
     try {
       ({ response: res, data } = await fetchJSONWithDeadline(
@@ -714,7 +778,9 @@ window.handleEmailAuth = async function(e) {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify(createTenantOnSignup
+            ? { email, password, organization_name: organizationName }
+            : { email, password, join_organization: true }),
         },
         {
           timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
@@ -732,27 +798,42 @@ window.handleEmailAuth = async function(e) {
       return;
     }
     if (res.ok) {
-      const responseToken = typeof data?.token === 'string' ? data.token.trim() : '';
-      const responseEmail = typeof data?.email === 'string' ? data.email.trim() : '';
-      const onboarding = data?.needs_onboarding === true;
-      const tenantID = onboarding ? '' : normalizeTenantID(data?.tenant_id);
-      if (!responseToken || !responseEmail || (!onboarding && !tenantID)) { showError('Signup returned an incomplete response. Please try again.'); setLoading(false); return; }
-      localStorage.setItem('wcf-auth-token', responseToken);
-      localStorage.setItem('wcf-auth-email', responseEmail);
-	  localStorage.setItem('wcf-auth-source', data?.auth_source === 'native' ? 'native' : 'builtin');
-      if (onboarding) {
-        localStorage.removeItem('wcf-tenant');
-		const returnTo = validatedReturnTo();
-		location.replace(returnTo.startsWith('/join') ? returnTo : '/onboarding');
+      try {
+        if (createTenantOnSignup) {
+          const tenantID = persistNativeSignupWorkspace(data);
+          location.replace(nativeSignupDashboardTarget(tenantID));
+          return;
+        }
+        const responseToken = typeof data?.token === 'string' ? data.token.trim() : '';
+        const responseEmail = typeof data?.email === 'string' ? data.email.trim() : '';
+        const onboarding = data?.needs_onboarding === true;
+        const tenantID = onboarding ? '' : normalizeTenantID(data?.tenant_id);
+        if (!responseToken || !responseEmail || (!onboarding && !tenantID)) throw new Error('incomplete native signup response');
+        localStorage.setItem('wcf-auth-token', responseToken);
+        localStorage.setItem('wcf-auth-email', responseEmail);
+	    localStorage.setItem('wcf-auth-source', data?.auth_source === 'native' ? 'native' : 'builtin');
+        if (onboarding) {
+          localStorage.removeItem('wcf-tenant');
+		  const returnTo = validatedReturnTo();
+		  location.replace(returnTo.startsWith('/join') ? returnTo : '/onboarding');
+          return;
+        }
+        location.replace(tenantDashboardTarget(tenantID));
+        return;
+      } catch (error) {
+        showError('Signup returned an incomplete response. Please try again.');
+        setLoading(false);
         return;
       }
-      location.replace(tenantDashboardTarget(tenantID));
-      return;
     }
     if (res.status === 409) { showError('An account with this email already exists. Please sign in.'); setLoading(false); return; }
     if (res.status === 400) {
       let msg = 'Enter a valid email and a password of 8–72 characters.';
-      if (data && typeof data.error === 'string') msg = data.error;
+      if (data && typeof data.error === 'string') {
+        msg = createTenantOnSignup && data.error.includes('organization_name')
+          ? 'Enter your organization name.'
+          : data.error;
+      }
       showError(msg); setLoading(false); return;
     }
     showError(res.status === 429
@@ -942,10 +1023,15 @@ window.toggleMode = function() {
     ? `<span>${t['login.have_account'] || 'Already have an account?'}</span> <button type="button" class="login-link-button" onclick="toggleMode()" id="loginToggleLink">${t['login.signin_link'] || 'Sign in'}</button>`
     : `<span>${t['login.no_account'] || "Don't have an account?"}</span> <button type="button" class="login-link-button" onclick="toggleMode()" id="loginToggleLink">${t['login.signup_link'] || 'Sign up'}</button>`;
   const passwordInput = document.getElementById('loginPassword');
+  const organizationField = document.getElementById('loginOrganizationField');
+  const organizationInput = document.getElementById('loginOrganization');
   passwordInput.setAttribute('autocomplete', isSignUp ? 'new-password' : 'current-password');
   passwordInput.setAttribute('minlength', isSignUp && nativeSignup ? '8' : '6');
   if (isSignUp && nativeSignup) passwordInput.setAttribute('maxlength', '72');
   else passwordInput.removeAttribute('maxlength');
+  const showOrganizationField = isSignUp && nativeSignup && !validatedReturnTo().startsWith('/join');
+  organizationField.style.display = showOrganizationField ? '' : 'none';
+  organizationInput.required = showOrganizationField;
   updateForgotPasswordVisibility();
   hideLoginStatus();
   if (restoreToggleFocus) document.getElementById('loginToggleLink').focus();
@@ -968,6 +1054,7 @@ const i18n = {
     'login.google': 'Continue with Google',
     'login.or': 'or',
     'login.email': 'Email',
+    'login.organization': 'Organization',
     'login.password': 'Password',
     'login.signin': 'Sign in',
     'login.signup': 'Create account',
@@ -995,6 +1082,7 @@ const i18n = {
     'login.google': 'Войти через Google',
     'login.or': 'или',
     'login.email': 'Email',
+    'login.organization': 'Организация',
     'login.password': 'Пароль',
     'login.signin': 'Войти',
     'login.signup': 'Создать аккаунт',
