@@ -147,6 +147,7 @@ func TestPGAuthRegisterThenOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaSt
 	password := "Qa-shared-password-A9!"
 
 	type result struct {
+		idx      int
 		status   int
 		token    string
 		tenantID string
@@ -169,14 +170,14 @@ func TestPGAuthRegisterThenOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaSt
 			var body map[string]any
 			_ = json.Unmarshal(res.Body.Bytes(), &body)
 			token, _ := body["token"].(string)
-			registerResults <- result{status: res.Code, token: token, body: res.Body.String()}
+			registerResults <- result{idx: i, status: res.Code, token: token, body: res.Body.String()}
 		}()
 	}
 	close(start)
 	wg.Wait()
 	close(registerResults)
 
-	tokens := make([]string, 0, len(servers))
+	tokens := make([]string, len(servers))
 	for result := range registerResults {
 		if result.err != nil {
 			t.Fatal(result.err)
@@ -187,7 +188,7 @@ func TestPGAuthRegisterThenOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaSt
 		if result.token == "" {
 			t.Fatalf("missing token in body=%s", result.body)
 		}
-		tokens = append(tokens, result.token)
+		tokens[result.idx] = result.token
 	}
 
 	var preProvisionOrgCount int
