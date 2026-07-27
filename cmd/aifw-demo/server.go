@@ -99,7 +99,7 @@ var faviconICO []byte
 // not covered by the individual page handlers, plus shared static assets.
 //
 //go:embed webdemo/contact.html
-//go:embed webdemo/ru/index.html webdemo/ru/platform.html webdemo/ru/security.html webdemo/ru/productivity.html webdemo/ru/cost-savings.html webdemo/ru/contact.html webdemo/ru/get-started.html
+//go:embed webdemo/ru/index.html webdemo/ru/platform.html webdemo/ru/security.html webdemo/ru/productivity.html webdemo/ru/cost-savings.html webdemo/ru/contact.html
 //go:embed webdemo/assets/styles.css webdemo/assets/main.js webdemo/assets/logo.svg webdemo/assets/hero-bg.svg
 //go:embed webdemo/logo-wordmark-light.svg webdemo/logo-wordmark-dark.svg
 //go:embed webdemo/logo-shield.svg webdemo/logo-shield-dark.svg
@@ -335,7 +335,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/ru/productivity", s.handleMarketing)
 	mux.HandleFunc("/ru/cost-savings", s.handleMarketing)
 	mux.HandleFunc("/ru/contact", s.handleMarketing)
-	mux.HandleFunc("/ru/get-started", s.handleMarketing)
+	mux.HandleFunc("/ru/get-started", s.handleGetStartedRu)
 	mux.HandleFunc("/assets/styles.css", s.handleMarketing)
 	mux.HandleFunc("/assets/main.js", s.handleMarketing)
 	mux.HandleFunc("/assets/logo.svg", s.handleMarketing)
@@ -1007,6 +1007,14 @@ func (s *demoServer) handleGetStarted(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(getStartedHTML)
 }
 
+func (s *demoServer) handleGetStartedRu(w http.ResponseWriter, r *http.Request) {
+	target := &url.URL{Path: "/get-started"}
+	query := r.URL.Query()
+	query.Set("lang", "ru")
+	target.RawQuery = query.Encode()
+	http.Redirect(w, r, target.String(), http.StatusMovedPermanently)
+}
+
 func (s *demoServer) handleDocs(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -1168,6 +1176,10 @@ func (s *demoServer) redirectDownload(w http.ResponseWriter, r *http.Request, fi
 	defer cancel()
 	target, err := resolveReleaseDownloadURL(ctx, client, base, filename, version)
 	if err != nil {
+		if errors.Is(err, errReleaseArtifactUnpublished) {
+			writeReleaseArtifactUnpublished(w)
+			return
+		}
 		writeReleaseDownloadUnavailable(w)
 		return
 	}
@@ -1252,7 +1264,6 @@ var marketingRoutes = map[string]marketingRoute{
 	"/ru/productivity":         {"webdemo/ru/productivity.html", "text/html; charset=utf-8"},
 	"/ru/cost-savings":         {"webdemo/ru/cost-savings.html", "text/html; charset=utf-8"},
 	"/ru/contact":              {"webdemo/ru/contact.html", "text/html; charset=utf-8"},
-	"/ru/get-started":          {"webdemo/ru/get-started.html", "text/html; charset=utf-8"},
 	"/assets/styles.css":       {"webdemo/assets/styles.css", "text/css; charset=utf-8"},
 	"/assets/main.js":          {"webdemo/assets/main.js", "application/javascript; charset=utf-8"},
 	"/assets/logo.svg":         {"webdemo/assets/logo.svg", "image/svg+xml"},
