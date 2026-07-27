@@ -8,7 +8,7 @@ import (
 
 // MemoryStore is a thread-safe in-memory implementation of Store.
 // It is constructed from a slice of tenants and supports dynamic
-// insertion/replacement via Upsert.
+// create-only insertion via Create plus replacement via Upsert.
 type MemoryStore struct {
 	mu       sync.RWMutex
 	byID     map[string]*Tenant
@@ -83,6 +83,43 @@ func (s *MemoryStore) ByIssuer(ctx context.Context, iss string) ([]*Tenant, erro
 	out := make([]*Tenant, len(got))
 	copy(out, got)
 	return out, nil
+}
+
+// Create validates the tenant and inserts it only when its ID is absent.
+func (s *MemoryStore) Create(t *Tenant) error {
+	_, created, err := s.InsertIfAbsent(t)
+	if err != nil {
+		return err
+	}
+	if !created {
+		return fmt.Errorf("%w: %q", ErrDuplicateTenant, t.ID)
+	}
+	return nil
+}
+
+// InsertIfAbsent validates the tenant and atomically inserts it only when its
+// ID is absent. When the tenant already exists, the stored entry is returned so
+// callers can safely inspect the exact conflicting value without a second
+// lookup that could observe a later replacement.
+func (s *MemoryStore) InsertIfAbsent(t *Tenant) (*Tenant, bool, error) {
+	if t == nil {
+		return nil, false, fmt.Errorf("%w: nil tenant", ErrInvalidTenant)
+	}
+	if err := t.Validate(); err != nil {
+		return nil, false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if existing, exists := s.byID[t.ID]; exists {
+		return existing, false, nil
+	}
+	s.all = append(s.all, t)
+	s.byID[t.ID] = t
+	for _, iss := range t.Issuers {
+		s.byIssuer[iss] = append(s.byIssuer[iss], t)
+	}
+	return t, true, nil
 }
 
 // Upsert validates the tenant and inserts or replaces it in the store.

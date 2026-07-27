@@ -3,6 +3,7 @@ package tenant
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -119,5 +120,43 @@ func TestMemory_RemoveEvictsTenantAndIssuerIndexes(t *testing.T) {
 	}
 	if removed, err := s.Remove(context.Background(), a.ID); err != nil || removed {
 		t.Fatalf("second remove = %t, %v", removed, err)
+	}
+}
+
+func TestMemory_InsertIfAbsentPreservesMatchedDuplicateAcrossReplacementInterleaving(t *testing.T) {
+	original := validTenant()
+	s, err := NewMemoryStore([]*Tenant{original})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	duplicate := validTenant()
+	existing, created, err := s.InsertIfAbsent(duplicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created {
+		t.Fatal("duplicate insert unexpectedly created a new tenant")
+	}
+
+	replacement := validTenant()
+	replacement.Issuers = []string{"https://idp-replacement.example.com"}
+	replacement.JWKSURLs = []string{"https://idp-replacement.example.com/jwks"}
+	if err := s.Upsert(replacement); err != nil {
+		t.Fatal(err)
+	}
+
+	if existing != original {
+		t.Fatalf("captured duplicate = %p, want original %p", existing, original)
+	}
+	if !reflect.DeepEqual(existing, duplicate) {
+		t.Fatalf("captured duplicate = %+v, want %+v", existing, duplicate)
+	}
+	current, err := s.Get(context.Background(), original.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current != replacement {
+		t.Fatalf("current tenant = %p, want replacement %p", current, replacement)
 	}
 }
