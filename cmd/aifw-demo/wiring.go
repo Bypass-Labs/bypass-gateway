@@ -97,6 +97,9 @@ type demoRuntime struct {
 	// demo flow does not verify email ownership.
 	accounts     *AccountStore
 	nativeSignup bool
+	// Tests use this to force a post-account/pre-organization failure and prove
+	// signup never leaves a durable account without a tenant.
+	nativeSignupAfterAccountCreate func(context.Context) error
 
 	// Fleet visibility — device registry + usage events.
 	fleetStore *FleetStore

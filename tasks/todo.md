@@ -1,3 +1,26 @@
+## Task: GitHub issue #118 — signup must allocate a tenant atomically
+
+Files: `tasks/todo.md`, `cmd/aifw-demo/server.go`, `cmd/aifw-demo/accounts.go`, `cmd/aifw-demo/orgregistry.go`, `cmd/aifw-demo/wiring.go`, `cmd/aifw-demo/native_accounts_test.go`, `cmd/aifw-demo/org_provision_integration_test.go`, `cmd/aifw-demo/webdemo/login.html`, `cmd/aifw-demo/webdemo/test/auth-flow.spec.ts`, `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`, `cmd/aifw-demo/webdemo/test/activity-linux-installed-real.spec.ts`, `cmd/aifw-demo/webdemo/test/activity-extension-real.spec.ts`
+
+- [v] Reproduce the orphan-user boundary from native signup and pin the durable account/tenant transaction contract with failing tests.
+- [v] Make native signup create exactly one tenant-admin customer account atomically and idempotently, without changing existing sign-in behavior.
+- [v] Move the native signup browser flow to collect the organization display name up front, persist the tenant-scoped onboarding credentials, and route directly into the tenant dashboard.
+- [v] Prove retry/reload recovery, forced allocation-failure non-orphan behavior, same-name distinct tenant allocation, and no extra tenant on existing sign-in with deterministic Go/browser coverage.
+- [ ] Run focused Go and browser suites, record exact commands/results, then commit, push `agent/issue-118-signup-tenant-account`, and open a PR against `main` linked to `#118`.
+
+Results:
+- Reproduced boundary on the base issue flow by tracing `handleAuthRegister` on `fd1201fedd8c8f21e3e82de37f00a001acfc1e62`: signup only inserted `demo.native_accounts`, returned `needs_onboarding=true`, and deferred tenant creation to `/api/org/provision`, so tenant-allocation failure could leave a durable orphan user.
+- After fix: `go test ./cmd/aifw-demo -run 'Test(AuthRegister|AuthLogin|NativeSignup|NativeLogin)'` passed.
+- After fix: `go test ./cmd/aifw-demo` passed.
+- After fix: `go test -tags=integration ./cmd/aifw-demo -run 'TestPGAuthRegisterAllocatesDistinctTenantIDsAcrossReplicaStyleRequests$'` passed.
+- After fix: `go test ./cmd/aifw-demo -run 'TestAuthRegister_DoesNotLeaveOrphanAccountWhenTenantAllocationFails|TestNativeSignupRetryReusesExistingTenantWithoutDuplicate|TestAuthRegister_AllocatesDistinctTenantIDsForSameOrganizationName|TestAuthLogin_NativeAccountAndFailOpen'` passed.
+- After fix: `npm ci` passed.
+- After fix: `npm run test:unit` passed (`15 passed`, `153 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/auth-flow.spec.ts --grep 'native \(non-Firebase\) signup'` passed (`9 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/auth-flow.spec.ts --grep 'invitation authentication handoff'` passed (`1 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts --grep 'real server signup collision recovery'` passed (`2 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/auth-flow.spec.ts cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts cmd/aifw-demo/webdemo/test/activity-linux-installed-real.spec.ts cmd/aifw-demo/webdemo/test/activity-extension-real.spec.ts` passed (`39 passed`, `5 skipped`).
+
 # GitHub issue #113 — onboarding slug collision
 
 Files: `tasks/todo.md`, `cmd/aifw-demo/orgapi.go`, `cmd/aifw-demo/org_provision_auth_test.go`, `cmd/aifw-demo/org_provision_integration_test.go`, `cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`

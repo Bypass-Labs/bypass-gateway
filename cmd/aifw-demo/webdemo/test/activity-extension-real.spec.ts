@@ -137,35 +137,18 @@ test.describe('real extension Activity qualification', () => {
     await expect(page.locator('#loginTitle')).toHaveText('Create your account');
     await page.locator('#loginEmail').fill(email);
     await page.locator('#loginPassword').fill(password);
+    await page.locator('#loginOrganization').fill(organizationName);
     const registerResponse = page.waitForResponse(response => (
       new URL(response.url()).pathname === '/api/auth/register' &&
       response.request().method() === 'POST'
     ));
+    const dashboardResponse = page.waitForResponse(response => (
+      new URL(response.url()).pathname === '/app' &&
+      response.request().resourceType() === 'document'
+    ));
     await page.locator('#loginForm').evaluate((form: HTMLFormElement) => form.requestSubmit());
     expect((await registerResponse).status()).toBe(201);
-    await expect(page).toHaveURL(/\/onboarding(?:\?|$)/, { timeout: 15_000 });
-
-    await page.locator('.ob-choice').filter({ hasText: 'Organization' }).click();
-    await page.locator('#orgName').fill(organizationName);
-    await page.locator('#orgEmail').fill(email);
-    await page.locator('#obNext').click();
-    await expect.poll(() => page.locator('.ob-step').evaluateAll(steps => (
-      steps.findIndex(step => step.classList.contains('active'))
-    ))).toBe(1);
-    await page.locator('.ob-uc-card').first().click();
-    await page.locator('#obNext').click();
-    for (const expectedStep of [3, 4, 5]) {
-      await page.locator('#obNext').click();
-      await expect.poll(() => page.locator('.ob-step').evaluateAll(steps => (
-        steps.findIndex(step => step.classList.contains('active'))
-      ))).toBe(expectedStep);
-    }
-    const provisionResponse = page.waitForResponse(response => (
-      new URL(response.url()).pathname === '/api/org/provision' &&
-      response.request().method() === 'POST'
-    ));
-    await page.locator('#obNext').click();
-    expect((await provisionResponse).status()).toBe(200);
+    expect((await dashboardResponse).status()).toBe(200);
     await expect(page).toHaveURL(/\/app\?.*\btenant=[^&]+/, { timeout: 20_000 });
 
     const tenantID = new URL(page.url()).searchParams.get('tenant') || '';
