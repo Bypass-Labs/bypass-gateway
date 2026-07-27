@@ -1,5 +1,18 @@
 # Handoff — demo policy data migrated to the 11 group-scoped firewall policies
 
+## GitHub issue #67 — Activity range scoping
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and
+`tasks/todo.md`.
+
+- [v] Reproduce the deterministic Activity mismatch with an exact browser regression covering 24h, 7d, 30d, and a post-reload rerun of the same fixture — the new Playwright assertion failed before the fix with `24h expected 2, received 4`.
+- [v] Apply the smallest Activity-only range fix so the selected 24h / 7d / 30d window scopes Activity the same way as Overview and People.
+- [v] Run the focused Playwright acceptance and the applicable webdemo unit suite, then record results and handoff details.
+
+## Results
+Activity now applies `activityEventsInRange(...)` on the active `wcActivity` fetch and live-refresh paths, while rule-evidence flows remain unchanged. Focused Playwright regressions passed for the exact issue matrix and Activity paging, and the webdemo unit source-contract suite passed `153/153`.
+
 ## What changed (this branch, PR #20 → main)
 The demo's policy data was migrated from the 46 fine-grained banking roles to the **11
 group-scoped firewall policies** from `ai_policies_sample.yaml` (Default-Model-Tier,

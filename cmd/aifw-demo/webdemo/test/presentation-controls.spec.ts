@@ -862,6 +862,20 @@ test.describe('presentation-safe controls', () => {
       body: JSON.stringify({ events, matched_total: events.length, all_total: events.length, buffer_limit: 1000, history_scope: 'current_gateway_process' }),
     }));
 
+    const assertActivityRange = async (range: '24h' | '7d' | '30d', expectedCount: number, visibleIDs: string[], hiddenIDs: string[] = []) => {
+      await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('overview'));
+      await page.getByRole('button', { name: range, exact: true }).click();
+      await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('activity'));
+      const cards = page.locator('#wcRows .card');
+      await expect(cards).toHaveCount(expectedCount);
+      for (const requestID of visibleIDs) {
+        await expect(page.locator(`#wcRows .card[data-id="${requestID}"]`)).toBeVisible();
+      }
+      for (const requestID of hiddenIDs) {
+        await expect(page.locator(`#wcRows .card[data-id="${requestID}"]`)).toHaveCount(0);
+      }
+    };
+
     await page.goto('/app?tenant=acme&view=overview');
     const blocked = page.locator('[data-overview-metric="blocked"] .v');
     const people = page.locator('[data-overview-metric="people"] .v');
@@ -886,9 +900,44 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('[data-user-summary="requests"] .stv')).toHaveText('1');
     await expect(page.locator('tbody')).not.toContainText('agent-without-person');
 
-    await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('activity'));
+    await assertActivityRange(
+      '24h',
+      2,
+      ['range-person-block-now', 'range-device-agent-now'],
+      ['range-person-block-week', 'range-person-allow-month'],
+    );
     await expect(page.locator('#wcRows .card[data-id="range-person-block-now"]')).toContainText('Blocked');
     await expect(page.locator('#wcRows .card[data-id="range-device-agent-now"]')).toContainText('Allowed');
+    await assertActivityRange(
+      '7d',
+      3,
+      ['range-person-block-now', 'range-device-agent-now', 'range-person-block-week'],
+      ['range-person-allow-month'],
+    );
+    await assertActivityRange(
+      '30d',
+      4,
+      ['range-person-block-now', 'range-device-agent-now', 'range-person-block-week', 'range-person-allow-month'],
+    );
+
+    await page.reload();
+    await assertActivityRange(
+      '24h',
+      2,
+      ['range-person-block-now', 'range-device-agent-now'],
+      ['range-person-block-week', 'range-person-allow-month'],
+    );
+    await assertActivityRange(
+      '7d',
+      3,
+      ['range-person-block-now', 'range-device-agent-now', 'range-person-block-week'],
+      ['range-person-allow-month'],
+    );
+    await assertActivityRange(
+      '30d',
+      4,
+      ['range-person-block-now', 'range-device-agent-now', 'range-person-block-week', 'range-person-allow-month'],
+    );
   });
 
   test('users directory composes complete risk and identity cards on phones', async ({ page }) => {

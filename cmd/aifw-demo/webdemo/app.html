@@ -10185,7 +10185,8 @@ async function wcActivity(){
       act=await fetchAllProcessActivity();
     }
     if(!isActiveRenderTarget(target)) return;
-    A.events=(act.events||[]).map(wcNormEvent); A.bufferLimit=act.bufferLimit||null; A.historyScope=act.historyScope||''; A.lastCount=A.events.length;
+    const normalizedEvents=(act.events||[]).map(wcNormEvent);
+    A.events=evidenceRule?normalizedEvents:activityEventsInRange(normalizedEvents); A.bufferLimit=act.bufferLimit||null; A.historyScope=act.historyScope||''; A.lastCount=A.events.length;
     target.innerHTML='<div class="wc wc-activity" id="wcActRoot"></div>';
     wcActPaint();
     if(!evidenceRule) wcActStartPolling();
@@ -10299,7 +10300,7 @@ function wcActStartPolling(){
     try{
       const act=await fetchAllProcessActivity();
       if(currentView!=='activity') return;
-      const fresh=(act.events||[]).map(wcNormEvent);
+      const fresh=activityEventsInRange((act.events||[]).map(wcNormEvent));
       const delta=Math.max(0,fresh.length-(A.lastCount||0));
       A.lastCount=fresh.length;
       if(A.live){ A.events=fresh; A.bufferLimit=act.bufferLimit||A.bufferLimit; A.historyScope=act.historyScope||A.historyScope; A.buffered=0; wcActPaint(); }
