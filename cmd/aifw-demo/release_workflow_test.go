@@ -52,8 +52,9 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 		`--target "$CANDIDATE_SHA"`,
 		`release_notes="$ownership_marker"`,
 		`--notes "$release_notes"`,
-		"macOS is an alpha artifact",
-		"not Apple-notarized",
+		"publication-qualification.json",
+		`"candidate_run_id": candidate_run_id`,
+		`"candidate_run_attempt": candidate_run_attempt`,
 		`gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false`,
 		"Publish verified latest release to Cloudflare R2",
 		"version.json is the latest-prefix commit marker",
@@ -96,6 +97,9 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 		"gh release delete-asset",
 		`release.get("targetCommitish") == expected_commit`,
 		"object_exists()",
+		"[!WARNING]",
+		"macOS is an alpha artifact",
+		"not Apple-notarized",
 	} {
 		if strings.Contains(workflow, forbidden) {
 			t.Fatalf("release workflow contains destructive GitHub release operation %q", forbidden)
@@ -365,6 +369,40 @@ func TestTaggedMacOSProvenanceIsBoundBeforeEvidenceRetention(t *testing.T) {
 	}
 }
 
+func TestAdhocMacOSPublicationSummaryRetainsOptionalFailureTruthfully(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	summary := strings.Index(workflow, "- name: Record tagged ad-hoc publication qualification summary")
+	retainEvidence := strings.Index(workflow, "- name: Retain native macOS qualification evidence")
+	retainCandidate := strings.Index(workflow, "- name: Retain tagged immutable macOS candidate")
+	flatten := strings.Index(workflow, "artifacts/macos-native-qualification-evidence/publication-qualification.json")
+	revalidate := strings.Index(workflow, "- name: Revalidate exact ad-hoc macOS alpha artifact and evidence")
+	manifest := strings.Index(workflow, "- name: Write version manifest")
+	if summary < 0 || retainEvidence < 0 || retainCandidate < 0 || flatten < 0 || revalidate < 0 || manifest < 0 ||
+		summary >= retainEvidence || retainEvidence >= retainCandidate || flatten >= revalidate || revalidate >= manifest {
+		t.Fatal("ad-hoc macOS publication summary is not retained, copied, revalidated, and published in the required order")
+	}
+	for _, required := range []string{
+		"publication-qualification.json",
+		"native_alpha_smoke_failed",
+		"native_alpha_smoke_passed",
+		`cmp "$publication_summary" "$qualification"`,
+		"Published alpha package claims native qualification without retained evidence.",
+		"failed publication summary must not claim a native attestation",
+		`"native_validation": native_validation_state`,
+		`"candidate_run_id": candidate_run_id`,
+		`"candidate_run_attempt": candidate_run_attempt`,
+		`if: ${{ always() && startsWith(github.ref, 'refs/tags/v') }}`,
+	} {
+		if !strings.Contains(workflow, required) {
+			t.Errorf("ad-hoc macOS publication summary is missing %q", required)
+		}
+	}
+}
+
 func TestMacOSNativeQualificationBindsPublishedChromeExtension(t *testing.T) {
 	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
@@ -377,9 +415,11 @@ func TestMacOSNativeQualificationBindsPublishedChromeExtension(t *testing.T) {
 		`--extension-zip "$extension_zip"`,
 		`--expected-extension-version "$extension_version"`,
 		`qualification_data.get("extension_zip_sha256") != extension_sha256`,
+		`native_data.get("extension_zip_sha256") != extension_sha256`,
 		`artifacts[extension.name]["native_validation"] = "passed"`,
 		`"sha256": extension_sha256`,
 		"published extension bytes differ from the native qualification",
+		"extension artifact is not bound to passed macOS alpha qualification",
 	} {
 		if !strings.Contains(workflow, required) {
 			t.Errorf("macOS extension qualification is missing %q", required)

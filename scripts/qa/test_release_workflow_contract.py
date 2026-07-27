@@ -31,6 +31,33 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             self.macos_job,
         )
 
+    def test_adhoc_macos_publication_summary_is_retained_and_truthful(self) -> None:
+        self.assertIn(
+            "- name: Record tagged ad-hoc publication qualification summary",
+            self.macos_job,
+        )
+        self.assertIn(
+            'if: ${{ always() && startsWith(github.ref, \'refs/tags/v\') }}',
+            self.macos_job,
+        )
+        for required in (
+            "publication-qualification.json",
+            '"native_validation_state": "native_alpha_smoke_failed"',
+            'summary["native_validation_state"] = "native_alpha_smoke_passed"',
+            'cmp "$publication_summary" "$qualification"',
+            '"native_validation": native_validation_state',
+            '"candidate_run_id": candidate_run_id',
+            '"candidate_run_attempt": candidate_run_attempt',
+            "failed publication summary must not claim a native attestation",
+        ):
+            self.assertIn(required, self.workflow)
+        for forbidden in (
+            "> [!WARNING]",
+            "macOS is an alpha artifact",
+            "not Apple-notarized",
+        ):
+            self.assertNotIn(forbidden, self.release_job)
+
     def test_adhoc_macos_trust_authorization_is_leased_and_restored(self) -> None:
         exact_package = self.macos_job[
             self.macos_job.index(
