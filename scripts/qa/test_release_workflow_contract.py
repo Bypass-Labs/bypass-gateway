@@ -182,6 +182,43 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             self.release_job,
         )
 
+    def test_adhoc_publication_summary_keeps_candidate_provenance_name(self) -> None:
+        revalidate_step = self.release_job[
+            self.release_job.index(
+                "- name: Revalidate exact ad-hoc macOS alpha artifact and evidence"
+            ) : self.release_job.index("- name: Write version manifest")
+        ]
+        self.assertIn(
+            'provenance=release/wcf-client-macos-universal.pkg.provenance.json',
+            revalidate_step,
+        )
+        self.assertIn(
+            'cmp "$validated_provenance" "$provenance"',
+            revalidate_step,
+        )
+        self.assertIn(
+            'if provenance_name != "macos-candidate-provenance.json":',
+            revalidate_step,
+        )
+        self.assertNotIn(
+            "if provenance_name != provenance_path.name:",
+            revalidate_step,
+        )
+        manifest_step = self.release_job[
+            self.release_job.index("- name: Write version manifest") :
+        ]
+        self.assertRegex(
+            manifest_step,
+            re.compile(
+                r'\(qualification_data\.get\("provenance"\) or \{\}\)\.get\("filename"\)\s*\n'
+                r'\s*!= "macos-candidate-provenance\.json"'
+            ),
+        )
+        self.assertIn(
+            '"filename": provenance.name',
+            manifest_step,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
