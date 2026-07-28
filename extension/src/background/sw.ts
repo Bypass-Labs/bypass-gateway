@@ -109,6 +109,10 @@ let policyMutationTail: Promise<void> = Promise.resolve();
 let enrollmentActivationTail: Promise<void> = Promise.resolve();
 const telemetryBarrier = new TelemetryBarrier();
 const TELEMETRY_BARRIER_TIMEOUT_MS = 30_000;
+const PUBLISHED_POLICY_STATUS_KEYS = [
+  'published_policy_version',
+  'published_missing_application_origins',
+] as const;
 
 setMainFrameRequestObserver(request => {
   const operation = recordMainFrameApplicationDecision(request);
@@ -122,7 +126,7 @@ const ENROLLMENT_LOCAL_KEYS = [
   'event_queue', 'sensor_bundle', 'bundle_jwks', 'bundle_etag', 'bundle_app_id',
   'bundle_gateway_url', 'last_sync', 'gateway_url', 'refresh_token', 'tenant_id',
   'app_id', 'wcf_username', 'wcf_hostname', 'gateway_permission_origin',
-  'application_permission_origins',
+  'application_permission_origins', ...PUBLISHED_POLICY_STATUS_KEYS,
 ];
 const ENROLLMENT_SESSION_KEYS = ['access_token'];
 
@@ -163,7 +167,11 @@ async function initializeRules(): Promise<void> {
   }
 }
 
-async function applyBundle(bundle: SensorBundle, identity: EnrollmentIdentity): Promise<void> {
+async function applyBundle(
+  bundle: SensorBundle,
+  identity: EnrollmentIdentity,
+  options: { clearPublishedState?: boolean } = {},
+): Promise<void> {
   await withPolicyMutation(async () => {
     const currentIdentity = await getEnrollmentIdentity();
     if (!sameEnrollmentIdentity(currentIdentity, identity)) {
@@ -197,6 +205,9 @@ async function applyBundle(bundle: SensorBundle, identity: EnrollmentIdentity): 
     activePolicyIdentity = identity;
     pendingPolicyIdentity = null;
     runtimeTransitionBlocked = false;
+    if (options.clearPublishedState === true) {
+      await clearPublishedPolicyPending();
+    }
   });
 }
 
@@ -254,9 +265,12 @@ async function performSync(identity: EnrollmentIdentity): Promise<SyncBundleResp
         throw new Error('enrollment changed during policy sync');
       }
       try {
-        await applyBundle(bundle, identity);
+        await applyBundle(bundle, identity, { clearPublishedState: true });
       } catch (error) {
         await restoreBundleCache(cacheKeys, previousCache);
+        if (error instanceof ApplicationCoverageError) {
+          await recordPublishedPolicyPending(bundle.policy_version, error.missingOrigins);
+        }
         throw error;
       }
       console.log('[wcf-sensor] bundle synced, loaded', bundle.compiled_rules.regex.length, 'regex rules and', bundle.compiled_rules.combos.length, 'combos');
@@ -273,6 +287,20 @@ async function restoreBundleCache(keys: string[], snapshot: Record<string, unkno
   await chrome.storage.local.remove(keys);
   const existing = Object.fromEntries(Object.entries(snapshot).filter(([, value]) => value !== undefined));
   if (Object.keys(existing).length > 0) await chrome.storage.local.set(existing);
+}
+
+async function clearPublishedPolicyPending(): Promise<void> {
+  await chrome.storage.local.remove([...PUBLISHED_POLICY_STATUS_KEYS]);
+}
+
+async function recordPublishedPolicyPending(
+  policyVersion: string,
+  missingOrigins: string[],
+): Promise<void> {
+  await chrome.storage.local.set({
+    published_policy_version: policyVersion,
+    published_missing_application_origins: [...missingOrigins],
+  });
 }
 
 async function handleEnrollmentActivation(
@@ -329,6 +357,8 @@ async function handleEnrollmentActivation(
               bundle_app_id: '',
               bundle_gateway_url: '',
               last_sync: null,
+              published_policy_version: null,
+              published_missing_application_origins: [],
             } : {}),
             gateway_url: identity.gatewayURL,
             refresh_token: request.refresh_token,
@@ -660,16 +690,40 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
     case 'GET_STATUS': {
       await rulesInitialization;
       const enrolled = await isEnrolled();
-      const { last_sync } = await chrome.storage.local.get('last_sync') as { last_sync?: string };
+      const {
+        last_sync,
+        published_policy_version,
+        published_missing_application_origins,
+      } = await chrome.storage.local.get([
+        'last_sync',
+        'published_policy_version',
+        'published_missing_application_origins',
+      ]) as {
+        last_sync?: string;
+        published_policy_version?: string | null;
+        published_missing_application_origins?: string[];
+      };
       const identity = await getEnrollmentIdentity();
       const bundle = identity ? await getCachedBundle(identity) : null;
+      const pendingPublishedPolicy = typeof published_policy_version === 'string' &&
+        published_policy_version.length > 0 &&
+        published_policy_version !== (activeBundle?.policy_version ?? '');
+      const publishedPolicyVersion = pendingPublishedPolicy
+        ? published_policy_version
+        : activeBundle?.policy_version ?? 'none';
+      const missingOrigins = pendingPublishedPolicy
+        ? [...(published_missing_application_origins ?? [])]
+        : [...missingApplicationOrigins];
       const resp: GetStatusResponse = {
         enrolled,
-        enforcement_ready: isRuntimePolicyReady(identity) && missingApplicationOrigins.length === 0,
+        enforcement_ready: isRuntimePolicyReady(identity) &&
+          missingOrigins.length === 0 &&
+          publishedPolicyVersion === (activeBundle?.policy_version ?? 'none'),
         last_sync: bundle ? last_sync ?? null : null,
         version: bundle?.version ?? 'none',
         policy_version: activeBundle?.policy_version ?? 'none',
-        missing_application_origins: [...missingApplicationOrigins],
+        published_policy_version: publishedPolicyVersion,
+        missing_application_origins: missingOrigins,
       };
       return resp;
     }
@@ -752,6 +806,7 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
             'bundle_gateway_url', 'last_sync',
             'event_queue', 'wcf_username', 'wcf_hostname', 'capture_content',
             'gateway_permission_origin', 'application_permission_origins',
+            ...PUBLISHED_POLICY_STATUS_KEYS,
           ]);
         } catch (error) {
           if (previousBundle) await reconcileContentRegistration(previousBundle);

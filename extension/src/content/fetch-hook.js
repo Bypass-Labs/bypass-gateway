@@ -80,13 +80,12 @@
   }
 
   function getResponse(t) {
-    if (t.indexOf('data: ') !== -1) {
+    var ssePayloads = parseSSEPayloads(t);
+    if (ssePayloads.length > 0) {
       var parts = [];
       var lastChatGPTMsg = '';
-      var lines = t.split('\n');
-      for (var i = 0; i < lines.length; i++) {
-        if (lines[i].indexOf('data: ') !== 0) continue;
-        var d = lines[i].slice(6);
+      for (var i = 0; i < ssePayloads.length; i++) {
+        var d = ssePayloads[i];
         if (d === '[DONE]') break;
         try {
           var j = JSON.parse(d);
@@ -128,6 +127,21 @@
     return '';
   }
 
+  function parseSSEPayloads(t) {
+    var payloads = [];
+    var lines = String(t || '').replace(/\r\n?/g, '\n').split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (!line) continue;
+      if (line.charAt(0) === ':') continue;
+      if (line.indexOf('data:') !== 0) continue;
+      var value = line.slice(5);
+      if (value.charAt(0) === ' ') value = value.slice(1);
+      payloads.push(value);
+    }
+    return payloads;
+  }
+
   function getTokens(t) {
     function mergeUsage(merged, usage) {
       if (!usage || typeof usage !== 'object') return false;
@@ -142,12 +156,8 @@
       return merged.input > 0 || merged.output > 0;
     }
 
-    var sources = [t];
-    if (t.indexOf('data: ') !== -1) {
-      sources = t.split('\n')
-        .filter(function(l){return l.indexOf('data: ')===0})
-        .map(function(l){return l.slice(6);});
-    }
+    var sources = parseSSEPayloads(t);
+    if (sources.length === 0) sources = [t];
     var merged = { input: 0, output: 0 };
     var found = false;
     for (var i = 0; i < sources.length; i++) {

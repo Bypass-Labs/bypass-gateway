@@ -2853,6 +2853,10 @@ const i18n = {
     'd.fp.models_allowed': 'Models allowed', 'd.fp.models_all': 'Models: all allowed (no restriction)',
     'd.fp.tools_denied': 'Tools denied', 'd.fp.topics_denied': 'Topics denied', 'd.fp.budget': 'Budget',
     'd.fp.loading': 'Loading policies…',
+    'd.sync.title': 'Client synchronization pending',
+    'd.sync.confirm_button': 'I confirmed the client updated',
+    'd.sync.application_published_notice': 'Policy version {version} is published. Enrolled clients poll every 15 seconds. Before testing enforcement, confirm the enrolled client shows this publication as active. On desktop, <code>localhost:8401</code> shows policy version {version_again} and reports organization policy active. In the browser sensor, the popup reports <strong>Policy active</strong> instead of <strong>Published update pending</strong>.',
+    'd.sync.application_confirmed': 'Client policy synchronization confirmed.',
     // Activity detail labels
     'd.fa.device_id': 'Device ID', 'd.fa.source': 'Source', 'd.fa.model': 'Model', 'd.fa.host': 'Host',
     'd.fa.endpoint': 'Endpoint', 'd.fa.status': 'Status', 'd.fa.duration': 'Duration',
@@ -2868,6 +2872,25 @@ const i18n = {
     'd.fa.tenant_override': 'Tenant override applied',
     'd.fa.configured_action': 'Configured', 'd.fa.effective_action': 'Effective', 'd.fa.outcome': 'Outcome',
     'd.fa.user_prompt': 'User Prompt', 'd.fa.ai_response': 'AI Response',
+    'd.fa.application_decision_title': 'Application decision',
+    'd.fa.next_action': 'Next action:',
+    'd.fa.technical_provenance': 'Technical provenance',
+    'd.fa.published_policy_version': 'Published policy version',
+    'd.fa.published_bundle_version': 'Published bundle version',
+    'd.fa.application_policy_version': 'Application policy version',
+    'd.fa.application_id': 'Application ID',
+    'd.fa.application_intent': 'Configured intent',
+    'd.fa.application_disposition': 'Disposition',
+    'd.fa.application_reason': 'Reason',
+    'd.fa.application_blocked_title': 'Blocked by the published application policy',
+    'd.fa.application_blocked_summary': 'This request matched the published application entry for {application}.',
+    'd.fa.application_blocked_next': 'Review this application entry if this traffic should be allowed.',
+    'd.fa.application_monitored_title': 'Observed under the published application policy',
+    'd.fa.application_monitored_summary': 'This request matched the published application entry for {application}, but no block was applied.',
+    'd.fa.application_monitored_next': 'Review this application entry if this traffic should be allowed or blocked.',
+    'd.fa.application_allowed_title': 'Allowed by the published application policy',
+    'd.fa.application_allowed_summary': 'This request matched the published application entry for {application}.',
+    'd.fa.application_allowed_next': 'No action is required unless this application should be restricted.',
     // Roles view
     'd.ro.loading': 'Loading roles…', 'd.ro.empty': 'No roles configured.',
     'd.ro.load_unavailable': 'Role state unavailable',
@@ -3264,6 +3287,10 @@ const i18n = {
     'd.fp.models_allowed': 'Разрешённые модели', 'd.fp.models_all': 'Модели: все разрешены (без ограничений)',
     'd.fp.tools_denied': 'Запрещённые инструменты', 'd.fp.topics_denied': 'Запрещённые темы', 'd.fp.budget': 'Бюджет',
     'd.fp.loading': 'Загрузка политик…',
+    'd.sync.title': 'Ожидается синхронизация клиента',
+    'd.sync.confirm_button': 'Я подтвердил(а) обновление клиента',
+    'd.sync.application_published_notice': 'Версия политики {version} опубликована. Подключённые клиенты опрашивают обновления каждые 15 секунд. Перед проверкой принудительного применения убедитесь, что клиент показывает эту публикацию как активную. На десктопе <code>localhost:8401</code> показывает версию политики {version_again} и сообщает, что политика организации активна. В браузерном сенсоре во всплывающем окне должно быть <strong>Policy active</strong>, а не <strong>Published update pending</strong>.',
+    'd.sync.application_confirmed': 'Синхронизация клиентской политики подтверждена.',
     // Activity detail labels
     'd.fa.device_id': 'ID устройства', 'd.fa.source': 'Источник', 'd.fa.model': 'Модель', 'd.fa.host': 'Хост',
     'd.fa.endpoint': 'Эндпоинт', 'd.fa.status': 'Статус', 'd.fa.duration': 'Длительность',
@@ -3279,6 +3306,25 @@ const i18n = {
     'd.fa.tenant_override': 'Применено переопределение тенанта',
     'd.fa.configured_action': 'Настроено', 'd.fa.effective_action': 'Эффективно', 'd.fa.outcome': 'Результат',
     'd.fa.user_prompt': 'Промпт пользователя', 'd.fa.ai_response': 'Ответ ИИ',
+    'd.fa.application_decision_title': 'Решение по приложению',
+    'd.fa.next_action': 'Следующее действие:',
+    'd.fa.technical_provenance': 'Техническое происхождение',
+    'd.fa.published_policy_version': 'Версия опубликованной политики',
+    'd.fa.published_bundle_version': 'Версия опубликованного bundle',
+    'd.fa.application_policy_version': 'Версия политики приложений',
+    'd.fa.application_id': 'ID приложения',
+    'd.fa.application_intent': 'Настроенное намерение',
+    'd.fa.application_disposition': 'Результат',
+    'd.fa.application_reason': 'Причина',
+    'd.fa.application_blocked_title': 'Заблокировано опубликованной политикой приложений',
+    'd.fa.application_blocked_summary': 'Этот запрос совпал с опубликованной записью приложения {application}.',
+    'd.fa.application_blocked_next': 'Проверьте эту запись приложения, если этот трафик должен быть разрешён.',
+    'd.fa.application_monitored_title': 'Зафиксировано опубликованной политикой приложений',
+    'd.fa.application_monitored_summary': 'Этот запрос совпал с опубликованной записью приложения {application}, но блокировка не применялась.',
+    'd.fa.application_monitored_next': 'Проверьте эту запись приложения, если этот трафик нужно разрешить или заблокировать.',
+    'd.fa.application_allowed_title': 'Разрешено опубликованной политикой приложений',
+    'd.fa.application_allowed_summary': 'Этот запрос совпал с опубликованной записью приложения {application}.',
+    'd.fa.application_allowed_next': 'Действие не требуется, если только это приложение не нужно ограничить.',
     // Roles view
     'd.ro.loading': 'Загрузка ролей…', 'd.ro.empty': 'Роли не настроены.',
     'd.ro.load_unavailable': 'Состояние ролей недоступно',
@@ -5026,8 +5072,11 @@ function applicationClientSyncMarkup() {
   if (!applicationClientSyncNotice) return '';
   return `<div id="applicationClientSyncNotice" class="policy-band warning" role="status">
     <div class="policy-band-head">
-      <div><h2>Client synchronization pending</h2><p>Policy version ${esc(applicationClientSyncNotice.version)} is published. Enrolled clients poll every 15 seconds. Before testing enforcement, confirm <code>localhost:8401</code> shows policy version ${esc(applicationClientSyncNotice.version)} and reports organization policy active.</p></div>
-      <button type="button" class="btn" onclick="acknowledgeApplicationClientSync()">I confirmed the client updated</button>
+      <div><h2>${t('d.sync.title')}</h2><p>${t('d.sync.application_published_notice', {
+        version: `<code>${esc(applicationClientSyncNotice.version)}</code>`,
+        version_again: `<code>${esc(applicationClientSyncNotice.version)}</code>`,
+      })}</p></div>
+      <button type="button" class="btn" onclick="acknowledgeApplicationClientSync()">${t('d.sync.confirm_button')}</button>
     </div>
   </div>`;
 }
@@ -5035,7 +5084,7 @@ function applicationClientSyncMarkup() {
 window.acknowledgeApplicationClientSync = () => {
   applicationClientSyncNotice = null;
   document.getElementById('applicationClientSyncNotice')?.remove();
-  policyLive('Client policy synchronization confirmed.');
+  policyLive(t('d.sync.application_confirmed'));
 };
 
 function roleQuotaSummary(rpm, tokens) {
@@ -9019,22 +9068,56 @@ function activityRuleOutcomesMarkup(event) {
   </div>`;
 }
 
+function activityApplicationDecisionSummary(event) {
+  const applicationLabel = String(event?.application_id || '').trim() || t('d.event.not_recorded');
+  const disposition = String(event?.application_disposition || '').trim();
+  if (disposition === 'block') return {
+    title: t('d.fa.application_blocked_title'),
+    summary: t('d.fa.application_blocked_summary', { application: applicationLabel }),
+    nextAction: t('d.fa.application_blocked_next'),
+  };
+  if (disposition === 'monitor') return {
+    title: t('d.fa.application_monitored_title'),
+    summary: t('d.fa.application_monitored_summary', { application: applicationLabel }),
+    nextAction: t('d.fa.application_monitored_next'),
+  };
+  return {
+    title: t('d.fa.application_allowed_title'),
+    summary: t('d.fa.application_allowed_summary', { application: applicationLabel }),
+    nextAction: t('d.fa.application_allowed_next'),
+  };
+}
+
 function activityApplicationEvidenceMarkup(event) {
+  const publishedPolicyVersion = String(event?.policy_version || '').trim();
+  const publishedBundleVersion = String(event?.bundle_version || '').trim();
   const policyVersion = String(event?.application_policy_version || '').trim();
   const applicationID = String(event?.application_id || '').trim();
   const intent = String(event?.application_intent || '').trim();
   const disposition = String(event?.application_disposition || '').trim();
   const reason = String(event?.application_reason || '').trim();
-  if (!policyVersion && !applicationID && !intent && !disposition && !reason) return '';
+  if (!publishedPolicyVersion && !publishedBundleVersion && !policyVersion &&
+      !applicationID && !intent && !disposition && !reason) return '';
+  const summary = activityApplicationDecisionSummary(event);
+  const trust = activityEvidenceTrust(event);
   return `<div class="act-application-evidence" data-activity-application-evidence>
-    <div class="act-rule-outcomes-title">Application policy evidence</div>
-    <div class="act-ev-detail-grid">
-      ${policyVersion ? `<div class="act-ev-detail-item"><span class="lbl">Application policy version</span><code>${esc(policyVersion)}</code></div>` : ''}
-      ${applicationID ? `<div class="act-ev-detail-item"><span class="lbl">Application ID</span><code>${esc(applicationID)}</code></div>` : ''}
-      ${intent ? `<div class="act-ev-detail-item"><span class="lbl">Configured intent</span><span>${esc(intent)}</span></div>` : ''}
-      ${disposition ? `<div class="act-ev-detail-item"><span class="lbl">Disposition</span><span>${esc(disposition)}</span></div>` : ''}
-      ${reason ? `<div class="act-ev-detail-item"><span class="lbl">Reason</span><code>${esc(reason)}</code></div>` : ''}
-    </div>
+    <div class="act-rule-outcomes-title">${esc(t('d.fa.application_decision_title'))}</div>
+    <div class="policy-primary">${esc(summary.title)}</div>
+    <div class="policy-note">${esc(summary.summary)}</div>
+    <div class="policy-note"><strong>${esc(t('d.fa.next_action'))}</strong> ${esc(summary.nextAction)}</div>
+    <details class="drawer-more" data-activity-application-provenance>
+      <summary>${esc(t('d.fa.technical_provenance'))}</summary>
+      <div class="act-ev-detail-grid">
+        ${publishedPolicyVersion ? `<div class="act-ev-detail-item"><span class="lbl">${esc(t('d.fa.published_policy_version'))}</span><code>${esc(publishedPolicyVersion)}</code></div>` : ''}
+        ${publishedBundleVersion ? `<div class="act-ev-detail-item"><span class="lbl">${esc(t('d.fa.published_bundle_version'))}</span><code>${esc(publishedBundleVersion)}</code></div>` : ''}
+        ${policyVersion ? `<div class="act-ev-detail-item"><span class="lbl">${esc(t('d.fa.application_policy_version'))}</span><code>${esc(policyVersion)}</code></div>` : ''}
+        ${applicationID ? `<div class="act-ev-detail-item"><span class="lbl">${esc(t('d.fa.application_id'))}</span><code>${esc(applicationID)}</code></div>` : ''}
+        ${intent ? `<div class="act-ev-detail-item"><span class="lbl">${esc(t('d.fa.application_intent'))}</span><span>${esc(intent)}</span></div>` : ''}
+        ${disposition ? `<div class="act-ev-detail-item"><span class="lbl">${esc(t('d.fa.application_disposition'))}</span><span>${esc(disposition)}</span></div>` : ''}
+        ${reason ? `<div class="act-ev-detail-item"><span class="lbl">${esc(t('d.fa.application_reason'))}</span><code>${esc(reason)}</code></div>` : ''}
+      </div>
+      <div class="policy-note"><strong>${t('d.fa.evidence_trust')}:</strong> <code>${esc(trust.value)}</code>. ${esc(trust.notice)}</div>
+    </details>
   </div>`;
 }
 
@@ -9319,7 +9402,11 @@ async function renderActivity() {
            <p style="margin:0;font-size:13px;max-width:400px;display:inline-block;line-height:1.6;">${isRuleEvidence?'This rule has no structured gateway or verified-client outcomes recorded in the last 30 days.':(hasFilters ? t('d.fa.no_match_hint') : t(noActivityHintKey))}</p>
          </div>`
       : `<div class="act-list">${events.map((ev, idx) => {
-        const hasDetail = ev.user_prompt || ev.ai_response || ev.device_id || ev.host || ev.path || ev.matched_rules?.length || ev.rule_outcomes?.length || ev.evidence_trust;
+        const hasApplicationEvidence = ev.application_policy_version || ev.application_id ||
+          ev.application_disposition || ev.application_reason || ev.bundle_version || ev.policy_version;
+        const hasDetail = ev.user_prompt || ev.ai_response || ev.device_id || ev.host || ev.path ||
+          ev.matched_rules?.length || ev.rule_outcomes?.length || ev.evidence_trust ||
+          hasApplicationEvidence;
         const detId = 'act-det-' + idx;
         const tokIn = ev.input_tokens||0, tokOut = ev.output_tokens||0;
         const tokTotal = ev.total_tokens || (tokIn+tokOut);
@@ -9781,6 +9868,7 @@ function wcNormEvent(e,i){
     streaming:!!e.streaming, matched:Array.isArray(e.matched_rules)?e.matched_rules:[],
     ruleId:rr?rr.rule_id:'', ruleOutcome:rr?rr.outcome:'', detection:e.detection||'',
     rule_outcomes:outcomes, evidence_trust:e.evidence_trust||'', policy_version:e.policy_version||'',
+    bundle_version:e.bundle_version||'',
     application_policy_version:e.application_policy_version||'', application_id:e.application_id||'',
     application_intent:e.application_intent||'', application_disposition:e.application_disposition||'',
     application_reason:e.application_reason||'',
@@ -10415,6 +10503,7 @@ function wcAppsPaint(){
   const pend=wcAppsChangedCount();
   root.innerHTML=`
     ${pageHead({title:t('d.side.apps'), desc:esc(t('d.apps.hdr.desc')), meta:`${esc(t('d.apps.hdr.rev',{r:P.revision}))} · ${c.allow} ${esc(t('d.apps.hdr.allowed'))} · ${c.monitor} ${esc(t('d.apps.hdr.monitored'))} · ${c.block} ${esc(t('d.apps.hdr.blocked'))}`, actions: ro?'':`<button class="btn primary" id="wcAddSvc">＋ ${esc(t('d.apps.addsvc'))}</button>`})}
+    ${applicationClientSyncMarkup()}
     ${ro?`<p class="subtle" id="wcAppsReadOnly" style="margin:-8px 0 12px">${esc(t('d.apps.viewonly'))}</p>`:''}
     <div class="toolbar" style="padding:0 0 8px">
       <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
@@ -11136,8 +11225,10 @@ async function wcAppsReview(){
       pubBtn.disabled=true; pubBtn.textContent='Publishing…';
       try{
         const key=createPolicyRequestKey();
-        if(plan.modeChanged){ await publishTenantApplicationMode({expected_revision:P.revision, mode:plan.targetMode, preview_hash:prev.preview_hash}, key); }
-        else { await publishTenantApplicationChanges({expected_revision:P.revision, changes:plan.changes, preview_hash:prev.preview_hash}, key); }
+        const next = plan.modeChanged
+          ? await publishTenantApplicationMode({expected_revision:P.revision, mode:plan.targetMode, preview_hash:prev.preview_hash}, key)
+          : await publishTenantApplicationChanges({expected_revision:P.revision, changes:plan.changes, preview_hash:prev.preview_hash}, key);
+        applicationClientSyncNotice = {version:String(next?.version || `policy-v${P.revision+1}`)};
         wcState.apps.staged={}; document.body.classList.remove('wc-haspend'); wcCloseSheet();
         showToast(`Revision r${P.revision+1} published`); wcApps();
       }catch(e){ pubBtn.disabled=false; pubBtn.textContent=`Publish r${P.revision+1}`;
