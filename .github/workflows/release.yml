@@ -4379,6 +4379,28 @@ jobs:
             esac
           }
 
+          verify_remote_object_metadata() {
+            local file="$1"
+            local key="$2"
+            local expected_content_type
+            local content_type_args=()
+            local head_json="$verify_dir/head-$(printf '%s' "$key" | tr '/.' '__').json"
+            expected_content_type="$(content_type_for "$key")"
+            if [[ -n "$expected_content_type" ]]; then
+              content_type_args=(--expected-content-type "$expected_content_type")
+            fi
+            aws_checked s3api head-object \
+              --bucket "$BUCKET" \
+              --key "$key" \
+              --endpoint-url "$ENDPOINT" \
+              --output json > "$head_json"
+            python3 scripts/release/verify-r2-object-metadata.py \
+              --head-json "$head_json" \
+              --key "$key" \
+              --expected-length "$(wc -c < "$file" | tr -d '[:space:]')" \
+              "${content_type_args[@]}"
+          }
+
           verify_object() {
             local file="$1"
             local key="$2"
@@ -4394,6 +4416,7 @@ jobs:
               echo "R2 object checksum mismatch for $key: expected $expected, got $actual" >&2
               exit 1
             fi
+            verify_remote_object_metadata "$file" "$key"
           }
 
           publish_immutable() {
@@ -5004,6 +5027,28 @@ jobs:
             esac
           }
 
+          verify_remote_object_metadata() {
+            local file="$1"
+            local key="$2"
+            local expected_content_type
+            local content_type_args=()
+            local head_json="$verify_dir/head-$(printf '%s' "$key" | tr '/.' '__').json"
+            expected_content_type="$(content_type_for "$key")"
+            if [[ -n "$expected_content_type" ]]; then
+              content_type_args=(--expected-content-type "$expected_content_type")
+            fi
+            aws_checked s3api head-object \
+              --bucket "$BUCKET" \
+              --key "$key" \
+              --endpoint-url "$ENDPOINT" \
+              --output json > "$head_json" || return 1
+            python3 scripts/release/verify-r2-object-metadata.py \
+              --head-json "$head_json" \
+              --key "$key" \
+              --expected-length "$(wc -c < "$file" | tr -d '[:space:]')" \
+              "${content_type_args[@]}"
+          }
+
           validate_owned_public_release() {
             python3 - "$verify_dir/release-identity.json" "$RELEASE_TAG" \
                 "$ownership_marker" <<'PY'
@@ -5062,6 +5107,7 @@ jobs:
               echo "R2 latest object checksum mismatch for $key: expected $expected, got $actual" >&2
               return 1
             fi
+            verify_remote_object_metadata "$file" "$key" || return 1
           }
 
           snapshot_authorities() {
@@ -5165,6 +5211,7 @@ jobs:
                 echo "R2 latest object checksum mismatch for $verify_key: expected $expected, got $actual" >&2
                 return 1
               }
+              verify_remote_object_metadata "$verify_file" "$verify_key" || return 1
             done
           }
 
