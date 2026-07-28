@@ -4011,7 +4011,7 @@ jobs:
           if package_sha256 != json.loads(provenance_path.read_text(encoding="utf-8")).get("package_sha256"):
               raise SystemExit("publication qualification summary package sha does not match provenance")
           provenance_name, provenance_sha256 = sha_dict(summary.get("provenance"), field="provenance")
-          if provenance_name != provenance_path.name:
+          if provenance_name != "macos-candidate-provenance.json":
               raise SystemExit("publication qualification summary provenance filename is inconsistent")
           actual_provenance_sha256 = hashlib.sha256(provenance_path.read_bytes()).hexdigest()
           if provenance_sha256 != actual_provenance_sha256:
@@ -4176,7 +4176,7 @@ jobs:
                       or (qualification_data.get("package") or {}).get("sha256")
                           != package_sha256
                       or (qualification_data.get("provenance") or {}).get("filename")
-                          != provenance.name
+                          != "macos-candidate-provenance.json"
                       or (qualification_data.get("provenance") or {}).get("sha256")
                           != provenance_sha256
                       or provenance_data.get("package_sha256") != package_sha256
