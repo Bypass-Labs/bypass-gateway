@@ -1001,8 +1001,12 @@ func TestMacOSReleaseQualificationIsExplicitAndArtifactBound(t *testing.T) {
 		"release-qualification.json",
 		"wcf-client-macos-universal.pkg.qualification.json",
 		`"native_validation": "production_e2e_upgrade_passed"`,
+		`"media_type": "application/x-xar"`,
 		`"sha256": package_sha256`,
 		`"sha256": qualification_sha256`,
+		"content_type_for()",
+		"application/x-xar",
+		`--content-type "$content_type"`,
 	} {
 		if !strings.Contains(workflowText, required) {
 			t.Fatalf("macOS release workflow is missing %q", required)
