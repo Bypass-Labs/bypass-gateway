@@ -66,7 +66,7 @@ async function startRealDemoServer(): Promise<DemoServerHandle> {
   throw new Error(`demo server did not become ready: ${logs.join('')}`);
 }
 
-async function signUpOrganization(page: Page, origin: string, email: string, password: string, organizationName: string) {
+async function signUpAccount(page: Page, origin: string, email: string, password: string, organizationName: string) {
   await page.goto(`${origin}/login?signup=1`);
   await expect(page.locator('#loginTitle')).toHaveText('Create your account');
   await page.locator('#loginEmail').fill(email);
@@ -76,17 +76,45 @@ async function signUpOrganization(page: Page, origin: string, email: string, pas
     new URL(response.url()).pathname === '/api/auth/register' &&
     response.request().method() === 'POST'
   ));
-  const dashboardResponse = page.waitForResponse(response => (
-    new URL(response.url()).pathname === '/app' &&
+  const onboardingResponse = page.waitForResponse(response => (
+    new URL(response.url()).pathname === '/onboarding' &&
     response.request().resourceType() === 'document'
   ));
   await page.locator('#loginForm').evaluate((form: HTMLFormElement) => form.requestSubmit());
   const register = await registerResponse;
+  const onboarding = await onboardingResponse;
+  await page.waitForURL(/\/onboarding$/, { timeout: 20_000 });
+  await page.waitForLoadState('domcontentloaded');
+  return {
+    register,
+    onboarding,
+  };
+}
+
+async function completeOnboarding(page: Page) {
+  await expect(page.locator('.ob-title')).toBeVisible();
+  await page.locator('#obNext').click();
+  await expect(page.locator('.ob-uc-card').first()).toBeVisible();
+  await page.locator('.ob-uc-card').first().click();
+  await page.locator('#obNext').click();
+  for (let i = 0; i < 3; i++) {
+    await page.locator('#obNext').click();
+  }
+  const provisionResponse = page.waitForResponse(response => (
+    new URL(response.url()).pathname === '/api/org/provision' &&
+    response.request().method() === 'POST'
+  ));
+  const dashboardResponse = page.waitForResponse(response => (
+    new URL(response.url()).pathname === '/app' &&
+    response.request().resourceType() === 'document'
+  ));
+  await page.locator('#obNext').click();
+  const provision = await provisionResponse;
   const dashboard = await dashboardResponse;
   await page.waitForURL(/\/app\?tenant=[^&]+/, { timeout: 20_000 });
   await page.waitForLoadState('domcontentloaded');
   return {
-    register,
+    provision,
     dashboard,
     tenantID: new URL(page.url()).searchParams.get('tenant') || '',
   };
@@ -449,14 +477,20 @@ test.describe.serial('real server signup collision recovery', () => {
       const secondEmail = `collision-${randomUUID()}@example.test`;
       const password = `Qa-${randomUUID()}-A9!`;
 
-      const first = await signUpOrganization(firstPage, demo.origin, firstEmail, password, organizationName);
-      expect(first.register.status()).toBe(201);
+      const firstSignup = await signUpAccount(firstPage, demo.origin, firstEmail, password, organizationName);
+      expect(firstSignup.register.status()).toBe(201);
+      expect(firstSignup.onboarding.status()).toBe(200);
+      const first = await completeOnboarding(firstPage);
+      expect(first.provision.status()).toBe(200);
       expect(first.dashboard.status()).toBe(200);
       const firstTenantID = first.tenantID;
       const firstToken = await firstPage.evaluate(() => localStorage.getItem('wcf-auth-token') || '');
 
-      const second = await signUpOrganization(secondPage, demo.origin, secondEmail, password, organizationName);
-      expect(second.register.status()).toBe(201);
+      const secondSignup = await signUpAccount(secondPage, demo.origin, secondEmail, password, organizationName);
+      expect(secondSignup.register.status()).toBe(201);
+      expect(secondSignup.onboarding.status()).toBe(200);
+      const second = await completeOnboarding(secondPage);
+      expect(second.provision.status()).toBe(200);
       expect(second.dashboard.status()).toBe(200);
       const secondTenantID = second.tenantID;
       const secondToken = await secondPage.evaluate(() => localStorage.getItem('wcf-auth-token') || '');
@@ -500,8 +534,11 @@ test.describe.serial('real server signup collision recovery', () => {
     const organizationName = `Recovery Collision ${randomUUID().slice(0, 8)}`;
 
     try {
-      const first = await signUpOrganization(page, demo.origin, email, password, organizationName);
-      expect(first.register.status()).toBe(201);
+      const firstSignup = await signUpAccount(page, demo.origin, email, password, organizationName);
+      expect(firstSignup.register.status()).toBe(201);
+      expect(firstSignup.onboarding.status()).toBe(200);
+      const first = await completeOnboarding(page);
+      expect(first.provision.status()).toBe(200);
       const firstTenantID = first.tenantID;
       expect(firstTenantID).not.toBe('');
 

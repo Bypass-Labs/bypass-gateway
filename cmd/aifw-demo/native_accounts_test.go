@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,6 +35,7 @@ func newNativeAuthTestServer(t *testing.T) (*demoServer, *OrgTokenSigner) {
 		orgRegistry:  NewOrgRegistry(),
 		accounts:     NewAccountStore(),
 		nativeSignup: true,
+		logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		roleMgr:      &roleManager{roles: defaultTenantRoles()},
 		tStore:       tStore,
 	}
@@ -98,41 +101,44 @@ func TestAccountStore_CreateAndLookup(t *testing.T) {
 
 // --- register handler ---
 
-func TestAuthRegister_CreatesTenantBackedAdminSession(t *testing.T) {
+func TestAuthRegister_CreatesPendingOnboardingSession(t *testing.T) {
 	srv, signer := newNativeAuthTestServer(t)
 	res, body := postJSON(t, srv.handleAuthRegister, "/api/auth/register",
 		`{"email":"user@acme.io","password":"hunter2hunter","organization_name":"Acme Bank"}`)
 	if res.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201 body=%s", res.Code, res.Body.String())
 	}
-	if body["needs_onboarding"] != false {
-		t.Fatalf("needs_onboarding = %v, want false", body["needs_onboarding"])
+	if body["needs_onboarding"] != true {
+		t.Fatalf("needs_onboarding = %v, want true", body["needs_onboarding"])
 	}
-	if tid, _ := body["tenant_id"].(string); tid != "acme-bank" {
-		t.Fatalf("tenant_id = %q, want acme-bank", tid)
+	if tid, _ := body["tenant_id"].(string); tid != "" {
+		t.Fatalf("tenant_id = %q, want empty pending tenant", tid)
 	}
-	if appID, _ := body["app_id"].(string); !validAppID.MatchString(appID) {
-		t.Fatalf("app_id = %q, want generated enrollment credential", appID)
+	if _, ok := body["app_id"]; ok {
+		t.Fatalf("signup unexpectedly returned app_id: %#v", body["app_id"])
 	}
-	if tenantURL, _ := body["tenant_url"].(string); tenantURL == "" {
-		t.Fatal("tenant_url missing from signup response")
+	if _, ok := body["tenant_url"]; ok {
+		t.Fatalf("signup unexpectedly returned tenant_url: %#v", body["tenant_url"])
 	}
 	token, _ := body["token"].(string)
 	if token == "" {
 		t.Fatal("no token issued")
 	}
-	if aud := tokenAudience(t, token); aud != "aifw://acme-bank" {
-		t.Fatalf("token aud = %q, want aifw://acme-bank", aud)
+	if aud := tokenAudience(t, token); aud != "aifw://"+unassignedTenant {
+		t.Fatalf("token aud = %q, want aifw://%s", aud, unassignedTenant)
 	}
 	// Verifiable by the signer.
 	if _, err := signer.VerifyJWT(token); err != nil {
 		t.Fatalf("issued token failed verification: %v", err)
 	}
-	if _, ok := srv.rt.orgRegistry.GetByTenant("acme-bank"); !ok {
-		t.Fatal("signup did not persist a tenant-backed organization")
+	if _, err := srv.rt.accounts.GetByEmail(t.Context(), "user@acme.io"); err != nil {
+		t.Fatalf("account lookup err = %v", err)
 	}
-	if _, err := srv.rt.tStore.Get(t.Context(), "acme-bank"); err != nil {
-		t.Fatalf("runtime tenant missing after signup: %v", err)
+	if len(srv.rt.orgRegistry.byTenant) != 0 {
+		t.Fatalf("signup provisioned %d tenants, want 0", len(srv.rt.orgRegistry.byTenant))
+	}
+	if _, err := srv.rt.tStore.Get(t.Context(), "acme-bank"); !errors.Is(err, tenant.ErrTenantNotFound) {
+		t.Fatalf("runtime tenant lookup err = %v, want ErrTenantNotFound", err)
 	}
 }
 
@@ -175,12 +181,12 @@ func TestAuthLogin_NativeAccountAndFailOpen(t *testing.T) {
 	}
 	beforeTenants := len(srv.rt.orgRegistry.byTenant)
 	if res, body := postJSON(t, srv.handleAuthLogin, "/api/auth/login",
-		`{"email":"login@acme.io","password":"hunter2hunter"}`); res.Code != http.StatusOK || body["needs_onboarding"] != false || body["tenant_id"] != "login-co" {
+		`{"email":"login@acme.io","password":"hunter2hunter"}`); res.Code != http.StatusOK || body["needs_onboarding"] != true || body["tenant_id"] != "" {
 		t.Fatalf("native login status = %d needs_onboarding=%v", res.Code, body["needs_onboarding"])
 	}
 	if res, body := postJSON(t, srv.handleAuthLogin, "/api/auth/login",
-		`{"email":"login@acme.io","password":"hunter2hunter","purpose":"client_exchange"}`); res.Code != http.StatusOK || body["exchange_token"] == "" {
-		t.Fatalf("tenant-backed exchange status = %d token=%v, want 200/non-empty", res.Code, body["exchange_token"])
+		`{"email":"login@acme.io","password":"hunter2hunter","purpose":"client_exchange"}`); res.Code != http.StatusOK || body["needs_onboarding"] != true || body["exchange_token"] != "" {
+		t.Fatalf("pending exchange status = %d onboarding=%v token=%v, want 200/true/empty", res.Code, body["needs_onboarding"], body["exchange_token"])
 	}
 	if res, _ := postJSON(t, srv.handleAuthLogin, "/api/auth/login",
 		`{"email":"login@acme.io","password":"wrongpassword"}`); res.Code != http.StatusUnauthorized {
@@ -188,6 +194,68 @@ func TestAuthLogin_NativeAccountAndFailOpen(t *testing.T) {
 	}
 	if afterTenants := len(srv.rt.orgRegistry.byTenant); afterTenants != beforeTenants {
 		t.Fatalf("login allocated extra tenant: before=%d after=%d", beforeTenants, afterTenants)
+	}
+}
+
+func TestNativeSignupCompletesOnboardingIntoTenantAdminSession(t *testing.T) {
+	srv, signer := newNativeAuthTestServer(t)
+	regRes, regBody := postJSON(t, srv.handleAuthRegister, "/api/auth/register",
+		`{"email":"owner@acme.io","password":"hunter2hunter","organization_name":"Acme Bank"}`)
+	if regRes.Code != http.StatusCreated || regBody["needs_onboarding"] != true {
+		t.Fatalf("register status=%d body=%s", regRes.Code, regRes.Body.String())
+	}
+	pendingToken, _ := regBody["token"].(string)
+	if pendingToken == "" {
+		t.Fatal("register returned no pending token")
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/org/provision",
+		strings.NewReader(orgProvisionBodyForEmailAndSlug("owner@acme.io", "Acme Bank")))
+	req.Header.Set("Authorization", "Bearer "+pendingToken)
+	res := httptest.NewRecorder()
+	srv.handleOrgProvision(res, req)
+	var provisioned map[string]any
+	if err := json.Unmarshal(res.Body.Bytes(), &provisioned); err != nil {
+		t.Fatal(err)
+	}
+	if res.Code != http.StatusOK || provisioned["tenant_id"] != "acme-bank" {
+		t.Fatalf("provision status=%d body=%s", res.Code, res.Body.String())
+	}
+	adminToken, _ := provisioned["token"].(string)
+	if adminToken == "" {
+		t.Fatal("provision returned no admin token")
+	}
+	if aud := tokenAudience(t, adminToken); aud != "aifw://acme-bank" {
+		t.Fatalf("admin token aud = %q, want aifw://acme-bank", aud)
+	}
+	claims, err := signer.VerifyJWT(adminToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims["auth_source"] != authSourceNative {
+		t.Fatalf("auth_source = %v, want native", claims["auth_source"])
+	}
+
+	replayReq := httptest.NewRequest(http.MethodPost, "/api/org/provision",
+		strings.NewReader(orgProvisionBodyForEmailAndSlug("owner@acme.io", "Acme Bank")))
+	replayReq.Header.Set("Authorization", "Bearer "+pendingToken)
+	replayRes := httptest.NewRecorder()
+	srv.handleOrgProvision(replayRes, replayReq)
+	var replay map[string]any
+	if err := json.Unmarshal(replayRes.Body.Bytes(), &replay); err != nil {
+		t.Fatal(err)
+	}
+	if replayRes.Code != http.StatusOK || replay["tenant_id"] != "acme-bank" || len(srv.rt.orgRegistry.byTenant) != 1 {
+		t.Fatalf("replay status=%d body=%s tenants=%d", replayRes.Code, replayRes.Body.String(), len(srv.rt.orgRegistry.byTenant))
+	}
+
+	loginRes, loginBody := postJSON(t, srv.handleAuthLogin, "/api/auth/login",
+		`{"email":"owner@acme.io","password":"hunter2hunter","purpose":"client_exchange"}`)
+	if loginRes.Code != http.StatusOK || loginBody["needs_onboarding"] != false || loginBody["tenant_id"] != "acme-bank" {
+		t.Fatalf("login status=%d body=%s", loginRes.Code, loginRes.Body.String())
+	}
+	if exchange, _ := loginBody["exchange_token"].(string); exchange == "" {
+		t.Fatalf("exchange token missing from login body=%s", loginRes.Body.String())
 	}
 }
 
@@ -283,7 +351,7 @@ func TestNativeLoginDoesNotInheritFirebaseOrganizationByEmail(t *testing.T) {
 	}
 }
 
-func TestNativeSignupRetryReusesExistingTenantWithoutDuplicate(t *testing.T) {
+func TestNativeSignupRetryReusesExistingPendingAccountWithoutDuplicate(t *testing.T) {
 	srv, signer := newNativeAuthTestServer(t)
 	const email = "native-owner@example.com"
 	firstRes, firstBody := postJSON(t, srv.handleAuthRegister, "/api/auth/register",
@@ -291,9 +359,7 @@ func TestNativeSignupRetryReusesExistingTenantWithoutDuplicate(t *testing.T) {
 	if firstRes.Code != http.StatusCreated {
 		t.Fatalf("register status = %d body=%s", firstRes.Code, firstRes.Body.String())
 	}
-	firstTenant, _ := firstBody["tenant_id"].(string)
-	firstAppID, _ := firstBody["app_id"].(string)
-	if firstTenant == "" || firstAppID == "" {
+	if firstBody["needs_onboarding"] != true {
 		t.Fatalf("first signup body=%#v", firstBody)
 	}
 
@@ -302,19 +368,19 @@ func TestNativeSignupRetryReusesExistingTenantWithoutDuplicate(t *testing.T) {
 	if secondRes.Code != http.StatusOK {
 		t.Fatalf("retry status = %d body=%s", secondRes.Code, secondRes.Body.String())
 	}
-	if secondBody["tenant_id"] != firstTenant || secondBody["app_id"] != firstAppID {
-		t.Fatalf("retry body = %#v, want existing tenant/app", secondBody)
+	if secondBody["needs_onboarding"] != true || secondBody["tenant_id"] != "" {
+		t.Fatalf("retry body = %#v, want recovered pending session", secondBody)
 	}
-	if len(srv.rt.orgRegistry.byTenant) != 1 {
-		t.Fatalf("tenant count = %d, want 1", len(srv.rt.orgRegistry.byTenant))
+	if len(srv.rt.orgRegistry.byTenant) != 0 {
+		t.Fatalf("tenant count = %d, want 0 before onboarding", len(srv.rt.orgRegistry.byTenant))
 	}
 
 	res, body := postJSON(t, srv.handleAuthLogin, "/api/auth/login",
-		`{"email":"`+email+`","password":"hunter2hunter","purpose":"client_exchange"}`)
-	if res.Code != http.StatusOK || body["needs_onboarding"] != false || body["tenant_id"] != firstTenant {
-		t.Fatalf("login did not retain native org: status=%d body=%s", res.Code, res.Body.String())
+		`{"email":"`+email+`","password":"hunter2hunter"}`)
+	if res.Code != http.StatusOK || body["needs_onboarding"] != true || body["tenant_id"] != "" {
+		t.Fatalf("login did not retain pending signup: status=%d body=%s", res.Code, res.Body.String())
 	}
-	for _, field := range []string{"token", "exchange_token"} {
+	for _, field := range []string{"token"} {
 		raw, _ := body[field].(string)
 		claims, err := signer.VerifyJWT(raw)
 		if err != nil {
@@ -323,13 +389,16 @@ func TestNativeSignupRetryReusesExistingTenantWithoutDuplicate(t *testing.T) {
 		if claims["auth_source"] != authSourceNative {
 			t.Fatalf("%s auth_source=%v, want native", field, claims["auth_source"])
 		}
+		if aud := tokenAudience(t, raw); aud != "aifw://"+unassignedTenant {
+			t.Fatalf("%s aud=%q, want aifw://%s", field, aud, unassignedTenant)
+		}
 	}
 }
 
-func TestAuthRegister_DoesNotLeaveOrphanAccountWhenTenantAllocationFails(t *testing.T) {
+func TestAuthRegister_DoesNotLeaveOrphanAccountWhenSignupHookFails(t *testing.T) {
 	srv, _ := newNativeAuthTestServer(t)
 	srv.rt.nativeSignupAfterAccountCreate = func(context.Context) error {
-		return errors.New("forced tenant allocation failure")
+		return errors.New("forced signup failure")
 	}
 
 	res, _ := postJSON(t, srv.handleAuthRegister, "/api/auth/register",
@@ -350,27 +419,47 @@ func TestAuthRegister_DoesNotLeaveOrphanAccountWhenTenantAllocationFails(t *test
 	if retryRes.Code != http.StatusCreated {
 		t.Fatalf("retry status = %d, want 201 body=%s", retryRes.Code, retryRes.Body.String())
 	}
-	if retryBody["tenant_id"] != "rollback-org" {
-		t.Fatalf("retry tenant_id = %v, want rollback-org", retryBody["tenant_id"])
+	if retryBody["needs_onboarding"] != true || retryBody["tenant_id"] != "" {
+		t.Fatalf("retry body = %#v, want recovered pending session", retryBody)
 	}
 }
 
-func TestAuthRegister_AllocatesDistinctTenantIDsForSameOrganizationName(t *testing.T) {
+func TestNativeSignupOnboardingAllocatesDistinctTenantIDsForSameOrganizationName(t *testing.T) {
 	srv, _ := newNativeAuthTestServer(t)
 	tests := []struct {
 		email string
-		want  int
+		token string
 	}{
-		{email: "first@example.com", want: http.StatusCreated},
-		{email: "second@example.com", want: http.StatusCreated},
+		{email: "first@example.com"},
+		{email: "second@example.com"},
 	}
 
 	tenantIDs := make(map[string]string, len(tests))
-	for _, tc := range tests {
+	for i, tc := range tests {
 		res, body := postJSON(t, srv.handleAuthRegister, "/api/auth/register",
 			`{"email":"`+tc.email+`","password":"hunter2hunter","organization_name":"Acme Bank"}`)
-		if res.Code != tc.want {
-			t.Fatalf("%s status = %d, want %d body=%s", tc.email, res.Code, tc.want, res.Body.String())
+		if res.Code != http.StatusCreated || body["needs_onboarding"] != true {
+			t.Fatalf("%s signup status = %d body=%s", tc.email, res.Code, res.Body.String())
+		}
+		token, _ := body["token"].(string)
+		if token == "" {
+			t.Fatalf("%s token missing from body=%#v", tc.email, body)
+		}
+		tests[i].token = token
+	}
+
+	for _, tc := range tests {
+		req := httptest.NewRequest(http.MethodPost, "/api/org/provision",
+			strings.NewReader(orgProvisionBodyForEmailAndSlug(tc.email, "Acme Bank")))
+		req.Header.Set("Authorization", "Bearer "+tc.token)
+		res := httptest.NewRecorder()
+		srv.handleOrgProvision(res, req)
+		var body map[string]any
+		if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if res.Code != http.StatusOK {
+			t.Fatalf("%s provision status = %d body=%s", tc.email, res.Code, res.Body.String())
 		}
 		tenantID, _ := body["tenant_id"].(string)
 		if tenantID == "" {
