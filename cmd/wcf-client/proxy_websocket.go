@@ -1116,7 +1116,8 @@ func (session *webSocketPolicySession) evaluateMessage(opcode byte, payload []by
 	}
 
 	providerPath := session.path
-	if session.modelRequired && isWebSocketGenerationMessage(session.path, payload) {
+	inspectPromptContent := isWebSocketGenerationMessage(session.path, payload)
+	if session.modelRequired && inspectPromptContent {
 		// Realtime sessions are generation sessions even though their endpoint
 		// does not use the conventional /responses suffix. Treat only generation
 		// events as such so setup/control events can precede model selection while
@@ -1135,38 +1136,39 @@ func (session *webSocketPolicySession) evaluateMessage(opcode byte, payload []by
 		recordObservedPolicy(verdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
 	}
 
-	if verdict := recordRuntimeRuleVerdicts(
-		snapshot.EvaluateRuntimeRules(session.host, string(payload)),
-		&entry.Verdict, &entry.Detection, &entry.MatchedRules, &entry.RuleOutcomes, &entry.PolicyVersion,
-	); verdict != nil {
-		entry.Action = "blocked"
-		entry.StatusCode = http.StatusForbidden
-		entry.Verdict = "block"
-		if entry.Detection == "" {
-			entry.Detection = verdict.Label
-		}
-		return webSocketMessageDecision{entry: entry, blocked: true}
-	}
-
-	if verdict := snapshot.EvaluateContent(string(payload)); verdict != nil {
-		if verdict.Blocked {
-			appendMatchedRule(&entry.MatchedRules, verdict.Rule)
+	if inspectPromptContent {
+		if verdict := recordRuntimeRuleVerdicts(
+			snapshot.EvaluateRuntimeRules(session.host, string(payload)),
+			&entry.Verdict, &entry.Detection, &entry.MatchedRules, &entry.RuleOutcomes, &entry.PolicyVersion,
+		); verdict != nil {
 			entry.Action = "blocked"
 			entry.StatusCode = http.StatusForbidden
 			entry.Verdict = "block"
-			entry.Detection = verdict.Label
-			if verdict.Redact != "" {
-				entry.Detection += " (" + verdict.Redact + ")"
+			if entry.Detection == "" {
+				entry.Detection = verdict.Label
 			}
 			return webSocketMessageDecision{entry: entry, blocked: true}
 		}
-		recordObservedPolicy(verdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
+		if verdict := snapshot.EvaluateRequestContent(session.host, string(payload)); verdict != nil {
+			if verdict.Blocked {
+				appendMatchedRule(&entry.MatchedRules, verdict.Rule)
+				entry.Action = "blocked"
+				entry.StatusCode = http.StatusForbidden
+				entry.Verdict = "block"
+				entry.Detection = verdict.Label
+				if verdict.Redact != "" {
+					entry.Detection += " (" + verdict.Redact + ")"
+				}
+				return webSocketMessageDecision{entry: entry, blocked: true}
+			}
+			recordObservedPolicy(verdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
+		}
 	}
 
 	decision := webSocketMessageDecision{
 		entry: entry, sessionModel: modelSelection.value, commitModel: modelSelection.commit,
 	}
-	if session.proxy.isRoleQuotaDestination(session.host) && isWebSocketGenerationMessage(session.path, payload) {
+	if session.proxy.isRoleQuotaDestination(session.host) && inspectPromptContent {
 		quota := snapshot.EffectiveRoleQuota()
 		if quota.active() {
 			decision.quotaActive = true
