@@ -24,7 +24,9 @@ interface UsageContext {
   };
 }
 
-export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext): Record<string, unknown> {
+export function usageRequestTarget(
+  msg: Pick<ReportUsageRequest, 'domain' | 'url'>,
+): { host: string; path: string } {
   let host = msg.domain;
   let path = '';
   try {
@@ -34,6 +36,11 @@ export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext
   } catch {
     // Keep the reported domain and an empty path for malformed URLs.
   }
+  return { host, path };
+}
+
+export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext): Record<string, unknown> {
+  const { host, path } = usageRequestTarget(msg);
 
   return {
     usage_schema_version: 2,

@@ -10,7 +10,15 @@ test('limits always-on host access and requests arbitrary gateways only during e
   assert.equal(manifest.optional_host_permissions.includes('https://*/*'), true);
   assert.equal(manifest.optional_host_permissions.includes('http://*/*'), true);
   assert.ok(manifest.host_permissions.includes('https://chatgpt.com/*'));
+  assert.ok(manifest.host_permissions.includes('https://platform.claude.com/*'));
+  assert.ok(manifest.host_permissions.includes('https://bridge.claudeusercontent.com/*'));
   assert.ok(manifest.host_permissions.includes('http://[::1]/*'));
+});
+
+test('ships static Claude coverage for signed first-party alias surfaces', () => {
+  const matches = new Set(manifest.content_scripts.flatMap(script => script.matches ?? []));
+  assert.ok(matches.has('https://claude.ai/*'));
+  assert.ok(matches.has('https://platform.claude.com/*'));
 });
 
 test('publishes a deterministic URL-free application-policy block page', async () => {

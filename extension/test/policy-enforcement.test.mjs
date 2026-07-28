@@ -362,3 +362,13 @@ test('omits raw prompt and response telemetry unless content capture is explicit
   assert.equal(optedIn.user_prompt, 'company secret');
   assert.equal(optedIn.ai_response, 'sensitive answer');
 });
+
+test('derives the exact Claude browser completion host and path from usage URLs', () => {
+  assert.deepEqual(usagePayload.usageRequestTarget({
+    domain: 'platform.claude.com',
+    url: 'https://claude.ai/api/organizations/o/chat_conversations/c/completion?stream=true',
+  }), {
+    host: 'claude.ai',
+    path: '/api/organizations/o/chat_conversations/c/completion',
+  });
+});

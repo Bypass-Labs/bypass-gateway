@@ -20,7 +20,7 @@ import {
 } from '../shared/enrollment-identity.js';
 import { detectAccountContext } from './inventory.js';
 import { humanizeTenant } from '../shared/tenant-name.js';
-import { buildUsagePayload } from './usage-payload.js';
+import { buildUsagePayload, usageRequestTarget } from './usage-payload.js';
 import {
   blockActivityContext,
   blockActivityPageContext,
@@ -632,6 +632,7 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       const { app_id, wcf_device_id, gateway_url, wcf_username, wcf_hostname, capture_content } = await chrome.storage.local.get(['app_id', 'wcf_device_id', 'gateway_url', 'wcf_username', 'wcf_hostname', 'capture_content']) as { app_id?: string; wcf_device_id?: string; gateway_url?: string; wcf_username?: string; wcf_hostname?: string; capture_content?: boolean };
       if (!app_id || !gateway_url) return { ok: false, error: 'not enrolled' };
 
+      const usageTarget = usageRequestTarget(msg);
       const payload = buildUsagePayload(msg, {
         appID: app_id,
         deviceID: wcf_device_id || '',
@@ -639,7 +640,7 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
         username: wcf_username || '',
         extensionVersion: chrome.runtime.getManifest().version,
         captureContent: capture_content === true,
-        policyEvidence: runtimeUsageEvidence(msg.domain, msg.user_prompt),
+        policyEvidence: runtimeUsageEvidence(usageTarget.host, msg.user_prompt),
       });
 
       const usageResp = await authenticatedFetch(`${gateway_url}${API_PATHS.USAGE}`, {
