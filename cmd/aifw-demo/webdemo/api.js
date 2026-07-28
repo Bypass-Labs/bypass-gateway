@@ -765,6 +765,14 @@ export async function aiSuggest(prompt) {
   return res.json();
 }
 
+export async function onboardingPolicySuggest({ instruction, bindings = [], lang = 'en' }) {
+  const res = await apiFetch('/api/onboarding/policy-suggest', {
+    method: 'POST',
+    body: JSON.stringify({ instruction, bindings, lang }),
+  });
+  return res.json();
+}
+
 export async function generateOPAPolicy(prompt) {
   // /api/admin/opa-policy is GET-only (returns current template).
   // AI-generated policy suggestions go through aiSuggest instead.

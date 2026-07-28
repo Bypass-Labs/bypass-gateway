@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/open-policy-agent/opa/v1/ast"
 )
 
 func newOnboardingAPITestServer(t *testing.T) (*demoServer, string) {
@@ -313,6 +315,18 @@ func TestOnboardingAPIRecoversIndividualWorkspaceAndJoinsLeastPrivilege(t *testi
 	if res.Code != http.StatusOK || status["workspace_type"] != workspacePending || status["revision"] != float64(0) {
 		t.Fatalf("pending status=%d payload=%+v", res.Code, status)
 	}
+	pendingSessionToken, _ := status["token"].(string)
+	if pendingSessionToken == "" {
+		t.Fatalf("pending status did not issue a workspace token: %+v", status)
+	}
+	pendingClaims, err := s.rt.orgSigner.VerifyJWT(pendingSessionToken)
+	if err != nil {
+		t.Fatalf("verify pending workspace token: %v", err)
+	}
+	if claimTenant, err := claimTenantID(pendingClaims["aud"]); err != nil || claimTenant != unassignedTenant ||
+		!claimRolesContains(claimRoles(pendingClaims["roles"]), "admin") {
+		t.Fatalf("pending workspace token claims = %+v", pendingClaims)
+	}
 	if status["correlation_id"] == "" || status["correlation_id"] != res.Header().Get("X-Correlation-ID") {
 		t.Fatalf("pending status correlation mismatch: header=%q payload=%+v", res.Header().Get("X-Correlation-ID"), status)
 	}
@@ -506,6 +520,73 @@ func TestOnboardingAPIInvitationFailuresAreSpecificAndDoNotEchoSecrets(t *testin
 		"/api/onboarding/join", firebaseToken, joinBody, "invite-api-0002")
 	if res.Code != http.StatusConflict || payload["code"] != "invitation_used" || strings.Contains(res.Body.String(), validToken) {
 		t.Fatalf("used join status=%d payload=%+v", res.Code, payload)
+	}
+}
+
+func TestOnboardingPolicySuggestReturnsLocalizedStructuredDraft(t *testing.T) {
+	s, pendingToken := newOnboardingAPITestServer(t)
+	body := `{
+		"instruction":"Block ChatGPT for Finance users when api_key=sk-live-123456789012 is detected",
+		"lang":"ru",
+		"bindings":[{"id":"finance","name":"Finance"}]
+	}`
+	res, payload := callOnboardingHandler(t, s.handleOnboardingPolicySuggest, http.MethodPost,
+		"/api/onboarding/policy-suggest", pendingToken, body, "")
+	if res.Code != http.StatusOK || payload["status"] != "draft_only" ||
+		payload["correlation_id"] != res.Header().Get("X-Correlation-ID") ||
+		!strings.Contains(strings.ToLower(payload["notice"].(string)), "черновик") ||
+		!strings.Contains(strings.ToLower(payload["binding_notice"].(string)), "локаль") ||
+		strings.Contains(res.Body.String(), "sk-live-123456789012") {
+		t.Fatalf("status=%d payload=%+v body=%s", res.Code, payload, res.Body.String())
+	}
+	draft, ok := payload["draft"].(map[string]any)
+	if !ok || draft["method"] != "ai" {
+		t.Fatalf("draft payload = %+v", payload["draft"])
+	}
+	rego, _ := draft["rego"].(string)
+	if rego == "" || !strings.Contains(rego, `input.app == "chatgpt"`) || !strings.Contains(rego, `selected_rules := {"secrets"}`) {
+		t.Fatalf("rego draft = %q", rego)
+	}
+	if _, err := ast.ParseModule("onboarding.rego", rego); err != nil {
+		t.Fatalf("rego parse: %v\n%s", err, rego)
+	}
+	validation, ok := draft["validation"].(map[string]any)
+	if !ok || validation["valid"] != true {
+		t.Fatalf("validation = %+v", draft["validation"])
+	}
+	bindings, ok := draft["bindings"].([]any)
+	if !ok || len(bindings) != 1 || bindings[0] != "finance" {
+		t.Fatalf("draft bindings = %+v", draft["bindings"])
+	}
+}
+
+func TestOnboardingPolicySuggestStaysPendingOnlyAndRateLimited(t *testing.T) {
+	s, pendingToken := newOnboardingAPITestServer(t)
+	s.rt.onboardingPolicySuggestLimiter = newIPRateLimiter(1, time.Now)
+	body := `{"instruction":"Block ChatGPT for Finance users","lang":"en","bindings":[{"id":"finance","name":"Finance"}]}`
+
+	first, _ := callOnboardingHandler(t, s.handleOnboardingPolicySuggest, http.MethodPost,
+		"/api/onboarding/policy-suggest", pendingToken, body, "")
+	if first.Code != http.StatusOK {
+		t.Fatalf("first draft status=%d body=%s", first.Code, first.Body.String())
+	}
+	limited, limitedPayload := callOnboardingHandler(t, s.handleOnboardingPolicySuggest, http.MethodPost,
+		"/api/onboarding/policy-suggest", pendingToken, body, "")
+	if limited.Code != http.StatusTooManyRequests || limitedPayload["code"] != "rate_limited" {
+		t.Fatalf("rate-limited status=%d payload=%+v", limited.Code, limitedPayload)
+	}
+
+	s.rt.onboardingPolicySuggestLimiter = nil
+	skipRes, skipped := callOnboardingHandler(t, s.handleOnboardingSkip, http.MethodPost,
+		"/api/onboarding/skip", pendingToken, `{}`, "")
+	if skipRes.Code != http.StatusOK {
+		t.Fatalf("skip status=%d body=%s", skipRes.Code, skipRes.Body.String())
+	}
+	individualToken, _ := skipped["token"].(string)
+	conflict, conflictPayload := callOnboardingHandler(t, s.handleOnboardingPolicySuggest, http.MethodPost,
+		"/api/onboarding/policy-suggest", individualToken, body, "")
+	if conflict.Code != http.StatusConflict || conflictPayload["code"] != "policy_draft_unavailable" {
+		t.Fatalf("individual status=%d payload=%+v", conflict.Code, conflictPayload)
 	}
 }
 
