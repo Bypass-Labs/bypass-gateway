@@ -30,6 +30,11 @@ type onboardingPolicySuggestRequest struct {
 	Bindings    []onboardingPolicyBindingDraft `json:"bindings"`
 }
 
+type onboardingPolicyValidateRequest struct {
+	Rego string `json:"rego"`
+	Lang string `json:"lang"`
+}
+
 type onboardingPolicyBindingDraft struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -205,8 +210,12 @@ func (s *demoServer) handleOnboardingPolicySuggest(w http.ResponseWriter, r *htt
 		return
 	}
 	locale := onboardingPolicyLocaleFor(lang)
+	// Rate-limit the verified pending identity rather than the source IP alone.
+	// IP-only limits let one user exhaust the allowance for every other pending
+	// user behind the same corporate NAT.
+	rateLimitKey := normalizeIdentityEmail(id.Email) + "\x00" + remoteIPOf(r)
 	if s != nil && s.rt != nil && s.rt.onboardingPolicySuggestLimiter != nil &&
-		!s.rt.onboardingPolicySuggestLimiter.allow(remoteIPOf(r)) {
+		!s.rt.onboardingPolicySuggestLimiter.allow(rateLimitKey) {
 		writeOnboardingError(w, http.StatusTooManyRequests, "rate_limited", locale.RateLimitedMessage, locale.RateLimitedRecovery)
 		return
 	}
@@ -229,6 +238,48 @@ func (s *demoServer) handleOnboardingPolicySuggest(w http.ResponseWriter, r *htt
 		CorrelationID:  correlationID,
 	}
 	writeJSON(w, http.StatusOK, payload)
+}
+
+func (s *demoServer) handleOnboardingPolicyValidate(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	beginOnboardingRequest(w, r)
+	if r.Method != http.MethodPost {
+		writeOnboardingError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed.", "Reload the page and try again.")
+		return
+	}
+	id, err := s.authOnboardingUser(r)
+	if err != nil {
+		writeOnboardingAuthError(w, err)
+		return
+	}
+	workspace, err := s.resolveOnboardingWorkspace(r.Context(), id)
+	if err != nil {
+		writeOnboardingResolutionError(w, err)
+		return
+	}
+	if workspace.Type != workspacePending {
+		writeOnboardingError(w, http.StatusConflict, "policy_draft_unavailable",
+			"Policy drafting is available only while organization onboarding is still pending.",
+			"Return to onboarding before joining an organization, or continue in the current workspace.")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, onboardingPolicySuggestMaxRequestBytes)
+	var req onboardingPolicyValidateRequest
+	if err := decodeRequestJSON(r, &req); err != nil {
+		writeOnboardingError(w, http.StatusBadRequest, "invalid_request", "Enter a valid Rego draft.", "Review the technical policy and try again.")
+		return
+	}
+	lang, err := normalizeOnboardingPolicyLang(req.Lang)
+	if err != nil {
+		writeOnboardingError(w, http.StatusBadRequest, "invalid_request", "Choose a supported language for the draft.", "Use English or Russian and try again.")
+		return
+	}
+	rego := strings.TrimSpace(req.Rego)
+	validation := validateOnboardingPolicyDraft(rego, lang)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":     "validated",
+		"validation": validation,
+	})
 }
 
 func normalizeOnboardingPolicySuggestRequest(req onboardingPolicySuggestRequest) (string, []onboardingPolicyBindingDraft, error) {

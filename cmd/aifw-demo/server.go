@@ -385,6 +385,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/onboarding/join/preview", s.handleOnboardingJoinPreview)
 	mux.HandleFunc("/api/onboarding/join", s.handleOnboardingJoin)
 	mux.HandleFunc("/api/onboarding/policy-suggest", s.handleOnboardingPolicySuggest)
+	mux.HandleFunc("/api/onboarding/policy-validate", s.handleOnboardingPolicyValidate)
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/readyz", s.handleReadyz)
 	mux.HandleFunc("/api/employees", s.handleEmployees)
