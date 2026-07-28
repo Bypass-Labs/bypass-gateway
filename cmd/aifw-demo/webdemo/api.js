@@ -773,6 +773,14 @@ export async function onboardingPolicySuggest({ instruction, bindings = [], lang
   return res.json();
 }
 
+export async function onboardingPolicyValidate({ rego, lang = 'en' }) {
+  const res = await apiFetch('/api/onboarding/policy-validate', {
+    method: 'POST',
+    body: JSON.stringify({ rego, lang }),
+  });
+  return res.json();
+}
+
 export async function generateOPAPolicy(prompt) {
   // /api/admin/opa-policy is GET-only (returns current template).
   // AI-generated policy suggestions go through aiSuggest instead.

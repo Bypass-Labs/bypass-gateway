@@ -575,6 +575,16 @@ func TestOnboardingPolicySuggestStaysPendingOnlyAndRateLimited(t *testing.T) {
 	if limited.Code != http.StatusTooManyRequests || limitedPayload["code"] != "rate_limited" {
 		t.Fatalf("rate-limited status=%d payload=%+v", limited.Code, limitedPayload)
 	}
+	neighborToken, err := s.rt.orgSigner.SignForAuthSource(
+		"neighbor@example.com", unassignedTenant, []string{"admin"}, authSourceNative)
+	if err != nil {
+		t.Fatal(err)
+	}
+	neighbor, _ := callOnboardingHandler(t, s.handleOnboardingPolicySuggest, http.MethodPost,
+		"/api/onboarding/policy-suggest", neighborToken, body, "")
+	if neighbor.Code != http.StatusOK {
+		t.Fatalf("neighbor behind same IP was rate limited status=%d body=%s", neighbor.Code, neighbor.Body.String())
+	}
 
 	s.rt.onboardingPolicySuggestLimiter = nil
 	skipRes, skipped := callOnboardingHandler(t, s.handleOnboardingSkip, http.MethodPost,
@@ -587,6 +597,30 @@ func TestOnboardingPolicySuggestStaysPendingOnlyAndRateLimited(t *testing.T) {
 		"/api/onboarding/policy-suggest", individualToken, body, "")
 	if conflict.Code != http.StatusConflict || conflictPayload["code"] != "policy_draft_unavailable" {
 		t.Fatalf("individual status=%d payload=%+v", conflict.Code, conflictPayload)
+	}
+}
+
+func TestOnboardingPolicyValidateUsesAuthoritativeOPAParser(t *testing.T) {
+	s, pendingToken := newOnboardingAPITestServer(t)
+
+	valid, validPayload := callOnboardingHandler(t, s.handleOnboardingPolicyValidate, http.MethodPost,
+		"/api/onboarding/policy-validate", pendingToken,
+		`{"lang":"en","rego":"package onboarding.manual\n\ndefault allow = false"}`, "")
+	validation, _ := validPayload["validation"].(map[string]any)
+	if valid.Code != http.StatusOK || validation["valid"] != true {
+		t.Fatalf("valid status=%d payload=%+v", valid.Code, validPayload)
+	}
+
+	invalid, invalidPayload := callOnboardingHandler(t, s.handleOnboardingPolicyValidate, http.MethodPost,
+		"/api/onboarding/policy-validate", pendingToken,
+		`{"lang":"en","rego":"package onboarding.manual\n\nthis is not valid rego ???"}`, "")
+	invalidValidation, _ := invalidPayload["validation"].(map[string]any)
+	if invalid.Code != http.StatusOK || invalidValidation["valid"] != false {
+		t.Fatalf("invalid status=%d payload=%+v", invalid.Code, invalidPayload)
+	}
+	errors, _ := invalidValidation["errors"].([]any)
+	if len(errors) == 0 {
+		t.Fatalf("invalid validation omitted parser error: %+v", invalidValidation)
 	}
 }
 
