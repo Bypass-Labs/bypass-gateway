@@ -881,7 +881,8 @@ func TestGrokSuggestionStreamMalformedPayloadKeepsFailClosedManagedInspection(t 
 		t.Fatalf("recent requests = %+v", entries)
 	}
 	entry := entries[0]
-	if entry.Detection != "R-EN-PI-001" || len(entry.RuleOutcomes) != 1 || entry.RuleOutcomes[0].RuleID != "R-EN-PI-001" {
+	if entry.Detection != "R-EN-PI-001" || entry.RequestID == "" ||
+		len(entry.RuleOutcomes) != 1 || entry.RuleOutcomes[0].RuleID != "R-EN-PI-001" {
 		t.Fatalf("malformed fail-closed evidence = %+v", entry)
 	}
 	if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {

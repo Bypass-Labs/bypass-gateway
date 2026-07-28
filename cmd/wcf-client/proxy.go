@@ -2500,6 +2500,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					Action: "blocked", Provider: provider, Model: model, StatusCode: http.StatusForbidden,
 					Verdict: "block", Detection: v.Label, MatchedRules: localMatchedRules,
 					PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+					RequestID:  uuid.NewString(),
 					UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
 				}
 				applyApplicationEvidence(&entry, appEvidence)

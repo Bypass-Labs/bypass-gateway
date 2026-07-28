@@ -404,25 +404,51 @@ func decodeWebSocketModel(raw json.RawMessage) (string, bool) {
 	return model, model != ""
 }
 
-func isWebSocketGenerationMessage(path string, payload []byte) bool {
+type webSocketContentInspection uint8
+
+const (
+	webSocketContentSkip webSocketContentInspection = iota
+	webSocketContentInspect
+	webSocketContentUnavailable
+)
+
+func classifyWebSocketContentInspection(path string, payload []byte) webSocketContentInspection {
 	lowerPath := strings.ToLower(strings.TrimSpace(path))
 	var event struct {
 		Type string `json:"type"`
 	}
 	_ = json.Unmarshal(payload, &event)
 	if strings.Contains(lowerPath, "/realtime") {
-		return event.Type == "response.create"
+		if event.Type == "response.create" {
+			return webSocketContentInspect
+		}
+		return webSocketContentSkip
 	}
 	switch event.Type {
 	case "session.update", "input_audio_buffer.append", "input_audio_buffer.commit", "input_audio_buffer.clear",
 		"conversation.item.create", "conversation.item.delete", "conversation.item.truncate",
 		"response.cancel", "heartbeat", "ping", "pong":
-		return false
+		return webSocketContentSkip
 	}
 	if extractUserPrompt(payload) != "" || extractQuotaPrompt(payload) != "" {
-		return true
+		return webSocketContentInspect
 	}
-	return isRoleQuotaRequest(http.MethodPost, path, payload)
+	if isRoleQuotaRequest(http.MethodPost, path, payload) {
+		return webSocketContentInspect
+	}
+	// Grok carries conversation traffic on this upgraded endpoint. Known
+	// control events are excluded above, but malformed or otherwise unknown
+	// data frames cannot be silently treated as telemetry: doing so would let
+	// an uninspectable generation bypass managed rules. Surface explicit
+	// unavailable-inspection evidence and honor the signed fail-open posture.
+	if strings.Contains(lowerPath, "/ws/mgw") {
+		return webSocketContentUnavailable
+	}
+	return webSocketContentSkip
+}
+
+func isWebSocketGenerationMessage(path string, payload []byte) bool {
+	return classifyWebSocketContentInspection(path, payload) == webSocketContentInspect
 }
 
 func safeWebSocketActivityURL(req *http.Request, fallbackScheme, host string) string {
@@ -1116,7 +1142,8 @@ func (session *webSocketPolicySession) evaluateMessage(opcode byte, payload []by
 	}
 
 	providerPath := session.path
-	inspectPromptContent := isWebSocketGenerationMessage(session.path, payload)
+	contentInspection := classifyWebSocketContentInspection(session.path, payload)
+	inspectPromptContent := contentInspection == webSocketContentInspect
 	if session.modelRequired && inspectPromptContent {
 		// Realtime sessions are generation sessions even though their endpoint
 		// does not use the conventional /responses suffix. Treat only generation
@@ -1162,6 +1189,19 @@ func (session *webSocketPolicySession) evaluateMessage(opcode byte, payload []by
 				return webSocketMessageDecision{entry: entry, blocked: true}
 			}
 			recordObservedPolicy(verdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
+		}
+	} else if contentInspection == webSocketContentUnavailable {
+		if verdict := recordRuntimeRuleVerdicts(
+			runtimeRuleInspectionUnavailable(snapshot.failOpen, snapshot.policyVersion, snapshot.bundleVersion),
+			&entry.Verdict, &entry.Detection, &entry.MatchedRules, &entry.RuleOutcomes, &entry.PolicyVersion,
+		); verdict != nil {
+			entry.Action = "blocked"
+			entry.StatusCode = http.StatusServiceUnavailable
+			entry.Verdict = "block"
+			if entry.Detection == "" {
+				entry.Detection = verdict.Label
+			}
+			return webSocketMessageDecision{entry: entry, blocked: true}
 		}
 	}
 
