@@ -9,6 +9,7 @@
   const AI_RE = [
     /\/backend-api\/conversation/i,          // ChatGPT web
     /\/api\/.*\/(completion|chat|message)/i, // Claude, generic
+    /\/v1\/messages(?:\?|$|\/(?!(count_tokens|batches)(?:\/|$)))/i, // Claude Messages API
     /\/v1\/chat\/completions/i,             // OpenAI API, Groq, Mistral
     /\/v1beta.*:generate/i,                  // Gemini public API
     /BardFrontendService\/StreamGenerate/i,  // Gemini web
@@ -24,6 +25,30 @@
     try { return JSON.parse(b).model || ''; } catch(e) { return ''; }
   }
 
+  function contentText(content) {
+    if (typeof content === 'string') return content;
+    if (Array.isArray(content)) {
+      return content
+        .filter(function(part) {
+          return part && typeof part === 'object' && part.type === 'text' && typeof part.text === 'string';
+        })
+        .map(function(part) { return part.text; })
+        .join('');
+    }
+    if (content && typeof content === 'object') {
+      if (typeof content.text === 'string') return content.text;
+      if (Array.isArray(content.parts)) return content.parts.join('');
+    }
+    return '';
+  }
+
+  function promptText(prompt) {
+    var text = contentText(prompt);
+    if (text) return text;
+    if (typeof prompt === 'string') return prompt;
+    return '';
+  }
+
   function getPrompt(b) {
     try {
       var j = JSON.parse(b);
@@ -32,13 +57,16 @@
           if (j.messages[i].role === 'user') {
             var c = j.messages[i].content;
             if (typeof c === 'string') return c.slice(0, 500);
+            var plain = contentText(c);
+            if (plain) return plain.slice(0, 500);
             // ChatGPT web: {content_type:"text", parts:["msg"]}
             if (c && c.parts && Array.isArray(c.parts)) return c.parts.join('').slice(0, 500);
             return JSON.stringify(c).slice(0, 500);
           }
         }
       }
-      if (j.prompt) return String(j.prompt).slice(0, 500);
+      var prompt = promptText(j.prompt);
+      if (prompt) return prompt.slice(0, 500);
       // Gemini: {contents:[{role:"user",parts:[{text:"..."}]}]}
       if (j.contents && Array.isArray(j.contents)) {
         for (var i = j.contents.length - 1; i >= 0; i--) {
@@ -65,6 +93,8 @@
           // OpenAI API streaming format
           if (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content)
             parts.push(j.choices[0].delta.content);
+          if (typeof j.completion === 'string')
+            parts.push(j.completion);
           // Claude streaming format
           if (j.type === 'content_block_delta' && j.delta && j.delta.text)
             parts.push(j.delta.text);
@@ -86,6 +116,8 @@
       if (j.content && Array.isArray(j.content)) {
         return j.content.filter(function(b){return b.type==='text'}).map(function(b){return b.text}).join('').slice(0, 500);
       }
+      if (typeof j.completion === 'string')
+        return j.completion.slice(0, 500);
       // ChatGPT web non-streaming (rare)
       if (j.message && j.message.content && j.message.content.parts)
         return j.message.content.parts.join('').slice(0, 500);
@@ -97,24 +129,37 @@
   }
 
   function getTokens(t) {
+    function mergeUsage(merged, usage) {
+      if (!usage || typeof usage !== 'object') return false;
+      merged.input = Math.max(
+        merged.input,
+        usage.prompt_tokens || usage.input_tokens || usage.promptTokenCount || 0
+      );
+      merged.output = Math.max(
+        merged.output,
+        usage.completion_tokens || usage.output_tokens || usage.candidatesTokenCount || 0
+      );
+      return merged.input > 0 || merged.output > 0;
+    }
+
     var sources = [t];
     if (t.indexOf('data: ') !== -1) {
-      var lines = t.split('\n').filter(function(l){return l.indexOf('data: ')===0});
-      for (var i = lines.length - 1; i >= Math.max(0, lines.length - 5); i--) {
-        sources.push(lines[i].slice(6));
-      }
+      sources = t.split('\n')
+        .filter(function(l){return l.indexOf('data: ')===0})
+        .map(function(l){return l.slice(6);});
     }
+    var merged = { input: 0, output: 0 };
+    var found = false;
     for (var i = 0; i < sources.length; i++) {
       try {
         var j = JSON.parse(sources[i]);
-        var u = j.usage || j.usageMetadata || (j.x_groq && j.x_groq.usage);
-        if (u) return {
-          input: u.prompt_tokens || u.input_tokens || u.promptTokenCount || 0,
-          output: u.completion_tokens || u.output_tokens || u.candidatesTokenCount || 0
-        };
+        found = mergeUsage(merged, j.usage) || found;
+        found = mergeUsage(merged, j.message && j.message.usage) || found;
+        found = mergeUsage(merged, j.usageMetadata) || found;
+        found = mergeUsage(merged, j.x_groq && j.x_groq.usage) || found;
       } catch(e) {}
     }
-    return { input: 0, output: 0 };
+    return found ? merged : { input: 0, output: 0 };
   }
 
   function bodyValueToText(value) {
