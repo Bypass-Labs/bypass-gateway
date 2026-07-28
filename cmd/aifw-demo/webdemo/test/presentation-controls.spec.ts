@@ -1198,8 +1198,56 @@ test.describe('presentation-safe controls', () => {
     }));
 
     for (const locale of [
-      { lang: 'en', source: 'Web Browser' },
-      { lang: 'ru', source: 'Веб-браузер' },
+      {
+        lang: 'en',
+        source: 'Web Browser',
+        observedPolicy: 'Observed policy',
+        currentPolicy: 'Current published policy',
+        stagedPolicy: 'Current staged changes',
+        stagedState: 'No staged policy changes',
+        comparison: 'Current-policy comparison',
+        changed: 'Current policy changed since this request.',
+        techProvenance: 'Technical provenance',
+        appEvidence: 'Application policy evidence',
+        appPolicyVersion: 'Application policy version',
+        applicationID: 'Application ID',
+        configuredIntent: 'Configured intent',
+        intentValue: 'inherit',
+        disposition: 'Disposition',
+        dispositionValue: 'monitor',
+        reason: 'Reason',
+        configuredAction: 'Configured',
+        configuredValue: 'block',
+        effectiveAction: 'Effective',
+        effectiveValue: 'monitor',
+        outcome: 'Outcome',
+        outcomeValue: 'would block',
+      },
+      {
+        lang: 'ru',
+        source: 'Веб-браузер',
+        observedPolicy: 'Наблюдаемая политика',
+        currentPolicy: 'Текущая опубликованная политика',
+        stagedPolicy: 'Текущие подготовленные изменения',
+        stagedState: 'Нет подготовленных изменений политики',
+        comparison: 'Сравнение с текущей политикой',
+        changed: 'С момента этого запроса текущая политика изменилась.',
+        techProvenance: 'Техническое происхождение',
+        appEvidence: 'Сведения о политике приложений',
+        appPolicyVersion: 'Версия политики приложений',
+        applicationID: 'ID приложения',
+        configuredIntent: 'Настроенное намерение',
+        intentValue: 'наследовать',
+        disposition: 'Итоговое состояние',
+        dispositionValue: 'монитор',
+        reason: 'Причина',
+        configuredAction: 'Настроено',
+        configuredValue: 'блок',
+        effectiveAction: 'Эффективно',
+        effectiveValue: 'монитор',
+        outcome: 'Результат',
+        outcomeValue: 'заблокировал бы',
+      },
     ]) {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`/app?tenant=acme&view=activity&lang=${locale.lang}`);
@@ -1216,7 +1264,28 @@ test.describe('presentation-safe controls', () => {
       await expect(detail.locator('[data-activity-catalog-version]')).toHaveText('catalog-v7');
       await expect(detail.locator('[data-activity-staged-state]')).toHaveAttribute('data-staged-count', '0');
       await expect(detail.locator('[data-activity-policy-comparison]')).toHaveAttribute('data-current-policy-changed', 'true');
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.observedPolicy);
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.currentPolicy);
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.stagedPolicy);
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.stagedState);
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.comparison);
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.changed);
+      await expect(detail.locator('[data-activity-policy-comparison] details.drawer-more summary')).toHaveText(locale.techProvenance);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.appEvidence);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.appPolicyVersion);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.applicationID);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.configuredIntent);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.intentValue);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.disposition);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.dispositionValue);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.reason);
       await expect(detail.locator('[data-activity-application-evidence]')).toContainText('application_monitor_only');
+      await expect(detail.locator('.act-rule-outcomes')).toContainText(locale.configuredAction);
+      await expect(detail.locator('.act-rule-outcomes')).toContainText(locale.configuredValue);
+      await expect(detail.locator('.act-rule-outcomes')).toContainText(locale.effectiveAction);
+      await expect(detail.locator('.act-rule-outcomes')).toContainText(locale.effectiveValue);
+      await expect(detail.locator('.act-rule-outcomes')).toContainText(locale.outcome);
+      await expect(detail.locator('.act-rule-outcomes')).toContainText(locale.outcomeValue);
       await expect(detail.locator('.act-rule-outcome')).toContainText('rule-secret');
       await expect(detail).toContainText('client_reported_policy_verified');
       await page.keyboard.press('Escape');
@@ -1871,6 +1940,47 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#drawerBody')).toContainText('This is the currently active policy');
     await expect(page.locator('#drawerBody [data-policy-version-current]')).toHaveText('policy-v7');
     await expect(page.locator('#drawerBody details.drawer-more')).toHaveCount(1);
+
+    for (const locale of [
+      {
+        lang: 'en',
+        historyTitle: 'Policy version history',
+        inspect: 'Inspect',
+        revisionTitle: 'Policy revision 7',
+        status: 'Status',
+        currentVersion: 'Current published version',
+        currentRevision: 'current published revision',
+        changeEvidence: 'Change evidence',
+        actorAuditID: 'Actor audit ID',
+        techDetail: 'Technical detail',
+      },
+      {
+        lang: 'ru',
+        historyTitle: 'История версий политики',
+        inspect: 'Проверить',
+        revisionTitle: 'Ревизия политики 7',
+        status: 'Статус',
+        currentVersion: 'Текущая опубликованная версия',
+        currentRevision: 'текущая опубликованная ревизия',
+        changeEvidence: 'Подтверждение изменений',
+        actorAuditID: 'Audit ID актора',
+        techDetail: 'Технические детали',
+      },
+    ]) {
+      await page.goto(`/app?tenant=acme&view=policies&lang=${locale.lang}`);
+      await page.locator('.ph-actions .btn').first().click();
+      await expect(page.getByRole('heading', { name: locale.historyTitle })).toBeVisible();
+      await page.locator('#drawerBody').getByRole('button', { name: locale.inspect }).click();
+      await expect(page.getByRole('heading', { name: locale.revisionTitle })).toBeVisible();
+      await expect(page.locator('#drawerBody')).toContainText(locale.status);
+      await expect(page.locator('#drawerBody')).toContainText(locale.currentVersion);
+      await expect(page.locator('#drawerBody')).toContainText(locale.currentRevision);
+      await expect(page.locator('#drawerBody')).toContainText(locale.changeEvidence);
+      await expect(page.locator('#drawerBody')).toContainText(locale.actorAuditID);
+      await expect(page.locator('#drawerBody details.drawer-more summary')).toHaveText(locale.techDetail);
+      await expect(page.locator('#drawerBody [data-policy-version-current]')).toHaveText('policy-v7');
+      await page.keyboard.press('Escape');
+    }
   });
 
   test('view-only policy access disables application and rule selection controls', async ({ page }) => {

@@ -2866,8 +2866,12 @@ const i18n = {
     'd.fa.server_evaluated_notice': 'These outcomes were evaluated by the gateway for this request.',
     'd.fa.unrecognized_trust_notice': 'This evidence trust value is not recognized and is not presented as verified.',
     'd.fa.tenant_override': 'Tenant override applied', 'd.fa.createrule':'Create rule from event', 'd.fa.createrule.disabled':'Only policy managers can create a rule from this event.', 'd.fa.return_to_event':'Return to request', 'd.fa.observed_policy':'Observed policy', 'd.fa.current_policy':'Current published policy', 'd.fa.staged_policy':'Current staged changes', 'd.fa.policy_comparison':'Current-policy comparison', 'd.fa.policy_changed':'Current policy changed since this request.', 'd.fa.policy_unchanged':'Current published policy still matches this request.', 'd.fa.policy_staged_none':'No staged policy changes', 'd.fa.policy_staged_some':'{n} staged change(s) not published', 'd.fa.bundle_version':'Bundle version', 'd.fa.catalog_version':'Catalog version', 'd.fa.tech_provenance':'Technical provenance', 'd.fa.verdict_source':'Verdict source',
-    'd.fa.configured_action': 'Configured', 'd.fa.effective_action': 'Effective', 'd.fa.outcome': 'Outcome',
+    'd.fa.configured_action': 'Configured', 'd.fa.effective_action': 'Effective', 'd.fa.outcome': 'Outcome', 'd.fa.app_policy_evidence':'Application policy evidence', 'd.fa.app_policy_version':'Application policy version', 'd.fa.application_id':'Application ID', 'd.fa.configured_intent':'Configured intent', 'd.fa.disposition':'Disposition', 'd.fa.reason':'Reason', 'd.fa.gateway_evaluated_notice':'The gateway evaluated this outcome against the recorded tenant policy, and the metadata is covered by the audit hash chain.',
     'd.fa.user_prompt': 'User Prompt', 'd.fa.ai_response': 'AI Response',
+    'd.pm.monitor_only':'Monitor-only', 'd.pm.allowlist':'Allowlist', 'd.pm.denylist':'Denylist',
+    'd.air.redacted':'Redacted instruction', 'd.air.hash_only':'Hash only',
+    'd.ph.app_history':'Application policy history', 'd.ph.rule_history':'Rule policy history', 'd.ph.version_history':'Policy version history', 'd.ph.history_subtitle':'Immutable publications and audit context', 'd.ph.loading_history':'Loading policy history…', 'd.ph.inspect':'Inspect', 'd.ph.no_matching_publications':'No matching policy publications were found.', 'd.ph.retry_history':'Retry history', 'd.ph.revision_title':'Policy revision {revision}', 'd.ph.immutable_snapshot':'Immutable historical snapshot', 'd.ph.loading_version':'Loading version…', 'd.ph.historical_policy':'Historical policy', 'd.ph.no_summary':'No summary recorded.', 'd.ph.status':'Status', 'd.ph.current_published_revision':'current published revision', 'd.ph.historical_published_revision':'historical published revision', 'd.ph.current_published_version':'Current published version', 'd.ph.effective_scope':'Effective scope', 'd.ph.scope_applications':'applications', 'd.ph.scope_rules':'rules', 'd.ph.application_mode':'Application mode', 'd.ph.version_inspected':'Version inspected', 'd.ph.rule_override':'Rule override', 'd.ph.configured_per_rule':'Configured per rule', 'd.ph.ai_instruction_retention':'AI instruction retention', 'd.ph.change_evidence':'Change evidence', 'd.ph.tech_detail':'Technical detail', 'd.ph.immutable_provenance':'Immutable provenance', 'd.ph.actor_audit_id':'Actor audit ID', 'd.ph.correlation_id':'Correlation ID', 'd.ph.source_screen':'Source screen', 'd.ph.published_at':'Published at', 'd.ph.json_snapshot':'Policy JSON snapshot', 'd.ph.preview_restore':'Preview restore', 'd.ph.compared_with_active':'Compared with active revision {revision}', 'd.ph.current_active_policy':'This is the currently active policy.', 'd.ph.apps_added_since':'Apps added since', 'd.ph.apps_removed_since':'Apps removed since', 'd.ph.apps_changed_since':'Apps changed since', 'd.ph.rules_added_since':'Rules added since', 'd.ph.rules_removed_since':'Rules removed since', 'd.ph.rules_changed_since':'Rules changed since', 'd.ph.and_more':' and {n} more', 'd.ph.policy_change':'policy change',
+    'd.state.active':'active', 'd.state.allow':'allow', 'd.state.allowed':'allowed', 'd.state.block':'block', 'd.state.blocked':'blocked', 'd.state.disabled':'disabled', 'd.state.inherit':'inherit', 'd.state.monitor':'monitor', 'd.state.monitored':'monitored', 'd.state.observe':'observe', 'd.state.observed':'observed', 'd.state.pass':'pass', 'd.state.passed':'passed', 'd.state.pending':'pending', 'd.state.restricted':'restricted', 'd.state.skip':'skip', 'd.state.skipped':'skipped', 'd.state.unknown':'unknown', 'd.state.would_block':'would block',
     // Roles view
     'd.ro.loading': 'Loading roles…', 'd.ro.empty': 'No roles configured.',
     'd.ro.load_unavailable': 'Role state unavailable',
@@ -3277,8 +3281,12 @@ const i18n = {
     'd.fa.server_evaluated_notice': 'Эти результаты были вычислены шлюзом для данного запроса.',
     'd.fa.unrecognized_trust_notice': 'Это значение доверия не распознано и не представлено как проверенное.',
     'd.fa.tenant_override': 'Применено переопределение тенанта', 'd.fa.createrule':'Создать правило по событию', 'd.fa.createrule.disabled':'Только менеджеры политики могут создать правило по этому событию.', 'd.fa.return_to_event':'Вернуться к запросу', 'd.fa.observed_policy':'Наблюдаемая политика', 'd.fa.current_policy':'Текущая опубликованная политика', 'd.fa.staged_policy':'Текущие подготовленные изменения', 'd.fa.policy_comparison':'Сравнение с текущей политикой', 'd.fa.policy_changed':'С момента этого запроса текущая политика изменилась.', 'd.fa.policy_unchanged':'Текущая опубликованная политика всё ещё совпадает с этим запросом.', 'd.fa.policy_staged_none':'Нет подготовленных изменений политики', 'd.fa.policy_staged_some':'{n} подготовленное(ых) изменение(й) ещё не опубликовано', 'd.fa.bundle_version':'Версия bundle', 'd.fa.catalog_version':'Версия каталога', 'd.fa.tech_provenance':'Техническое происхождение', 'd.fa.verdict_source':'Источник вердикта',
-    'd.fa.configured_action': 'Настроено', 'd.fa.effective_action': 'Эффективно', 'd.fa.outcome': 'Результат',
+    'd.fa.configured_action': 'Настроено', 'd.fa.effective_action': 'Эффективно', 'd.fa.outcome': 'Результат', 'd.fa.app_policy_evidence':'Сведения о политике приложений', 'd.fa.app_policy_version':'Версия политики приложений', 'd.fa.application_id':'ID приложения', 'd.fa.configured_intent':'Настроенное намерение', 'd.fa.disposition':'Итоговое состояние', 'd.fa.reason':'Причина', 'd.fa.gateway_evaluated_notice':'Шлюз вычислил этот результат по сохранённой политике тенанта, а метаданные покрыты аудит-цепочкой хэшей.',
     'd.fa.user_prompt': 'Промпт пользователя', 'd.fa.ai_response': 'Ответ ИИ',
+    'd.pm.monitor_only':'Только мониторинг', 'd.pm.allowlist':'Разрешённые', 'd.pm.denylist':'Запрещённые',
+    'd.air.redacted':'Редактированная инструкция', 'd.air.hash_only':'Только хэш',
+    'd.ph.app_history':'История политики приложений', 'd.ph.rule_history':'История политики правил', 'd.ph.version_history':'История версий политики', 'd.ph.history_subtitle':'Неизменяемые публикации и контекст аудита', 'd.ph.loading_history':'Загрузка истории политики…', 'd.ph.inspect':'Проверить', 'd.ph.no_matching_publications':'Подходящие публикации политики не найдены.', 'd.ph.retry_history':'Повторить историю', 'd.ph.revision_title':'Ревизия политики {revision}', 'd.ph.immutable_snapshot':'Неизменяемый исторический снимок', 'd.ph.loading_version':'Загрузка версии…', 'd.ph.historical_policy':'Историческая политика', 'd.ph.no_summary':'Сводка не записана.', 'd.ph.status':'Статус', 'd.ph.current_published_revision':'текущая опубликованная ревизия', 'd.ph.historical_published_revision':'историческая опубликованная ревизия', 'd.ph.current_published_version':'Текущая опубликованная версия', 'd.ph.effective_scope':'Действующая область', 'd.ph.scope_applications':'приложений', 'd.ph.scope_rules':'правил', 'd.ph.application_mode':'Режим политики приложений', 'd.ph.version_inspected':'Просматриваемая версия', 'd.ph.rule_override':'Переопределение правил', 'd.ph.configured_per_rule':'Настроено по правилам', 'd.ph.ai_instruction_retention':'Хранение инструкций ИИ', 'd.ph.change_evidence':'Подтверждение изменений', 'd.ph.tech_detail':'Технические детали', 'd.ph.immutable_provenance':'Неизменяемое происхождение', 'd.ph.actor_audit_id':'Audit ID актора', 'd.ph.correlation_id':'ID корреляции', 'd.ph.source_screen':'Экран-источник', 'd.ph.published_at':'Опубликовано', 'd.ph.json_snapshot':'JSON-снимок политики', 'd.ph.preview_restore':'Предпросмотр восстановления', 'd.ph.compared_with_active':'Сравнение с активной ревизией {revision}', 'd.ph.current_active_policy':'Это текущая активная политика.', 'd.ph.apps_added_since':'Добавленные приложения', 'd.ph.apps_removed_since':'Удалённые приложения', 'd.ph.apps_changed_since':'Изменённые приложения', 'd.ph.rules_added_since':'Добавленные правила', 'd.ph.rules_removed_since':'Удалённые правила', 'd.ph.rules_changed_since':'Изменённые правила', 'd.ph.and_more':' и ещё {n}', 'd.ph.policy_change':'изменение политики',
+    'd.state.active':'активно', 'd.state.allow':'разрешить', 'd.state.allowed':'разрешено', 'd.state.block':'блок', 'd.state.blocked':'заблокировано', 'd.state.disabled':'отключено', 'd.state.inherit':'наследовать', 'd.state.monitor':'монитор', 'd.state.monitored':'отслеживается', 'd.state.observe':'наблюдать', 'd.state.observed':'наблюдается', 'd.state.pass':'пропустить', 'd.state.passed':'пропущено', 'd.state.pending':'ожидает', 'd.state.restricted':'ограничено', 'd.state.skip':'пропуск', 'd.state.skipped':'пропущено', 'd.state.unknown':'неизвестно', 'd.state.would_block':'заблокировал бы',
     // Roles view
     'd.ro.loading': 'Загрузка ролей…', 'd.ro.empty': 'Роли не настроены.',
     'd.ro.load_unavailable': 'Состояние ролей недоступно',
@@ -4914,6 +4922,19 @@ const POLICY_MODE_INFO = Object.freeze({
   },
 });
 
+function localizedStateLabel(state) {
+  const raw = String(state || 'unknown').trim() || 'unknown';
+  const normalized = raw.toLowerCase().replace(/\s+/g, '_');
+  const key = `d.state.${normalized}`;
+  if (i18n[currentLang] && i18n[currentLang][key] !== undefined) return t(key);
+  return raw.replace(/_/g, ' ');
+}
+
+function localizedStateMarkup(state) {
+  const raw = String(state || 'unknown').trim() || 'unknown';
+  return `<span class="policy-state ${esc(raw)}">${esc(localizedStateLabel(raw))}</span>`;
+}
+
 let currentPolicyHead = null;
 let policyApplicationSelection = new Set();
 let pendingPolicyCommit = null;
@@ -4922,7 +4943,17 @@ let roleClientSyncNotice = null;
 let deviceRoleClientSyncNotice = null;
 
 function policyModeLabel(mode) {
+  const raw = String(mode || '').trim().toLowerCase();
+  const key = `d.pm.${raw}`;
+  if (i18n[currentLang] && i18n[currentLang][key] !== undefined) return t(key);
   return POLICY_MODE_INFO[mode]?.label || String(mode || 'Unknown');
+}
+
+function aiInstructionRetentionLabel(mode) {
+  const raw = String(mode || 'redacted').trim().toLowerCase();
+  const key = `d.air.${raw}`;
+  if (i18n[currentLang] && i18n[currentLang][key] !== undefined) return t(key);
+  return AI_INSTRUCTION_RETENTION_INFO[raw]?.label || AI_INSTRUCTION_RETENTION_INFO.redacted.label;
 }
 
 function policyActionLabel(action) {
@@ -5694,10 +5725,10 @@ window.openPolicyHistory = async (scope = 'all', trigger) => {
   const subtitle = document.getElementById('drawerSubtitle');
   const body = document.getElementById('drawerBody');
   const foot = document.getElementById('drawerFoot');
-  title.textContent = scope === 'applications' ? 'Application policy history' : scope === 'rules' ? 'Rule policy history' : 'Policy version history';
-  subtitle.textContent = 'Immutable publications and audit context';
-  body.innerHTML = '<div class="loading"><div class="spinner"></div>Loading policy history…</div>';
-  foot.innerHTML = '<button type="button" class="btn" onclick="closeDrawer()">Close</button>';
+  title.textContent = t(scope === 'applications' ? 'd.ph.app_history' : scope === 'rules' ? 'd.ph.rule_history' : 'd.ph.version_history');
+  subtitle.textContent = t('d.ph.history_subtitle');
+  body.innerHTML = `<div class="loading"><div class="spinner"></div>${esc(t('d.ph.loading_history'))}</div>`;
+  foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button>`;
   if (!document.getElementById('drawer').classList.contains('open')) openDrawerShell();
   try {
     const payload = await getTenantPolicyHistory({ limit:100 });
@@ -5706,15 +5737,15 @@ window.openPolicyHistory = async (scope = 'all', trigger) => {
     else if (scope === 'rules') events = events.filter(event => String(event.action||'').startsWith('policy.rule') || event.action === 'policy.ai_propose' || event.action === 'policy.ai_instruction_retention' || event.action === 'policy.rollback');
     body.innerHTML = events.length ? `<div class="policy-history">${events.map(event => `<div class="policy-history-row">
       <strong>r${Number(event.revision)||0}</strong>
-      <div><div class="policy-primary">${esc(String(event.action||'policy change').replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code><div class="policy-note">${esc(event.source_screen||'unknown source')} · ${esc((event.details&&event.details.actor_email)||event.actor_id||'unknown actor')}</div></div>
-      <div>${esc(event.summary||'No summary recorded.')}</div>
+      <div><div class="policy-primary">${esc(String(event.action||t('d.ph.policy_change')).replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code><div class="policy-note">${esc(event.source_screen||t('d.kpi.unavailable'))} · ${esc((event.details&&event.details.actor_email)||event.actor_id||t('d.kpi.unavailable'))}</div></div>
+      <div>${esc(event.summary||t('d.ph.no_summary'))}</div>
       <span>${esc(fmtTime(event.created_at))}</span>
-      <div class="policy-cell-actions"><button type="button" class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">Inspect</button>${currentPolicyHead?.can_manage&&Number(event.revision)!==Number(currentPolicyHead.revision)?`<button type="button" class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">Restore</button>`:''}</div>
-    </div>`).join('')}</div>` : '<div class="policy-empty">No matching policy publications were found.</div>';
+      <div class="policy-cell-actions"><button type="button" class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">${esc(t('d.ph.inspect'))}</button>${currentPolicyHead?.can_manage&&Number(event.revision)!==Number(currentPolicyHead.revision)?`<button type="button" class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">${esc(t('d.pol.mr.restore'))}</button>`:''}</div>
+    </div>`).join('')}</div>` : `<div class="policy-empty">${esc(t('d.ph.no_matching_publications'))}</div>`;
     document.querySelector('#drawer .drawer-close')?.focus();
   } catch (error) {
     body.innerHTML = `<div class="policy-error" role="alert" tabindex="-1">${esc(policyErrorMessage(error))}</div>`;
-    foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">Close</button><button type="button" class="btn primary" data-policy-history-scope="${esc(scope)}" onclick="openPolicyHistory(this.dataset.policyHistoryScope,this)">Retry history</button>`;
+    foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button><button type="button" class="btn primary" data-policy-history-scope="${esc(scope)}" onclick="openPolicyHistory(this.dataset.policyHistoryScope,this)">${esc(t('d.ph.retry_history'))}</button>`;
     body.querySelector('[role="alert"]')?.focus();
   }
 };
@@ -5734,20 +5765,20 @@ function policyVersionComparisonMarkup(historical, current) {
   const rules = compareCollection(historical.rules,current.rules,['name','version','status','configured_action','effective_action','severity']);
   const names = (ids, source) => {
     const records = new Map([...(historical[source]||[]),...(current[source]||[])].map(item=>[item.id,item.name||item.id]));
-    return ids.length ? ids.slice(0,8).map(id=>esc(records.get(id)||id)).join(', ')+(ids.length>8?` and ${ids.length-8} more`:'') : 'None';
+    return ids.length ? ids.slice(0,8).map(id=>esc(records.get(id)||id)).join(', ')+(ids.length>8?t('d.ph.and_more',{n:ids.length-8}):'') : t('d.rk.d.none');
   };
   const isCurrent = Number(historical.revision) === Number(current.revision);
-  return `<div class="drawer-section"><h4>Compared with active revision ${Number(current.revision)||0}</h4>
-    ${isCurrent?'<p class="policy-note">This is the currently active policy.</p>':`<div class="drawer-kv">
-      <div class="drawer-k">Application mode</div><div class="drawer-v">${esc(policyModeLabel(historical.application_mode))} → ${esc(policyModeLabel(current.application_mode))}</div>
-      <div class="drawer-k">Rule override</div><div class="drawer-v">${esc(historical.rule_action_override||'Configured')} → ${esc(current.rule_action_override||'Configured')}</div>
-      <div class="drawer-k">AI instruction retention</div><div class="drawer-v">${esc(AI_INSTRUCTION_RETENTION_INFO[aiInstructionRetentionMode(historical)].label)} → ${esc(AI_INSTRUCTION_RETENTION_INFO[aiInstructionRetentionMode(current)].label)}</div>
-      <div class="drawer-k">Apps added since</div><div class="drawer-v">${names(applications.added,'applications')}</div>
-      <div class="drawer-k">Apps removed since</div><div class="drawer-v">${names(applications.removed,'applications')}</div>
-      <div class="drawer-k">Apps changed since</div><div class="drawer-v">${names(applications.modified,'applications')}</div>
-      <div class="drawer-k">Rules added since</div><div class="drawer-v">${names(rules.added,'rules')}</div>
-      <div class="drawer-k">Rules removed since</div><div class="drawer-v">${names(rules.removed,'rules')}</div>
-      <div class="drawer-k">Rules changed since</div><div class="drawer-v">${names(rules.modified,'rules')}</div>
+  return `<div class="drawer-section"><h4>${esc(t('d.ph.compared_with_active',{revision:Number(current.revision)||0}))}</h4>
+    ${isCurrent?`<p class="policy-note">${esc(t('d.ph.current_active_policy'))}</p>`:`<div class="drawer-kv">
+      <div class="drawer-k">${t('d.ph.application_mode')}</div><div class="drawer-v">${esc(policyModeLabel(historical.application_mode))} → ${esc(policyModeLabel(current.application_mode))}</div>
+      <div class="drawer-k">${t('d.ph.rule_override')}</div><div class="drawer-v">${esc(historical.rule_action_override ? localizedStateLabel(historical.rule_action_override) : t('d.rk.d.configured'))} → ${esc(current.rule_action_override ? localizedStateLabel(current.rule_action_override) : t('d.rk.d.configured'))}</div>
+      <div class="drawer-k">${t('d.ph.ai_instruction_retention')}</div><div class="drawer-v">${esc(aiInstructionRetentionLabel(aiInstructionRetentionMode(historical)))} → ${esc(aiInstructionRetentionLabel(aiInstructionRetentionMode(current)))}</div>
+      <div class="drawer-k">${t('d.ph.apps_added_since')}</div><div class="drawer-v">${names(applications.added,'applications')}</div>
+      <div class="drawer-k">${t('d.ph.apps_removed_since')}</div><div class="drawer-v">${names(applications.removed,'applications')}</div>
+      <div class="drawer-k">${t('d.ph.apps_changed_since')}</div><div class="drawer-v">${names(applications.modified,'applications')}</div>
+      <div class="drawer-k">${t('d.ph.rules_added_since')}</div><div class="drawer-v">${names(rules.added,'rules')}</div>
+      <div class="drawer-k">${t('d.ph.rules_removed_since')}</div><div class="drawer-v">${names(rules.removed,'rules')}</div>
+      <div class="drawer-k">${t('d.ph.rules_changed_since')}</div><div class="drawer-v">${names(rules.modified,'rules')}</div>
     </div>`}
   </div>`;
 }
@@ -5757,10 +5788,10 @@ window.openPolicyVersion = async (revision, trigger) => {
   const subtitle = document.getElementById('drawerSubtitle');
   const body = document.getElementById('drawerBody');
   const foot = document.getElementById('drawerFoot');
-  title.textContent = `Policy revision ${revision}`;
-  subtitle.textContent = 'Immutable historical snapshot';
-  body.innerHTML = '<div class="loading"><div class="spinner"></div>Loading version…</div>';
-  foot.innerHTML = '<button type="button" class="btn" onclick="closeDrawer()">Close</button>';
+  title.textContent = t('d.ph.revision_title',{revision});
+  subtitle.textContent = t('d.ph.immutable_snapshot');
+  body.innerHTML = `<div class="loading"><div class="spinner"></div>${esc(t('d.ph.loading_version'))}</div>`;
+  foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button>`;
   if (!document.getElementById('drawer').classList.contains('open')) openDrawerShell();
   try {
     const payload = await getTenantPolicyVersion(revision);
@@ -5769,40 +5800,40 @@ window.openPolicyVersion = async (revision, trigger) => {
     const isCurrent = Number(policy.revision ?? revision) === Number(currentPolicyHead?.revision);
     const rawPolicyJSON = esc(JSON.stringify(policy,null,2));
     body.innerHTML = `
-      <div class="policy-band"><h3>${esc(policy.version||'Historical policy')}</h3><p>${esc(event.summary||'No summary recorded.')}</p></div>
+      <div class="policy-band"><h3>${esc(policy.version||t('d.ph.historical_policy'))}</h3><p>${esc(event.summary||t('d.ph.no_summary'))}</p></div>
       <div class="drawer-kv">
-        <div class="drawer-k">Status</div><div class="drawer-v">${policyStateMarkup('active')} ${isCurrent ? '<span class="policy-note">current published revision</span>' : '<span class="policy-note">historical published revision</span>'}</div>
-        <div class="drawer-k">Current published version</div><div class="drawer-v"><code data-policy-version-current>${esc(currentPolicyHead?.version || policy.version || 'Unavailable')}</code></div>
-        <div class="drawer-k">Effective scope</div><div class="drawer-v">${Array.isArray(policy.applications)?policy.applications.length:0} applications · ${Array.isArray(policy.rules)?policy.rules.length:0} rules</div>
-        <div class="drawer-k">Application mode</div><div class="drawer-v">${esc(policyModeLabel(policy.application_mode))}</div>
-        <div class="drawer-k">Version inspected</div><div class="drawer-v"><code>${esc(policy.version||'Unavailable')}</code></div>
-        <div class="drawer-k">Rule override</div><div class="drawer-v">${esc(policy.rule_action_override||'Configured per rule')}</div>
-        <div class="drawer-k">AI instruction retention</div><div class="drawer-v">${esc(AI_INSTRUCTION_RETENTION_INFO[aiInstructionRetentionMode(policy)].label)}</div>
-        <div class="drawer-k">Change evidence</div><div class="drawer-v">${esc(event.summary||'No summary recorded.')}</div>
+        <div class="drawer-k">${t('d.ph.status')}</div><div class="drawer-v">${localizedStateMarkup('active')} ${isCurrent ? `<span class="policy-note">${esc(t('d.ph.current_published_revision'))}</span>` : `<span class="policy-note">${esc(t('d.ph.historical_published_revision'))}</span>`}</div>
+        <div class="drawer-k">${t('d.ph.current_published_version')}</div><div class="drawer-v"><code data-policy-version-current>${esc(currentPolicyHead?.version || policy.version || t('d.kpi.unavailable'))}</code></div>
+        <div class="drawer-k">${t('d.ph.effective_scope')}</div><div class="drawer-v">${Array.isArray(policy.applications)?policy.applications.length:0} ${t('d.ph.scope_applications')} · ${Array.isArray(policy.rules)?policy.rules.length:0} ${t('d.ph.scope_rules')}</div>
+        <div class="drawer-k">${t('d.ph.application_mode')}</div><div class="drawer-v">${esc(policyModeLabel(policy.application_mode))}</div>
+        <div class="drawer-k">${t('d.ph.version_inspected')}</div><div class="drawer-v"><code>${esc(policy.version||t('d.kpi.unavailable'))}</code></div>
+        <div class="drawer-k">${t('d.ph.rule_override')}</div><div class="drawer-v">${esc(policy.rule_action_override ? localizedStateLabel(policy.rule_action_override) : t('d.ph.configured_per_rule'))}</div>
+        <div class="drawer-k">${t('d.ph.ai_instruction_retention')}</div><div class="drawer-v">${esc(aiInstructionRetentionLabel(aiInstructionRetentionMode(policy)))}</div>
+        <div class="drawer-k">${t('d.ph.change_evidence')}</div><div class="drawer-v">${esc(event.summary||t('d.ph.no_summary'))}</div>
       </div>
       <details class="drawer-more">
-        <summary>Technical detail</summary>
+        <summary>${t('d.ph.tech_detail')}</summary>
         <div class="drawer-section">
-          <h4>Immutable provenance</h4>
+          <h4>${t('d.ph.immutable_provenance')}</h4>
           <div class="drawer-kv">
-            <div class="drawer-k">Actor audit ID</div><div class="drawer-v">${esc(event.actor_id||'Unavailable')}</div>
-            <div class="drawer-k">Correlation ID</div><div class="drawer-v">${esc(event.correlation_id||'Unavailable')}</div>
-            <div class="drawer-k">Source screen</div><div class="drawer-v">${esc(event.source_screen||'Unavailable')}</div>
-            <div class="drawer-k">Published at</div><div class="drawer-v">${esc(event.created_at?fmtTime(event.created_at):'Unavailable')}</div>
+            <div class="drawer-k">${t('d.ph.actor_audit_id')}</div><div class="drawer-v">${esc(event.actor_id||t('d.kpi.unavailable'))}</div>
+            <div class="drawer-k">${t('d.ph.correlation_id')}</div><div class="drawer-v">${esc(event.correlation_id||t('d.kpi.unavailable'))}</div>
+            <div class="drawer-k">${t('d.ph.source_screen')}</div><div class="drawer-v">${esc(event.source_screen||t('d.kpi.unavailable'))}</div>
+            <div class="drawer-k">${t('d.ph.published_at')}</div><div class="drawer-v">${esc(event.created_at?fmtTime(event.created_at):t('d.kpi.unavailable'))}</div>
           </div>
         </div>
         <div class="drawer-section">
-          <h4>Policy JSON snapshot</h4>
+          <h4>${t('d.ph.json_snapshot')}</h4>
           <pre class="policy-json-dump">${rawPolicyJSON}</pre>
         </div>
       </details>${policyVersionComparisonMarkup(policy,currentPolicyHead)}`;
     if (currentPolicyHead?.can_manage && Number(revision) !== Number(currentPolicyHead.revision)) {
-      foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">Close</button><button type="button" class="btn primary" onclick="previewPolicyRollback(${Number(revision)},this)">Preview restore</button>`;
+      foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button><button type="button" class="btn primary" onclick="previewPolicyRollback(${Number(revision)},this)">${esc(t('d.ph.preview_restore'))}</button>`;
     }
     document.querySelector('#drawer .drawer-close')?.focus();
   } catch (error) {
     body.innerHTML = `<div class="policy-error" role="alert" tabindex="-1">${esc(policyErrorMessage(error))}</div>`;
-    foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">Close</button><button type="button" class="btn primary" data-policy-revision="${Number(revision)}" onclick="openPolicyVersion(Number(this.dataset.policyRevision),this)">Retry version</button>`;
+    foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button><button type="button" class="btn primary" data-policy-revision="${Number(revision)}" onclick="openPolicyVersion(Number(this.dataset.policyRevision),this)">${esc(t('d.rk.stage.retry'))}</button>`;
     body.querySelector('[role="alert"]')?.focus();
   }
 };
@@ -9102,9 +9133,9 @@ function activityRuleOutcomesMarkup(event) {
     <div class="policy-note"><strong>${t('d.fa.evidence_trust')}:</strong> <code>${esc(trust.value)}</code>. ${esc(trust.notice)}</div>
     ${outcomes.map(outcome => `<div class="act-rule-outcome">
       <span class="act-rule-identity"><span class="lbl">${t('d.fa.rule')}</span><code>${esc(outcome.rule_id || '—')}</code>${outcome.rule_version ? `<span class="policy-note">${t('d.fa.rule_version')} ${esc(outcome.rule_version)}</span>` : ''}${outcome.override_applied ? `<span class="policy-note">${t('d.fa.tenant_override')}</span>` : ''}</span>
-      <span><span class="lbl">${t('d.fa.configured_action')}</span>${policyStateMarkup(outcome.configured_action)}</span>
-      <span><span class="lbl">${t('d.fa.effective_action')}</span>${policyStateMarkup(outcome.effective_action)}</span>
-      <span><span class="lbl">${t('d.fa.outcome')}</span>${policyStateMarkup(outcome.outcome)}</span>
+      <span><span class="lbl">${t('d.fa.configured_action')}</span>${localizedStateMarkup(outcome.configured_action)}</span>
+      <span><span class="lbl">${t('d.fa.effective_action')}</span>${localizedStateMarkup(outcome.effective_action)}</span>
+      <span><span class="lbl">${t('d.fa.outcome')}</span>${localizedStateMarkup(outcome.outcome)}</span>
     </div>`).join('')}
   </div>`;
 }
@@ -9117,13 +9148,13 @@ function activityApplicationEvidenceMarkup(event) {
   const reason = String(event?.application_reason || '').trim();
   if (!policyVersion && !applicationID && !intent && !disposition && !reason) return '';
   return `<div class="act-application-evidence" data-activity-application-evidence>
-    <div class="act-rule-outcomes-title">Application policy evidence</div>
+    <div class="act-rule-outcomes-title">${t('d.fa.app_policy_evidence')}</div>
     <div class="act-ev-detail-grid">
-      ${policyVersion ? `<div class="act-ev-detail-item"><span class="lbl">Application policy version</span><code>${esc(policyVersion)}</code></div>` : ''}
-      ${applicationID ? `<div class="act-ev-detail-item"><span class="lbl">Application ID</span><code>${esc(applicationID)}</code></div>` : ''}
-      ${intent ? `<div class="act-ev-detail-item"><span class="lbl">Configured intent</span><span>${esc(intent)}</span></div>` : ''}
-      ${disposition ? `<div class="act-ev-detail-item"><span class="lbl">Disposition</span><span>${esc(disposition)}</span></div>` : ''}
-      ${reason ? `<div class="act-ev-detail-item"><span class="lbl">Reason</span><code>${esc(reason)}</code></div>` : ''}
+      ${policyVersion ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.app_policy_version')}</span><code>${esc(policyVersion)}</code></div>` : ''}
+      ${applicationID ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.application_id')}</span><code>${esc(applicationID)}</code></div>` : ''}
+      ${intent ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.configured_intent')}</span><span>${esc(localizedStateLabel(intent))}</span></div>` : ''}
+      ${disposition ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.disposition')}</span><span>${esc(localizedStateLabel(disposition))}</span></div>` : ''}
+      ${reason ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.reason')}</span><code>${esc(reason)}</code></div>` : ''}
     </div>
   </div>`;
 }
@@ -9143,7 +9174,7 @@ function activityEvidenceTrust(event) {
   if (raw === 'gateway_evaluated_policy') return {
     value:raw,
     heading:t('d.fa.server_evaluated_outcomes'),
-    notice:'The gateway evaluated this outcome against the recorded tenant policy, and the metadata is covered by the audit hash chain.',
+    notice:t('d.fa.gateway_evaluated_notice'),
   };
   return {
     value:raw,
