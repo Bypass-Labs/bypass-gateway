@@ -4446,6 +4446,80 @@ test.describe('presentation-safe controls', () => {
     expect(draft.rules).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Project Atlas', method: 'keyword' })]));
   });
 
+  test('onboarding AI and manual policy drafts use the same complete editor and save bound drafts', async ({ page }) => {
+    await page.route('**/api/onboarding/policy-suggest', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        status: 'draft_only',
+        notice: 'This is a local draft only. Nothing is published or enforced by this setup flow.',
+        binding_notice: 'Without a connected IdP, these bindings stay local draft labels and do not prove real group membership.',
+        assumptions: ['Selected bindings stay local until directory sync or manual group creation.'],
+        clarifications: [],
+        draft: {
+          name: 'Finance secrets guard',
+          description: 'Review before enabling.',
+          bindings: ['finance'],
+          rego: 'package onboarding.finance\n\ndefault allow = false\n\nallow if input.group == "finance"',
+          method: 'ai',
+          validation: { valid: true, errors: [] },
+        },
+      }),
+    }));
+
+    await page.goto('/onboarding');
+    await page.getByText('Organization', { exact: true }).click();
+    await page.locator('#orgName').fill('Presentation Org');
+    await page.locator('#orgEmail').fill('admin@example.com');
+    await page.locator('#obNext').click();
+    await page.locator('.ob-uc-card').first().click();
+    await page.locator('#obNext').click();
+    await page.locator('#obNext').click();
+    await page.locator('#obNext').click();
+    await expect(page.getByRole('heading', { name: 'Policies' })).toBeVisible();
+    await expect(page.getByText('No identity provider is connected yet.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Write manually' }).click();
+    await expect(page.locator('#pm_name')).toBeVisible();
+    await expect(page.locator('#pm_desc')).toBeVisible();
+    await expect(page.locator('#pm_bindings .ob-group-chip')).toHaveCount(9);
+    await expect(page.locator('#pm_rego')).toBeVisible();
+    await expect(page.getByText('Draft only. Saving here updates the browser draft and does not publish or enforce anything.')).toBeVisible();
+    await expect(page.getByText('These group labels stay local to this browser draft')).toBeVisible();
+    const manualSave = page.getByRole('button', { name: 'Save draft', exact: true });
+    await page.locator('#pm_name').fill('Contractor guard');
+    await page.locator('#pm_desc').fill('Review before enabling.');
+    await page.locator('#pm_bindings .ob-group-chip[data-grp="legal"]').click();
+    await page.locator('#pm_rego').fill('default allow = false');
+    await expect(page.locator('#pm_status')).toContainText('Add a package declaration');
+    await expect(manualSave).toBeDisabled();
+    const regoHeight = await page.locator('#pm_rego').evaluate(element => Math.round(element.getBoundingClientRect().height));
+    expect(regoHeight).toBeGreaterThan(250);
+    await page.locator('#pm_rego').fill('package onboarding.manual\n\ndefault allow = false');
+    await expect(manualSave).toBeEnabled();
+    await manualSave.click();
+    await expect(page.locator('[data-policy-edit="0"]')).toContainText('Contractor guard');
+    await expect(page.locator('[data-policy-edit="0"]')).toContainText('Legal');
+
+    await page.getByRole('button', { name: 'AI-generate' }).click();
+    await page.locator('#aiPolPrompt').fill('Block secrets for Finance');
+    await page.locator('#aiPolBindings .ob-group-chip[data-grp="finance"]').click();
+    await page.getByRole('button', { name: 'Generate', exact: true }).click();
+
+    await expect(page.getByText('This is a local draft only. Nothing is published or enforced by this setup flow.')).toBeVisible();
+    await expect(page.getByText('Without a connected IdP, these bindings stay local draft labels and do not prove real group membership.')).toBeVisible();
+    await expect(page.getByText('Selected bindings stay local until directory sync or manual group creation.')).toBeVisible();
+    await expect(page.locator('#pm_name')).toHaveValue('Finance secrets guard');
+    await expect(page.locator('#pm_desc')).toBeVisible();
+    await expect(page.locator('#pm_bindings .ob-group-chip[data-grp="finance"]')).toHaveClass(/on/);
+    await expect(page.locator('#pm_rego')).toContainText('package onboarding.finance');
+    await page.locator('#pm_name').fill('Finance secrets guard v2');
+    await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+
+    await expect(page.locator('[data-policy-edit="1"]')).toContainText('Finance secrets guard v2');
+    await expect(page.locator('[data-policy-edit="1"]')).toContainText('Finance');
+  });
+
   test('onboarding uses the wider dashboard layout and responsive single-column controls', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto('/onboarding');

@@ -893,7 +893,7 @@ test.describe('native (non-Firebase) signup', () => {
     await expect(page).toHaveURL(/\/join$/);
   });
 
-  test('a signed-in web user with no organization is routed to create one', async ({ page }) => {
+  test('a signed-in web user with no organization adopts the pending gateway token and is routed to create one', async ({ page }) => {
     // Regression guard: a fresh web sign-in (e.g. Google) whose account has no org
     // yet must land on /onboarding to CREATE an organization — not the /join flow,
     // which only accepts an invitation to an existing org.
@@ -905,9 +905,16 @@ test.describe('native (non-Firebase) signup', () => {
     await page.route('**/api/onboarding/status*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ workspace_type: 'pending', tenant_id: '', needs_onboarding: true }),
+      body: JSON.stringify({
+        workspace_type: 'pending',
+        tenant_id: '',
+        needs_onboarding: true,
+        token: 'pending-gateway-token',
+      }),
     }));
     await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded-pending-web-session')) return;
+      sessionStorage.setItem('seeded-pending-web-session', '1');
       localStorage.setItem('wcf-auth-token', 'signed-in-no-org');
       localStorage.setItem('wcf-auth-email', 'founder@newco.io');
       localStorage.setItem('wcf-auth-source', 'firebase');
@@ -917,6 +924,7 @@ test.describe('native (non-Firebase) signup', () => {
     await page.goto('/login');
 
     await expect(page).toHaveURL(/\/onboarding$/);
+    expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBe('pending-gateway-token');
   });
 
   test('persisted native session without a tenant resumes onboarding', async ({ page }) => {
