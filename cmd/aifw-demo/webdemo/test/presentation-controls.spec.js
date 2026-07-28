@@ -271,6 +271,12 @@ describe('presentation control contracts', () => {
 
   test('policy history and activity evidence route policy-version labels through EN/RU i18n', () => {
     expect(app).toContain('function localizedStateLabel(state)');
+    expect(app).toContain("openPolicyHistory('applications',this)");
+    expect(app).toContain("t('d.rk.vhist')");
+    expect(app).toContain("'d.rk.vhist':'Version history'");
+    expect(app).toContain("'d.rk.vhist':'История версий'");
+    expect(app).toContain("'d.ph.app_history':'Application policy history'");
+    expect(app).toContain("'d.ph.app_history':'История политики приложений'");
     expect(app).toContain("'d.ph.version_history':'Policy version history'");
     expect(app).toContain("'d.ph.version_history':'История версий политики'");
     expect(app).toContain("'d.fa.app_policy_evidence':'Application policy evidence'");
