@@ -601,6 +601,14 @@ test.describe('presentation-safe controls', () => {
     }
   });
 
+  test('application history entry uses Russian i18n and opens the localized history sheet', async ({ page }) => {
+    await page.goto('/app?tenant=acme&view=apps&lang=ru');
+    const history = page.getByRole('button', { name: 'История версий', exact: true });
+    await expect(history).toBeVisible();
+    await history.click();
+    await expect(page.getByRole('heading', { name: 'История политики приложений', exact: true })).toBeVisible();
+  });
+
   test('rules compose complete touch cards on phone viewports', async ({ page }) => {
     const viewports = [
       { width: 320, height: 568 },

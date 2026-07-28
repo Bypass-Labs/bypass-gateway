@@ -5274,7 +5274,7 @@ async function renderAppsView() {
     <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
     <div class="page-head">
       <div><h1>Application policy</h1><p>Control HTTP and HTTPS destination access through runtime policy. Catalog rows provide direct actions for known AI services.</p>${policyHeadMeta(policy)}</div>
-      <div class="page-tools"><button type="button" class="btn" onclick="openPolicyHistory('applications',this)">History and undo</button></div>
+      <div class="page-tools"><button type="button" class="btn" onclick="openPolicyHistory('applications',this)">${t('d.rk.vhist')}</button></div>
     </div>
     ${applicationClientSyncMarkup()}
     ${policyCanManageNote(policy)}
@@ -10599,7 +10599,7 @@ function wcAppsPaint(){
   };
   const pend=wcAppsChangedCount();
   root.innerHTML=`
-    ${pageHead({title:t('d.side.apps'), desc:esc(t('d.apps.hdr.desc')), meta:`${esc(t('d.apps.hdr.rev',{r:P.revision}))} · ${c.allow} ${esc(t('d.apps.hdr.allowed'))} · ${c.monitor} ${esc(t('d.apps.hdr.monitored'))} · ${c.block} ${esc(t('d.apps.hdr.blocked'))}`, actions: ro?'':`<button class="btn primary" id="wcAddSvc">＋ ${esc(t('d.apps.addsvc'))}</button>`})}
+    ${pageHead({title:t('d.side.apps'), desc:esc(t('d.apps.hdr.desc')), meta:`${esc(t('d.apps.hdr.rev',{r:P.revision}))} · ${c.allow} ${esc(t('d.apps.hdr.allowed'))} · ${c.monitor} ${esc(t('d.apps.hdr.monitored'))} · ${c.block} ${esc(t('d.apps.hdr.blocked'))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('applications',this)">${esc(t('d.rk.vhist'))}</button>${ro?'':`<button class="btn primary" id="wcAddSvc">＋ ${esc(t('d.apps.addsvc'))}</button>`}`})}
     ${ro?`<p class="subtle" id="wcAppsReadOnly" style="margin:-8px 0 12px">${esc(t('d.apps.viewonly'))}</p>`:''}
     <div class="toolbar" style="padding:0 0 8px">
       <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
