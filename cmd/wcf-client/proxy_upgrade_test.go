@@ -763,6 +763,79 @@ func TestMITMGrokGenerationScopesCurrentPromptAndPreservesBlockEvidence(t *testi
 	}
 }
 
+func TestMITMGrokWebSocketUpgradeBlocksCurrentCardWithSignedEvidence(t *testing.T) {
+	received := make(chan []byte, 1)
+	upstreamDone := make(chan error, 1)
+	mux := http.NewServeMux()
+	mux.Handle("/ws/mgw/", policyWebSocketEchoHandler(received, upstreamDone))
+	mux.HandleFunc("/api/client/usage", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	upstream := httptest.NewTLSServer(mux)
+	t.Cleanup(upstream.Close)
+	replaceDirectTransportForUpgradeTest(t, upstream.Listener.Addr().String(), true)
+
+	ca, err := LoadOrCreateCA(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := enrolledWebSocketTestConfig(t, upstream.URL)
+	proxy := NewProxy(cfg, ca)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.AssignedRole = ""
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+		bundle.ApplicationPolicy.Services = append(bundle.ApplicationPolicy.Services, applicationpolicy.Service{
+			ID: "grok", Domain: "grok.com", Intent: applicationpolicy.IntentInherit,
+		})
+		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleBlock)
+	}))
+	proxyServer := httptest.NewServer(proxy)
+	t.Cleanup(proxyServer.Close)
+
+	conn := openTrustedMITMTunnelForHost(t, proxyServer.URL, ca, "grok.com")
+	setProtocolSwitchDeadline(t, conn)
+	payload := []byte(`{"prompt":"4000 0000 0000 0001","conversation_id":"1234567812345670"}`)
+	request := "GET /ws/mgw/ HTTP/1.1\r\n" +
+		"Host: grok.com\r\n" +
+		"Connection: Upgrade\r\n" +
+		"Upgrade: websocket\r\n" +
+		"Sec-WebSocket-Version: 13\r\n" +
+		"Sec-WebSocket-Key: " + testWebSocketKey + "\r\n\r\n"
+	writeUpgradeRequestAndFrame(t, conn, request, payload)
+	reader := bufio.NewReader(conn)
+	response, err := http.ReadResponse(reader, &http.Request{Method: http.MethodGet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("Grok WSS upgrade status=%d, want 101", response.StatusCode)
+	}
+	opcode, closePayload, err := readTestWebSocketFrame(reader, false)
+	if err != nil || opcode != 0x8 || len(closePayload) < 2 ||
+		binary.BigEndian.Uint16(closePayload[:2]) != webSocketClosePolicy {
+		t.Fatalf("Grok WSS block close opcode=%d payload=%x err=%v", opcode, closePayload, err)
+	}
+	_ = conn.Close()
+	assertUpgradeServerClosed(t, upstreamDone)
+	select {
+	case leaked := <-received:
+		t.Fatalf("blocked Grok WSS message reached upstream: %q", leaked)
+	default:
+	}
+
+	entry := awaitWebSocketMessageEntry(t, proxy, "blocked")
+	if entry.Host != "grok.com" || entry.Path != "/ws/mgw/" || entry.Provider != "Grok" ||
+		entry.UserPrompt != "4000 0000 0000 0001" || entry.Detection != "R-EN-PII-002" ||
+		entry.RequestID == "" || entry.PolicyVersion == "" || entry.BundleVersion == "" ||
+		entry.EvidenceProof == nil {
+		t.Fatalf("blocked Grok WSS evidence = %+v", entry)
+	}
+	if len(entry.RuleOutcomes) != 1 || entry.RuleOutcomes[0].RuleID != "R-EN-PII-002" ||
+		entry.RuleOutcomes[0].Outcome != "block" {
+		t.Fatalf("blocked Grok WSS policy evidence = %+v", entry)
+	}
+}
+
 func TestWebSocketBinaryMessagesAreInspectedBeforeRelay(t *testing.T) {
 	tests := []struct {
 		name        string

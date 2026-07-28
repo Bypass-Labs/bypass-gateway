@@ -822,15 +822,26 @@ func (snapshot policyEvaluationSnapshot) EvaluateRuntimeRules(host, body string)
 		roleNames = append(roleNames, strings.ToLower(assignedRole))
 	}
 
-	// Provider-owned system instructions, tool schemas, and request metadata
-	// are not user content. For recognized AI request envelopes, inspect only
-	// decoded user turns and tool results. Unknown/malformed shapes retain the
-	// fail-closed raw-body fallback.
+	// Provider-owned system instructions, prior turns, tool schemas, and
+	// request metadata are not the current user message. Managed and custom
+	// rules therefore share the same current-message inspection view.
+	// Grok's browser transports must never fall back to scanning an unknown or
+	// malformed wire envelope because its metadata contains numeric IDs that
+	// can resemble governed data.
+	decodedCurrentPrompt := extractRuntimeRuleCurrentUserText(host, body)
 	inputBytes := []byte(body)
 	scopedInspection := false
-	if scopedInput, recognized := extractRuntimeRuleScopedText(host, body); recognized {
-		inputBytes = scopedInput
+	managedInspectionUnavailable := false
+	if _, recognized := extractRuntimeRuleScopedText(host, body); recognized {
+		inputBytes = decodedCurrentPrompt
 		scopedInspection = true
+		if body != "" && len(inputBytes) == 0 {
+			managedInspectionUnavailable = true
+		}
+	} else if body != "" && runtimeRuleUsesGrokPrompt(host) {
+		inputBytes = nil
+		scopedInspection = true
+		managedInspectionUnavailable = true
 	}
 	incompleteInspection := len(inputBytes) > normalizer.MaxInputBytes ||
 		(scopedInspection && len(inputBytes) >= normalizer.MaxInputBytes && len(body) > len(inputBytes))
@@ -844,12 +855,15 @@ func (snapshot policyEvaluationSnapshot) EvaluateRuntimeRules(host, body string)
 	if len(inputBytes) > normalizer.MaxInputBytes {
 		inputBytes = inputBytes[:normalizer.MaxInputBytes]
 	}
-	normalized, _, err := normalizer.Normalize(context.Background(), inputBytes)
-	if err != nil {
-		return runtimeRuleInspectionUnavailable(failOpen, policyVersion, bundleVersion)
+	var normalized []byte
+	var err error
+	if !managedInspectionUnavailable {
+		normalized, _, err = normalizer.Normalize(context.Background(), inputBytes)
+		if err != nil {
+			return runtimeRuleInspectionUnavailable(failOpen, policyVersion, bundleVersion)
+		}
 	}
 
-	decodedCurrentPrompt := extractRuntimeRuleCurrentUserText(host, body)
 	var normalizedCurrentPrompt []byte
 	if len(decodedCurrentPrompt) > 0 {
 		normalizedCurrentPrompt, _, err = normalizer.Normalize(context.Background(), decodedCurrentPrompt)
@@ -867,7 +881,10 @@ func (snapshot policyEvaluationSnapshot) EvaluateRuntimeRules(host, body string)
 		verdict  *BlockVerdict
 	}
 	prioritized := make([]prioritizedVerdict, 0)
-	managedMatches := desktopManagedEngine.Match(context.Background(), normalized)
+	var managedMatches []rules.Match
+	if !managedInspectionUnavailable {
+		managedMatches = desktopManagedEngine.Match(context.Background(), normalized)
+	}
 	seenManaged := make(map[string]bool, len(managedMatches))
 	for _, match := range managedMatches {
 		if seenManaged[match.RuleID] {
@@ -887,10 +904,9 @@ func (snapshot policyEvaluationSnapshot) EvaluateRuntimeRules(host, body string)
 		})
 	}
 
-	// Custom rules intentionally evaluate only the current user/provider text.
-	// Managed rules retain the full raw body plus bounded conversation history
-	// above, but request keys and old-turn exceptions must not change the
-	// tenant-authored custom-rule decision for the current prompt.
+	// Custom rules evaluate the same current user/provider segment as managed
+	// rules. Request keys and old-turn conditions or exceptions must not change
+	// the tenant-authored decision for the current prompt.
 	rawText := string(decodedCurrentPrompt)
 	normalizedText := string(normalizedCurrentPrompt)
 	context := clientRuntimeRuleContext{
@@ -928,6 +944,13 @@ func (snapshot policyEvaluationSnapshot) EvaluateRuntimeRules(host, body string)
 	verdicts := make([]*BlockVerdict, len(prioritized))
 	for i := range prioritized {
 		verdicts[i] = prioritized[i].verdict
+	}
+	if managedInspectionUnavailable {
+		// Keep any application/role-only custom-rule match ahead of the
+		// inspection posture. With no such match, the explicit unavailable
+		// verdict becomes the request decision without attributing metadata to
+		// a managed content rule.
+		verdicts = append(verdicts, runtimeRuleInspectionUnavailable(failOpen, policyVersion, bundleVersion)[0])
 	}
 	if incompleteInspection {
 		// Keep actual covered matches ahead of the fail-open observation so a
@@ -1086,6 +1109,12 @@ func extractRuntimeRuleCurrentUserText(host, body string) []byte {
 		return nil
 	}
 	var text strings.Builder
+	if runtimeRuleUsesGrokPrompt(host) && len(request.Prompt) > 0 {
+		appendRuntimeRuleContent(&text, request.Prompt)
+		if text.Len() > 0 {
+			return []byte(text.String())
+		}
+	}
 	if runtimeRuleUsesCohereMessage(host) && len(request.Message) > 0 {
 		appendRuntimeRuleContent(&text, request.Message)
 		if text.Len() > 0 {
@@ -1113,6 +1142,11 @@ func extractRuntimeRuleCurrentUserText(host, body string) []byte {
 	}
 	appendRuntimeRuleContent(&text, request.Prompt)
 	return []byte(text.String())
+}
+
+func runtimeRuleUsesGrokPrompt(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	return host == "grok.com" || host == "api.x.ai"
 }
 
 func runtimeRuleUsesCohereMessage(host string) bool {
