@@ -2,6 +2,8 @@ package main
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -78,5 +80,213 @@ func TestProductionDeploymentEnablesApprovedUnverifiedNativeSignup(t *testing.T)
 	}
 	if !strings.Contains(string(unit), `ExecStart=/usr/bin/env `+optIn+` /home/walter/walter/ai-firewall/bin/aifw-demo`) {
 		t.Fatal("production service does not enable the PM-approved optional-verification signup path")
+	}
+}
+
+func TestProductionSuperAdminEnvironmentMerge(t *testing.T) {
+	envFile := filepath.Join(t.TempDir(), ".env.demo")
+	original := strings.Join([]string{
+		"AIFW_DEMO_DATABASE_URL=postgres://existing",
+		"AIFW_SUPER_ADMIN_EMAIL=old@example.test",
+		"AIFW_SUPER_ADMIN_PASSWORD_BCRYPT=$2y$12$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+		"AIFW_SUPER_ADMIN_SESSION_SECRET=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"AIFW_SUPER_ADMIN_ALLOW_INSECURE_LOOPBACK=1",
+		"AIFW_SUPER_ADMIN_RECOVERY_DAYS=7",
+		"UNCHANGED_SECRET=preserve-me",
+		"",
+	}, "\n")
+	if err := os.WriteFile(envFile, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	passwordHash := "$2y$12$0jyydrqyUog8Xwr0ntnX8Oyhp3/xMYXuyAMGqBzwU9UQnkhH1Avte"
+	sessionSecret := strings.Repeat("b", 64)
+	command := exec.Command("python3", "../../scripts/configure-super-admin-env.py", envFile)
+	command.Env = append(os.Environ(),
+		"AIFW_DEPLOY_SUPER_ADMIN_EMAIL=ci-super-admin@webcook.ai",
+		"AIFW_DEPLOY_SUPER_ADMIN_PASSWORD_BCRYPT="+passwordHash,
+		"AIFW_DEPLOY_SUPER_ADMIN_SESSION_SECRET="+sessionSecret,
+		"AIFW_DEPLOY_SUPER_ADMIN_RECOVERY_DAYS=30",
+	)
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("configure super-admin env: %v\n%s", err, output)
+	}
+	if strings.Contains(string(output), passwordHash) || strings.Contains(string(output), sessionSecret) {
+		t.Fatal("configuration helper logged a credential")
+	}
+
+	mergedBytes, err := os.ReadFile(envFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged := string(mergedBytes)
+	for _, required := range []string{
+		"AIFW_DEMO_DATABASE_URL=postgres://existing",
+		"UNCHANGED_SECRET=preserve-me",
+		"AIFW_SUPER_ADMIN_EMAIL=ci-super-admin@webcook.ai",
+		"AIFW_SUPER_ADMIN_PASSWORD_BCRYPT=" + passwordHash,
+		"AIFW_SUPER_ADMIN_SESSION_SECRET=" + sessionSecret,
+		"AIFW_SUPER_ADMIN_RECOVERY_DAYS=30",
+	} {
+		if !strings.Contains(merged, required) {
+			t.Errorf("merged environment is missing %q", required)
+		}
+	}
+	for _, removed := range []string{
+		"old@example.test",
+		"AIFW_SUPER_ADMIN_ALLOW_INSECURE_LOOPBACK",
+		"AIFW_SUPER_ADMIN_RECOVERY_DAYS=7",
+	} {
+		if strings.Contains(merged, removed) {
+			t.Errorf("merged environment retained %q", removed)
+		}
+	}
+	for _, key := range []string{
+		"AIFW_SUPER_ADMIN_EMAIL=",
+		"AIFW_SUPER_ADMIN_PASSWORD_BCRYPT=",
+		"AIFW_SUPER_ADMIN_SESSION_SECRET=",
+		"AIFW_SUPER_ADMIN_RECOVERY_DAYS=",
+	} {
+		if count := strings.Count(merged, key); count != 1 {
+			t.Errorf("%s count=%d, want 1", key, count)
+		}
+	}
+	if info, err := os.Stat(envFile); err != nil {
+		t.Fatal(err)
+	} else if info.Mode().Perm() != 0o600 {
+		t.Fatalf("merged environment mode=%o, want 600", info.Mode().Perm())
+	}
+}
+
+func TestProductionSuperAdminEnvironmentMergeFailsClosed(t *testing.T) {
+	tests := []struct {
+		name string
+		env  []string
+		mode os.FileMode
+	}{
+		{
+			name: "partial",
+			env:  []string{"AIFW_DEPLOY_SUPER_ADMIN_EMAIL=ci-super-admin@webcook.ai"},
+			mode: 0o600,
+		},
+		{
+			name: "weak bcrypt",
+			env: []string{
+				"AIFW_DEPLOY_SUPER_ADMIN_EMAIL=ci-super-admin@webcook.ai",
+				"AIFW_DEPLOY_SUPER_ADMIN_PASSWORD_BCRYPT=$2y$10$0jyydrqyUog8Xwr0ntnX8Oyhp3/xMYXuyAMGqBzwU9UQnkhH1Avte",
+				"AIFW_DEPLOY_SUPER_ADMIN_SESSION_SECRET=" + strings.Repeat("b", 64),
+			},
+			mode: 0o600,
+		},
+		{
+			name: "public env file",
+			env: []string{
+				"AIFW_DEPLOY_SUPER_ADMIN_EMAIL=ci-super-admin@webcook.ai",
+				"AIFW_DEPLOY_SUPER_ADMIN_PASSWORD_BCRYPT=$2y$12$0jyydrqyUog8Xwr0ntnX8Oyhp3/xMYXuyAMGqBzwU9UQnkhH1Avte",
+				"AIFW_DEPLOY_SUPER_ADMIN_SESSION_SECRET=" + strings.Repeat("b", 64),
+			},
+			mode: 0o644,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			envFile := filepath.Join(t.TempDir(), ".env.demo")
+			const original = "UNCHANGED_SECRET=preserve-me\n"
+			if err := os.WriteFile(envFile, []byte(original), test.mode); err != nil {
+				t.Fatal(err)
+			}
+			command := exec.Command("python3", "../../scripts/configure-super-admin-env.py", envFile)
+			command.Env = append(os.Environ(), test.env...)
+			if output, err := command.CombinedOutput(); err == nil {
+				t.Fatalf("invalid configuration succeeded: %s", output)
+			}
+			if contents, err := os.ReadFile(envFile); err != nil {
+				t.Fatal(err)
+			} else if string(contents) != original {
+				t.Fatal("failed configuration modified the destination")
+			}
+		})
+	}
+}
+
+func TestProductionSuperAdminEnvironmentMergePreservesFileWhenSecretsAreAbsent(t *testing.T) {
+	envFile := filepath.Join(t.TempDir(), ".env.demo")
+	const original = "UNCHANGED_SECRET=preserve-me\n"
+	if err := os.WriteFile(envFile, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command("python3", "../../scripts/configure-super-admin-env.py", envFile)
+	command.Env = filteredEnvironment("AIFW_DEPLOY_SUPER_ADMIN_")
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("absent configuration failed: %v\n%s", err, output)
+	}
+	if contents, err := os.ReadFile(envFile); err != nil {
+		t.Fatal(err)
+	} else if string(contents) != original {
+		t.Fatal("absent configuration modified the destination")
+	}
+}
+
+func filteredEnvironment(prefix string) []string {
+	var filtered []string
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, prefix) {
+			filtered = append(filtered, entry)
+		}
+	}
+	return filtered
+}
+
+func TestProductionSuperAdminSmokeWorkflowIsReadOnlyAndFixedOrigin(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/super-admin-production-smoke.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	for _, required := range []string{
+		"workflow_run:",
+		"workflow_dispatch:",
+		"workflows: [Deploy demo]",
+		"branches: [main]",
+		"SUPER_ADMIN_BASE_URL: https://gateway.webcook.app",
+		"SUPER_ADMIN_EMAIL: ${{ secrets.PROD_SUPER_ADMIN_EMAIL }}",
+		"SUPER_ADMIN_PASSWORD: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD }}",
+		"persist-credentials: false",
+	} {
+		if !strings.Contains(workflow, required) {
+			t.Errorf("production smoke workflow is missing %q", required)
+		}
+	}
+	for _, forbidden := range []string{"pull_request:", "tenants/", "schedule-delete", "restore", "purge"} {
+		if strings.Contains(workflow, forbidden) {
+			t.Errorf("production smoke workflow contains forbidden capability %q", forbidden)
+		}
+	}
+
+	scriptBytes, err := os.ReadFile("../../scripts/qa/super-admin-production-smoke.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(scriptBytes)
+	for _, required := range []string{
+		`readonly expected_base_url="https://gateway.webcook.app"`,
+		`set +x`,
+		`--max-redirs 0`,
+		`/api/super-admin/login`,
+		`/api/super-admin/session`,
+		`/api/super-admin/overview`,
+		`/api/super-admin/logout`,
+		`if [ "$revoked_status" != "401" ]`,
+	} {
+		if !strings.Contains(script, required) {
+			t.Errorf("production smoke script is missing %q", required)
+		}
+	}
+	for _, forbidden := range []string{"tenants/", "schedule-delete", "restore", "purge", "set -x"} {
+		if strings.Contains(script, forbidden) {
+			t.Errorf("production smoke script contains forbidden capability %q", forbidden)
+		}
 	}
 }
