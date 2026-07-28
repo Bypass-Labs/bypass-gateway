@@ -3524,6 +3524,10 @@ test.describe('presentation-safe controls', () => {
     expect(writes[0].key).toMatch(/^policy-/);
     await expect(page.locator('#wcSheet')).not.toHaveClass(/open/);
     await expect(page.getByText('Revision r8 published')).toBeVisible();
+    const notice = page.locator('#applicationClientSyncNotice');
+    await expect(notice).toContainText('shows this publication as active');
+    await expect(notice).toContainText('Policy active');
+    await expect(notice).toContainText('Published update pending');
   });
 
   test('a staged block decision previews an atomic denylist mode change', async ({ page }) => {

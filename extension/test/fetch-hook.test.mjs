@@ -73,6 +73,26 @@ function claudeBrowserCompletionStreamResponse() {
   });
 }
 
+function claudeBrowserCompletionNoSpaceStreamResponse() {
+  return new Response([
+    'event: message_start',
+    'data:{"type":"message_start","message":{"usage":{"input_tokens":17,"output_tokens":0}}}',
+    '',
+    'event: ping',
+    'data:{"type":"ping"}',
+    '',
+    'data:{"completion":"CRLF "}',
+    'data:{"completion":"no-space "}',
+    'data:{"completion":"reply"}',
+    'data:{"type":"message_delta","usage":{"output_tokens":6}}',
+    'data:[DONE]',
+    '',
+  ].join('\r\n'), {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream' },
+  });
+}
+
 function installHook(fetchImpl = async () => response()) {
   const messages = [];
   const sandbox = {
@@ -231,4 +251,21 @@ test('captures Claude browser completion SSE for /api/organizations/.../chat_con
   assert.equal(message.streaming, true);
   assert.equal(message.tokens.input, 23);
   assert.equal(message.tokens.output, 9);
+});
+
+test('parses SSE data fields without a space and with CRLF framing', async () => {
+  const { fetch, messages } = installHook(async () => claudeBrowserCompletionNoSpaceStreamResponse());
+  await fetch('https://claude.ai/api/organizations/o/chat_conversations/c/completion', {
+    method: 'POST',
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-5',
+      prompt: { text: 'customer browser prompt' },
+      stream: true,
+    }),
+  });
+
+  const { message } = await nextMessage(messages);
+  assert.equal(message.response, 'CRLF no-space reply');
+  assert.equal(message.tokens.input, 17);
+  assert.equal(message.tokens.output, 6);
 });

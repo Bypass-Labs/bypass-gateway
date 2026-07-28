@@ -65,6 +65,7 @@ type ActivityEvent = {
   verdict: string;
   matched_rules?: string[];
   rule_outcomes?: Array<{ rule_id: string; outcome: string }>;
+  bundle_version?: string;
   application_policy_version?: string;
   application_id?: string;
   application_disposition?: string;
@@ -425,6 +426,7 @@ test.describe('real extension Activity qualification', () => {
     expect(applicationEvent).toMatchObject({
       verdict: 'block',
       matched_rules: ['application-policy'],
+      bundle_version: bundle.bundle_version,
       application_policy_version: bundle.application_policy.version,
       application_id: blockedService!.id,
       application_disposition: 'block',
@@ -473,6 +475,14 @@ test.describe('real extension Activity qualification', () => {
     await expect(page.locator('#wcSheetBody')).toContainText('application-policy');
     await expect(page.locator('#wcSheetBody .act-rule-outcome')).toHaveCount(0);
     const applicationEvidence = page.locator('#wcSheetBody [data-activity-application-evidence]');
+    await expect(applicationEvidence).toContainText('Blocked by the published application policy');
+    await expect(applicationEvidence).toContainText('Review this application entry if this traffic should be allowed.');
+    const provenance = applicationEvidence.locator('[data-activity-application-provenance]');
+    await provenance.locator('summary').click();
+    await expect(provenance).toContainText('Published policy version');
+    await expect(provenance).toContainText(bundle.policy_version);
+    await expect(provenance).toContainText('Published bundle version');
+    await expect(provenance).toContainText(bundle.bundle_version);
     await expect(applicationEvidence).toContainText(bundle.application_policy.version);
     await expect(applicationEvidence).toContainText(blockedService!.id);
     await expect(applicationEvidence).toContainText('block');
