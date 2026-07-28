@@ -659,12 +659,12 @@ func TestGrokTelemetryEndpointsDoNotTriggerPromptContentInspection(t *testing.T)
 		{
 			name: "monitoring",
 			path: "/monitoring",
-			body: `{"event":"telemetry","conversation_id":"4000 0000 0000 0001","request_id":"1234567812345670","timestamp":"1722222222000"}`,
+			body: `{"event":"telemetry","prompt":"4000 0000 0000 0001","messages":[{"role":"user","content":"1234567812345670"}],"conversation_id":"4000 0000 0000 0001","request_id":"1234567812345670","timestamp":"1722222222000"}`,
 		},
 		{
 			name: "rum",
 			path: "/cdn-cgi/rum",
-			body: `{"event":"rum","rum_id":"1234567812345670","parent_id":"7992739871300008","ts":"1722222222000"}`,
+			body: `{"event":"rum","prompt":"4000 0000 0000 0001","messages":[{"role":"user","content":"1234567812345670"}],"rum_id":"1234567812345670","parent_id":"7992739871300008","ts":"1722222222000"}`,
 		},
 	}
 	for _, tc := range tests {
@@ -755,7 +755,7 @@ func TestGrokSuggestionStreamIgnoresEnvelopeIDsOutsideCurrentPrompt(t *testing.T
 	}
 }
 
-func TestGrokSuggestionStreamMajorCardFollowsManagedMonitorWhenHRIsUnassigned(t *testing.T) {
+func TestGrokSuggestionStreamMajorCardFollowsManagedMonitorWithAssignedHR(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/rest/suggestions/stream" {
 			t.Fatalf("upstream path = %q", r.URL.Path)
@@ -767,7 +767,7 @@ func TestGrokSuggestionStreamMajorCardFollowsManagedMonitorWhenHRIsUnassigned(t 
 
 	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
 	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
-		bundle.AssignedRole = ""
+		bundle.AssignedRole = "hr"
 		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
 		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleMonitor)
 	}))
@@ -903,6 +903,8 @@ func TestGrokSuggestionStreamUnknownEnvelopeDoesNotScanLuhnMetadata(t *testing.T
 	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
 	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
 		bundle.FailOpen = boolPtr(true)
+		bundle.AssignedRole = "hr"
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
 		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleBlock)
 	}))
 
@@ -930,6 +932,77 @@ func TestGrokSuggestionStreamUnknownEnvelopeDoesNotScanLuhnMetadata(t *testing.T
 	}
 	if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {
 		t.Fatalf("unknown Grok envelope lost signed evidence: %+v", entry)
+	}
+}
+
+func TestGrokSuggestionStreamExplicitEmptyPromptDoesNotFallThroughToHistory(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.FailOpen = boolPtr(true)
+		bundle.AssignedRole = "hr"
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleBlock)
+	}))
+
+	body := `{"prompt":"","messages":[{"role":"user","content":"4000 0000 0000 0001"}]}`
+	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/rest/suggestions/stream", strings.NewReader(body))
+	request.Host = "grok.com"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204 body=%s", response.Code, response.Body.String())
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 || entries[0].Detection != "Content inspection unavailable" ||
+		entries[0].Verdict != "would_block" || len(entries[0].RuleOutcomes) != 0 {
+		t.Fatalf("explicit empty Grok prompt evidence = %+v", entries)
+	}
+}
+
+func TestGrokSuggestionStreamFailClosedUnavailableOutranksCustomMonitor(t *testing.T) {
+	upstreamHits := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		upstreamHits++
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.FailOpen = boolPtr(false)
+		bundle.AssignedRole = "hr"
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+		bundle.CustomRules = []clientCustomRule{{
+			ID: "hr-observe", Version: 1, Status: "active", Priority: 1,
+			ConfiguredAction: clientRuleMonitor, EffectiveAction: clientRuleMonitor,
+			Conditions: clientRuleConditions{Roles: []string{"hr"}},
+		}}
+	}))
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		upstream.URL+"/rest/suggestions/stream",
+		strings.NewReader(`{"event":"generation","request_id":"1234567812345670"}`),
+	)
+	request.Host = "grok.com"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+
+	if upstreamHits != 0 || response.Code != http.StatusForbidden {
+		t.Fatalf("fail-closed unavailable lost precedence: upstream=%d status=%d body=%s", upstreamHits, response.Code, response.Body.String())
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 || entries[0].Detection != "Content inspection unavailable" ||
+		entries[0].Verdict != "block" || len(entries[0].RuleOutcomes) != 0 {
+		t.Fatalf("fail-closed unavailable evidence = %+v", entries)
 	}
 }
 

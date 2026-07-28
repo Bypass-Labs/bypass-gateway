@@ -873,6 +873,11 @@ func (snapshot policyEvaluationSnapshot) EvaluateRequestContent(host, body strin
 		inspectionBody = string(current)
 	} else if _, recognized := extractRuntimeRuleScopedText(host, body); recognized {
 		inspectionBody = ""
+	} else if runtimeRuleUsesGrokPrompt(host) {
+		// Grok browser envelopes contain numeric telemetry identifiers. An
+		// unknown or malformed envelope has no safe current-user segment and
+		// must never fall back to legacy raw-wire DLP.
+		inspectionBody = ""
 	}
 	detection := detectClientPII(inspectionBody)
 	if detection == nil {

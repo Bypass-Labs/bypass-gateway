@@ -1176,19 +1176,23 @@ func (session *webSocketPolicySession) evaluateMessage(opcode byte, payload []by
 			}
 			return webSocketMessageDecision{entry: entry, blocked: true}
 		}
-		if verdict := snapshot.EvaluateRequestContent(session.host, string(payload)); verdict != nil {
-			if verdict.Blocked {
-				appendMatchedRule(&entry.MatchedRules, verdict.Rule)
-				entry.Action = "blocked"
-				entry.StatusCode = http.StatusForbidden
-				entry.Verdict = "block"
-				entry.Detection = verdict.Label
-				if verdict.Redact != "" {
-					entry.Detection += " (" + verdict.Redact + ")"
+		// A signed managed PII outcome is authoritative for this frame.
+		// Legacy role DLP must not escalate its Monitor action to Block.
+		if !hasManagedPIIRuleOutcome(entry.RuleOutcomes) {
+			if verdict := snapshot.EvaluateRequestContent(session.host, string(payload)); verdict != nil {
+				if verdict.Blocked {
+					appendMatchedRule(&entry.MatchedRules, verdict.Rule)
+					entry.Action = "blocked"
+					entry.StatusCode = http.StatusForbidden
+					entry.Verdict = "block"
+					entry.Detection = verdict.Label
+					if verdict.Redact != "" {
+						entry.Detection += " (" + verdict.Redact + ")"
+					}
+					return webSocketMessageDecision{entry: entry, blocked: true}
 				}
-				return webSocketMessageDecision{entry: entry, blocked: true}
+				recordObservedPolicy(verdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
 			}
-			recordObservedPolicy(verdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
 		}
 	} else if contentInspection == webSocketContentUnavailable {
 		if verdict := recordRuntimeRuleVerdicts(

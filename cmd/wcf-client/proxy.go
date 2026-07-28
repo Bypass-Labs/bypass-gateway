@@ -1295,6 +1295,16 @@ func recordUnsignedRuntimeVerdict(item *BlockVerdict, verdict, detection *string
 	recordObservedPolicy(item, verdict, detection, &discarded)
 }
 
+func hasManagedPIIRuleOutcome(outcomes []PolicyRuleOutcome) bool {
+	for _, outcome := range outcomes {
+		switch outcome.RuleID {
+		case "R-EN-PII-001", "R-EN-PII-002", "R-EN-PII-003":
+			return true
+		}
+	}
+	return false
+}
+
 type applicationPolicyEvidence struct {
 	PolicyVersion            string
 	BundleVersion            string
@@ -1761,34 +1771,40 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 					p.reportUsageAsync(entry)
 					continue
 				}
-				if v := policyEvaluation.EvaluateRequestContent(host, reqBodyFull); v != nil {
-					if !v.Blocked {
-						recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
-					} else {
-						appendMatchedRule(&localMatchedRules, v.Rule)
-						p.stats.Blocked.Add(1)
-						blockedBody, _ := json.Marshal(map[string]string{
-							"error":  v.Reason,
-							"rule":   v.Rule,
-							"type":   "content_block",
-							"detail": "Request blocked: sensitive content detected (" + v.Label + ")",
-						})
-						blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
-						entry := RequestEntry{
-							Timestamp: time.Now(), Host: host, Method: req.Method,
-							Path: req.URL.Path, Action: "blocked", Provider: provider,
-							Model: model, StatusCode: 403, Verdict: "block",
-							Detection:     v.Label + " (" + v.Redact + ")",
-							MatchedRules:  localMatchedRules,
-							PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
-							RequestID:  uuid.NewString(),
-							UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+				// A signed managed PII outcome is authoritative for the
+				// inspected current prompt. Do not run the legacy role DLP over
+				// the same PII after a governed Monitor outcome, which would
+				// silently turn Monitor into Block.
+				if !hasManagedPIIRuleOutcome(localRuleOutcomes) {
+					if v := policyEvaluation.EvaluateRequestContent(host, reqBodyFull); v != nil {
+						if !v.Blocked {
+							recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
+						} else {
+							appendMatchedRule(&localMatchedRules, v.Rule)
+							p.stats.Blocked.Add(1)
+							blockedBody, _ := json.Marshal(map[string]string{
+								"error":  v.Reason,
+								"rule":   v.Rule,
+								"type":   "content_block",
+								"detail": "Request blocked: sensitive content detected (" + v.Label + ")",
+							})
+							blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
+							entry := RequestEntry{
+								Timestamp: time.Now(), Host: host, Method: req.Method,
+								Path: req.URL.Path, Action: "blocked", Provider: provider,
+								Model: model, StatusCode: 403, Verdict: "block",
+								Detection:     v.Label + " (" + v.Redact + ")",
+								MatchedRules:  localMatchedRules,
+								PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+								RequestID:  uuid.NewString(),
+								UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+							}
+							applyApplicationEvidence(&entry, appEvidence)
+							p.recordDashboardRequest(entry)
+							_, _ = tlsConn.Write([]byte(blockedResp))
+							p.reportUsageAsync(entry)
+							continue
 						}
-						applyApplicationEvidence(&entry, appEvidence)
-						p.recordDashboardRequest(entry)
-						_, _ = tlsConn.Write([]byte(blockedResp))
-						p.reportUsageAsync(entry)
-						continue
 					}
 				}
 			}
@@ -2513,30 +2529,34 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 				p.reportUsageAsync(entry)
 				return
 			}
-			if v := policyEvaluation.EvaluateRequestContent(host, reqBodyFull); v != nil {
-				if !v.Blocked {
-					recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
-				} else {
-					appendMatchedRule(&localMatchedRules, v.Rule)
-					p.stats.Blocked.Add(1)
-					w.Header().Set("Content-Type", "application/json")
-					w.Header().Set("X-WCF-Blocked", "true")
-					entry := RequestEntry{
-						Timestamp: time.Now(), Host: host, Method: r.Method,
-						Path: r.URL.Path, Action: "blocked", Provider: provider,
-						Model: model, StatusCode: 403, Verdict: "block",
-						Detection: v.Label + " (" + v.Redact + ")", MatchedRules: localMatchedRules, RequestID: uuid.NewString(),
-						PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
-						UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+			// A signed managed PII outcome is authoritative for the inspected
+			// current prompt. Do not let legacy role DLP override its action.
+			if !hasManagedPIIRuleOutcome(localRuleOutcomes) {
+				if v := policyEvaluation.EvaluateRequestContent(host, reqBodyFull); v != nil {
+					if !v.Blocked {
+						recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
+					} else {
+						appendMatchedRule(&localMatchedRules, v.Rule)
+						p.stats.Blocked.Add(1)
+						w.Header().Set("Content-Type", "application/json")
+						w.Header().Set("X-WCF-Blocked", "true")
+						entry := RequestEntry{
+							Timestamp: time.Now(), Host: host, Method: r.Method,
+							Path: r.URL.Path, Action: "blocked", Provider: provider,
+							Model: model, StatusCode: 403, Verdict: "block",
+							Detection: v.Label + " (" + v.Redact + ")", MatchedRules: localMatchedRules, RequestID: uuid.NewString(),
+							PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+							UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+						}
+						applyApplicationEvidence(&entry, appEvidence)
+						p.recordDashboardRequest(entry)
+						w.WriteHeader(403)
+						_ = json.NewEncoder(w).Encode(map[string]string{
+							"error": v.Reason, "rule": v.Rule, "type": "content_block",
+						})
+						p.reportUsageAsync(entry)
+						return
 					}
-					applyApplicationEvidence(&entry, appEvidence)
-					p.recordDashboardRequest(entry)
-					w.WriteHeader(403)
-					_ = json.NewEncoder(w).Encode(map[string]string{
-						"error": v.Reason, "rule": v.Rule, "type": "content_block",
-					})
-					p.reportUsageAsync(entry)
-					return
 				}
 			}
 		}
@@ -3529,6 +3549,9 @@ func isNonGenerationMutationPath(path string) bool {
 	for _, marker := range []string{
 		"/feedback", "/rename", "/archive", "/unarchive", "/title", "/delete",
 		"/count_tokens", "/count-tokens", "/batches", "/cancel",
+		// Browser telemetry remains non-generation even when its serialized
+		// payload happens to contain prompt-shaped keys.
+		"/monitoring", "/cdn-cgi/rum", "/api/analytics",
 	} {
 		if strings.Contains(path, marker) {
 			return true
