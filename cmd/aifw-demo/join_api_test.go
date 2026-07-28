@@ -526,7 +526,7 @@ func TestOnboardingAPIInvitationFailuresAreSpecificAndDoNotEchoSecrets(t *testin
 func TestOnboardingPolicySuggestReturnsLocalizedStructuredDraft(t *testing.T) {
 	s, pendingToken := newOnboardingAPITestServer(t)
 	body := `{
-		"instruction":"Block ChatGPT for Finance users when api_key=sk-live-123456789012 is detected",
+		"instruction":"Block ChatGPT for Finance users when secrets or email addresses like ceo@example.com are detected",
 		"lang":"ru",
 		"bindings":[{"id":"finance","name":"Finance"}]
 	}`
@@ -536,7 +536,7 @@ func TestOnboardingPolicySuggestReturnsLocalizedStructuredDraft(t *testing.T) {
 		payload["correlation_id"] != res.Header().Get("X-Correlation-ID") ||
 		!strings.Contains(strings.ToLower(payload["notice"].(string)), "черновик") ||
 		!strings.Contains(strings.ToLower(payload["binding_notice"].(string)), "локаль") ||
-		strings.Contains(res.Body.String(), "sk-live-123456789012") {
+		strings.Contains(res.Body.String(), "ceo@example.com") {
 		t.Fatalf("status=%d payload=%+v body=%s", res.Code, payload, res.Body.String())
 	}
 	draft, ok := payload["draft"].(map[string]any)
