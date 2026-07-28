@@ -443,6 +443,10 @@ func mitmFailureTestClient(t *testing.T, proxyServer string, roots *x509.CertPoo
 }
 
 func openTrustedMITMTunnel(t *testing.T, proxyServer string, ca *WFCA) *tls.Conn {
+	return openTrustedMITMTunnelForHost(t, proxyServer, ca, "claude.ai")
+}
+
+func openTrustedMITMTunnelForHost(t *testing.T, proxyServer string, ca *WFCA, host string) *tls.Conn {
 	t.Helper()
 	serverURL, err := url.Parse(proxyServer)
 	if err != nil {
@@ -453,7 +457,7 @@ func openTrustedMITMTunnel(t *testing.T, proxyServer string, ca *WFCA) *tls.Conn
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	if _, err := io.WriteString(conn, "CONNECT claude.ai:443 HTTP/1.1\r\nHost: claude.ai:443\r\n\r\n"); err != nil {
+	if _, err := io.WriteString(conn, "CONNECT "+host+":443 HTTP/1.1\r\nHost: "+host+":443\r\n\r\n"); err != nil {
 		t.Fatal(err)
 	}
 	reader := bufio.NewReader(conn)
@@ -478,7 +482,7 @@ func openTrustedMITMTunnel(t *testing.T, proxyServer string, ca *WFCA) *tls.Conn
 	if !roots.AppendCertsFromPEM(ca.CertPEM()) {
 		t.Fatal("failed to trust test WCF CA")
 	}
-	tlsConn := tls.Client(tlsRaw, &tls.Config{RootCAs: roots, ServerName: "claude.ai", NextProtos: []string{"http/1.1"}})
+	tlsConn := tls.Client(tlsRaw, &tls.Config{RootCAs: roots, ServerName: host, NextProtos: []string{"http/1.1"}})
 	if err := tlsConn.Handshake(); err != nil {
 		t.Fatal(err)
 	}
