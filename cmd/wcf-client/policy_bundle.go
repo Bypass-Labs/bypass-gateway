@@ -843,6 +843,11 @@ func (snapshot policyEvaluationSnapshot) EvaluateRuntimeRules(host, body string)
 		scopedInspection = true
 		managedInspectionUnavailable = true
 	}
+	if managedInspectionUnavailable && !failOpen {
+		// Fail-closed inspection posture is authoritative. A role/application-
+		// only custom Monitor must not outrank an unavailable content view.
+		return runtimeRuleInspectionUnavailable(false, policyVersion, bundleVersion)
+	}
 	incompleteInspection := len(inputBytes) > normalizer.MaxInputBytes ||
 		(scopedInspection && len(inputBytes) >= normalizer.MaxInputBytes && len(body) > len(inputBytes))
 	if incompleteInspection && !failOpen {
@@ -1111,9 +1116,9 @@ func extractRuntimeRuleCurrentUserText(host, body string) []byte {
 	var text strings.Builder
 	if runtimeRuleUsesGrokPrompt(host) && len(request.Prompt) > 0 {
 		appendRuntimeRuleContent(&text, request.Prompt)
-		if text.Len() > 0 {
-			return []byte(text.String())
-		}
+		// An explicit Grok prompt field defines the current-user boundary even
+		// when empty or unrecognized. Never fall through to older messages.
+		return []byte(text.String())
 	}
 	if runtimeRuleUsesCohereMessage(host) && len(request.Message) > 0 {
 		appendRuntimeRuleContent(&text, request.Message)
