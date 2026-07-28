@@ -63,6 +63,31 @@ The ignored bootstrap includes `AIFW_DEMO_SCRIPTED_ONLY=1`, so this local comman
 does not require provider or judge keys. If you do not use that bootstrap, set
 scripted-only mode yourself or first load the normal complete `.env.demo`.
 
+### Hosted production and CI smoke
+
+The hosted deployment merges its super-admin settings into the existing private
+`.env.demo` without replacing unrelated runtime credentials. Configure these
+encrypted GitHub Actions repository secrets together:
+
+- `PROD_SUPER_ADMIN_EMAIL`
+- `PROD_SUPER_ADMIN_PASSWORD_BCRYPT`
+- `PROD_SUPER_ADMIN_SESSION_SECRET`
+- `PROD_SUPER_ADMIN_PASSWORD`
+
+The deploy job receives the email, bcrypt hash, and independent session secret.
+It never receives the plaintext password. The `Super-admin production smoke`
+workflow receives only the email and plaintext password, targets exactly
+`https://gateway.webcook.app`, and performs login, session, overview, logout,
+and post-logout revocation checks. It does not call tenant lifecycle endpoints,
+upload response bodies, or run for pull requests.
+
+The smoke runs after a successful `Deploy demo` workflow and may also be
+dispatched manually. This workflow has no pull-request trigger, and GitHub
+withholds repository secrets from workflows originating in forks. If the
+repository later supports protected GitHub Actions environments, move the
+plaintext smoke credential into an approval-gated production environment
+without changing the runtime credential split.
+
 ## Durable lifecycle prerequisite
 
 Portfolio reads work with either the in-memory demo stores or PostgreSQL.
