@@ -26,6 +26,11 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 		"verify_immutable_object_set",
 		"does not exactly match the release asset set",
 		"R2 object checksum mismatch",
+		"verify_remote_object_metadata",
+		`aws_checked s3api head-object`,
+		"verify-r2-object-metadata.py",
+		"--expected-content-type",
+		"--expected-length",
 		"verify_release_assets",
 		"validate_owned_draft",
 		"refresh_owned_draft_metadata",
@@ -87,6 +92,15 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 		if !strings.Contains(workflow, required) {
 			t.Errorf("release workflow is missing immutable publication guard %q", required)
 		}
+	}
+	if count := strings.Count(workflow, "verify_remote_object_metadata()"); count != 2 {
+		t.Fatalf("immutable and latest publication must each define remote metadata verification; found %d definitions", count)
+	}
+	if count := strings.Count(workflow, `verify_remote_object_metadata "$file" "$key"`); count != 2 {
+		t.Fatalf("new immutable/latest objects must be metadata-verified; found %d direct verifications", count)
+	}
+	if count := strings.Count(workflow, `verify_remote_object_metadata "$verify_file" "$verify_key"`); count != 1 {
+		t.Fatalf("idempotent latest publication must verify remote metadata; found %d verifications", count)
 	}
 	if count := strings.Count(workflow, "refresh_owned_draft_metadata"); count < 4 {
 		t.Fatalf("release workflow must refresh and validate draft metadata after creation and immediately before each publication; found %d references", count)
