@@ -43,6 +43,7 @@ import {
   installEnrollmentQuarantine,
   reconcileContentRegistration,
 } from './content-registration.js';
+import { clearPublishedPolicyStateBestEffort } from './published-policy-state.js';
 import { activateEnrollment } from './enrollment-activation.js';
 // Importing web-request registers the webRequest listener at module scope.
 import {
@@ -290,7 +291,10 @@ async function restoreBundleCache(keys: string[], snapshot: Record<string, unkno
 }
 
 async function clearPublishedPolicyPending(): Promise<void> {
-  await chrome.storage.local.remove([...PUBLISHED_POLICY_STATUS_KEYS]);
+  await clearPublishedPolicyStateBestEffort(
+    keys => chrome.storage.local.remove(keys),
+    [...PUBLISHED_POLICY_STATUS_KEYS],
+  );
 }
 
 async function recordPublishedPolicyPending(

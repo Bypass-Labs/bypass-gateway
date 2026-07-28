@@ -2854,6 +2854,7 @@ const i18n = {
     'd.fp.tools_denied': 'Tools denied', 'd.fp.topics_denied': 'Topics denied', 'd.fp.budget': 'Budget',
     'd.fp.loading': 'Loading policies…',
     'd.sync.title': 'Client synchronization pending',
+    'd.sync.version_unknown': 'authoritative version unavailable — refresh policy status',
     'd.sync.confirm_button': 'I confirmed the client updated',
     'd.sync.application_published_notice': 'Policy version {version} is published. Enrolled clients poll every 15 seconds. Before testing enforcement, confirm the enrolled client shows this publication as active. On desktop, <code>localhost:8401</code> shows policy version {version_again} and reports organization policy active. In the browser sensor, the popup reports <strong>Policy active</strong> instead of <strong>Published update pending</strong>.',
     'd.sync.application_confirmed': 'Client policy synchronization confirmed.',
@@ -3290,6 +3291,7 @@ const i18n = {
     'd.sync.title': 'Ожидается синхронизация клиента',
     'd.sync.confirm_button': 'Я подтвердил(а) обновление клиента',
     'd.sync.application_published_notice': 'Версия политики {version} опубликована. Подключённые клиенты опрашивают обновления каждые 15 секунд. Перед проверкой принудительного применения убедитесь, что клиент показывает эту публикацию как активную. На десктопе <code>localhost:8401</code> показывает версию политики {version_again} и сообщает, что политика организации активна. В браузерном сенсоре во всплывающем окне должно быть <strong>Policy active</strong>, а не <strong>Published update pending</strong>.',
+    'd.sync.version_unknown': 'точная версия недоступна — обновите состояние политики',
     'd.sync.application_confirmed': 'Синхронизация клиентской политики подтверждена.',
     // Activity detail labels
     'd.fa.device_id': 'ID устройства', 'd.fa.source': 'Источник', 'd.fa.model': 'Модель', 'd.fa.host': 'Хост',
@@ -5070,11 +5072,14 @@ function policyCanManageNote(policy) {
 
 function applicationClientSyncMarkup() {
   if (!applicationClientSyncNotice) return '';
+  const version = applicationClientSyncNotice.version
+    ? `<code>${esc(applicationClientSyncNotice.version)}</code>`
+    : `<strong>${esc(t('d.sync.version_unknown'))}</strong>`;
   return `<div id="applicationClientSyncNotice" class="policy-band warning" role="status">
     <div class="policy-band-head">
       <div><h2>${t('d.sync.title')}</h2><p>${t('d.sync.application_published_notice', {
-        version: `<code>${esc(applicationClientSyncNotice.version)}</code>`,
-        version_again: `<code>${esc(applicationClientSyncNotice.version)}</code>`,
+        version,
+        version_again: version,
       })}</p></div>
       <button type="button" class="btn" onclick="acknowledgeApplicationClientSync()">${t('d.sync.confirm_button')}</button>
     </div>
@@ -11228,7 +11233,9 @@ async function wcAppsReview(){
         const next = plan.modeChanged
           ? await publishTenantApplicationMode({expected_revision:P.revision, mode:plan.targetMode, preview_hash:prev.preview_hash}, key)
           : await publishTenantApplicationChanges({expected_revision:P.revision, changes:plan.changes, preview_hash:prev.preview_hash}, key);
-        applicationClientSyncNotice = {version:String(next?.version || `policy-v${P.revision+1}`)};
+        applicationClientSyncNotice = {
+          version: typeof next?.version === 'string' ? next.version.trim() : '',
+        };
         wcState.apps.staged={}; document.body.classList.remove('wc-haspend'); wcCloseSheet();
         showToast(`Revision r${P.revision+1} published`); wcApps();
       }catch(e){ pubBtn.disabled=false; pubBtn.textContent=`Publish r${P.revision+1}`;

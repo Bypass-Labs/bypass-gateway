@@ -13,6 +13,12 @@ const rail = readFileSync(new URL('../rail.js', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
 const docs = readFileSync(new URL('../docs.html', import.meta.url), 'utf8');
 const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+
+test('application publication never invents a signed policy version', () => {
+  expect(app).toContain("'d.sync.version_unknown'");
+  expect(app).toContain("typeof next?.version === 'string' ? next.version.trim() : ''");
+  expect(app).not.toContain('next?.version || `policy-v${P.revision+1}`');
+});
 const landingI18nKeys = [...landing.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
 
 describe('presentation control contracts', () => {

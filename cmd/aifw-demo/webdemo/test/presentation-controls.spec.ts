@@ -3525,6 +3525,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#wcSheet')).not.toHaveClass(/open/);
     await expect(page.getByText('Revision r8 published')).toBeVisible();
     const notice = page.locator('#applicationClientSyncNotice');
+    await expect(notice).toContainText('policy-v8');
     await expect(notice).toContainText('shows this publication as active');
     await expect(notice).toContainText('Policy active');
     await expect(notice).toContainText('Published update pending');
