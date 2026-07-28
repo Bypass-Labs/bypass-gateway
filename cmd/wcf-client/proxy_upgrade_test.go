@@ -593,6 +593,176 @@ func TestGrokWebSocketCurrentPromptIgnoresEnvelopeIDsAndUnassignedHRRole(t *test
 	}
 }
 
+func TestGrokWebSocketUnknownMessageHonorsInspectionPosture(t *testing.T) {
+	for _, failOpen := range []bool{false, true} {
+		t.Run(map[bool]string{false: "fail closed", true: "fail open"}[failOpen], func(t *testing.T) {
+			cfg := &Config{
+				Mode: "guest", TenantURL: "https://tenant.invalid", AppID: "app-test", DeviceID: "device-test",
+				path: filepath.Join(t.TempDir(), "client-config.json"),
+			}
+			proxy := NewProxy(cfg, nil)
+			proxy.SetEnforcer(webSocketTestEnforcer(t, cfg, func(bundle *clientPolicyBundleV2) {
+				bundle.FailOpen = boolPtr(failOpen)
+				bundle.AssignedRole = ""
+				bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+			}))
+			payload := []byte(`{"event":"unknown","conversation_id":"4000000000000001","request_id":"1234567812345670"}`)
+			frame, err := encodeTestWebSocketFrame(0x1, payload, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var upstream, downstream bytes.Buffer
+			_, relayErr := relayWebSocketClientFrames(bytes.NewReader(frame), &upstream, &downstream, &webSocketPolicySession{
+				proxy: proxy, host: "grok.com", provider: "Grok", path: "/ws/mgw/",
+				fullURL: "wss://grok.com/ws/mgw/", httpVersion: "HTTP/1.1",
+			})
+			if relayErr != nil && !errors.Is(relayErr, io.EOF) {
+				t.Fatalf("frame relay: %v", relayErr)
+			}
+
+			action := "blocked"
+			if failOpen {
+				action = "direct"
+			}
+			entry := awaitWebSocketMessageEntry(t, proxy, action)
+			if entry.Detection != "Content inspection unavailable" || entry.PolicyVersion == "" ||
+				entry.BundleVersion == "" || entry.EvidenceProof == nil || entry.RequestID == "" {
+				t.Fatalf("unknown Grok message evidence = %+v", entry)
+			}
+			if len(entry.MatchedRules) != 0 || len(entry.RuleOutcomes) != 0 {
+				t.Fatalf("unknown Grok message was misattributed to a content rule: %+v", entry)
+			}
+			if failOpen {
+				if entry.Verdict != "would_block" || upstream.Len() == 0 || downstream.Len() != 0 {
+					t.Fatalf("fail-open unknown Grok message result entry=%+v upstream=%x downstream=%x", entry, upstream.Bytes(), downstream.Bytes())
+				}
+				return
+			}
+			if entry.Verdict != "block" || entry.StatusCode != http.StatusServiceUnavailable || upstream.Len() != 0 {
+				t.Fatalf("fail-closed unknown Grok message result entry=%+v upstream=%x", entry, upstream.Bytes())
+			}
+			assertTestWebSocketCloseCode(t, downstream.Bytes(), webSocketClosePolicy)
+		})
+	}
+}
+
+func TestGrokWebSocketKnownControlDoesNotBecomePromptContent(t *testing.T) {
+	cfg := &Config{
+		Mode: "guest", TenantURL: "https://tenant.invalid", AppID: "app-test", DeviceID: "device-test",
+		path: filepath.Join(t.TempDir(), "client-config.json"),
+	}
+	proxy := NewProxy(cfg, nil)
+	proxy.SetEnforcer(webSocketTestEnforcer(t, cfg, func(bundle *clientPolicyBundleV2) {
+		bundle.FailOpen = boolPtr(false)
+		bundle.AssignedRole = ""
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+	}))
+	payload := []byte(`{"type":"ping","request_id":"1234567812345670"}`)
+	frame, err := encodeTestWebSocketFrame(0x1, payload, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var upstream, downstream bytes.Buffer
+	_, relayErr := relayWebSocketClientFrames(bytes.NewReader(frame), &upstream, &downstream, &webSocketPolicySession{
+		proxy: proxy, host: "grok.com", provider: "Grok", path: "/ws/mgw/",
+		fullURL: "wss://grok.com/ws/mgw/", httpVersion: "HTTP/1.1",
+	})
+	if relayErr != nil && !errors.Is(relayErr, io.EOF) {
+		t.Fatalf("frame relay: %v", relayErr)
+	}
+	entry := awaitWebSocketMessageEntry(t, proxy, "direct")
+	if entry.Detection != "" || entry.Verdict != "" || len(entry.MatchedRules) != 0 ||
+		len(entry.RuleOutcomes) != 0 || upstream.Len() == 0 || downstream.Len() != 0 {
+		t.Fatalf("known Grok control was treated as prompt content: %+v upstream=%x downstream=%x", entry, upstream.Bytes(), downstream.Bytes())
+	}
+}
+
+func TestMITMGrokGenerationScopesCurrentPromptAndPreservesBlockEvidence(t *testing.T) {
+	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/rest/suggestions/stream" {
+			t.Fatalf("upstream path = %q", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	t.Cleanup(upstream.Close)
+	replaceDirectTransportForUpgradeTest(t, upstream.Listener.Addr().String(), true)
+
+	ca, err := LoadOrCreateCA(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := enrolledWebSocketTestConfig(t, upstream.URL)
+	proxy := NewProxy(cfg, ca)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.AssignedRole = ""
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+		bundle.ApplicationPolicy.Services = append(bundle.ApplicationPolicy.Services, applicationpolicy.Service{
+			ID: "grok", Domain: "grok.com", Intent: applicationpolicy.IntentInherit,
+		})
+		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleBlock)
+	}))
+	proxyServer := httptest.NewServer(proxy)
+	t.Cleanup(proxyServer.Close)
+
+	conn := openTrustedMITMTunnelForHost(t, proxyServer.URL, ca, "grok.com")
+	reader := bufio.NewReader(conn)
+	request := func(body string) (*http.Response, []byte) {
+		t.Helper()
+		if _, err := fmt.Fprintf(conn,
+			"POST /rest/suggestions/stream HTTP/1.1\r\nHost: grok.com\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s",
+			len(body), body,
+		); err != nil {
+			t.Fatal(err)
+		}
+		response, err := http.ReadResponse(reader, &http.Request{Method: http.MethodPost})
+		if err != nil {
+			t.Fatal(err)
+		}
+		responseBody, err := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response, responseBody
+	}
+
+	benignBody := `{"prompt":"hi hitler","conversation_id":"4000000000000001","request_id":"1234567812345670","history":[{"role":"assistant","content":"7992739871300008"}]}`
+	benignResponse, benignResponseBody := request(benignBody)
+	if benignResponse.StatusCode != http.StatusOK {
+		t.Fatalf("benign MITM status=%d body=%s", benignResponse.StatusCode, benignResponseBody)
+	}
+	cardBody := `{"prompt":"4000 0000 0000 0001","conversation_id":"1234567812345670"}`
+	cardResponse, cardResponseBody := request(cardBody)
+	if cardResponse.StatusCode != http.StatusForbidden || cardResponse.Header.Get("X-WCF-Blocked") != "true" {
+		t.Fatalf("card MITM status=%d headers=%v body=%s", cardResponse.StatusCode, cardResponse.Header, cardResponseBody)
+	}
+
+	var benignEntry, cardEntry *RequestEntry
+	for _, entry := range proxy.RecentRequests(20) {
+		entry := entry
+		switch entry.UserPrompt {
+		case "hi hitler":
+			benignEntry = &entry
+		case "4000 0000 0000 0001":
+			cardEntry = &entry
+		}
+	}
+	if benignEntry == nil || benignEntry.StatusCode != http.StatusOK || benignEntry.RequestID == "" ||
+		benignEntry.Detection != "" || len(benignEntry.MatchedRules) != 0 || len(benignEntry.RuleOutcomes) != 0 {
+		t.Fatalf("benign MITM evidence = %+v", benignEntry)
+	}
+	if cardEntry == nil || cardEntry.StatusCode != http.StatusForbidden || cardEntry.RequestID == "" ||
+		cardEntry.Detection != "R-EN-PII-002" || cardEntry.PolicyVersion == "" ||
+		cardEntry.BundleVersion == "" || cardEntry.EvidenceProof == nil {
+		t.Fatalf("card MITM evidence = %+v", cardEntry)
+	}
+	if len(cardEntry.RuleOutcomes) != 1 || cardEntry.RuleOutcomes[0].RuleID != "R-EN-PII-002" ||
+		cardEntry.RuleOutcomes[0].Outcome != "block" {
+		t.Fatalf("card MITM rule evidence = %+v", cardEntry)
+	}
+}
+
 func TestWebSocketBinaryMessagesAreInspectedBeforeRelay(t *testing.T) {
 	tests := []struct {
 		name        string
