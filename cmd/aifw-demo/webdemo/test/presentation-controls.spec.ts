@@ -1128,6 +1128,230 @@ test.describe('presentation-safe controls', () => {
     }
   });
 
+  test('activity localizes Web Browser and preserves observed versus current policy provenance on 390px mobile', async ({ page }) => {
+    await page.route('**/api/admin/policy*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy') return route.fallback();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          revision: 9,
+          version: 'policy-v9',
+          application_mode: 'denylist',
+          application_counts: { allowed: 1, blocked: 0, monitored: 0, prepared_allow: 0, prepared_block: 0 },
+          applications: [{
+            id: 'chatgpt',
+            name: 'ChatGPT',
+            domain: 'chatgpt.com',
+            intent: 'inherit',
+            effective_state: 'allow',
+            aliases: [],
+          }],
+          rules: [],
+          rule_action_override: '',
+          ai_instruction_retention: 'redacted',
+          can_manage: true,
+          updated_at: '2026-07-13T10:00:00Z',
+        }),
+      });
+    });
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events: [{
+          request_id: 'audit-provenance-001',
+          timestamp: '2026-07-13T10:00:00Z',
+          username: 'analyst@acme.test',
+          source: 'extension',
+          provider: 'openai',
+          model: 'gpt-test',
+          host: 'chatgpt.com',
+          path: '/v1/responses',
+          verdict: 'block',
+          verdict_source: 'extension_pre_request_block',
+          policy_version: 'policy-v7',
+          bundle_version: 'bundle-v7',
+          catalog_version: 'catalog-v7',
+          evidence_trust: 'client_reported_policy_verified',
+          application_id: 'chatgpt',
+          application_policy_version: 'application-policy-v7',
+          application_intent: 'inherit',
+          application_disposition: 'monitor',
+          application_reason: 'application_monitor_only',
+          matched_rules: ['rule-secret'],
+          rule_outcomes: [{
+            rule_id: 'rule-secret',
+            rule_version: 3,
+            configured_action: 'block',
+            effective_action: 'monitor',
+            outcome: 'would_block',
+            override_applied: false,
+          }],
+        }],
+        all_total: 1,
+        matched_total: 1,
+        buffer_limit: 1000,
+        history_scope: 'current_gateway_process',
+      }),
+    }));
+
+    for (const locale of [
+      { lang: 'en', source: 'Web Browser' },
+      { lang: 'ru', source: 'Веб-браузер' },
+    ]) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`/app?tenant=acme&view=activity&lang=${locale.lang}`);
+      const row = page.locator('#wcRows .card[data-id="audit-provenance-001"]');
+      await expect(row).toContainText(locale.source);
+      await expect(row.locator('.pm .dot')).toHaveCount(0);
+      await row.click();
+
+      const detail = page.locator('#wcSheetBody');
+      await expect(detail).toContainText(locale.source);
+      await expect(detail.locator('[data-activity-observed-policy-version]')).toHaveText('policy-v7');
+      await expect(detail.locator('[data-activity-current-policy-version]')).toHaveText('policy-v9');
+      await expect(detail.locator('[data-activity-bundle-version]')).toHaveText('bundle-v7');
+      await expect(detail.locator('[data-activity-catalog-version]')).toHaveText('catalog-v7');
+      await expect(detail.locator('[data-activity-staged-state]')).toHaveAttribute('data-staged-count', '0');
+      await expect(detail.locator('[data-activity-policy-comparison]')).toHaveAttribute('data-current-policy-changed', 'true');
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText('application_monitor_only');
+      await expect(detail.locator('.act-rule-outcome')).toContainText('rule-secret');
+      await expect(detail).toContainText('client_reported_policy_verified');
+      await page.keyboard.press('Escape');
+    }
+  });
+
+  test('Create rule from event reuses the governed editor with bounded prefill and can return to the request', async ({ page }) => {
+    const previews: Array<Record<string, any>> = [];
+    const writes: Array<Record<string, any>> = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/admin/policy/rules/preview' && request.method() === 'POST') {
+        previews.push(request.postDataJSON() as Record<string, any>);
+      }
+      if (path === '/api/admin/policy/rules' && request.method() === 'POST') {
+        writes.push(request.postDataJSON() as Record<string, any>);
+      }
+    });
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events: [{
+          request_id: 'event-prefill-001',
+          timestamp: '2026-07-13T10:00:00Z',
+          username: 'operator@acme.test',
+          source: 'extension',
+          provider: 'openai',
+          model: 'gpt-test',
+          host: 'chatgpt.com',
+          path: '/v1/responses',
+          verdict: 'monitor',
+          status_code: 200,
+          application_id: 'chatgpt',
+          user_prompt: 'Atlas reimbursement anomaly',
+          conversation_id: 'conv-raw-001',
+        }],
+        all_total: 1,
+        matched_total: 1,
+      }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=activity');
+    await page.locator('#wcRows .card[data-id="event-prefill-001"]').click();
+    await page.getByRole('button', { name: 'Create rule from event', exact: true }).click();
+
+    await expect(page.locator('#drawerTitle')).toHaveText('Create rule');
+    await expect(page.locator('#policyRuleName')).toBeFocused();
+    await expect(page.locator('#policyRuleApps')).toHaveValue('chatgpt');
+    await expect(page.locator('#policyRuleKeywords')).toHaveValue('atlas, reimbursement, anomaly');
+    await expect(page.locator('[data-activity-return-to-event]')).toBeVisible();
+
+    await page.locator('[data-activity-return-to-event]').click();
+    await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+    await expect(page.locator('[data-audit-request-id]')).toHaveText('event-prefill-001');
+
+    await page.getByRole('button', { name: 'Create rule from event', exact: true }).click();
+    await page.locator('#policyRuleName').fill('Atlas reimbursement anomaly');
+    await page.getByRole('button', { name: 'Review activation' }).click();
+    await expect(page.getByRole('heading', { name: 'Review rule publication' })).toBeVisible();
+    await expect(page.locator('#drawerBody')).toContainText('chatgpt');
+    await expect(page.locator('#drawerBody')).toContainText('atlas');
+    await page.getByRole('button', { name: 'Activate rule' }).click();
+
+    await expect.poll(() => previews.length).toBe(1);
+    expect(previews[0]).toMatchObject({
+      save_as: 'active',
+      conditions: { applications: ['chatgpt'], keywords: ['atlas', 'reimbursement', 'anomaly'] },
+    });
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0]).toMatchObject({
+      save_as: 'active',
+      conditions: { applications: ['chatgpt'], keywords: ['atlas', 'reimbursement', 'anomaly'] },
+      confirmed: true,
+    });
+    expect(JSON.stringify(writes[0])).not.toContain('event-prefill-001');
+    expect(JSON.stringify(writes[0])).not.toContain('conv-raw-001');
+  });
+
+  test('view-only policies keep Create rule from event disabled with an explicit explanation', async ({ page }) => {
+    await page.route('**/api/admin/policy*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy') return route.fallback();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          revision: 7,
+          version: 'policy-v7',
+          application_mode: 'denylist',
+          application_counts: { allowed: 1, blocked: 0, monitored: 0, prepared_allow: 0, prepared_block: 0 },
+          applications: [{
+            id: 'chatgpt',
+            name: 'ChatGPT',
+            domain: 'chatgpt.com',
+            intent: 'inherit',
+            effective_state: 'allow',
+            aliases: [],
+          }],
+          rules: [],
+          rule_action_override: '',
+          ai_instruction_retention: 'redacted',
+          can_manage: false,
+          updated_at: '2026-07-13T10:00:00Z',
+        }),
+      });
+    });
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events: [{
+          request_id: 'event-view-only-001',
+          timestamp: '2026-07-13T10:00:00Z',
+          username: 'viewer@acme.test',
+          provider: 'openai',
+          model: 'gpt-test',
+          verdict: 'allow',
+          status_code: 200,
+        }],
+        all_total: 1,
+        matched_total: 1,
+      }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=activity');
+    await page.locator('#wcRows .card[data-id="event-view-only-001"]').click();
+    const disabledHint = page.locator('[data-activity-create-rule-disabled]');
+    await expect(disabledHint).toContainText('Only policy managers can create a rule from this event.');
+    const disabledButton = page.getByRole('button', { name: 'Create rule from event', exact: true });
+    await expect(disabledButton).toBeDisabled();
+    await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+    await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+  });
+
   test('compliance and audit evidence recompose into complete phone cards', async ({ page }) => {
     const controlDescription = 'Access evidence includes gateway requests, enrolled clients, immutable audit records, and the complete verification state for this control.';
     await page.route('**/api/dashboard/compliance/**', route => {
@@ -1645,6 +1869,8 @@ test.describe('presentation-safe controls', () => {
     await expect(page.getByRole('heading', { name:'Policy revision 7' })).toBeVisible();
     await expect(page.locator('#drawerBody')).toContainText('Actor audit ID');
     await expect(page.locator('#drawerBody')).toContainText('This is the currently active policy');
+    await expect(page.locator('#drawerBody [data-policy-version-current]')).toHaveText('policy-v7');
+    await expect(page.locator('#drawerBody details.drawer-more')).toHaveCount(1);
   });
 
   test('view-only policy access disables application and rule selection controls', async ({ page }) => {
