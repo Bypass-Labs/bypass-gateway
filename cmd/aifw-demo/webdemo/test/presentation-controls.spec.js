@@ -253,6 +253,19 @@ describe('presentation control contracts', () => {
     expect(app).toContain("v==='observe'||v==='observed'||v==='would_block'||v==='wouldblock'");
   });
 
+  test('activity preserves source/provenance details and routes event-based rule authoring through the existing editor', () => {
+    expect(app).toContain("'d.fa.source.extension':'Web Browser'");
+    expect(app).toContain("'d.fa.source.extension':'Веб-браузер'");
+    expect(app).toContain("catalog_version:e.catalog_version||''");
+    expect(app).toContain("bundle_version:e.bundle_version||''");
+    expect(app).toContain("current_policy_version:currentPolicyHead?.version||''");
+    expect(app).toContain('activityPolicyComparisonMarkup(e)');
+    expect(app).toContain('policyEventPrefillFromEvent(e)');
+    expect(app).toContain('window.openEventRuleEditor = id =>');
+    expect(app).toContain("'d.fa.createrule.disabled':'Only policy managers can create a rule from this event.'");
+    expect(app).not.toContain('<span class="pm" data-activity-source="${esc(e.source)}"><span class="dot" style="background:${wcProvColor(e.provider)}"></span>');
+  });
+
   test('interaction evidence cannot start or manufacture model training', () => {
     expect(app).toContain('<h1>Interaction evidence</h1>');
     expect(app).toContain('does not provide a training dataset, and does not train or deploy models');
