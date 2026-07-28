@@ -729,7 +729,7 @@ func TestGrokSuggestionStreamIgnoresEnvelopeIDsOutsideCurrentPrompt(t *testing.T
 		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleMonitor)
 	}))
 
-	body := `{"prompt":"hi hitler","conversation_id":"4000 0000 0000 0001","request_id":"1234567812345670","history":[{"role":"assistant","content":"7992739871300008"}]}`
+	body := `{"prompt":"hi hitler","conversation_id":"4000 0000 0000 0001","request_id":"1234567812345670","history":[{"role":"user","content":"4000 0000 0000 0001"},{"role":"assistant","content":"7992739871300008"}]}`
 	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/rest/suggestions/stream", strings.NewReader(body))
 	request.Host = "grok.com"
 	request.Header.Set("Content-Type", "application/json")
@@ -858,7 +858,9 @@ func TestGrokSuggestionStreamMalformedPayloadKeepsFailClosedManagedInspection(t 
 	defer upstream.Close()
 
 	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
-	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, nil))
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.FailOpen = boolPtr(false)
+	}))
 
 	request := httptest.NewRequest(
 		http.MethodPost,
@@ -881,12 +883,53 @@ func TestGrokSuggestionStreamMalformedPayloadKeepsFailClosedManagedInspection(t 
 		t.Fatalf("recent requests = %+v", entries)
 	}
 	entry := entries[0]
-	if entry.Detection != "R-EN-PI-001" || entry.RequestID == "" ||
-		len(entry.RuleOutcomes) != 1 || entry.RuleOutcomes[0].RuleID != "R-EN-PI-001" {
+	if entry.Detection != "Content inspection unavailable" || entry.RequestID == "" ||
+		len(entry.MatchedRules) != 0 || len(entry.RuleOutcomes) != 0 {
 		t.Fatalf("malformed fail-closed evidence = %+v", entry)
 	}
 	if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {
 		t.Fatalf("malformed fail-closed entry lost signed evidence: %+v", entry)
+	}
+}
+
+func TestGrokSuggestionStreamUnknownEnvelopeDoesNotScanLuhnMetadata(t *testing.T) {
+	upstreamHits := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		upstreamHits++
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.FailOpen = boolPtr(true)
+		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleBlock)
+	}))
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		upstream.URL+"/rest/suggestions/stream",
+		strings.NewReader(`{"event":"generation","conversation_id":"4000000000000001","request_id":"1234567812345670"}`),
+	)
+	request.Host = "grok.com"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+
+	if upstreamHits != 1 || response.Code != http.StatusNoContent {
+		t.Fatalf("fail-open unknown envelope upstream=%d status=%d body=%s", upstreamHits, response.Code, response.Body.String())
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 {
+		t.Fatalf("recent requests = %+v", entries)
+	}
+	entry := entries[0]
+	if entry.Detection != "Content inspection unavailable" || entry.Verdict != "would_block" ||
+		len(entry.MatchedRules) != 0 || len(entry.RuleOutcomes) != 0 {
+		t.Fatalf("unknown Grok envelope evidence = %+v", entry)
+	}
+	if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {
+		t.Fatalf("unknown Grok envelope lost signed evidence: %+v", entry)
 	}
 }
 
