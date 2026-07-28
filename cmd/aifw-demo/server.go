@@ -793,211 +793,81 @@ func writeSession(w http.ResponseWriter, status int, email, token, exchangeToken
 	})
 }
 
-func (s *demoServer) writeProvisionedSignupSession(w http.ResponseWriter, r *http.Request, status int, rec *OrgRecord) error {
-	if err := s.publishProvisionedOrgRuntime(r.Context(), rec); err != nil {
-		return err
-	}
-	token, err := s.rt.orgSigner.SignForAuthSource(rec.AdminEmail, rec.TenantID, []string{"admin"}, authSourceNative)
-	if err != nil {
-		return err
-	}
-	writeJSON(w, status, map[string]any{
-		"ok":               true,
-		"token":            token,
-		"email":            rec.AdminEmail,
-		"auth_source":      authSourceNative,
-		"tenant_id":        rec.TenantID,
-		"tenant_url":       tenantURL(r),
-		"app_id":           rec.AppID,
-		"needs_onboarding": false,
-	})
-	return nil
-}
-
-func (s *demoServer) signupNativeCustomer(ctx context.Context, email, password, organizationName string) (*OrgRecord, int, error) {
-	if s == nil || s.rt == nil || s.rt.accounts == nil || s.rt.orgRegistry == nil || s.rt.tStore == nil || s.rt.orgSigner == nil || s.rt.roleMgr == nil {
-		return nil, 0, errors.New("signup service unavailable")
+func (s *demoServer) signupNativeCustomer(ctx context.Context, email, password, organizationName string) (int, error) {
+	if s == nil || s.rt == nil || s.rt.accounts == nil {
+		return 0, errors.New("signup service unavailable")
 	}
 	if strings.TrimSpace(organizationName) == "" {
-		return nil, 0, errSignupOrganizationNameMissing
+		return 0, errSignupOrganizationNameMissing
 	}
-	identity := verifiedIdentity{Email: email, AuthSource: authSourceNative}
 	acct, err := s.rt.accounts.GetByEmail(ctx, email)
 	switch {
 	case err == nil:
-		return s.signupNativeCustomerExistingAccount(ctx, identity, acct, password, organizationName)
+		return s.signupNativeCustomerExistingAccount(acct, password)
 	case !errors.Is(err, ErrAccountNotFound):
-		return nil, 0, err
+		return 0, err
 	}
-	return s.signupNativeCustomerNewAccount(ctx, identity, password, organizationName)
+	return s.signupNativeCustomerNewAccount(ctx, email, password)
 }
 
-func (s *demoServer) signupNativeCustomerExistingAccount(ctx context.Context, identity verifiedIdentity, acct *Account, password, organizationName string) (*OrgRecord, int, error) {
+func (s *demoServer) signupNativeCustomerExistingAccount(acct *Account, password string) (int, error) {
 	if acct == nil || bcrypt.CompareHashAndPassword(acct.PasswordHash, []byte(password)) != nil {
-		return nil, 0, ErrAccountExists
+		return 0, ErrAccountExists
 	}
-	rec, _, err := s.provisionNativeSignupOrganization(ctx, identity, organizationName, s.rt.orgRegistry.CreateContext)
-	if errors.Is(err, errOrgProvisionIdentityConflict) {
-		return nil, 0, ErrAccountExists
-	}
-	if err != nil {
-		return nil, 0, err
-	}
-	return rec, http.StatusOK, nil
+	return http.StatusOK, nil
 }
 
-func (s *demoServer) signupNativeCustomerNewAccount(ctx context.Context, identity verifiedIdentity, password, organizationName string) (*OrgRecord, int, error) {
+func (s *demoServer) signupNativeCustomerNewAccount(ctx context.Context, email, password string) (int, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		return nil, 0, err
+		return 0, err
 	}
-	if s.rt.accounts.db != nil && s.rt.orgRegistry.db != nil && s.rt.accounts.db == s.rt.orgRegistry.db {
+	if s.rt.accounts.db != nil {
 		tx, err := s.rt.accounts.db.BeginTx(ctx, nil)
 		if err != nil {
-			return nil, 0, err
+			return 0, err
 		}
 		defer func() { _ = tx.Rollback() }()
-		if err := s.rt.accounts.createPGWithExec(ctx, tx, identity.Email, hash); err != nil {
+		if err := s.rt.accounts.createPGWithExec(ctx, tx, email, hash); err != nil {
 			if errors.Is(err, ErrAccountExists) {
-				acct, lookupErr := s.rt.accounts.GetByEmail(ctx, identity.Email)
+				acct, lookupErr := s.rt.accounts.GetByEmail(ctx, email)
 				if lookupErr != nil {
-					return nil, 0, lookupErr
+					return 0, lookupErr
 				}
-				return s.signupNativeCustomerExistingAccount(ctx, identity, acct, password, organizationName)
+				return s.signupNativeCustomerExistingAccount(acct, password)
 			}
-			return nil, 0, err
+			return 0, err
 		}
 		if hook := s.rt.nativeSignupAfterAccountCreate; hook != nil {
 			if err := hook(ctx); err != nil {
-				return nil, 0, err
+				return 0, err
 			}
-		}
-		rec, recovered, err := s.provisionNativeSignupOrganization(ctx, identity, organizationName, func(ctx context.Context, rec *OrgRecord) error {
-			policyYAML, err := s.rt.orgRegistry.prepareNewRecord(ctx, rec)
-			if err != nil {
-				return err
-			}
-			return s.rt.orgRegistry.createPGWithExec(ctx, tx, rec, policyYAML)
-		})
-		if errors.Is(err, errOrgProvisionIdentityConflict) {
-			return nil, 0, ErrAccountExists
-		}
-		if err != nil {
-			return nil, 0, err
 		}
 		if err := tx.Commit(); err != nil {
-			return nil, 0, err
+			return 0, err
 		}
-		if recovered {
-			return rec, http.StatusOK, nil
-		}
-		return rec, http.StatusCreated, nil
+		return http.StatusCreated, nil
 	}
 
-	if err := s.rt.accounts.Create(ctx, identity.Email, hash); err != nil {
+	if err := s.rt.accounts.Create(ctx, email, hash); err != nil {
 		if errors.Is(err, ErrAccountExists) {
-			acct, lookupErr := s.rt.accounts.GetByEmail(ctx, identity.Email)
+			acct, lookupErr := s.rt.accounts.GetByEmail(ctx, email)
 			if lookupErr != nil {
-				return nil, 0, lookupErr
+				return 0, lookupErr
 			}
-			return s.signupNativeCustomerExistingAccount(ctx, identity, acct, password, organizationName)
+			return s.signupNativeCustomerExistingAccount(acct, password)
 		}
-		return nil, 0, err
+		return 0, err
 	}
 	if hook := s.rt.nativeSignupAfterAccountCreate; hook != nil {
 		if err := hook(ctx); err != nil {
-			if rollbackErr := s.rt.accounts.DeleteContext(ctx, identity.Email); rollbackErr != nil && !errors.Is(rollbackErr, ErrAccountNotFound) {
+			if rollbackErr := s.rt.accounts.DeleteContext(ctx, email); rollbackErr != nil && !errors.Is(rollbackErr, ErrAccountNotFound) {
 				err = errors.Join(err, rollbackErr)
 			}
-			return nil, 0, err
+			return 0, err
 		}
 	}
-	rec, recovered, err := s.provisionNativeSignupOrganization(ctx, identity, organizationName, s.rt.orgRegistry.CreateContext)
-	if errors.Is(err, errOrgProvisionIdentityConflict) {
-		err = ErrAccountExists
-	}
-	if err != nil {
-		if rollbackErr := s.rt.accounts.DeleteContext(ctx, identity.Email); rollbackErr != nil && !errors.Is(rollbackErr, ErrAccountNotFound) {
-			err = errors.Join(err, rollbackErr)
-		}
-		return nil, 0, err
-	}
-	if recovered {
-		return rec, http.StatusOK, nil
-	}
-	return rec, http.StatusCreated, nil
-}
-
-func (s *demoServer) provisionNativeSignupOrganization(ctx context.Context, identity verifiedIdentity, organizationName string, createOrg func(context.Context, *OrgRecord) error) (*OrgRecord, bool, error) {
-	if strings.TrimSpace(organizationName) == "" {
-		return nil, false, errSignupOrganizationNameMissing
-	}
-	slug := sanitizeSlug(organizationName)
-	if slug == "" || slug == unassignedTenant || strings.HasPrefix(slug, "personal-") {
-		return nil, false, errSignupOrganizationNameMissing
-	}
-
-	existing, existingErr := s.lookupProvisionedOrgForIdentity(ctx, identity)
-	switch {
-	case existingErr == nil && existing != nil:
-		return existing, true, nil
-	case errors.Is(existingErr, errOrgProvisionIdentityConflict):
-		return nil, false, existingErr
-	case existingErr != nil:
-		return nil, false, existingErr
-	}
-
-	for attempt := 0; attempt < maxOrgProvisionTenantIDAttempts; attempt++ {
-		tenantID := orgProvisionTenantIDCandidate(slug, attempt)
-		if tenantID == "" {
-			break
-		}
-		if err := s.ensureProvisionTenantIDAvailable(ctx, tenantID); err != nil {
-			if errors.Is(err, ErrOrgAlreadyExists) || errors.Is(err, tenant.ErrTenantNotFound) {
-				continue
-			}
-			return nil, false, err
-		}
-
-		rec := &OrgRecord{
-			TenantID:        tenantID,
-			AppID:           generateAppID(),
-			AdminEmail:      identity.Email,
-			AdminAuthSource: identity.AuthSource,
-			SSOProvider:     "none",
-			CreatedAt:       time.Now(),
-		}
-		roles := tenantRolesForEnforcementMode("monitor")
-		s.rt.roleMgr.mu.Lock()
-		prepared, prepErr := s.rt.roleMgr.prepareTenantRolesLocked(ctx, tenantID, roles)
-		s.rt.roleMgr.mu.Unlock()
-		if prepErr != nil {
-			return nil, false, prepErr
-		}
-		rec.PolicyRoles = prepared.roles
-		if err := buildTenantFromOrgRecord(rec).Validate(); err != nil {
-			return nil, false, err
-		}
-		if err := createOrg(ctx, rec); err != nil {
-			if errors.Is(err, ErrOrgAlreadyExists) {
-				existing, resolveErr := s.resolveProvisionConflict(ctx, identity, tenantID)
-				switch {
-				case resolveErr == nil && existing != nil:
-					return existing, true, nil
-				case errors.Is(resolveErr, errOrgProvisionIdentityConflict):
-					return nil, false, resolveErr
-				case resolveErr != nil:
-					return nil, false, resolveErr
-				default:
-					continue
-				}
-			}
-			return nil, false, err
-		}
-		return rec, false, nil
-	}
-
-	return nil, false, ErrOrgAlreadyExists
+	return http.StatusCreated, nil
 }
 
 // handleAuthLogin authenticates the built-in env admin OR a native account.
@@ -1161,7 +1031,7 @@ func (s *demoServer) handleAuthRegister(w http.ResponseWriter, r *http.Request) 
 		writeSession(w, http.StatusCreated, email, token, exchangeToken, tenantID, authSourceNative, needsOnboarding)
 		return
 	}
-	rec, status, err := s.signupNativeCustomer(r.Context(), email, req.Password, req.OrganizationName)
+	status, err := s.signupNativeCustomer(r.Context(), email, req.Password, req.OrganizationName)
 	switch {
 	case errors.Is(err, ErrAccountExists):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "account already exists"})
@@ -1171,25 +1041,20 @@ func (s *demoServer) handleAuthRegister(w http.ResponseWriter, r *http.Request) 
 		return
 	case err != nil:
 		if s.rt.logger != nil {
-			s.rt.logger.Error("native signup provision", "email", email, "err", err)
+			s.rt.logger.Error("native signup account", "email", email, "err", err)
 		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup service unavailable"})
 		return
 	}
-	if err := s.writeProvisionedSignupSession(w, r, status, rec); err != nil {
+	token, exchangeToken, tenantID, needsOnboarding, err := s.issueNativeSession(r.Context(), email, "", false)
+	if err != nil {
 		if s.rt.logger != nil {
-			s.rt.logger.Error("register session issue", "tenant", rec.TenantID, "err", err)
-		}
-		if status == http.StatusCreated && rec != nil {
-			if recovered, _, retryErr := s.signupNativeCustomer(r.Context(), email, req.Password, req.OrganizationName); retryErr == nil && recovered != nil {
-				if err := s.writeProvisionedSignupSession(w, r, http.StatusOK, recovered); err == nil {
-					return
-				}
-			}
+			s.rt.logger.Error("register session issue", "email", email, "err", err)
 		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup service unavailable"})
 		return
 	}
+	writeSession(w, status, email, token, exchangeToken, tenantID, authSourceNative, needsOnboarding)
 }
 
 // handleAuthPasswordReset sends a password reset email via Firebase Auth REST API.

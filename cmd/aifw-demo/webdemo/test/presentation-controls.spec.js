@@ -494,8 +494,8 @@ describe('presentation control contracts', () => {
     expect(login).toContain("firebaseConfigured ? (firebaseInitError || 'Sign-in is temporarily unavailable') : 'Invalid email or password'");
     expect(login).toContain("if (!raw.startsWith('/') || raw.startsWith('//')) return ''");
     expect(login).toContain("location.replace(tenantDashboardTarget(tenantID));");
-	expect(login).toContain("'/api/onboarding/status'");
-	expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/onboarding')");
+    expect(login).toContain("'/api/onboarding/status'");
+    expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : pendingWorkspaceTarget())");
     expect(login).toContain("return '/app?tenant=' + encodeURIComponent(tenantID)");
   });
 
