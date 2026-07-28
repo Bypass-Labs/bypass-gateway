@@ -4139,6 +4139,7 @@ jobs:
                   artifacts[package.name] = {
                       "signing": "apple_notarized",
                       "native_validation": "production_e2e_upgrade_passed",
+                      "media_type": "application/x-xar",
                       "sha256": package_sha256,
                       "qualification": {
                           "filename": qualification.name,
@@ -4220,6 +4221,7 @@ jobs:
                       "notarized": False,
                       "gatekeeper": "manual_override_required",
                       "native_validation": native_validation_state,
+                      "media_type": "application/x-xar",
                       "sha256": package_sha256,
                       "qualification": {
                           "filename": qualification.name,
@@ -4369,6 +4371,14 @@ jobs:
             fi
           }
 
+          content_type_for() {
+            case "${1##*/}" in
+              wcf-client-macos-universal.pkg)
+                printf '%s' 'application/x-xar'
+                ;;
+            esac
+          }
+
           verify_object() {
             local file="$1"
             local key="$2"
@@ -4389,6 +4399,12 @@ jobs:
           publish_immutable() {
             local file="$1"
             local key="$2"
+            local content_type
+            local content_type_args=()
+            content_type="$(content_type_for "$key")"
+            if [[ -n "$content_type" ]]; then
+              content_type_args=(--content-type "$content_type")
+            fi
             # Conditional create is the write-side authority. A competing or
             # prior writer can never be overwritten; an idempotent retry is
             # accepted only after downloading and hashing the existing bytes.
@@ -4396,6 +4412,7 @@ jobs:
                 --bucket "$BUCKET" \
                 --key "$key" \
                 --body "$file" \
+                "${content_type_args[@]}" \
                 --if-none-match '*' \
                 --endpoint-url "$ENDPOINT" \
                 > /dev/null 2> "$verify_dir/aws-error.log"; then
@@ -4979,6 +4996,14 @@ jobs:
             fi
           }
 
+          content_type_for() {
+            case "${1##*/}" in
+              wcf-client-macos-universal.pkg)
+                printf '%s' 'application/x-xar'
+                ;;
+            esac
+          }
+
           validate_owned_public_release() {
             python3 - "$verify_dir/release-identity.json" "$RELEASE_TAG" \
                 "$ownership_marker" <<'PY'
@@ -5018,8 +5043,15 @@ jobs:
             local file="$1"
             local key="$2"
             local downloaded
+            local content_type
+            local content_type_args=()
             downloaded="$verify_dir/$(basename "$file")"
+            content_type="$(content_type_for "$key")"
+            if [[ -n "$content_type" ]]; then
+              content_type_args=(--content-type "$content_type")
+            fi
             aws_checked s3 cp "$file" "s3://${BUCKET}/${key}" \
+              "${content_type_args[@]}" \
               --endpoint-url "$ENDPOINT" --only-show-errors || return 1
             aws_checked s3 cp "s3://${BUCKET}/${key}" "$downloaded" \
               --endpoint-url "$ENDPOINT" --only-show-errors || return 1
