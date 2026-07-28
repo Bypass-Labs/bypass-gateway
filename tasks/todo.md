@@ -223,6 +223,23 @@ Files: `cmd/aifw-demo/webdemo/app.html`,
 - [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — controls 101/101, presentation 9/9, unit 141/141, and the complete Go demo package passed.
 - [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the release blocked on the remaining open bugs.
 
+## GitHub issue #136 — Windows Grok proxy scope and legacy role isolation
+
+Files: `tasks/todo.md`, `cmd/wcf-client/enforce.go`, `cmd/wcf-client/proxy.go`, `cmd/wcf-client/proxy_websocket.go`, `cmd/wcf-client/proxy_test.go`, `cmd/wcf-client/proxy_upgrade_test.go`
+
+- [v] Add failing focused regressions for the current Grok HTTP and WebSocket request shapes using literal user prompt `hi hitler`, card-shaped telemetry/history/request metadata, and an explicit assigned-HR control case.
+- [v] Scope legacy content DLP to recognized current-user content segments while keeping malformed or unsupported payloads fail-closed and excluding unrelated telemetry/envelope identifiers from prompt-content matching.
+- [v] Restrict legacy role-based content DLP to the effective assigned role so empty `assigned_role` contributes no unrelated tenant role while an explicitly assigned HR role still enforces.
+- [v] Preserve signed application/policy/bundle/rule-outcome evidence and the existing request activity evidence on monitor and block paths.
+- [v] Run the exact focused tests first, then the relevant `cmd/wcf-client` package tests and `staticcheck`, and record before/after results here.
+- [ ] Commit the verified fix, push `agent/issue-136-windows-grok-rule-scope`, and open a PR against `main` linked to `#136` and `#135`.
+
+## Results
+- Before fix: `go test ./cmd/wcf-client -run 'Test(GrokTelemetryEndpointsDoNotTriggerPromptContentInspection|GrokSuggestionStreamIgnoresEnvelopeIDsOutsideCurrentPrompt|GrokSuggestionStreamMajorCardFollowsManagedMonitorWhenHRIsUnassigned|GrokSuggestionStreamAssignedHRStillAppliesLegacyPIIBlock|GrokSuggestionStreamMalformedPayloadKeepsFailClosedManagedInspection|GrokWebSocketCurrentPromptIgnoresEnvelopeIDsAndUnassignedHRRole)$' -count=1` failed on Tuesday, July 28, 2026 because `/monitoring` and `/cdn-cgi/rum` telemetry plus `/rest/suggestions/stream` and `/ws/mgw/` Grok request metadata were still blocked as legacy `hr` credit-card content.
+- After fix: the same focused command passed.
+- After fix: `go test ./cmd/wcf-client -count=1` passed.
+- After fix: `go run honnef.co/go/tools/cmd/staticcheck@latest ./cmd/wcf-client/...` passed.
+
 ## GitHub issue #50 — responsive login and signup (in progress)
 
 Files: `cmd/aifw-demo/webdemo/login.html`,

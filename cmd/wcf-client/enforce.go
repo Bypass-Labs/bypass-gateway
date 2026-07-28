@@ -837,6 +837,13 @@ func (pe *PolicyEnforcer) EvaluateContent(body string) *BlockVerdict {
 	return pe.evaluationSnapshot().EvaluateContent(body)
 }
 
+// EvaluateRequestContent scopes legacy content DLP to the recognized current
+// user segment when the proxy has one. Unknown or malformed envelopes retain
+// the existing raw-body fallback so generation endpoints still fail closed.
+func (pe *PolicyEnforcer) EvaluateRequestContent(host, body string) *BlockVerdict {
+	return pe.evaluationSnapshot().EvaluateRequestContent(host, body)
+}
+
 func (snapshot policyEvaluationSnapshot) EvaluateContent(body string) *BlockVerdict {
 	if verdict, unavailable := snapshot.unavailablePolicyVerdict(); unavailable {
 		return verdict
@@ -852,6 +859,32 @@ func (snapshot policyEvaluationSnapshot) EvaluateContent(body string) *BlockVerd
 		return snapshot.bindPolicyEvidence(clientPIIVerdict(*role, detection, false))
 	}
 	if role := firstClientPIIRole(snapshot.roles, func(mode string) bool { return mode == "shadow" }); role != nil {
+		return snapshot.bindPolicyEvidence(clientPIIVerdict(*role, detection, false))
+	}
+	return nil
+}
+
+func (snapshot policyEvaluationSnapshot) EvaluateRequestContent(host, body string) *BlockVerdict {
+	if verdict, unavailable := snapshot.unavailablePolicyVerdict(); unavailable {
+		return verdict
+	}
+	inspectionBody := body
+	if current := extractRuntimeRuleCurrentUserText(host, body); len(current) > 0 {
+		inspectionBody = string(current)
+	} else if _, recognized := extractRuntimeRuleScopedText(host, body); recognized {
+		inspectionBody = ""
+	}
+	detection := detectClientPII(inspectionBody)
+	if detection == nil {
+		return nil
+	}
+	if role := firstAssignedClientPIIRole(snapshot.roles, snapshot.assignedRole, func(mode string) bool { return mode != "monitor" && mode != "shadow" }); role != nil {
+		return snapshot.bindPolicyEvidence(clientPIIVerdict(*role, detection, true))
+	}
+	if role := firstAssignedClientPIIRole(snapshot.roles, snapshot.assignedRole, func(mode string) bool { return mode == "monitor" }); role != nil {
+		return snapshot.bindPolicyEvidence(clientPIIVerdict(*role, detection, false))
+	}
+	if role := firstAssignedClientPIIRole(snapshot.roles, snapshot.assignedRole, func(mode string) bool { return mode == "shadow" }); role != nil {
 		return snapshot.bindPolicyEvidence(clientPIIVerdict(*role, detection, false))
 	}
 	return nil
@@ -880,6 +913,23 @@ func firstClientPIIRole(roles []ClientRole, include func(string) bool) *ClientRo
 		if roles[i].PIIPolicy == "block" && include(roles[i].Mode) {
 			return &roles[i]
 		}
+	}
+	return nil
+}
+
+func firstAssignedClientPIIRole(roles []ClientRole, assignedRole string, include func(string) bool) *ClientRole {
+	assignedRole = strings.TrimSpace(assignedRole)
+	if assignedRole == "" {
+		return nil
+	}
+	for i := range roles {
+		if !strings.EqualFold(strings.TrimSpace(roles[i].Name), assignedRole) {
+			continue
+		}
+		if roles[i].PIIPolicy == "block" && include(roles[i].Mode) {
+			return &roles[i]
+		}
+		return nil
 	}
 	return nil
 }

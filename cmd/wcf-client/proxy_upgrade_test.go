@@ -550,6 +550,49 @@ func TestEnrolledWebSocketMessagePolicySurfaces(t *testing.T) {
 	}
 }
 
+func TestGrokWebSocketCurrentPromptIgnoresEnvelopeIDsAndUnassignedHRRole(t *testing.T) {
+	cfg := &Config{
+		Mode: "guest", TenantURL: "https://tenant.invalid", AppID: "app-test", DeviceID: "device-test",
+		path: filepath.Join(t.TempDir(), "client-config.json"),
+	}
+	proxy := NewProxy(cfg, nil)
+	proxy.SetEnforcer(webSocketTestEnforcer(t, cfg, func(bundle *clientPolicyBundleV2) {
+		bundle.AssignedRole = ""
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleMonitor)
+	}))
+	payload := []byte(`{"prompt":"hi hitler","conversation_id":"4000000000000001","request_id":"1234567812345670"}`)
+	frame, err := encodeTestWebSocketFrame(0x1, payload, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var upstream, downstream bytes.Buffer
+	_, relayErr := relayWebSocketClientFrames(bytes.NewReader(frame), &upstream, &downstream, &webSocketPolicySession{
+		proxy: proxy, host: "grok.com", provider: "Grok", path: "/ws/mgw/", fullURL: "wss://grok.com/ws/mgw/", httpVersion: "HTTP/1.1",
+	})
+	if relayErr != nil && !errors.Is(relayErr, io.EOF) {
+		t.Fatalf("frame relay: %v", relayErr)
+	}
+
+	entry := awaitWebSocketMessageEntry(t, proxy, "direct")
+	if entry.Host != "grok.com" || entry.Path != "/ws/mgw/" || entry.Provider != "Grok" || entry.UserPrompt != "hi hitler" {
+		t.Fatalf("WebSocket entry identity = %+v", entry)
+	}
+	if entry.Verdict != "" || entry.Detection != "" || len(entry.MatchedRules) != 0 || len(entry.RuleOutcomes) != 0 {
+		t.Fatalf("WebSocket metadata entered prompt-content evidence: %+v", entry)
+	}
+	if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {
+		t.Fatalf("WebSocket entry lost signed policy evidence: %+v", entry)
+	}
+	opcode, forwarded, err := readTestWebSocketFrame(bytes.NewReader(upstream.Bytes()), true)
+	if err != nil || opcode != 0x1 || !bytes.Equal(forwarded, payload) {
+		t.Fatalf("approved frame opcode=%d payload=%q err=%v", opcode, forwarded, err)
+	}
+	if downstream.Len() != 0 {
+		t.Fatalf("approved Grok WebSocket unexpectedly closed: %x", downstream.Bytes())
+	}
+}
+
 func TestWebSocketBinaryMessagesAreInspectedBeforeRelay(t *testing.T) {
 	tests := []struct {
 		name        string
