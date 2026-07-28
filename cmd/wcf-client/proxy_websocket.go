@@ -447,10 +447,6 @@ func classifyWebSocketContentInspection(path string, payload []byte) webSocketCo
 	return webSocketContentSkip
 }
 
-func isWebSocketGenerationMessage(path string, payload []byte) bool {
-	return classifyWebSocketContentInspection(path, payload) == webSocketContentInspect
-}
-
 func safeWebSocketActivityURL(req *http.Request, fallbackScheme, host string) string {
 	if req == nil || req.URL == nil {
 		return fallbackScheme + "://" + host + "/"
