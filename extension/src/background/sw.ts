@@ -44,6 +44,7 @@ import {
   reconcileContentRegistration,
 } from './content-registration.js';
 import { clearPublishedPolicyStateBestEffort } from './published-policy-state.js';
+import { publishedPolicyStatus } from './published-policy-status.js';
 import { activateEnrollment } from './enrollment-activation.js';
 // Importing web-request registers the webRequest listener at module scope.
 import {
@@ -717,16 +718,14 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       };
       const identity = await getEnrollmentIdentity();
       const bundle = identity ? await getCachedBundle(identity) : null;
-      const pendingPublishedPolicy = !publishedStateSupersededByActivePolicy &&
-        typeof published_policy_version === 'string' &&
-        published_policy_version.length > 0 &&
-        published_policy_version !== (activeBundle?.policy_version ?? '');
-      const publishedPolicyVersion = pendingPublishedPolicy
-        ? published_policy_version
-        : activeBundle?.policy_version ?? 'none';
-      const missingOrigins = pendingPublishedPolicy
-        ? [...(published_missing_application_origins ?? [])]
-        : [...missingApplicationOrigins];
+      const published = publishedPolicyStatus(
+        activeBundle?.policy_version,
+        missingApplicationOrigins,
+        { published_policy_version, published_missing_application_origins },
+        publishedStateSupersededByActivePolicy,
+      );
+      const publishedPolicyVersion = published.policyVersion;
+      const missingOrigins = published.missingOrigins;
       const resp: GetStatusResponse = {
         enrolled,
         enforcement_ready: isRuntimePolicyReady(identity) &&
