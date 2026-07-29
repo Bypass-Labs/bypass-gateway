@@ -41,8 +41,13 @@ def validate(evidence: dict) -> None:
     environment = evidence.get("environment", {})
     require(environment.get("name") == "macos-production-qualification",
             "wrong protected environment")
-    require(bool(environment.get("protection_rules")),
-            "macOS environment has no protection rules")
+    protection_types = {
+        rule.get("type") for rule in environment.get("protection_rules", [])
+    }
+    require("required_reviewers" in protection_types,
+            "macOS environment does not require reviewers")
+    require(environment.get("can_admins_bypass") is False,
+            "macOS environment allows administrator bypass")
     policy = environment.get("deployment_branch_policy") or {}
     require(policy.get("protected_branches") is True,
             "macOS environment is not limited to protected branches")
@@ -56,10 +61,11 @@ def validate(evidence: dict) -> None:
     require(repositories == {"webcook-ai/walter"},
             "runner group repository access is not exactly webcook-ai/walter")
     workflows = set(evidence.get("runner_group_workflows", []))
+    main_commit = evidence.get("main_commit")
     require(workflows == {
-        "webcook-ai/walter/.github/workflows/release.yml@refs/heads/main",
-        "webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main",
-    }, "runner group selected workflows are not the reviewed main workflows")
+        f"webcook-ai/walter/.github/workflows/release.yml@{main_commit}",
+        f"webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@{main_commit}",
+    }, "runner group selected workflows are not pinned to exact protected main")
 
 
 def main() -> int:

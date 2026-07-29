@@ -42,10 +42,10 @@ a mutable repository variable. A missing or offline runner queues the job and
 cannot silently route work to `macos-latest`.
 
 Keep the organization runner group limited to `webcook-ai/walter` and exactly
-these selected workflows at `refs/heads/main`:
+these selected workflows pinned to the current protected `main` commit SHA:
 
-- `webcook-ai/walter/.github/workflows/release.yml@refs/heads/main`
-- `webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main`
+- `webcook-ai/walter/.github/workflows/release.yml@<40-hex-main-sha>`
+- `webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@<40-hex-main-sha>`
 
 Before registration, an organization owner must retain the runner-group API
 evidence showing `visibility=selected`, `restricted_to_workflows=true`, the
@@ -54,12 +54,15 @@ tokens returning HTTP 403 are not evidence that this boundary exists. Store a
 least-privilege organization-owner GitHub App or fine-grained token able to
 read runner-group policy as the protected environment secret
 `MACOS_RUNNER_AUTHORITY_TOKEN`; do not use a general personal token.
+Update both selected-workflow SHA pins after each protected `main` change and
+before creating the next release tag. The authorization job proves that the tag
+and both runner-group workflow pins resolve to that same protected commit.
 
 Protect `main` with required pull-request reviews, required status checks, and
 administrator enforcement. Create the active `macos-release-tags` tag ruleset
 covering `refs/tags/v*` and restricting creation, update, and deletion. Protect
-the `macos-production-qualification` environment with required reviewers and
-protected-branch/tag deployment policy. The hosted
+the `macos-production-qualification` environment with required reviewers,
+administrator bypass disabled, and protected-branch/tag deployment policy. The hosted
 `authorize-macos-runner` job verifies and retains all of this primary API
 evidence and requires the release tag to resolve to exact protected `main`
 before any tagged code can queue a privileged macOS job.
