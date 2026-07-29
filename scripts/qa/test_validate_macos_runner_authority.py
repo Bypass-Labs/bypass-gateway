@@ -13,6 +13,7 @@ SPEC.loader.exec_module(authority)
 def valid_evidence():
     return {
         "schema": 1,
+        "source_commit": "a" * 40,
         "tag_commit": "a" * 40,
         "main_commit": "a" * 40,
         "main_protection": {
@@ -63,6 +64,12 @@ class AuthorityTests(unittest.TestCase):
         evidence = valid_evidence()
         evidence["tag_commit"] = "b" * 40
         with self.assertRaisesRegex(authority.AuthorityError, "exact protected main"):
+            authority.validate(evidence)
+
+    def test_rejects_event_source_not_at_protected_main(self):
+        evidence = valid_evidence()
+        evidence["source_commit"] = "b" * 40
+        with self.assertRaisesRegex(authority.AuthorityError, "event source"):
             authority.validate(evidence)
 
     def test_rejects_missing_protected_authorities(self):

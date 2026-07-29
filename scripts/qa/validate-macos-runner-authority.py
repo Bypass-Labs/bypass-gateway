@@ -21,6 +21,8 @@ def require(value: bool, message: str) -> None:
 
 def validate(evidence: dict) -> None:
     require(evidence.get("schema") == 1, "unsupported authority evidence schema")
+    require(evidence.get("source_commit") == evidence.get("main_commit"),
+            "workflow event source is not the exact protected main commit")
     require(evidence.get("tag_commit") == evidence.get("main_commit"),
             "release tag is not the exact protected main commit")
 

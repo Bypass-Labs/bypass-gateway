@@ -23,7 +23,7 @@ jobs:
     steps:
       - name: Verify selected workflow execution ref
         env:
-          ACTUAL_WORKFLOW_REF: ${{ github.workflow_ref }}
+          ACTUAL_WORKFLOW_REF: ${{ job.workflow_ref }}
           EXPECTED_WORKFLOW_REF: webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main
         run: |
           set -euo pipefail
@@ -33,12 +33,14 @@ jobs:
           }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ job.workflow_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Retain and validate privileged-runner authority
         env:
           GH_TOKEN: ${{ secrets.MACOS_RUNNER_AUTHORITY_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           [[ -n "$GH_TOKEN" ]] || {
@@ -48,6 +50,11 @@ jobs:
           evidence="$RUNNER_TEMP/macos-runner-authority.json"
           tag_commit="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
           main_commit="$(gh api "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          trusted_workflow_commit="$(git rev-parse 'HEAD^{commit}')"
+          [[ "$trusted_workflow_commit" == "$main_commit" ]] || {
+            echo 'Protected-main authority checkout changed while authorization was starting.' >&2
+            exit 1
+          }
           gh api "/repos/${GITHUB_REPOSITORY}/branches/main/protection" > "$RUNNER_TEMP/main-protection.json"
           ruleset_id="$(gh api "/repos/${GITHUB_REPOSITORY}/rulesets" \
             --jq '.[] | select(.name == "macos-release-tags" and .target == "tag" and .enforcement == "active") | .id')"
@@ -69,6 +76,7 @@ jobs:
           gh api --paginate "/orgs/${GITHUB_REPOSITORY_OWNER}/actions/runner-groups/${group_id}/repositories?per_page=100" \
             --jq '.repositories' | jq -s 'add' > "$RUNNER_TEMP/runner-group-repositories.json"
           jq -n \
+            --arg source_commit "$SOURCE_COMMIT" \
             --arg tag_commit "$tag_commit" \
             --arg main_commit "$main_commit" \
             --slurpfile main "$RUNNER_TEMP/main-protection.json" \
@@ -76,7 +84,8 @@ jobs:
             --slurpfile environment "$RUNNER_TEMP/environment.json" \
             --slurpfile group "$RUNNER_TEMP/runner-group.json" \
             --slurpfile repositories "$RUNNER_TEMP/runner-group-repositories.json" \
-            '{schema: 1, tag_commit: $tag_commit, main_commit: $main_commit,
+            '{schema: 1, source_commit: $source_commit,
+              tag_commit: $tag_commit, main_commit: $main_commit,
               main_protection: $main[0], tag_ruleset: $tag[0],
               environment: $environment[0], runner_group: $group[0],
               runner_group_repositories: $repositories[0],
@@ -115,7 +124,7 @@ jobs:
     steps:
       - name: Verify selected workflow execution ref
         env:
-          ACTUAL_WORKFLOW_REF: ${{ github.workflow_ref }}
+          ACTUAL_WORKFLOW_REF: ${{ job.workflow_ref }}
           EXPECTED_WORKFLOW_REF: webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main
         run: |
           set -euo pipefail
@@ -125,6 +134,7 @@ jobs:
           }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
