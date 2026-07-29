@@ -13,6 +13,7 @@ if [ -z "${SUPER_ADMIN_EMAIL:-}" ] || [ -z "${SUPER_ADMIN_PASSWORD:-}" ]; then
   echo "ERROR: production super-admin smoke credentials are not configured" >&2
   exit 2
 fi
+export SUPER_ADMIN_EMAIL="${SUPER_ADMIN_EMAIL,,}"
 
 work_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/super-admin-production-smoke.XXXXXX")"
 case "$work_dir" in

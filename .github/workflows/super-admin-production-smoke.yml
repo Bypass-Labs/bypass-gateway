@@ -5,7 +5,6 @@ on:
     workflows: [Deploy demo]
     branches: [main]
     types: [completed]
-  workflow_dispatch:
 
 concurrency:
   group: super-admin-production-smoke
@@ -17,21 +16,49 @@ permissions:
 jobs:
   authenticated-read:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event != 'pull_request')
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       SUPER_ADMIN_BASE_URL: https://gateway.webcook.app
-      SUPER_ADMIN_EMAIL: ${{ secrets.PROD_SUPER_ADMIN_EMAIL }}
-      SUPER_ADMIN_PASSWORD: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD }}
     steps:
+      - name: Select deployed revision
+        id: target
+        env:
+          DEPLOYED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$DEPLOYED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "ERROR: invalid deployed revision: $DEPLOYED_SHA" >&2
+            exit 1
+          fi
+          echo "sha=$DEPLOYED_SHA" >> "$GITHUB_OUTPUT"
+
       - name: Check out the trusted smoke client
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ steps.target.outputs.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
+      - name: Verify deployed main authority
+        env:
+          DEPLOYED_SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse 'HEAD^{commit}')" != "$DEPLOYED_SHA" ]; then
+            echo "ERROR: smoke checkout differs from deployed revision" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$DEPLOYED_SHA" refs/remotes/origin/main; then
+            echo "ERROR: deployed revision is not on origin/main" >&2
+            exit 1
+          fi
+
       - name: Verify authenticated production access
+        env:
+          SUPER_ADMIN_EMAIL: ${{ secrets.PROD_SUPER_ADMIN_EMAIL }}
+          SUPER_ADMIN_PASSWORD: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD }}
         run: ./scripts/qa/super-admin-production-smoke.sh

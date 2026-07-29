@@ -28,12 +28,14 @@ class ConfigurationError(RuntimeError):
     pass
 
 
-def source_values() -> dict[str, str]:
+def source_values(required: bool = False) -> dict[str, str]:
     values = {name: os.environ.get(name, "") for name in SOURCE_NAMES.values()}
     present = [name for name in REQUIRED_SOURCES if values[name] != ""]
     if not present:
         if any(values[name] != "" for name in values):
             raise ConfigurationError("partial production super-admin configuration")
+        if required:
+            raise ConfigurationError("production super-admin email, password hash, and session secret are required")
         return {}
     if len(present) != len(REQUIRED_SOURCES):
         raise ConfigurationError("production super-admin email, password hash, and session secret must be set together")
@@ -47,8 +49,9 @@ def validate(values: dict[str, str]) -> dict[str, str]:
         if "\x00" in value or "\n" in value or "\r" in value:
             raise ConfigurationError(f"{name} contains a forbidden control character")
 
-    email = values["AIFW_DEPLOY_SUPER_ADMIN_EMAIL"].strip()
-    if email != values["AIFW_DEPLOY_SUPER_ADMIN_EMAIL"] or len(email) > 320:
+    source_email = values["AIFW_DEPLOY_SUPER_ADMIN_EMAIL"]
+    email = source_email.strip()
+    if email != source_email or len(email) > 320:
         raise ConfigurationError("production super-admin email has invalid surrounding whitespace or length")
     local, separator, domain = email.rpartition("@")
     if separator == "" or not local or "." not in domain or domain.startswith(".") or domain.endswith("."):
@@ -72,7 +75,7 @@ def validate(values: dict[str, str]) -> dict[str, str]:
         raise ConfigurationError("production super-admin recovery days must be canonical and between 1 and 90")
 
     return {
-        "AIFW_SUPER_ADMIN_EMAIL": email,
+        "AIFW_SUPER_ADMIN_EMAIL": email.lower(),
         "AIFW_SUPER_ADMIN_PASSWORD_BCRYPT": password_hash,
         "AIFW_SUPER_ADMIN_SESSION_SECRET": session_secret.lower(),
         "AIFW_SUPER_ADMIN_RECOVERY_DAYS": str(recovery_days),
@@ -146,15 +149,24 @@ def atomic_write(path: Path, contents: str, expected_uid: int) -> None:
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print(f"usage: {Path(sys.argv[0]).name} ENV_FILE", file=sys.stderr)
+    check_required = len(sys.argv) == 2 and sys.argv[1] == "--check-required"
+    require_merge = len(sys.argv) == 3 and sys.argv[1] == "--require"
+    optional_merge = len(sys.argv) == 2 and not sys.argv[1].startswith("--")
+    if not (check_required or require_merge or optional_merge):
+        print(
+            f"usage: {Path(sys.argv[0]).name} [--require] ENV_FILE | --check-required",
+            file=sys.stderr,
+        )
         return 2
     try:
-        values = validate(source_values())
+        values = validate(source_values(required=check_required or require_merge))
+        if check_required:
+            print("==> Production super-admin secrets are complete and valid")
+            return 0
         if not values:
             print("==> Production super-admin secrets are absent; preserving existing runtime configuration")
             return 0
-        path = Path(sys.argv[1])
+        path = Path(sys.argv[2] if require_merge else sys.argv[1])
         contents, owner = read_private_regular_file(path)
         atomic_write(path, merge(contents, values), owner)
         print("==> Production super-admin runtime configuration updated")
