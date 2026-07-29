@@ -58,14 +58,11 @@ read runner-group policy as the protected environment secret
 The tag-triggered workflow calls `macos-release-privileged.yml@main`; only jobs
 directly defined in that protected-main reusable workflow receive runner-group
 access. The exact selected-workflow allowlist is the platform identity
-boundary. Both privileged jobs require `job.workflow_ref` to identify the
-selected reusable workflow at `refs/heads/main`; they never treat the
-caller-associated `github.workflow_ref` as the defining workflow identity.
-The hosted authority job checks out the exact called workflow commit from
-`job.workflow_sha`, proves that commit is the exact live main API commit, and
-separately proves that the caller event commit and release tag both resolve to
-that commit before the self-hosted job can start. The self-hosted job then
-checks out that authorized caller commit explicitly.
+boundary. The hosted authority job runs validator code from a protected
+`refs/heads/main` checkout, proves that checkout is the exact live main API
+commit, and separately proves that the caller event commit and release tag
+both resolve to that commit before the self-hosted job can start. The
+self-hosted job then checks out that authorized caller commit explicitly.
 
 Protect `main` with required pull-request reviews, required status checks, and
 administrator enforcement. Create the active `macos-release-tags` tag ruleset

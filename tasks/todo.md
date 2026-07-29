@@ -671,6 +671,8 @@ Files:
 - [v] Preserve the inherited post-merge worktree and reproduce the two binding #142 review defects.
 - [v] Verify GitHub's reusable-workflow and selected-runner-workflow context contracts from primary documentation.
 - [v] Add failing contracts for the called-workflow identity and exact caller event SHA.
-- [v] Run the hosted authority validator from the trusted called-workflow SHA and bind the privileged checkout to the authorized caller SHA.
+- [v] Run the hosted authority validator from a protected-main checkout bound to the live API commit, and bind the privileged checkout to the authorized caller SHA.
 - [v] Run focused authority/workflow tests, YAML validation, release secret scan, and diff checks.
-- [ ] Review the complete moved macOS job for semantic parity, commit one correction, push, and update the sole follow-up PR against `main`.
+- [v] Review the complete moved macOS job for semantic parity and prepare the actionlint-compatible protected-main correction.
+- [ ] Commit and push the correction, retarget the sole follow-up PR to `develop`, and require terminal exact-head CI before merge.
+- [ ] Provision the isolated macOS VM, organization runner group, protected environment/rules, and runner only when the required organization-owner authority is available; keep both release flags false until the smoke gate passes.

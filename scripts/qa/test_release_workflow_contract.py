@@ -149,15 +149,9 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "macos-release-privileged.yml@main",
             self.macos_call_job,
         )
-        self.assertNotIn("github.workflow_ref", authority + self.macos_job)
-        self.assertIn("ACTUAL_WORKFLOW_REF: ${{ job.workflow_ref }}", authority)
-        self.assertIn("ACTUAL_WORKFLOW_REF: ${{ job.workflow_ref }}", self.macos_job)
-        self.assertIn(
-            "webcook-ai/walter/.github/workflows/"
-            "macos-release-privileged.yml@refs/heads/main",
-            authority + self.macos_job,
-        )
-        self.assertIn("ref: ${{ job.workflow_sha }}", authority)
+        self.assertNotIn("workflow_ref", authority + self.macos_job)
+        self.assertNotIn("workflow_sha", authority + self.macos_job)
+        self.assertIn("ref: refs/heads/main", authority)
         self.assertIn(
             'trusted_workflow_commit="$(git rev-parse \'HEAD^{commit}\')"',
             authority,
@@ -176,11 +170,11 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
 
     def test_macos_runner_runbook_describes_the_enforced_trust_boundary(self) -> None:
         normalized = " ".join(self.macos_runner_doc.split())
-        self.assertIn("`job.workflow_ref`", normalized)
-        self.assertIn("`job.workflow_sha`", normalized)
-        self.assertIn("caller-associated `github.workflow_ref`", normalized)
+        self.assertNotIn("github.workflow_ref", normalized)
+        self.assertNotIn("job.workflow_ref", normalized)
+        self.assertNotIn("job.workflow_sha", normalized)
         self.assertIn("selected-workflow allowlist", normalized)
-        self.assertIn("called workflow commit", normalized)
+        self.assertIn("protected `refs/heads/main` checkout", normalized)
         self.assertIn("exact live main API commit", normalized)
         self.assertIn("caller event commit", normalized)
 
