@@ -60,7 +60,11 @@ func newCurrentUsageTestFixtureForHost(
 			testPolicyMutation(snapshot.Revision, "client-usage-application-mode-0001", "policy.application_mode"),
 			func(document *tenantPolicyDocument) error {
 				document.ApplicationMode = applicationMode
-				document.ApplicationIntents["claude"] = applicationIntent
+				if applicationIntent == applicationpolicy.IntentInherit {
+					delete(document.ApplicationIntents, "claude")
+				} else {
+					document.ApplicationIntents["claude"] = applicationIntent
+				}
 				return nil
 			},
 		)
@@ -259,21 +263,56 @@ func TestClientUsageSchema2RejectsMissingForgedAndMismatchedApplicationEvidence(
 	}
 }
 
-func TestClientUsageSchema2RejectsUnexpectedApplicationEvidenceForAllowedDecision(t *testing.T) {
+func TestClientUsageSchema2AcceptsVerifiedAllowedInheritApplicationObservation(t *testing.T) {
 	fixture := newCurrentUsageTestFixture(
-		t, applicationpolicy.ModeAllowlist, applicationpolicy.IntentAllow,
+		t, applicationpolicy.ModeDenylist, applicationpolicy.IntentInherit,
 	)
 	if fixture.applicationDecision.Disposition != applicationpolicy.DispositionAllow {
 		t.Fatalf("fixture application decision = %+v", fixture.applicationDecision)
 	}
-	fixture.payload["matched_rules"] = []string{applicationPolicyMatchedRuleID}
+	if fixture.applicationDecision.Intent != applicationpolicy.IntentInherit ||
+		fixture.applicationDecision.ReasonCode != "application_not_denylisted" {
+		t.Fatalf("fixture application decision = %+v", fixture.applicationDecision)
+	}
+	fixture.payload["verdict"] = "allow"
+	fixture.payload["matched_rules"] = []string{}
 	fixture.payload["application_policy_version"] = fixture.applicationPolicyVersion
 	fixture.payload["application_id"] = fixture.applicationDecision.ServiceID
 	fixture.payload["application_intent"] = fixture.applicationDecision.Intent
-	fixture.payload["application_disposition"] = applicationpolicy.DispositionMonitor
-	fixture.payload["application_reason"] = "application_monitor_only"
+	fixture.payload["application_disposition"] = fixture.applicationDecision.Disposition
+	fixture.payload["application_reason"] = fixture.applicationDecision.ReasonCode
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || events[0].Verdict != "allow" ||
+		events[0].ApplicationPolicyVersion != fixture.applicationPolicyVersion ||
+		events[0].ApplicationID != fixture.applicationDecision.ServiceID ||
+		events[0].ApplicationIntent != applicationpolicy.IntentInherit ||
+		events[0].ApplicationDisposition != applicationpolicy.DispositionAllow ||
+		events[0].ApplicationReason != "application_not_denylisted" ||
+		len(events[0].MatchedRules) != 0 || len(events[0].RuleOutcomes) != 0 ||
+		events[0].EvidenceTrust != verifiedPolicyEvidenceTrust {
+		t.Fatalf("verified allowed-inherit Activity event = %+v", events)
+	}
+}
+
+func TestClientUsageSchema2RejectsMismatchedAllowedApplicationObservation(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(
+		t, applicationpolicy.ModeDenylist, applicationpolicy.IntentInherit,
+	)
+	fixture.payload["verdict"] = "allow"
+	fixture.payload["matched_rules"] = []string{}
+	fixture.payload["application_policy_version"] = fixture.applicationPolicyVersion
+	fixture.payload["application_id"] = fixture.applicationDecision.ServiceID
+	fixture.payload["application_intent"] = fixture.applicationDecision.Intent
+	fixture.payload["application_disposition"] = fixture.applicationDecision.Disposition
+	fixture.payload["application_reason"] = "application_allowlisted"
 	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want 409 body=%s", res.Code, res.Body.String())
+	}
+	if events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10); len(events) != 0 {
+		t.Fatalf("mismatched allowed application evidence reached Activity: %+v", events)
 	}
 }
 
