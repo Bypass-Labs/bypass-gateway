@@ -6,12 +6,38 @@ import (
 	"testing"
 )
 
+func releaseWorkflowContractText(t *testing.T, releaseWorkflow []byte) string {
+	t.Helper()
+	privilegedWorkflow, err := os.ReadFile("../../.github/workflows/macos-release-privileged.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The tag workflow is the caller; protected-main macOS compute is defined
+	// in the selected reusable workflow. Present that selected job at the
+	// caller's position while retaining the caller contract in the same
+	// bounded section, so order- and count-sensitive checks inspect both
+	// layers without accidentally including unrelated jobs.
+	releaseText := string(releaseWorkflow)
+	privilegedText := string(privilegedWorkflow)
+	callerStart := strings.Index(releaseText, "\n  build-macos:\n")
+	callerEnd := strings.Index(releaseText, "\n  build-linux:\n")
+	privilegedStart := strings.Index(privilegedText, "\n  build-macos:\n")
+	if callerStart < 0 || callerEnd <= callerStart || privilegedStart < 0 {
+		t.Fatal("release workflow is missing the reusable macOS build boundary")
+	}
+	return releaseText[:callerStart] +
+		privilegedText[privilegedStart:] +
+		"\n  # Reusable workflow caller contract follows.\n" +
+		releaseText[callerStart:callerEnd] +
+		releaseText[callerEnd:]
+}
+
 func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 
 	for _, required := range []string{
 		"Tagged candidates are immutable pre-merge artifacts",
@@ -26,6 +52,11 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 		"verify_immutable_object_set",
 		"does not exactly match the release asset set",
 		"R2 object checksum mismatch",
+		"verify_remote_object_metadata",
+		`aws_checked s3api head-object`,
+		"verify-r2-object-metadata.py",
+		"--expected-content-type",
+		"--expected-length",
 		"verify_release_assets",
 		"validate_owned_draft",
 		"refresh_owned_draft_metadata",
@@ -52,8 +83,9 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 		`--target "$CANDIDATE_SHA"`,
 		`release_notes="$ownership_marker"`,
 		`--notes "$release_notes"`,
-		"macOS is an alpha artifact",
-		"not Apple-notarized",
+		"publication-qualification.json",
+		`"candidate_run_id": candidate_run_id`,
+		`"candidate_run_attempt": candidate_run_attempt`,
 		`gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false`,
 		"Publish verified latest release to Cloudflare R2",
 		"version.json is the latest-prefix commit marker",
@@ -87,6 +119,15 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 			t.Errorf("release workflow is missing immutable publication guard %q", required)
 		}
 	}
+	if count := strings.Count(workflow, "verify_remote_object_metadata()"); count != 2 {
+		t.Fatalf("immutable and latest publication must each define remote metadata verification; found %d definitions", count)
+	}
+	if count := strings.Count(workflow, `verify_remote_object_metadata "$file" "$key"`); count != 2 {
+		t.Fatalf("new immutable/latest objects must be metadata-verified; found %d direct verifications", count)
+	}
+	if count := strings.Count(workflow, `verify_remote_object_metadata "$verify_file" "$verify_key"`); count != 1 {
+		t.Fatalf("idempotent latest publication must verify remote metadata; found %d verifications", count)
+	}
 	if count := strings.Count(workflow, "refresh_owned_draft_metadata"); count < 4 {
 		t.Fatalf("release workflow must refresh and validate draft metadata after creation and immediately before each publication; found %d references", count)
 	}
@@ -96,6 +137,9 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 		"gh release delete-asset",
 		`release.get("targetCommitish") == expected_commit`,
 		"object_exists()",
+		"[!WARNING]",
+		"macOS is an alpha artifact",
+		"not Apple-notarized",
 	} {
 		if strings.Contains(workflow, forbidden) {
 			t.Fatalf("release workflow contains destructive GitHub release operation %q", forbidden)
@@ -143,7 +187,7 @@ func TestTaggedMacOSCandidateCanBeQualifiedBeforeExactMainPromotion(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 
 	testJob := strings.Index(workflow, "\n  test:\n")
 	buildWindows := strings.Index(workflow, "\n  build-windows:\n")
@@ -176,7 +220,7 @@ func TestPublicReleaseRevalidatesImmediatelyAroundMutableTransitions(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 	publicize := strings.Index(workflow, "- name: Revalidate authorities and publish verified GitHub release")
 	latest := strings.Index(workflow, "- name: Publish verified latest release to Cloudflare R2")
 	if publicize < 0 || latest < 0 || publicize >= latest {
@@ -322,7 +366,7 @@ func TestTaggedCandidatesRequireAzureSigningConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 	gateStart := strings.Index(workflow, "- name: Require Azure release credentials for tags")
 	signStart := strings.Index(workflow, "- name: Sign executable with Azure Trusted Signing")
 	if gateStart < 0 || signStart < 0 || gateStart >= signStart {
@@ -350,7 +394,7 @@ func TestTaggedMacOSProvenanceIsBoundBeforeEvidenceRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 	bind := strings.Index(workflow, "- name: Bind tagged candidate provenance before retention")
 	retainEvidence := strings.Index(workflow, "- name: Retain native macOS qualification evidence")
 	retainCandidate := strings.Index(workflow, "- name: Retain tagged immutable macOS candidate")
@@ -365,24 +409,67 @@ func TestTaggedMacOSProvenanceIsBoundBeforeEvidenceRetention(t *testing.T) {
 	}
 }
 
+func TestAdhocMacOSPublicationSummaryRetainsOptionalFailureTruthfully(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := releaseWorkflowContractText(t, workflowBytes)
+	summary := strings.Index(workflow, "- name: Record tagged ad-hoc publication qualification summary")
+	retainEvidence := strings.Index(workflow, "- name: Retain native macOS qualification evidence")
+	retainCandidate := strings.Index(workflow, "- name: Retain tagged immutable macOS candidate")
+	flatten := strings.Index(workflow, "artifacts/macos-native-qualification-evidence/publication-qualification.json")
+	revalidate := strings.Index(workflow, "- name: Revalidate exact ad-hoc macOS alpha artifact and evidence")
+	manifest := strings.Index(workflow, "- name: Write version manifest")
+	if summary < 0 || retainEvidence < 0 || retainCandidate < 0 || flatten < 0 || revalidate < 0 || manifest < 0 ||
+		summary >= retainEvidence || retainEvidence >= retainCandidate || flatten >= revalidate || revalidate >= manifest {
+		t.Fatal("ad-hoc macOS publication summary is not retained, copied, revalidated, and published in the required order")
+	}
+	for _, required := range []string{
+		"publication-qualification.json",
+		"native_alpha_smoke_failed",
+		"native_alpha_smoke_passed",
+		`cmp "$publication_summary" "$qualification"`,
+		"Published alpha package claims native qualification without retained evidence.",
+		"failed publication summary must not claim a native attestation",
+		`"native_validation": native_validation_state`,
+		`"candidate_run_id": candidate_run_id`,
+		`"candidate_run_attempt": candidate_run_attempt`,
+		`if: ${{ always() && startsWith(github.ref, 'refs/tags/v') }}`,
+	} {
+		if !strings.Contains(workflow, required) {
+			t.Errorf("ad-hoc macOS publication summary is missing %q", required)
+		}
+	}
+}
+
 func TestMacOSNativeQualificationBindsPublishedChromeExtension(t *testing.T) {
 	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 	for _, required := range []string{
-		"needs: [test, build-extension]",
 		"Download exact extension candidate for native browser qualification",
 		`--extension-zip "$extension_zip"`,
 		`--expected-extension-version "$extension_version"`,
 		`qualification_data.get("extension_zip_sha256") != extension_sha256`,
+		`native_data.get("extension_zip_sha256") != extension_sha256`,
 		`artifacts[extension.name]["native_validation"] = "passed"`,
 		`"sha256": extension_sha256`,
 		"published extension bytes differ from the native qualification",
+		"extension artifact is not bound to passed macOS alpha qualification",
 	} {
 		if !strings.Contains(workflow, required) {
 			t.Errorf("macOS extension qualification is missing %q", required)
+		}
+	}
+	for _, dependencyLayer := range []string{
+		"needs: [test, build-extension]",
+		"needs: [authorize-macos-runner]",
+	} {
+		if !strings.Contains(workflow, dependencyLayer) {
+			t.Errorf("macOS extension qualification is missing dependency layer %q", dependencyLayer)
 		}
 	}
 	if !strings.Contains(workflow, `"wcf-sensor-chrome.zip": {`) ||
@@ -396,7 +483,7 @@ func TestMacOSReleaseRevalidatesImportedEvidenceWithSourceAnchoredPins(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 	for _, required := range []string{
 		"MACOS_PRODUCTION_EVIDENCE_MANIFEST_B64",
 		"MACOS_PRODUCTION_EVIDENCE_CASES_GZIP_B64",
@@ -465,7 +552,7 @@ func TestReleaseAuthoritiesAreMonotonicDeterministicAndCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 	for _, required := range []string{
 		"Validate candidate against all release authorities",
 		"Revalidate candidate release authorities before protected QA",
@@ -504,7 +591,7 @@ func TestFirstPackagedMacOSReleaseUsesExactReviewedBootstrap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 	for _, required := range []string{
 		"Reverify one-time v1.0.223 raw-binary upgrade bootstrap",
 		"steps.candidate.outputs.candidate_version == '1.0.224'",
@@ -533,7 +620,7 @@ func TestMacOSPackageVersionDoesNotUseCommitCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 	start := strings.Index(workflow, "  build-macos:")
 	end := strings.Index(workflow, "  build-linux:")
 	if start < 0 || end <= start {
@@ -550,12 +637,70 @@ func TestMacOSPackageVersionDoesNotUseCommitCount(t *testing.T) {
 	}
 }
 
+func TestMacOSReleaseComputeIsPinnedToIsolatedSelfHostedRunner(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := releaseWorkflowContractText(t, workflowBytes)
+	buildStart := strings.Index(workflow, "  build-macos:")
+	buildEnd := strings.Index(workflow, "  build-linux:")
+	qualificationStart := strings.Index(workflow, "  qualify-macos-release:")
+	qualificationEnd := strings.Index(workflow, "  release:")
+	if buildStart < 0 || buildEnd <= buildStart || qualificationStart < 0 || qualificationEnd <= qualificationStart {
+		t.Fatal("release workflow is missing bounded macOS release jobs")
+	}
+	for name, job := range map[string]string{
+		"build-macos":           workflow[buildStart:buildEnd],
+		"qualify-macos-release": workflow[qualificationStart:qualificationEnd],
+	} {
+		for _, required := range []string{
+			"runs-on:\n      group: webcook-macos-release",
+			"labels: [self-hosted, macOS, ARM64, webcook-macos-release]",
+			"group: macos-release-host",
+			"cancel-in-progress: false",
+		} {
+			if !strings.Contains(job, required) {
+				t.Errorf("%s is missing self-hosted runner guard %q", name, required)
+			}
+		}
+		if strings.Contains(job, "macos-latest") {
+			t.Errorf("%s must never fall back to billable macos-latest", name)
+		}
+	}
+}
+
+func TestMacOSRunnerSmokeIsMainOnlyNonSecretAndFailClosed(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/macos-runner-smoke.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	for _, required := range []string{
+		"github.ref == 'refs/heads/main'",
+		"runs-on:\n      group: webcook-macos-release",
+		"labels: [self-hosted, macOS, ARM64, webcook-macos-release]",
+		"group: macos-release-host",
+		"./scripts/qa/macos-runner-preflight.sh all",
+		"permissions:\n  contents: read",
+	} {
+		if !strings.Contains(workflow, required) {
+			t.Errorf("macOS runner smoke is missing guard %q", required)
+		}
+	}
+	for _, forbidden := range []string{"pull_request:", "macos-latest", "secrets."} {
+		if strings.Contains(workflow, forbidden) {
+			t.Errorf("macOS runner smoke contains forbidden contract %q", forbidden)
+		}
+	}
+}
+
 func TestMacOSPackageLifecycleContractsRunInCI(t *testing.T) {
 	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 	start := strings.Index(workflow, "  build-macos:")
 	end := strings.Index(workflow, "  build-linux:")
 	if start < 0 || end <= start {
@@ -585,7 +730,7 @@ func TestMacOSReleaseJobKeepsCheckoutFreeOfPythonBytecode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 	start := strings.Index(workflow, "  build-macos:")
 	end := strings.Index(workflow, "  build-linux:")
 	if start < 0 || end <= start {
@@ -602,37 +747,35 @@ func TestMacOSReleaseJobKeepsCheckoutFreeOfPythonBytecode(t *testing.T) {
 	}
 }
 
-func TestMacOSRunnerInstallsNativeTestDependenciesBeforeClientTests(t *testing.T) {
+func TestMacOSRunnerVerifiesPreinstalledDependenciesBeforeClientTests(t *testing.T) {
 	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 	start := strings.Index(workflow, "  build-macos:")
 	end := strings.Index(workflow, "  build-linux:")
 	if start < 0 || end <= start {
 		t.Fatal("release workflow is missing bounded build-macos job")
 	}
 	macOSJob := workflow[start:end]
-	dependencyStep := strings.Index(macOSJob, "      - name: Install native macOS test dependencies")
+	preflightStep := strings.Index(macOSJob, "      - name: Verify isolated macOS release runner")
 	clientTests := strings.Index(macOSJob, "      - name: Native macOS client tests")
-	if dependencyStep < 0 {
-		t.Fatal("build-macos is missing native test dependency provisioning")
+	if preflightStep < 0 {
+		t.Fatal("build-macos is missing its native runner preflight")
 	}
 	if clientTests < 0 {
 		t.Fatal("build-macos is missing native macOS client tests")
 	}
-	if dependencyStep >= clientTests {
-		t.Fatal("build-macos must provision native test dependencies before client tests")
+	if preflightStep >= clientTests {
+		t.Fatal("build-macos must verify native test dependencies before client tests")
 	}
-	provisioning := macOSJob[dependencyStep:clientTests]
-	for _, required := range []string{
-		"brew install ripgrep",
-		"command -v rg",
-	} {
-		if count := strings.Count(provisioning, required); count != 1 {
-			t.Errorf("macOS dependency provisioning %q occurs %d times, want 1", required, count)
-		}
+	preflight := macOSJob[preflightStep:clientTests]
+	if count := strings.Count(preflight, "./scripts/qa/macos-runner-preflight.sh build"); count != 1 {
+		t.Errorf("macOS runner preflight occurs %d times, want 1", count)
+	}
+	if strings.Contains(macOSJob, "brew install") {
+		t.Fatal("persistent macOS release jobs must not mutate Homebrew dependencies")
 	}
 }
 
@@ -641,7 +784,7 @@ func TestMacOSQualificationValidatorContractsUseHostAppropriateRunners(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(workflowBytes)
+	workflow := releaseWorkflowContractText(t, workflowBytes)
 	start := strings.Index(workflow, "      - name: Portable macOS qualification evidence validator tests")
 	if start < 0 {
 		t.Fatal("release workflow is missing the portable macOS validator test step")

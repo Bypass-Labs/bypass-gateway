@@ -3,6 +3,8 @@ import { createServer, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 
 const webdemoDir = join(process.cwd(), 'cmd/aifw-demo/webdemo');
+const onboardingPath = join(webdemoDir, 'onboarding.html');
+const apiPath = join(webdemoDir, 'api.js');
 
 async function serveLogin(page: Page) {
   await page.route(/\/(?:login|app|join|onboarding)(?:\?.*)?$/, route => {
@@ -26,6 +28,19 @@ async function serveLogin(page: Page) {
       path: join(webdemoDir, name),
     }));
   }
+}
+
+async function serveRealOnboarding(page: Page) {
+  await page.route(/\/onboarding(?:\?.*)?$/, route => route.fulfill({
+    status: 200,
+    contentType: 'text/html',
+    path: onboardingPath,
+  }));
+  await page.route('**/static/api.js*', route => route.fulfill({
+    status: 200,
+    contentType: 'text/javascript',
+    path: apiPath,
+  }));
 }
 
 async function mockFirebase(page: Page, authConfig: Record<string, unknown> = {
@@ -790,6 +805,7 @@ test.describe('native (non-Firebase) signup', () => {
       await page.goto(stalled.origin + '/login?signup=1');
       await page.locator('#loginEmail').fill('new@acme.io');
       await page.locator('#loginPassword').fill('hunter2hunter');
+      await page.locator('#loginOrganization').fill('Timeout Labs');
       await page.locator('#btnSubmit').click();
       await stalled.requested;
 
@@ -953,6 +969,7 @@ test.describe('native (non-Firebase) signup', () => {
     await expect(password).toHaveAttribute('minlength', '8');
     await expect(password).toHaveAttribute('maxlength', '72');
     await page.fill('#loginEmail', 'new@acme.io');
+    await page.fill('#loginOrganization', 'Password Labs');
     await password.fill('1234567');
     await page.locator('#btnSubmit').click();
     expect(registerRequests).toBe(0);
@@ -998,7 +1015,7 @@ test.describe('native (non-Firebase) signup', () => {
     await expect(page.locator('#loginToggleLink')).toBeEnabled();
   });
 
-  test('signup is available without Firebase and creates a native account', async ({ page }) => {
+  test('signup is available without Firebase and resumes onboarding with a saved draft', async ({ page }) => {
     // Firebase off, native accounts on.
     await page.route('**/api/auth/config', route => route.fulfill({
       status: 200,
@@ -1011,7 +1028,14 @@ test.describe('native (non-Firebase) signup', () => {
       return route.fulfill({
         status: 201,
         contentType: 'application/json',
-        body: JSON.stringify({ ok: true, token: 'native-token', email: 'new@acme.io', tenant_id: '', needs_onboarding: true }),
+        body: JSON.stringify({
+          ok: true,
+          token: 'native-token',
+          email: 'new@acme.io',
+          auth_source: 'native',
+          tenant_id: '',
+          needs_onboarding: true,
+        }),
       });
     });
 
@@ -1028,15 +1052,75 @@ test.describe('native (non-Firebase) signup', () => {
 
     await page.fill('#loginEmail', 'new@acme.io');
     await page.fill('#loginPassword', 'hunter2hunter');
+    await page.fill('#loginOrganization', 'New Acme');
     await page.click('#btnSubmit');
 
-    // New account with no org -> routed to onboarding to create one, session stored.
     await expect(page).toHaveURL(/\/onboarding$/);
-    expect(registered).toEqual({ email: 'new@acme.io', password: 'hunter2hunter' });
+    expect(registered).toEqual({
+      email: 'new@acme.io',
+      password: 'hunter2hunter',
+      organization_name: 'New Acme',
+    });
     expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBe('native-token');
-    expect(await page.evaluate(() => localStorage.getItem('wcf-auth-source'))).toBe('builtin');
+    expect(await page.evaluate(() => localStorage.getItem('wcf-auth-source'))).toBe('native');
     expect(await page.evaluate(() => localStorage.getItem('wcf-tenant'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('wcf-app-id:new-acme'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('wcf-onboarding-config-draft:new%40acme.io'))).toContain('"orgName":"New Acme"');
   });
+
+  for (const scenario of [
+    { name: 'desktop', viewport: { width: 1280, height: 900 } },
+    { name: 'mobile', viewport: { width: 390, height: 844 } },
+  ] as const) {
+    test(`native signup lands on localized Russian onboarding on ${scenario.name}`, async ({ page }) => {
+      await serveRealOnboarding(page);
+      await page.setViewportSize(scenario.viewport);
+      await page.route('**/api/auth/config', route => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ nativeSignup: true }),
+      }));
+      await page.route('**/api/auth/register', route => route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          token: 'native-ru-token',
+          email: 'new@acme.io',
+          auth_source: 'native',
+          tenant_id: '',
+          needs_onboarding: true,
+        }),
+      }));
+      await page.route('**/api/org/lookup*', route => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ found: false }),
+      }));
+      await page.route('**/api/admin/catalog*', route => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '[]',
+      }));
+      await page.route('**/api/admin/roles*', route => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '[]',
+      }));
+
+      await page.goto('/login?signup=1&lang=ru');
+      await page.fill('#loginEmail', 'new@acme.io');
+      await page.fill('#loginPassword', 'hunter2hunter');
+      await page.fill('#loginOrganization', 'Новая Компания');
+      await page.click('#btnSubmit');
+
+      await expect(page).toHaveURL(/\/onboarding\?lang=ru$/);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+      await expect(page.locator('.ob-title')).toHaveText('Добро пожаловать в WebCook Gateway');
+      await expect(page.locator('#orgName')).toHaveValue('Новая Компания');
+      await expect(page.locator('#orgEmail')).toHaveValue('new@acme.io');
+    });
+  }
 
   test('duplicate native signup surfaces a clear message and stays on login', async ({ page }) => {
     await page.route('**/api/auth/config', route => route.fulfill({
@@ -1053,6 +1137,7 @@ test.describe('native (non-Firebase) signup', () => {
     await page.goto('/login?signup=1');
     await page.fill('#loginEmail', 'taken@acme.io');
     await page.fill('#loginPassword', 'hunter2hunter');
+    await page.fill('#loginOrganization', 'Taken Co');
     await page.click('#btnSubmit');
 
     await expect(page.locator('#loginError')).toContainText('already exists');
@@ -1061,6 +1146,20 @@ test.describe('native (non-Firebase) signup', () => {
 });
 
 test.describe('invitation authentication handoff', () => {
+  test.beforeEach(async ({ page }) => {
+    await serveLogin(page);
+    await page.route(/\/join(?:\?.*)?$/, route => route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      path: join(webdemoDir, 'join.html'),
+    }));
+    await page.route('**/static/join-flow.js*', route => route.fulfill({
+      status: 200,
+      contentType: 'text/javascript',
+      path: join(webdemoDir, 'join-flow.js'),
+    }));
+  });
+
   test('never puts an invitation in an HTTP URL or browser storage and resumes it after stale-session login', async ({ page, context }) => {
     const invitation = 'wci_' + 'Q'.repeat(43);
     const requestedURLs: string[] = [];

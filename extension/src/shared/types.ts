@@ -275,6 +275,7 @@ export interface GetStatusResponse {
   last_sync: string | null;
   version: string;
   policy_version: string;
+  published_policy_version: string;
   missing_application_origins: string[];
 }
 

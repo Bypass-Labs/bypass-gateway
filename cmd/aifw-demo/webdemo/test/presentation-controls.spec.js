@@ -13,6 +13,12 @@ const rail = readFileSync(new URL('../rail.js', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
 const docs = readFileSync(new URL('../docs.html', import.meta.url), 'utf8');
 const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+
+test('application publication never invents a signed policy version', () => {
+  expect(app).toContain("'d.sync.version_unknown'");
+  expect(app).toContain("typeof next?.version === 'string' ? next.version.trim() : ''");
+  expect(app).not.toContain('next?.version || `policy-v${P.revision+1}`');
+});
 const landingI18nKeys = [...landing.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
 
 describe('presentation control contracts', () => {
@@ -167,7 +173,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain('preview_hash:preview.preview_hash,confirmed:true');
     expect(app).toContain('Retry identical publication');
     expect(app).toContain("event.action === 'policy.ai_instruction_retention'");
-    expect(app).toContain('<div class="drawer-k">AI instruction retention</div>');
+    expect(app).toContain("<div class=\"drawer-k\">${t('d.ph.ai_instruction_retention')}</div>");
   });
 
   test('managed rules expose configured and effective behavior without raw detector patterns', () => {
@@ -241,9 +247,9 @@ describe('presentation control contracts', () => {
     expect(app).toContain('ev.rule_outcomes?.length');
     expect(app).toContain('activityRuleOutcomesMarkup(ev)');
     expect(app).toContain("esc(outcome.rule_id || '—')");
-    expect(app).toContain('policyStateMarkup(outcome.configured_action)');
-    expect(app).toContain('policyStateMarkup(outcome.effective_action)');
-    expect(app).toContain('policyStateMarkup(outcome.outcome)');
+    expect(app).toContain('localizedStateMarkup(outcome.configured_action)');
+    expect(app).toContain('localizedStateMarkup(outcome.effective_action)');
+    expect(app).toContain('localizedStateMarkup(outcome.outcome)');
     expect(app).toContain('outcome.override_applied');
     expect(app).toContain("raw === 'client_reported_policy_verified'");
     expect(app).toContain("value:'server_evaluated'");
@@ -251,6 +257,38 @@ describe('presentation control contracts', () => {
     expect(app).toContain('activityEvidenceTrust(ev).value');
     expect(app).toContain("!ev.rule_outcomes?.length && ev.matched_rules?.length");
     expect(app).toContain("v==='observe'||v==='observed'||v==='would_block'||v==='wouldblock'");
+  });
+
+  test('activity preserves source/provenance details and routes event-based rule authoring through the existing editor', () => {
+    expect(app).toContain("'d.fa.source.extension':'Web Browser'");
+    expect(app).toContain("'d.fa.source.extension':'Веб-браузер'");
+    expect(app).toContain("catalog_version:e.catalog_version||''");
+    expect(app).toContain("bundle_version:e.bundle_version||''");
+    expect(app).toContain("current_policy_version:currentPolicyHead?.version||''");
+    expect(app).toContain('activityPolicyComparisonMarkup(e)');
+    expect(app).toContain("t('d.fa.app_policy_evidence')");
+    expect(app).toContain('localizedStateLabel(intent)');
+    expect(app).toContain('localizedStateLabel(disposition)');
+    expect(app).toContain('policyEventPrefillFromEvent(e)');
+    expect(app).toContain('window.openEventRuleEditor = id =>');
+    expect(app).toContain("'d.fa.createrule.disabled':'Only policy managers can create a rule from this event.'");
+    expect(app).not.toContain('<span class="pm" data-activity-source="${esc(e.source)}"><span class="dot" style="background:${wcProvColor(e.provider)}"></span>');
+  });
+
+  test('policy history and activity evidence route policy-version labels through EN/RU i18n', () => {
+    expect(app).toContain('function localizedStateLabel(state)');
+    expect(app).toContain("openPolicyHistory('applications',this)");
+    expect(app).toContain("t('d.rk.vhist')");
+    expect(app).toContain("'d.rk.vhist':'Version history'");
+    expect(app).toContain("'d.rk.vhist':'История версий'");
+    expect(app).toContain("'d.ph.app_history':'Application policy history'");
+    expect(app).toContain("'d.ph.app_history':'История политики приложений'");
+    expect(app).toContain("'d.ph.version_history':'Policy version history'");
+    expect(app).toContain("'d.ph.version_history':'История версий политики'");
+    expect(app).toContain("'d.fa.app_policy_evidence':'Application policy evidence'");
+    expect(app).toContain("'d.fa.app_policy_evidence':'Сведения о политике приложений'");
+    expect(app).toContain("title.textContent = t(scope === 'applications' ? 'd.ph.app_history' : scope === 'rules' ? 'd.ph.rule_history' : 'd.ph.version_history');");
+    expect(app).toContain("title.textContent = t('d.ph.revision_title',{revision});");
   });
 
   test('interaction evidence cannot start or manufacture model training', () => {
@@ -494,8 +532,8 @@ describe('presentation control contracts', () => {
     expect(login).toContain("firebaseConfigured ? (firebaseInitError || 'Sign-in is temporarily unavailable') : 'Invalid email or password'");
     expect(login).toContain("if (!raw.startsWith('/') || raw.startsWith('//')) return ''");
     expect(login).toContain("location.replace(tenantDashboardTarget(tenantID));");
-	expect(login).toContain("'/api/onboarding/status'");
-	expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/onboarding')");
+    expect(login).toContain("'/api/onboarding/status'");
+    expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : pendingWorkspaceTarget())");
     expect(login).toContain("return '/app?tenant=' + encodeURIComponent(tenantID)");
   });
 
