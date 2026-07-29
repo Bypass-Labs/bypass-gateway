@@ -1838,14 +1838,14 @@ func normalizeUsageApplicationEvidence(
 		}
 	}
 	hasFields := usageApplicationFieldsPresent(applicationPolicyVersion, applicationID, intent, disposition, reason)
-	if !hasMarker {
-		if hasFields {
-			return nil, errors.New("application evidence requires an application-policy matched rule")
+	if !hasFields {
+		if hasMarker {
+			return nil, errors.New("application-policy matched rule requires complete application evidence")
 		}
 		return nil, nil
 	}
-	if !hasFields || applicationPolicyVersion == nil || applicationID == nil || intent == nil || disposition == nil || reason == nil {
-		return nil, errors.New("application-policy matched rule requires complete application evidence")
+	if applicationPolicyVersion == nil || applicationID == nil || intent == nil || disposition == nil || reason == nil {
+		return nil, errors.New("application observation requires complete application evidence")
 	}
 	if policyVersion == "" {
 		return nil, errors.New("application evidence requires policy_version")
@@ -1860,16 +1860,25 @@ func normalizeUsageApplicationEvidence(
 	if evidence.PolicyVersion == "" || len(evidence.PolicyVersion) > 128 || containsControlRune(evidence.PolicyVersion) ||
 		(evidence.ApplicationID != "" && !validPolicyIdentifier(evidence.ApplicationID, 128)) ||
 		!applicationpolicy.ValidIntent(evidence.Intent) ||
-		(evidence.Disposition != applicationpolicy.DispositionBlock && evidence.Disposition != applicationpolicy.DispositionMonitor) ||
+		(evidence.Disposition != applicationpolicy.DispositionAllow &&
+			evidence.Disposition != applicationpolicy.DispositionBlock &&
+			evidence.Disposition != applicationpolicy.DispositionMonitor) ||
 		!validUsageApplicationReason(evidence.Reason) {
 		return nil, errors.New("invalid application policy evidence")
+	}
+	if hasMarker && evidence.Disposition == applicationpolicy.DispositionAllow {
+		return nil, errors.New("allowed application evidence must not use an application-policy matched rule")
+	}
+	if !hasMarker && evidence.Disposition != applicationpolicy.DispositionAllow {
+		return nil, errors.New("non-allow application evidence requires an application-policy matched rule")
 	}
 	return evidence, nil
 }
 
 func validUsageApplicationReason(reason string) bool {
 	switch reason {
-	case "application_not_allowlisted", "application_denylisted", "application_monitor_only":
+	case "application_allowlisted", "application_not_denylisted",
+		"application_not_allowlisted", "application_denylisted", "application_monitor_only":
 		return true
 	default:
 		return false
@@ -2037,12 +2046,8 @@ func (s *demoServer) verifyUsageApplicationEvidence(
 	if err != nil {
 		return errors.New("application decision unavailable")
 	}
-	requiresEvidence := decision.Disposition != applicationpolicy.DispositionAllow
-	if requiresEvidence && evidence == nil {
+	if decision.Disposition != applicationpolicy.DispositionAllow && evidence == nil {
 		return errors.New("application decision evidence is missing")
-	}
-	if !requiresEvidence && evidence != nil {
-		return errors.New("unexpected application decision evidence")
 	}
 	if evidence == nil {
 		return nil
