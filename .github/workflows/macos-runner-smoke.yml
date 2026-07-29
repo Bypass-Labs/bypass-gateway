@@ -13,7 +13,9 @@ permissions:
 jobs:
   smoke:
     if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]
+    runs-on:
+      group: webcook-macos-release
+      labels: [self-hosted, macOS, ARM64, webcook-macos-release]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

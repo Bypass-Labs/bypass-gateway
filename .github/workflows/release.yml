@@ -2255,7 +2255,9 @@ jobs:
     needs: [test, build-extension]
     # The self-hosted label is mandatory: a missing or offline Mac queues the
     # job instead of silently spending GitHub-hosted macOS minutes.
-    runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]
+    runs-on:
+      group: webcook-macos-release
+      labels: [self-hosted, macOS, ARM64, webcook-macos-release]
     concurrency:
       group: macos-release-host
       cancel-in-progress: false
@@ -3150,7 +3152,9 @@ jobs:
     if: ${{ needs.qualify-release-candidate.outputs.include_macos == 'true' && vars.APPLE_SIGNING_ENABLED == 'true' }}
     needs: qualify-release-candidate
     environment: macos-production-qualification
-    runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]
+    runs-on:
+      group: webcook-macos-release
+      labels: [self-hosted, macOS, ARM64, webcook-macos-release]
     concurrency:
       group: macos-release-host
       cancel-in-progress: false

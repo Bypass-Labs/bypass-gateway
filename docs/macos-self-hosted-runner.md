@@ -26,7 +26,9 @@ it to fork pull requests or general CI.
 
 ## Repository controls
 
-The two release jobs and the manual smoke workflow require all of these labels:
+The two release jobs and the manual smoke workflow explicitly target the
+organization runner group `webcook-macos-release` and require all of these
+labels:
 
 ```text
 self-hosted
@@ -39,11 +41,10 @@ Runner selection is pinned in reviewed workflow code rather than redirected by
 a mutable repository variable. A missing or offline runner queues the job and
 cannot silently route work to `macos-latest`.
 
-Keep the runner repository-scoped to `webcook-ai/walter`. If an organization
-runner group is available, limit the group to this repository and the release
-and smoke workflows. Protect release tags and the `macos-production-qualification`
-environment so only trusted maintainers can approve code and release secrets on
-the machine.
+Keep the organization runner group limited to `webcook-ai/walter` and the
+reviewed release and smoke workflows. Protect release tags and the
+`macos-production-qualification` environment so only trusted maintainers can
+approve code and release secrets on the machine.
 
 ## VM provisioning
 
@@ -60,7 +61,7 @@ the machine.
 5. Confirm the runner account can execute `sudo -n /usr/bin/true`. This broad
    privilege is acceptable only inside the dedicated release VM because the
    native harness must install and remove real packages.
-6. From the repository's **Settings > Actions > Runners > New self-hosted
+6. From the organization's **Settings > Actions > Runners > New self-hosted
    runner** page, use GitHub's generated download and checksum commands. The
    registration token is short-lived and must never be committed or posted in
    an issue.
@@ -69,9 +70,10 @@ the machine.
    ```bash
    cd /Users/webcook-runner/actions-runner
    ./config.sh \
-     --url https://github.com/webcook-ai/walter \
+     --url https://github.com/webcook-ai \
      --token "$RUNNER_REGISTRATION_TOKEN" \
      --name webcook-macos-release-01 \
+     --runnergroup webcook-macos-release \
      --labels webcook-macos-release \
      --work _work \
      --unattended \

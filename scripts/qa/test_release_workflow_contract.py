@@ -44,7 +44,9 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
 
     def test_macos_release_compute_is_self_hosted_and_fail_closed(self) -> None:
         runner_contract = (
-            "runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]"
+            "runs-on:\n"
+            "      group: webcook-macos-release\n"
+            "      labels: [self-hosted, macOS, ARM64, webcook-macos-release]"
         )
         for job in (self.macos_job, self.macos_qualification_job):
             self.assertIn(runner_contract, job)
