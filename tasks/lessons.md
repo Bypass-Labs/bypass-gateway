@@ -102,3 +102,12 @@ metadata to the watcher R2 channel, verify the GitHub and R2 byte hashes match,
 then wait for the watcher-owned installation evidence. Never race that watcher
 with a manual install. Optional unsigned macOS alpha may be omitted or fail
 without blocking required Windows, Linux, and extension publication.
+
+## Reusable workflow trust is a platform boundary
+
+In a called GitHub Actions workflow, `github.*` remains associated with the
+caller. Treat the runner group's exact selected-workflow allowlist as the
+platform identity boundary, verify the defining reusable workflow through
+`job.workflow_ref`, check out its exact `job.workflow_sha`, prove that commit
+equals the live main API commit, and bind candidate source separately to
+`github.sha`.

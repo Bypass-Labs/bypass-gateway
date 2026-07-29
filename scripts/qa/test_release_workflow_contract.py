@@ -16,6 +16,7 @@ MACOS_SMOKE_WORKFLOW_PATH = (
 MACOS_PRIVILEGED_WORKFLOW_PATH = (
     REPO_ROOT / ".github" / "workflows" / "macos-release-privileged.yml"
 )
+MACOS_RUNNER_DOC_PATH = REPO_ROOT / "docs" / "macos-self-hosted-runner.md"
 MACOS_PREFLIGHT_PATH = REPO_ROOT / "scripts" / "qa" / "macos-runner-preflight.sh"
 MACOS_CLEANUP_PATH = (
     REPO_ROOT / "scripts" / "qa" / "scrub-persistent-macos-runner.sh"
@@ -47,6 +48,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         )
         cls.macos_preflight = MACOS_PREFLIGHT_PATH.read_text(encoding="utf-8")
         cls.macos_cleanup = MACOS_CLEANUP_PATH.read_text(encoding="utf-8")
+        cls.macos_runner_doc = MACOS_RUNNER_DOC_PATH.read_text(encoding="utf-8")
 
     @classmethod
     def _job(cls, name: str, next_name: str) -> str:
@@ -147,16 +149,40 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "macos-release-privileged.yml@main",
             self.macos_call_job,
         )
+        self.assertNotIn("github.workflow_ref", authority + self.macos_job)
+        self.assertIn("ACTUAL_WORKFLOW_REF: ${{ job.workflow_ref }}", authority)
+        self.assertIn("ACTUAL_WORKFLOW_REF: ${{ job.workflow_ref }}", self.macos_job)
         self.assertIn(
             "webcook-ai/walter/.github/workflows/"
             "macos-release-privileged.yml@refs/heads/main",
-            self.macos_job,
+            authority + self.macos_job,
         )
-        self.assertIn("ACTUAL_WORKFLOW_REF: ${{ github.workflow_ref }}", self.macos_job)
+        self.assertIn("ref: ${{ job.workflow_sha }}", authority)
+        self.assertIn(
+            'trusted_workflow_commit="$(git rev-parse \'HEAD^{commit}\')"',
+            authority,
+        )
+        self.assertIn(
+            '[[ "$trusted_workflow_commit" == "$main_commit" ]]',
+            authority,
+        )
+        self.assertIn("SOURCE_COMMIT: ${{ github.sha }}", authority)
+        self.assertIn("--arg source_commit", authority)
+        self.assertIn("ref: ${{ github.sha }}", self.macos_job)
         self.assertIn(
             "needs: [qualify-release-candidate, authorize-macos-runner]",
             self.macos_qualification_job,
         )
+
+    def test_macos_runner_runbook_describes_the_enforced_trust_boundary(self) -> None:
+        normalized = " ".join(self.macos_runner_doc.split())
+        self.assertIn("`job.workflow_ref`", normalized)
+        self.assertIn("`job.workflow_sha`", normalized)
+        self.assertIn("caller-associated `github.workflow_ref`", normalized)
+        self.assertIn("selected-workflow allowlist", normalized)
+        self.assertIn("called workflow commit", normalized)
+        self.assertIn("exact live main API commit", normalized)
+        self.assertIn("caller event commit", normalized)
 
     def test_cleanup_failure_cannot_be_masked_by_later_success(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

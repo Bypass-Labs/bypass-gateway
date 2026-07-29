@@ -57,9 +57,15 @@ read runner-group policy as the protected environment secret
 `MACOS_RUNNER_AUTHORITY_TOKEN`; do not use a general personal token.
 The tag-triggered workflow calls `macos-release-privileged.yml@main`; only jobs
 directly defined in that protected-main reusable workflow receive runner-group
-access. Its self-hosted job also rejects execution unless the real
-`github.workflow_ref` is
-`webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main`.
+access. The exact selected-workflow allowlist is the platform identity
+boundary. Both privileged jobs require `job.workflow_ref` to identify the
+selected reusable workflow at `refs/heads/main`; they never treat the
+caller-associated `github.workflow_ref` as the defining workflow identity.
+The hosted authority job checks out the exact called workflow commit from
+`job.workflow_sha`, proves that commit is the exact live main API commit, and
+separately proves that the caller event commit and release tag both resolve to
+that commit before the self-hosted job can start. The self-hosted job then
+checks out that authorized caller commit explicitly.
 
 Protect `main` with required pull-request reviews, required status checks, and
 administrator enforcement. Create the active `macos-release-tags` tag ruleset

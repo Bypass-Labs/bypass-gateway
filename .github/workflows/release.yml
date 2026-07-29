@@ -2265,6 +2265,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.MACOS_RUNNER_AUTHORITY_TOKEN }}
           RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+          SOURCE_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           [[ -n "$GH_TOKEN" ]] || {
@@ -2295,6 +2296,7 @@ jobs:
           gh api --paginate "/orgs/${GITHUB_REPOSITORY_OWNER}/actions/runner-groups/${group_id}/repositories?per_page=100" \
             --jq '.repositories' | jq -s 'add' > "$RUNNER_TEMP/runner-group-repositories.json"
           jq -n \
+            --arg source_commit "$SOURCE_COMMIT" \
             --arg tag_commit "$tag_commit" \
             --arg main_commit "$main_commit" \
             --slurpfile main "$RUNNER_TEMP/main-protection.json" \
@@ -2302,7 +2304,8 @@ jobs:
             --slurpfile environment "$RUNNER_TEMP/environment.json" \
             --slurpfile group "$RUNNER_TEMP/runner-group.json" \
             --slurpfile repositories "$RUNNER_TEMP/runner-group-repositories.json" \
-            '{schema: 1, tag_commit: $tag_commit, main_commit: $main_commit,
+            '{schema: 1, source_commit: $source_commit,
+              tag_commit: $tag_commit, main_commit: $main_commit,
               main_protection: $main[0], tag_ruleset: $tag[0],
               environment: $environment[0], runner_group: $group[0],
               runner_group_repositories: $repositories[0],
