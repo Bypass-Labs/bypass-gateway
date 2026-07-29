@@ -5000,6 +5000,412 @@ test.describe('presentation-safe controls', () => {
     expect(draft.rules).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Project Atlas', method: 'keyword' })]));
   });
 
+  test('onboarding keeps AI and manual policy drafting inside one localized draft editor', async ({ page }) => {
+    const localizedResponses = {
+      en: {
+        notice: 'This is a local draft only. Nothing is published or enforced by this setup flow.',
+        bindingNotice: 'Without a connected IdP, these bindings stay local draft labels and do not prove real group membership.',
+        assumption: 'Selected bindings stay local until directory sync or manual group creation.',
+        name: 'Finance secrets guard',
+        nameV2: 'Finance secrets guard v2',
+        description: 'Review before enabling.',
+      },
+      ru: {
+        notice: 'Это локальный черновик. Он не публикуется и не включается этим мастером.',
+        bindingNotice: 'Без подключённого IdP эти привязки остаются локальными ярлыками черновика и не подтверждают реальные группы.',
+        assumption: 'Выбранные привязки остаются локальными до синхронизации каталога или ручного создания групп.',
+        name: 'Черновик защиты финансовых секретов',
+        nameV2: 'Черновик защиты финансовых секретов v2',
+        description: 'Проверьте перед включением.',
+      },
+    } as const;
+    await page.route('**/api/onboarding/policy-validate', async route => {
+      const body = route.request().postDataJSON() as { rego?: string };
+      const rego = String(body?.rego || '');
+      const valid = /^package\s+[A-Za-z0-9_.]+\b/m.test(rego) &&
+        !rego.includes('this is not valid rego');
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'validated',
+          validation: {
+            valid,
+            errors: valid ? [] : ['Rego parser rejected this draft.'],
+          },
+        }),
+      });
+    });
+    await page.route('**/api/onboarding/policy-suggest', route => {
+      const body = route.request().postDataJSON() as { lang?: 'en' | 'ru' };
+      const language = body?.lang === 'ru' ? 'ru' : 'en';
+      const copy = localizedResponses[language];
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'draft_only',
+          notice: copy.notice,
+          binding_notice: copy.bindingNotice,
+          assumptions: [copy.assumption],
+          clarifications: [],
+          draft: {
+            name: copy.name,
+            description: copy.description,
+            bindings: ['finance'],
+            rego: 'package onboarding.finance\n\ndefault allow = false\n\nallow if input.group == "finance"',
+            method: 'ai',
+            validation: { valid: true, errors: [] },
+          },
+        }),
+      });
+    });
+
+    const cases = [
+      {
+        lang: 'en' as const,
+        organization: 'Organization',
+        heading: 'Policies',
+        syncLocal: 'No identity provider is connected yet.',
+        createButton: 'New policy draft',
+        draftNotice: 'Draft only. Saving here updates the browser draft and does not publish or enforce anything.',
+        localOnly: 'Saved in this browser only. Not enforced or published.',
+        details: 'Technical policy (Rego)',
+        detailsHint: 'Open to inspect or edit Rego, assumptions, and validation details.',
+        scopeAll: 'Draft scope: everyone.',
+        scopeOne: 'Draft scope: 1 selected group(s).',
+        save: 'Save draft',
+        regoError: 'Add a package declaration',
+        aiButton: 'Use AI to draft',
+      },
+      {
+        lang: 'ru' as const,
+        organization: 'Организация',
+        heading: 'Политики',
+        syncLocal: 'Поставщик удостоверений ещё не подключён.',
+        createButton: 'Новый черновик политики',
+        draftNotice: 'Только черновик. Сохранение здесь обновляет локальный черновик в браузере и ничего не публикует и не включает.',
+        localOnly: 'Сохранено только в этом браузере. Не публикуется и не применяется.',
+        details: 'Техническая политика (Rego)',
+        detailsHint: 'Откройте, чтобы проверить или изменить Rego, предпосылки и детали проверки.',
+        scopeAll: 'Черновик действует для всех.',
+        scopeOne: 'Черновик действует для 1 выбранных групп.',
+        save: 'Сохранить черновик',
+        regoError: 'Добавьте объявление package',
+        aiButton: 'Заполнить через AI',
+      },
+    ];
+    const viewports = [
+      { width: 1440, height: 1000 },
+      { width: 390, height: 844 },
+    ];
+
+    for (const current of cases) {
+      for (const viewport of viewports) {
+        const aiCopy = localizedResponses[current.lang];
+        await page.setViewportSize(viewport);
+        await page.goto('/');
+        await page.evaluate(() => {
+          localStorage.clear();
+          sessionStorage.clear();
+          localStorage.setItem('wcf-auth-token', 'presentation-test-token');
+          localStorage.setItem('wcf-auth-email', 'admin@example.com');
+          localStorage.setItem('wcf-visited', '1');
+        });
+
+        await page.goto(`/onboarding?lang=${current.lang}`);
+        await page.getByText(current.organization, { exact: true }).click();
+        await page.locator('#orgName').fill('Presentation Org');
+        await page.locator('#orgEmail').fill('admin@example.com');
+        await page.locator('#obNext').click();
+        await page.locator('.ob-uc-card').first().click();
+        await page.locator('#obNext').click();
+        await page.locator('#obNext').click();
+        await page.locator('#obNext').click();
+        await expect(page.getByRole('heading', { name: current.heading })).toBeVisible();
+        await expect(page.getByText(current.syncLocal)).toBeVisible();
+        await expect(page.locator('#polCreateBtn')).toHaveText(current.createButton);
+
+        await page.getByRole('button', { name: current.createButton }).click();
+        await expect(page.locator('#pm_name')).toBeVisible();
+        await expect(page.locator('#pm_desc')).toBeVisible();
+        await expect(page.locator('#pm_bindings .ob-group-chip')).toHaveCount(9);
+        await expect(page.locator('#pm_rego')).not.toBeVisible();
+        await expect(page.getByText(current.draftNotice)).toBeVisible();
+        await expect(page.locator('#pm_bind_summary')).toHaveText(current.scopeAll);
+        await expect(page.getByText(current.details)).toBeVisible();
+        await expect(page.getByText(current.detailsHint)).toBeVisible();
+
+        const manualSave = page.getByRole('button', { name: current.save, exact: true });
+        await page.locator('#pm_name').fill('Contractor guard');
+        await page.locator('#pm_desc').fill(current.lang === 'ru' ? 'Проверьте перед включением.' : 'Review before enabling.');
+        await page.locator('#pm_bindings .ob-group-chip[data-grp="legal"]').click();
+        await expect(page.locator('#pm_bind_summary')).toHaveText(current.scopeOne);
+        await page.getByText(current.details, { exact: true }).click();
+        await page.locator('#pm_rego').fill('default allow = false');
+        await expect(page.locator('#pm_status')).toContainText(current.regoError);
+        await expect(manualSave).toBeDisabled();
+        const regoHeight = await page.locator('#pm_rego').evaluate(element => Math.round(element.getBoundingClientRect().height));
+        expect(regoHeight).toBeGreaterThan(250);
+        await page.locator('#pm_rego').fill('package onboarding.manual\n\nthis is not valid rego ???');
+        await expect(manualSave).toBeEnabled();
+        await manualSave.click();
+        await expect(page.locator('#pm_status')).toContainText('Rego parser rejected this draft.');
+        await expect(page.locator('#pm_name')).toBeVisible();
+        await page.locator('#pm_rego').fill('package onboarding.manual\n\ndefault allow = false');
+        await expect(manualSave).toBeEnabled();
+        await manualSave.click();
+        await expect(page.locator('[data-policy-edit="0"]')).toContainText('Contractor guard');
+        await expect(page.locator('[data-policy-edit="0"]')).toContainText(current.localOnly);
+        await expect(page.locator('[data-policy-edit="0"]')).toContainText('Legal');
+
+        await page.getByRole('button', { name: current.createButton }).click();
+        await page.locator('#pm_bindings .ob-group-chip[data-grp="finance"]').click();
+        await expect(page.locator('#pm_bind_summary')).toHaveText(current.scopeOne);
+        await page.locator('#pm_ai_prompt').fill(current.lang === 'ru' ? 'Блокировать секреты для Finance' : 'Block secrets for Finance');
+        await page.getByRole('button', { name: current.aiButton, exact: true }).click();
+
+        await expect(page.getByText(aiCopy.notice)).toBeVisible();
+        await expect(page.getByText(aiCopy.bindingNotice)).toBeVisible();
+        await expect(page.locator('#pm_name')).toHaveValue(aiCopy.name);
+        await expect(page.locator('#pm_bindings .ob-group-chip[data-grp="finance"]')).toHaveClass(/on/);
+        await page.getByText(current.details, { exact: true }).click();
+        await expect(page.getByText(aiCopy.assumption)).toBeVisible();
+        await expect(page.locator('#pm_rego')).toContainText('package onboarding.finance');
+        await page.locator('#pm_name').fill(aiCopy.nameV2);
+        await page.getByRole('button', { name: current.save, exact: true }).click();
+
+        await expect(page.locator('[data-policy-edit="1"]')).toContainText(aiCopy.nameV2);
+        await expect(page.locator('[data-policy-edit="1"]')).toContainText(current.localOnly);
+        await expect(page.locator('[data-policy-edit="1"]')).toContainText('Finance');
+
+        const containment = await page.evaluate(() => {
+          const doc = document.documentElement;
+          const ids = ['polCreateBtn', 'pm_name', 'pm_desc', 'pm_ai_prompt', 'pm_ai_btn', 'pm_rego'];
+          return {
+            client: doc.clientWidth,
+            scroll: doc.scrollWidth,
+            boxes: ids.flatMap(id => {
+              const el = document.getElementById(id);
+              if (!el) return [];
+              const box = el.getBoundingClientRect();
+              return [{ id, left: Math.round(box.left), right: Math.round(box.right), width: Math.round(box.width) }];
+            }),
+          };
+        });
+        expect(containment.scroll).toBeLessThanOrEqual(containment.client + 1);
+        for (const box of containment.boxes) {
+          expect(box.left, `${current.lang} ${viewport.width}px ${box.id} left`).toBeGreaterThanOrEqual(0);
+          expect(box.right, `${current.lang} ${viewport.width}px ${box.id} right`).toBeLessThanOrEqual(containment.client + 1);
+          expect(box.width, `${current.lang} ${viewport.width}px ${box.id} width`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  test('onboarding never saves Rego changed while server validation is in flight', async ({ page }) => {
+    let validatedRego = '';
+    await page.route('**/api/onboarding/policy-validate', async route => {
+      validatedRego = String((route.request().postDataJSON() as { rego?: string })?.rego || '');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ status:'validated', validation:{ valid:true, errors:[] } }),
+      });
+    });
+
+    await page.goto('/onboarding');
+    await page.getByText('Organization', { exact:true }).click();
+    await page.locator('#orgName').fill('Delayed Validation Org');
+    await page.locator('#orgEmail').fill('admin@example.com');
+    await page.locator('#obNext').click();
+    await page.locator('.ob-uc-card').first().click();
+    await page.locator('#obNext').click();
+    await page.locator('#obNext').click();
+    await page.locator('#obNext').click();
+    await page.getByRole('button', { name:'New policy draft' }).click();
+    await page.locator('#pm_name').fill('Validated snapshot guard');
+    await page.getByText('Technical policy (Rego)', { exact:true }).click();
+    const submittedRego = 'package onboarding.snapshot\n\ndefault allow = false';
+    await page.locator('#pm_rego').fill(submittedRego);
+    await page.getByRole('button', { name:'Save draft', exact:true }).click();
+    await expect.poll(() => validatedRego).toBe(submittedRego);
+    await page.locator('#pm_rego').fill('package onboarding.snapshot\n\nthis is not valid rego ???');
+
+    await expect(page.locator('#pm_status')).toContainText(
+      'The server could not validate this Rego draft. Try again before saving.',
+    );
+    await expect(page.locator('[data-policy-edit]')).toHaveCount(0);
+    await expect(page.locator('#pm_rego')).toHaveValue('package onboarding.snapshot\n\nthis is not valid rego ???');
+  });
+
+  test('provisioned onboarding policy drafts enter the existing governed rule review in EN and RU', async ({ page }) => {
+    const created: Array<Record<string, any>> = [];
+    let tenantID = 'handoff-en';
+    await page.route('**/api/org/lookup*', route => route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({ found:false }),
+    }));
+    await page.route('**/api/onboarding/policy-validate', route => route.fulfill({
+      status:200, contentType:'application/json',
+      body:JSON.stringify({ status:'validated', validation:{ valid:true, errors:[] } }),
+    }));
+    await page.route('**/api/org/provision', route => route.fulfill({
+      status:200, contentType:'application/json',
+      body:JSON.stringify({
+        ok:true, tenant_id:tenantID, tenant_url:`https://${tenantID}.example.test`,
+        app_id:`wcf_${tenantID}_secret`, token:'provisioned-token',
+        email:'admin@example.com', auth_method:'none',
+      }),
+    }));
+    page.on('request', request => {
+      if (new URL(request.url()).pathname === '/api/admin/policy/rules' && request.method() === 'POST') {
+        created.push(request.postDataJSON() as Record<string, any>);
+      }
+    });
+
+    for (const current of [
+      {
+        lang:'en', organization:'Organization', policies:'Policies',
+        create:'New policy draft', technical:'Technical policy (Rego)', save:'Save draft',
+        sourceTitle:'Onboarding draft — not enforced', sourceSummary:'Review setup source',
+        reviewTitle:'Review rule publication', reviewSave:'Save as draft',
+        name:'Finance onboarding guard', description:'Review this requirement in the governed editor.',
+      },
+      {
+        lang:'ru', organization:'Организация', policies:'Политики',
+        create:'Новый черновик политики', technical:'Техническая политика (Rego)', save:'Сохранить черновик',
+        sourceTitle:'Черновик из мастера — не применяется', sourceSummary:'Проверить исходный черновик',
+        reviewTitle:'Проверка публикации правила', reviewSave:'Сохранить как черновик',
+        name:'Черновик защиты Finance', description:'Проверьте требование в управляемом редакторе.',
+      },
+    ]) {
+      tenantID = `handoff-${current.lang}`;
+      await page.goto('/');
+      await page.evaluate(() => {
+        localStorage.clear();
+        sessionStorage.clear();
+        localStorage.setItem('wcf-auth-token', 'presentation-test-token');
+        localStorage.setItem('wcf-auth-email', 'admin@example.com');
+        localStorage.setItem('wcf-visited', '1');
+      });
+      await page.goto(`/onboarding?lang=${current.lang}`);
+      await page.getByText(current.organization, { exact:true }).click();
+      await page.locator('#orgName').fill(`Handoff ${current.lang}`);
+      await page.locator('#orgEmail').fill('admin@example.com');
+      await page.locator('#obNext').click();
+      await page.locator('.ob-uc-card').first().click();
+      await page.locator('#obNext').click();
+      await page.locator('#obNext').click();
+      await page.locator('#obNext').click();
+      await expect(page.getByRole('heading', { name:current.policies })).toBeVisible();
+      await page.getByRole('button', { name:current.create }).click();
+      await page.locator('#pm_name').fill(current.name);
+      await page.locator('#pm_desc').fill(current.description);
+      await page.locator('#pm_bindings .ob-group-chip[data-grp="finance"]').click();
+      await page.getByText(current.technical, { exact:true }).click();
+      await page.locator('#pm_rego').fill(
+        'package onboarding.finance\n\ndefault allow = false\n\nallow if input.group == "finance"',
+      );
+      await page.getByRole('button', { name:current.save, exact:true }).click();
+      if (current.lang === 'en') {
+        await page.getByRole('button', { name:current.create }).click();
+        await page.locator('#pm_name').fill('Second onboarding guard');
+        await page.locator('#pm_desc').fill('Review the second setup requirement.');
+        await page.getByText(current.technical, { exact:true }).click();
+        await page.locator('#pm_rego').fill('package onboarding.second\n\ndefault allow = false');
+        await page.getByRole('button', { name:current.save, exact:true }).click();
+      }
+      await page.locator('#obNext').click();
+      const dashboard = page.waitForURL(url => (
+        url.pathname === '/app' &&
+        url.searchParams.get('tenant') === tenantID &&
+        url.searchParams.get('view') === 'rules'
+      ));
+      await page.locator('#obNext').click();
+      await dashboard;
+
+      await expect(page.locator('#policyRuleName')).toHaveValue(current.name);
+      await expect(page.locator('#policyRuleDescription')).toHaveValue(current.description);
+      await expect(page.locator('[data-onboarding-policy-source]')).toContainText(current.sourceTitle);
+      await expect(page.locator('[data-onboarding-policy-source] summary')).toHaveText(current.sourceSummary);
+      await expect(page.locator('[data-onboarding-policy-rego]')).not.toBeVisible();
+      await page.locator('[data-onboarding-policy-source] summary').click();
+      await expect(page.locator('[data-onboarding-policy-source]')).toContainText('finance');
+      await expect(page.locator('[data-onboarding-policy-rego]')).toContainText('package onboarding.finance');
+      await expect(page.locator('#policyRuleRoles')).toHaveValue('');
+      await expect(page.locator('#policyReviewActivation')).toBeDisabled();
+
+      await page.locator('#policyRuleKeywords').fill('credential');
+      await page.locator('#policyReviewDraft').click();
+      await expect(page.locator('#drawerTitle')).toHaveText(current.reviewTitle);
+      await page.getByRole('button', { name:current.reviewSave, exact:true }).click();
+      if (current.lang === 'en') {
+        await expect(page.locator('#policyRuleName')).toHaveValue('Second onboarding guard');
+        await page.locator('#policyRuleKeywords').fill('second');
+        await page.locator('#policyReviewDraft').click();
+        await page.getByRole('button', { name:current.reviewSave, exact:true }).click();
+      }
+      await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+    }
+
+    expect(created).toHaveLength(3);
+    const expectedNames = [
+      'Finance onboarding guard',
+      'Second onboarding guard',
+      'Черновик защиты Finance',
+    ];
+    for (const [index, request] of created.entries()) {
+      expect(request).toMatchObject({
+        name:expectedNames[index],
+        save_as:'draft',
+        conditions:{
+          applications:[], roles:[], data_types:[],
+          keywords:[index === 1 ? 'second' : 'credential'],
+        },
+      });
+    }
+  });
+
+  test('onboarding draft handoff rejects foreign and malformed browser state', async ({ page }) => {
+    for (const fixture of [
+      {
+        owner:'other@example.com',
+        draft:{
+          version:1, status:'draft-not-enforced', tenant_id:'acme', email:'admin@example.com',
+          policies:[{ name:'Foreign draft', desc:'Must not open', bindings:[], rego:'package foreign' }],
+        },
+      },
+      {
+        owner:'admin@example.com',
+        draft:{
+          version:1, status:'draft-not-enforced', tenant_id:'other', email:'admin@example.com',
+          policies:[{ name:'Wrong tenant', desc:'Must not open', bindings:[], rego:'package wrong_tenant' }],
+        },
+      },
+    ]) {
+      await page.goto('/');
+      await page.evaluate(current => {
+        localStorage.setItem('wcf-ob-owner:acme', current.owner);
+        localStorage.setItem('wcf-configuration-draft:acme', JSON.stringify(current.draft));
+      }, fixture);
+      await page.goto('/app?tenant=acme&new=1&view=rules&onboarding_policy=0');
+      await expect(page.getByRole('heading', { name:'Rules', exact:true })).toBeVisible();
+      await expect(page.locator('#policyRuleForm')).toHaveCount(0);
+      await expect.poll(() => new URL(page.url()).searchParams.get('onboarding_policy')).toBeNull();
+    }
+
+    await page.goto('/');
+    await page.evaluate(() => {
+      localStorage.setItem('wcf-ob-owner:acme', 'admin@example.com');
+      localStorage.setItem('wcf-configuration-draft:acme', '{"version":1,not-json');
+    });
+    await page.goto('/app?tenant=acme&new=1&view=rules&onboarding_policy=0');
+    await expect(page.getByRole('heading', { name:'Rules', exact:true })).toBeVisible();
+    await expect(page.locator('#policyRuleForm')).toHaveCount(0);
+    await expect.poll(() => new URL(page.url()).searchParams.get('onboarding_policy')).toBeNull();
+  });
+
   test('onboarding uses the wider dashboard layout and responsive single-column controls', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto('/onboarding');
