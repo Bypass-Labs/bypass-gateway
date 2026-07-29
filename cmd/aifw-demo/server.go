@@ -99,7 +99,7 @@ var faviconICO []byte
 // not covered by the individual page handlers, plus shared static assets.
 //
 //go:embed webdemo/contact.html
-//go:embed webdemo/ru/index.html webdemo/ru/platform.html webdemo/ru/security.html webdemo/ru/productivity.html webdemo/ru/cost-savings.html webdemo/ru/contact.html webdemo/ru/get-started.html
+//go:embed webdemo/ru/index.html webdemo/ru/platform.html webdemo/ru/security.html webdemo/ru/productivity.html webdemo/ru/cost-savings.html webdemo/ru/contact.html
 //go:embed webdemo/assets/styles.css webdemo/assets/main.js webdemo/assets/logo.svg webdemo/assets/hero-bg.svg
 //go:embed webdemo/logo-wordmark-light.svg webdemo/logo-wordmark-dark.svg
 //go:embed webdemo/logo-shield.svg webdemo/logo-shield-dark.svg
@@ -297,7 +297,6 @@ type demoServer struct {
 	lis                net.Listener
 	downloadHTTPClient *http.Client
 	superAdmin         *superAdminService
-	provisionMu        sync.Mutex
 	deviceAuthMu       sync.Mutex
 }
 
@@ -336,7 +335,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/ru/productivity", s.handleMarketing)
 	mux.HandleFunc("/ru/cost-savings", s.handleMarketing)
 	mux.HandleFunc("/ru/contact", s.handleMarketing)
-	mux.HandleFunc("/ru/get-started", s.handleMarketing)
+	mux.HandleFunc("/ru/get-started", s.handleGetStartedRu)
 	mux.HandleFunc("/assets/styles.css", s.handleMarketing)
 	mux.HandleFunc("/assets/main.js", s.handleMarketing)
 	mux.HandleFunc("/assets/logo.svg", s.handleMarketing)
@@ -683,7 +682,10 @@ func (s *demoServer) handleAuthSession(w http.ResponseWriter, r *http.Request) {
 // roles for an unregistered, non-Meridian tenant.
 const unassignedTenant = "_unassigned"
 
-var errUnsupportedLoginPurpose = errors.New("unsupported login purpose")
+var (
+	errUnsupportedLoginPurpose       = errors.New("unsupported login purpose")
+	errSignupOrganizationNameMissing = errors.New("organization_name is required")
+)
 
 // dummyBcryptHash lets native login run a constant-time bcrypt comparison even
 // when no account exists, so response time never reveals account existence.
@@ -791,6 +793,83 @@ func writeSession(w http.ResponseWriter, status int, email, token, exchangeToken
 	})
 }
 
+func (s *demoServer) signupNativeCustomer(ctx context.Context, email, password, organizationName string) (int, error) {
+	if s == nil || s.rt == nil || s.rt.accounts == nil {
+		return 0, errors.New("signup service unavailable")
+	}
+	if strings.TrimSpace(organizationName) == "" {
+		return 0, errSignupOrganizationNameMissing
+	}
+	acct, err := s.rt.accounts.GetByEmail(ctx, email)
+	switch {
+	case err == nil:
+		return s.signupNativeCustomerExistingAccount(acct, password)
+	case !errors.Is(err, ErrAccountNotFound):
+		return 0, err
+	}
+	return s.signupNativeCustomerNewAccount(ctx, email, password)
+}
+
+func (s *demoServer) signupNativeCustomerExistingAccount(acct *Account, password string) (int, error) {
+	if acct == nil || bcrypt.CompareHashAndPassword(acct.PasswordHash, []byte(password)) != nil {
+		return 0, ErrAccountExists
+	}
+	return http.StatusOK, nil
+}
+
+func (s *demoServer) signupNativeCustomerNewAccount(ctx context.Context, email, password string) (int, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return 0, err
+	}
+	if s.rt.accounts.db != nil {
+		tx, err := s.rt.accounts.db.BeginTx(ctx, nil)
+		if err != nil {
+			return 0, err
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := s.rt.accounts.createPGWithExec(ctx, tx, email, hash); err != nil {
+			if errors.Is(err, ErrAccountExists) {
+				acct, lookupErr := s.rt.accounts.GetByEmail(ctx, email)
+				if lookupErr != nil {
+					return 0, lookupErr
+				}
+				return s.signupNativeCustomerExistingAccount(acct, password)
+			}
+			return 0, err
+		}
+		if hook := s.rt.nativeSignupAfterAccountCreate; hook != nil {
+			if err := hook(ctx); err != nil {
+				return 0, err
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return 0, err
+		}
+		return http.StatusCreated, nil
+	}
+
+	if err := s.rt.accounts.Create(ctx, email, hash); err != nil {
+		if errors.Is(err, ErrAccountExists) {
+			acct, lookupErr := s.rt.accounts.GetByEmail(ctx, email)
+			if lookupErr != nil {
+				return 0, lookupErr
+			}
+			return s.signupNativeCustomerExistingAccount(acct, password)
+		}
+		return 0, err
+	}
+	if hook := s.rt.nativeSignupAfterAccountCreate; hook != nil {
+		if err := hook(ctx); err != nil {
+			if rollbackErr := s.rt.accounts.DeleteContext(ctx, email); rollbackErr != nil && !errors.Is(rollbackErr, ErrAccountNotFound) {
+				err = errors.Join(err, rollbackErr)
+			}
+			return 0, err
+		}
+	}
+	return http.StatusCreated, nil
+}
+
 // handleAuthLogin authenticates the built-in env admin OR a native account.
 // POST /api/auth/login  {"email":"…","password":"…"}
 func (s *demoServer) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
@@ -882,8 +961,10 @@ func (s *demoServer) handleAuthRegister(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var req struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
+		Email            string `json:"email"`
+		Password         string `json:"password"`
+		OrganizationName string `json:"organization_name"`
+		JoinOrganization bool   `json:"join_organization,omitempty"`
 	}
 	if err := decodeRequestJSON(r, &req); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "bad json"})
@@ -905,32 +986,62 @@ func (s *demoServer) handleAuthRegister(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "account already exists"})
 		return
 	}
-	// Don't let native registration take over an already-provisioned org.
-	if s.rt.orgRegistry != nil {
-		_, lookupErr := s.rt.orgRegistry.LookupByEmail(r.Context(), email)
-		switch {
-		case lookupErr == nil:
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "account already exists"})
+	if strings.TrimSpace(req.OrganizationName) == "" {
+		if !req.JoinOrganization {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "organization_name is required"})
 			return
-		case errors.Is(lookupErr, ErrOrgNotFound):
-			// ok to register
-		default:
+		}
+		if s.rt.orgRegistry != nil {
+			_, lookupErr := s.rt.orgRegistry.LookupByEmail(r.Context(), email)
+			switch {
+			case lookupErr == nil:
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "account already exists"})
+				return
+			case errors.Is(lookupErr, ErrOrgNotFound):
+				// ok to register a join-bound account without allocating a new tenant.
+			default:
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup service unavailable"})
+				return
+			}
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "could not create account"})
+			return
+		}
+		if err := s.rt.accounts.Create(r.Context(), email, hash); err != nil {
+			if errors.Is(err, ErrAccountExists) {
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "account already exists"})
+				return
+			}
+			if s.rt.logger != nil {
+				s.rt.logger.Error("account create", "email", email, "err", err)
+			}
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup service unavailable"})
 			return
 		}
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
-	if err != nil {
-		writeJSON(w, 500, map[string]string{"error": "could not create account"})
-		return
-	}
-	if err := s.rt.accounts.Create(r.Context(), email, hash); err != nil {
-		if errors.Is(err, ErrAccountExists) {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "account already exists"})
+		token, exchangeToken, tenantID, needsOnboarding, err := s.issueNativeSession(r.Context(), email, "", false)
+		if err != nil {
+			if s.rt.logger != nil {
+				s.rt.logger.Error("register session issue", "email", email, "err", err)
+			}
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup service unavailable"})
 			return
 		}
+		writeSession(w, http.StatusCreated, email, token, exchangeToken, tenantID, authSourceNative, needsOnboarding)
+		return
+	}
+	status, err := s.signupNativeCustomer(r.Context(), email, req.Password, req.OrganizationName)
+	switch {
+	case errors.Is(err, ErrAccountExists):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "account already exists"})
+		return
+	case errors.Is(err, errSignupOrganizationNameMissing):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "organization_name is required"})
+		return
+	case err != nil:
 		if s.rt.logger != nil {
-			s.rt.logger.Error("account create", "err", err)
+			s.rt.logger.Error("native signup account", "email", email, "err", err)
 		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup service unavailable"})
 		return
@@ -938,12 +1049,12 @@ func (s *demoServer) handleAuthRegister(w http.ResponseWriter, r *http.Request) 
 	token, exchangeToken, tenantID, needsOnboarding, err := s.issueNativeSession(r.Context(), email, "", false)
 	if err != nil {
 		if s.rt.logger != nil {
-			s.rt.logger.Error("register session issue", "err", err)
+			s.rt.logger.Error("register session issue", "email", email, "err", err)
 		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup service unavailable"})
 		return
 	}
-	writeSession(w, http.StatusCreated, email, token, exchangeToken, tenantID, authSourceNative, needsOnboarding)
+	writeSession(w, status, email, token, exchangeToken, tenantID, authSourceNative, needsOnboarding)
 }
 
 // handleAuthPasswordReset sends a password reset email via Firebase Auth REST API.
@@ -1006,6 +1117,14 @@ func (s *demoServer) handleGetStarted(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(getStartedHTML)
+}
+
+func (s *demoServer) handleGetStartedRu(w http.ResponseWriter, r *http.Request) {
+	target := &url.URL{Path: "/get-started"}
+	query := r.URL.Query()
+	query.Set("lang", "ru")
+	target.RawQuery = query.Encode()
+	http.Redirect(w, r, target.String(), http.StatusMovedPermanently)
 }
 
 func (s *demoServer) handleDocs(w http.ResponseWriter, r *http.Request) {
@@ -1169,6 +1288,10 @@ func (s *demoServer) redirectDownload(w http.ResponseWriter, r *http.Request, fi
 	defer cancel()
 	target, err := resolveReleaseDownloadURL(ctx, client, base, filename, version)
 	if err != nil {
+		if errors.Is(err, errReleaseArtifactUnpublished) {
+			writeReleaseArtifactUnpublished(w)
+			return
+		}
 		writeReleaseDownloadUnavailable(w)
 		return
 	}
@@ -1253,7 +1376,6 @@ var marketingRoutes = map[string]marketingRoute{
 	"/ru/productivity":         {"webdemo/ru/productivity.html", "text/html; charset=utf-8"},
 	"/ru/cost-savings":         {"webdemo/ru/cost-savings.html", "text/html; charset=utf-8"},
 	"/ru/contact":              {"webdemo/ru/contact.html", "text/html; charset=utf-8"},
-	"/ru/get-started":          {"webdemo/ru/get-started.html", "text/html; charset=utf-8"},
 	"/assets/styles.css":       {"webdemo/assets/styles.css", "text/css; charset=utf-8"},
 	"/assets/main.js":          {"webdemo/assets/main.js", "application/javascript; charset=utf-8"},
 	"/assets/logo.svg":         {"webdemo/assets/logo.svg", "image/svg+xml"},

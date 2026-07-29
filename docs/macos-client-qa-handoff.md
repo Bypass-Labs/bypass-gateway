@@ -97,9 +97,10 @@ publication fail closed unless all Apple release configuration exists:
 - repository variable `MACOS_RELEASE_ENABLED=true`;
 - repository variable `APPLE_SIGNING_ENABLED=true`;
 - repository variable `MACOS_SAFARI_QUALIFICATION_ENABLED=true`;
-- optional repository variable `MACOS_RELEASE_RUNNER`, naming the dedicated,
-  ephemeral active-GUI macOS runner when `macos-latest` is not appropriately
-  provisioned;
+- a dedicated active-GUI Apple-silicon runner carrying the
+  `webcook-macos-release` label. The workflow pins `self-hosted`, `macOS`,
+  `ARM64`, and that custom label in reviewed code; it never falls back to
+  `macos-latest`;
 - repository variable `APPLE_TEAM_ID`, set to the approved ten-character team;
 - variables `APPLE_APPLICATION_IDENTITY` and
   `APPLE_INSTALLER_IDENTITY`;
@@ -118,6 +119,12 @@ repository variables are populated, and the `AZURE_TENANT_ID`,
 `AZURE_CLIENT_ID`, and `AZURE_CLIENT_SECRET` repository secrets are available.
 This prevents a later publish run from consuming an unsigned Windows artifact
 alongside the qualified macOS package.
+
+The native harness installs packages and exercises system trust and routing.
+Run the self-hosted worker inside a dedicated macOS VM on Apple hardware, not
+directly in a macOS installation that also carries unrelated workloads. Follow
+the provisioning, smoke-test, cleanup, and incident procedures in
+[`macos-self-hosted-runner.md`](macos-self-hosted-runner.md).
 
 The R2 release authority is also mandatory. Configure these as repository (or
 organization) values available to both the tagged candidate run and the

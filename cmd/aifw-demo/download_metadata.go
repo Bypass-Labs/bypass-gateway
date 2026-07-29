@@ -20,12 +20,14 @@ const (
 	legacyMacOSArtifact        = "wcf-client-macos-universal"
 	macOSPackageArtifact       = "wcf-client-macos-universal.pkg"
 	macOSQualificationArtifact = "wcf-client-macos-universal.pkg.qualification.json"
+	macOSProvenanceArtifact    = "wcf-client-macos-universal.pkg.provenance.json"
 	macOSDownloadAlias         = "@macos-installer"
 )
 
 var (
-	releaseVersionPattern  = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
-	releaseChecksumPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	releaseVersionPattern         = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+	releaseChecksumPattern        = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	errReleaseArtifactUnpublished = errors.New("requested release artifact is not published")
 )
 
 type releaseManifestArtifact struct {
@@ -36,6 +38,10 @@ type releaseManifestArtifact struct {
 		Filename string `json:"filename"`
 		SHA256   string `json:"sha256"`
 	} `json:"qualification"`
+	Provenance struct {
+		Filename string `json:"filename"`
+		SHA256   string `json:"sha256"`
+	} `json:"provenance"`
 }
 
 type releaseManifest struct {
@@ -247,6 +253,15 @@ func fetchDownloadReleaseMetadata(ctx context.Context, client *http.Client, base
 				checksums[qualificationFilename] != qualificationDigest {
 				return downloadReleaseMetadata{}, errors.New("macOS qualification assurance does not match its published checksum")
 			}
+			if signing == "adhoc" {
+				provenanceFilename := strings.TrimSpace(assurance.Provenance.Filename)
+				provenanceDigest := strings.ToLower(strings.TrimSpace(assurance.Provenance.SHA256))
+				if provenanceFilename != macOSProvenanceArtifact ||
+					!releaseChecksumPattern.MatchString(provenanceDigest) ||
+					checksums[provenanceFilename] != provenanceDigest {
+					return downloadReleaseMetadata{}, errors.New("macOS provenance assurance does not match its published checksum")
+				}
+			}
 		}
 		if manifest.SchemaVersion >= 4 && filename == "wcf-sensor-chrome.zip" {
 			artifactDigest := strings.ToLower(strings.TrimSpace(assurance.SHA256))
@@ -370,13 +385,14 @@ func resolveReleaseDownloadURL(ctx context.Context, client *http.Client, latestB
 		return "", errors.New("immutable release metadata does not match the requested version")
 	}
 	if filename == macOSDownloadAlias {
-		filename = legacyMacOSArtifact
 		if downloadReleaseContainsArtifact(metadata, macOSPackageArtifact) {
 			filename = macOSPackageArtifact
+		} else {
+			return "", errReleaseArtifactUnpublished
 		}
 	}
 	if filename != "checksums.txt" && !downloadReleaseContainsArtifact(metadata, filename) {
-		return "", errors.New("requested release artifact is not published")
+		return "", errReleaseArtifactUnpublished
 	}
 	immutableBase, err := immutableReleaseBase(latestBase, metadata.releaseTag)
 	if err != nil {
@@ -442,6 +458,14 @@ func writeReleaseDownloadUnavailable(w http.ResponseWriter) {
 	})
 }
 
+func writeReleaseArtifactUnpublished(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusNotFound, map[string]string{
+		"code":  "release_artifact_unpublished",
+		"error": "the requested release artifact is not published for this immutable release",
+	})
+}
+
 func fetchReleaseFile(ctx context.Context, client *http.Client, rawURL string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -497,7 +521,7 @@ func normalizedSigningState(value string) (string, error) {
 		return "not_attested", nil
 	}
 	switch value {
-	case "authenticode_verified", "apple_notarized", "browser_store_published", "linux_signature_verified", "unsigned", "unpublished", "not_applicable", "not_attested":
+	case "authenticode_verified", "apple_notarized", "adhoc", "browser_store_published", "linux_signature_verified", "unsigned", "unpublished", "not_applicable", "not_attested":
 		return value, nil
 	default:
 		return "", errors.New("release manifest has an invalid signing state")
@@ -529,7 +553,7 @@ func normalizedNativeValidationState(value string) (string, error) {
 		return "not_recorded", nil
 	}
 	switch value {
-	case "passed", "build_smoke_passed", "package_smoke_passed", "install_smoke_passed", "enrollment_smoke_passed", "upgrade_smoke_passed", "production_e2e_upgrade_passed", "not_run", "not_applicable", "not_recorded":
+	case "passed", "build_smoke_passed", "package_smoke_passed", "install_smoke_passed", "enrollment_smoke_passed", "upgrade_smoke_passed", "production_e2e_upgrade_passed", "native_alpha_smoke_passed", "native_alpha_smoke_failed", "not_run", "not_applicable", "not_recorded":
 		return value, nil
 	default:
 		return "", errors.New("release manifest has an invalid native validation state")

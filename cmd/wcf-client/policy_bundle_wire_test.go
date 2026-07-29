@@ -359,6 +359,37 @@ func TestRuntimeManagedRuleScopingKeepsUserCoverageAndUnknownFallback(t *testing
 	requireRuntimeRuleOnce(t, enforcer.EvaluateRuntimeRules("api.openai.com", string(unknownEnvelope)), "R-EN-PI-001")
 }
 
+func TestRuntimeManagedRulesInspectOnlyCurrentUserTurn(t *testing.T) {
+	enforcer, _ := newRuntimeWireTestEnforcer(t)
+	body, err := json.Marshal(map[string]any{
+		"messages": []any{
+			map[string]any{"role": "user", "content": "4000 0000 0000 0001"},
+			map[string]any{"role": "assistant", "content": "noted"},
+			map[string]any{"role": "user", "content": "ordinary current request"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, verdict := range enforcer.EvaluateRuntimeRules("api.openai.com", string(body)) {
+		if verdict != nil && verdict.Rule == "R-EN-PII-002" {
+			t.Fatalf("prior user card triggered managed rule for benign current turn: %+v", verdict)
+		}
+	}
+
+	currentBody, err := json.Marshal(map[string]any{
+		"messages": []any{
+			map[string]any{"role": "user", "content": "ordinary prior request"},
+			map[string]any{"role": "assistant", "content": "noted"},
+			map[string]any{"role": "user", "content": "4000 0000 0000 0001"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireRuntimeRuleOnce(t, enforcer.EvaluateRuntimeRules("api.openai.com", string(currentBody)), "R-EN-PII-002")
+}
+
 func TestRuntimeCustomRuleConditionsAndExceptionsUseDecodedPrompt(t *testing.T) {
 	bundle := validDesktopPolicyBundle()
 	bundle.CustomRules = []clientCustomRule{
