@@ -181,6 +181,8 @@
   .ob-copy { position: absolute; top: 8px; right: 8px; font-size: 11px; padding: 3px 8px; background: var(--surface); border: 0.5px solid var(--border-2); border-radius: 6px; cursor: pointer; color: var(--text); font-family: inherit; }
   .ob-copy:disabled { cursor: not-allowed; opacity: .5; }
   .ob-status { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); margin-top: 12px; }
+  .ob-status ul { margin: 6px 0 0 18px; padding: 0; }
+  .ob-status li { line-height: 1.45; }
   .ob-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex-shrink: 0; }
   .ob-dot.ok { background: var(--success-fg); }
   .ob-dot.err { background: var(--danger-fg); }
@@ -208,7 +210,7 @@
   /* Drawer */
   .ob-overlay-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 40; display: none; }
   .ob-overlay-bg.open { display: block; }
-  .ob-drawer { position: fixed; top: 0; right: 0; height: 100vh; width: 520px; max-width: 100vw; background: var(--surface); z-index: 41; transform: translateX(100%); transition: transform 0.2s ease; overflow-y: auto; box-shadow: -4px 0 24px rgba(0,0,0,0.1); }
+  .ob-drawer { position: fixed; top: 0; right: 0; height: 100vh; width: 640px; max-width: 100vw; background: var(--surface); z-index: 41; transform: translateX(100%); transition: transform 0.2s ease; overflow-y: auto; box-shadow: -4px 0 24px rgba(0,0,0,0.1); }
   .ob-drawer.open { transform: translateX(0); }
   .ob-drawer-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 18px 24px 16px; border-bottom: 0.5px solid var(--border); position: sticky; top: 0; background: var(--surface); z-index: 2; gap: 12px; }
   .ob-drawer-head h3 { font-size: 17px; font-weight: 500; margin: 2px 0 4px; }
@@ -337,7 +339,7 @@
   .ob-pol-rec-heading { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); font-weight: 500; margin: 20px 0 8px; display: flex; align-items: center; gap: 6px; }
 
   /* Rego display within policies */
-  .ob-rego-display { font-family: var(--font-mono); font-size: 11px; line-height: 1.5; padding: 10px 12px; background: #1F1D17; color: #F0EBD8; border-radius: var(--radius-md); white-space: pre-wrap; max-height: 200px; overflow-y: auto; margin-top: 8px; }
+  .ob-rego-display { font-family: var(--font-mono); font-size: 11px; line-height: 1.5; padding: 10px 12px; background: #1F1D17; color: #F0EBD8; border-radius: var(--radius-md); white-space: pre-wrap; max-height: 280px; overflow-y: auto; margin-top: 8px; }
   .ob-rego-display--drawer { max-height: 420px; min-height: 240px; }
   .ob-rego-display .kw { color: #E5A458; }
   .ob-rego-display .str { color: #B5CD93; }
@@ -386,6 +388,8 @@
   .ob-pol-title { font-size: 13px; font-weight: 500; margin: 0 0 2px; }
   .ob-pol-sub { font-size: 11px; color: var(--text-2); margin: 0; }
   .ob-pol-tag { font-size: 10px; padding: 1px 6px; border-radius: 3px; background: var(--purple-bg); color: var(--purple-fg); font-weight: 500; margin-left: 6px; vertical-align: middle; }
+  .ob-pol-tag.src { background: var(--surface-2); color: var(--text-2); }
+  .ob-pol-local { font-size: 11px; color: var(--text-3); margin-top: 6px; line-height: 1.45; }
   .ob-pol-perms { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
   .ob-pol-chip { font-size: 10px; padding: 2px 7px; border-radius: 4px; font-family: var(--font-mono); }
   .ob-pol-chip.allow { background: var(--success-bg); color: var(--success-fg); }
@@ -403,7 +407,16 @@
   .ob-ai-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .ob-ai-chip { font-size: 11px; padding: 4px 10px; border-radius: 6px; border: 0.5px solid var(--border-2); background: var(--surface); cursor: pointer; color: var(--text-2); font-family: inherit; }
   .ob-ai-chip:hover { background: var(--surface-2); color: var(--text); border-color: var(--info-border); }
-  .ob-rego { font-family: var(--font-mono); font-size: 11.5px; line-height: 1.55; padding: 12px 14px; background: #1F1D17; color: #F0EBD8; border-radius: var(--radius-md); white-space: pre-wrap; overflow-x: auto; margin-top: 10px; max-height: 300px; overflow-y: auto; }
+  .ob-tech-details { border: 0.5px solid var(--border); border-radius: var(--radius-md); background: var(--surface); margin-bottom: 14px; }
+  .ob-tech-details summary { list-style: none; cursor: pointer; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+  .ob-tech-details summary::-webkit-details-marker { display: none; }
+  .ob-tech-summary { min-width: 0; }
+  .ob-tech-summary strong { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); margin-bottom: 4px; font-weight: 500; }
+  .ob-tech-summary span { display: block; font-size: 12px; color: var(--text-2); line-height: 1.45; }
+  .ob-tech-caret { color: var(--text-3); font-size: 14px; line-height: 1; padding-top: 2px; transition: transform .12s ease; }
+  .ob-tech-details[open] .ob-tech-caret { transform: rotate(90deg); }
+  .ob-tech-panel { padding: 0 14px 14px; }
+  .ob-rego { font-family: var(--font-mono); font-size: 11.5px; line-height: 1.55; padding: 12px 14px; background: #1F1D17; color: #F0EBD8; border-radius: var(--radius-md); white-space: pre-wrap; overflow-x: auto; margin-top: 10px; max-height: 420px; overflow-y: auto; }
   .ob-rego .kw { color: #E5A458; }
   .ob-rego .str { color: #B5CD93; }
   .ob-rego .cm { color: #888780; font-style: italic; }
@@ -603,7 +616,7 @@
 
 <script type="module">
 import {
-  getHealth, getAdminCatalog, getAdminRoles, aiSuggest,
+  getHealth, getAdminCatalog, getAdminRoles, onboardingPolicySuggest, onboardingPolicyValidate,
   getOPAPolicy, getUpstreamMode, setUpstreamMode, setUpstreamModeWithKey, validateToken,
   getScenarios, getEmployees, runScenario,
   startSetup, sendSetupMessage
@@ -743,48 +756,67 @@ const T = {
     's5.anim.log':'logged','s5.anim.blocked':'blocked','s5.anim.passed':'passed','s5.anim.default_block':'default block',
     's5.anim.chip.risky':'Risky content','s5.anim.chip.safe':'Safe content','s5.anim.chip.blocked':'Blocked',
     'pol.title':'Policies',
-    'pol.sub':'Prepare policy drafts and group bindings for review before a supported gateway deployment.',
-    'pol.loading':'Loading…',
+	    'pol.sub':'Prepare policy drafts and group bindings for review before a supported gateway deployment.',
+	    'pol.loading':'Loading…',
     'pol.sync.groups':'{n} groups synced from your {p}',
     'pol.sync.last':'Connected this session',
+    'pol.sync.local':'No identity provider is connected yet. These group labels stay local to this browser draft until you sync a directory or create groups later.',
     'pol.default.t':'Default policy draft','pol.default.s':'Preview for all users using the detection rules selected in this draft.',
     'pol.default.meta.status':'Status','pol.default.meta.enforcement':'Enforcement','pol.default.meta.scope':'Scope','pol.default.meta.version':'Version','pol.default.meta.evidence':'Runtime evidence','pol.default.meta.change':'Change source',
     'pol.default.state.draft':'Draft','pol.default.state.not_enforced':'Not enforced','pol.default.state.scope_all':'Everyone in this local draft','pol.default.state.version_local':'Local browser draft','pol.default.state.no_evidence':'No runtime evidence yet','pol.default.state.local_change':'This onboarding browser only',
-    'pol.tag.default':'draft default','pol.tag.custom':'draft','pol.tag.ai':'AI draft','pol.tag.rec':'recommended',
+    'pol.tag.default':'default draft','pol.tag.custom':'manual start','pol.tag.ai':'AI-assisted','pol.tag.rec':'template',
+    'pol.local.only':'Saved in this browser only. Not enforced or published.',
     'pol.bind.label':'Bound to','pol.bind.all':'Everyone',
-    'pol.view':'View draft','pol.add':'Add','pol.add_to_my':'Add to draft','pol.added':'Drafted',
+    'pol.view':'Review draft','pol.add':'Add','pol.add_to_my':'Add as draft','pol.added':'Drafted',
     'pol.del':'Remove','pol.del.confirm':'Remove this policy?',
     'pol.rec.heading':'Recommended for your industry',
     'pol.rec.eng.t':'Engineering protections','pol.rec.eng.s':'Engineers can use code patterns; secrets blocked for everyone; PII blocked outside Engineering.',
     'pol.rec.cs.t':'Customer-facing protections','pol.rec.cs.s':'Sales and Support cannot send customer PII to AI. Personal ChatGPT redirected to approved tools.',
     'pol.rec.oh.t':'Business-hours enforcement','pol.rec.oh.s':'Block AI usage outside 8 AM – 6 PM on weekdays. Monitor mode during business hours.',
     'pol.rec.mnpi.t':'Executive MNPI guard','pol.rec.mnpi.s':'Block material non-public financial information for Executive and Finance teams.',
-    'pol.ai.eyebrow':'AI policy generator',
-    'pol.ai.title':'Generate a policy from a prompt',
-    'pol.ai.desc':'Describe what you want this policy to do in plain English…',
+    'pol.ai.eyebrow':'AI assist',
+    'pol.ai.title':'Use AI to fill this draft',
+    'pol.ai.desc':'Describe the policy in plain language. AI fills the same draft below for review.',
     'pol.ai.s1':'Block API keys and credentials for everyone, except Engineering can see code patterns',
     'pol.ai.s2':'Sales and Marketing cannot send credit cards or SSNs to ChatGPT',
     'pol.ai.s3':'Enforce AI usage only during business hours (8 AM – 6 PM)',
-    'pol.ai.s4':'Finance & Executive teams: block material non-public information',
-    'pol.ai.bind':'SSO group bindings',
-    'pol.ai.bind.hint':'Connected Entra groups show member counts; otherwise these are group-name templates in the local draft.',
-    'pol.ai.gen_btn':'Generate','pol.ai.gen_loading':'Generating…',
-    'pol.ai.empty':'No policy draft was returned',
-    'pol.ai.apply':'Save draft','pol.ai.discard':'Discard','pol.ai.edit':'Edit Rego',
-    'pol.man.new_eyebrow':'New policy','pol.man.edit_eyebrow':'Editing policy',
-    'pol.man.new_title':'Write a custom policy',
-    'pol.man.name':'Policy name','pol.man.name.ph':'e.g. Engineering secrets protection',
-    'pol.man.desc':'Description','pol.man.desc.ph':'What this policy enforces and why',
-    'pol.man.bind':'SSO group bindings','pol.man.bind.hint':'Tap groups to add draft bindings. Leave empty to draft a policy for everyone.',
-    'pol.man.rego':'Rego policy','pol.man.rego.hint':'Standard Rego syntax.',
-    'pol.man.create':'Save draft','pol.man.save':'Save draft',
-    'pol.man.save.err':'Please give the policy a name and a Rego body.',
-    'pol.opa.title':'Live OPA policy','pol.opa.sub':'This is the policy enforced by the gateway. The Rego template is audited — only the data document changes.',
+	    'pol.ai.s4':'Finance & Executive teams: block material non-public information',
+	    'pol.ai.bind':'SSO group bindings',
+	    'pol.ai.bind.hint':'Connected Entra groups show member counts; otherwise these are group-name templates in the local draft.',
+	    'pol.ai.bind.local':'No IdP groups are linked yet. These bindings stay as local draft labels until directory sync or later group creation.',
+	    'pol.ai.notice':'AI is only a starting point here. Review the same local draft before any deployment or publication.',
+	    'pol.ai.assumptions':'Assumptions',
+	    'pol.ai.clarifications':'Clarifications',
+	    'pol.ai.validation':'Validation',
+	    'pol.ai.gen_btn':'Use AI to draft','pol.ai.gen_loading':'Drafting…',
+	    'pol.ai.empty':'No policy draft was returned',
+	    'pol.ai.apply':'Save draft','pol.ai.discard':'Discard','pol.ai.edit':'Edit Rego',
+	    'pol.man.new_eyebrow':'Policy draft','pol.man.edit_eyebrow':'Editing draft',
+	    'pol.man.new_title':'Prepare a policy draft',
+	    'pol.man.name':'Policy name','pol.man.name.ph':'e.g. Engineering secrets protection',
+	    'pol.man.desc':'Description','pol.man.desc.ph':'What this policy enforces and why',
+	    'pol.man.bind':'SSO group bindings','pol.man.bind.hint':'Tap groups to add draft bindings. Leave empty to draft a policy for everyone.',
+	    'pol.man.notice':'Draft only. Saving here updates the browser draft and does not publish or enforce anything.',
+	    'pol.man.rego':'Technical policy (Rego)','pol.man.rego.hint':'Open this section to inspect or edit the draft Rego. Save stays disabled until the editor sees a package line and balanced delimiters.',
+	    'pol.tech.summary':'Open to inspect or edit Rego, assumptions, and validation details.',
+	    'pol.bind.summary.all':'Draft scope: everyone.',
+	    'pol.bind.summary.some':'Draft scope: {n} selected group(s).',
+	    'pol.man.create':'Save draft','pol.man.save':'Save draft',
+	    'pol.man.save.err':'Please give the policy a name and a Rego body.',
+	    'pol.man.save.err.name':'Give the policy draft a name.',
+	    'pol.man.rego.err.empty':'Add a Rego body.',
+	    'pol.man.rego.err.package':'Add a package declaration, for example package wcf.policies.example.',
+	    'pol.man.rego.err.braces':'Balance every { } delimiter in the Rego body.',
+	    'pol.man.rego.err.parens':'Balance every ( ) delimiter in the Rego body.',
+	    'pol.man.rego.err.brackets':'Balance every [ ] delimiter in the Rego body.',
+	    'pol.man.rego.err.quote':'Close every quoted string in the Rego body.',
+	    'pol.man.rego.err.server':'The server could not validate this Rego draft. Try again before saving.',
+	    'pol.opa.title':'Live OPA policy','pol.opa.sub':'This is the policy enforced by the gateway. The Rego template is audited — only the data document changes.',
     'pol.opa.rego':'Rego template','pol.opa.data':'Data document',
     'pol.opa.engine':'Engine','pol.opa.pattern':'Pattern','pol.opa.policies':'Policies',
     'pol.drawer.bind':'Group bindings','pol.drawer.rego':'Policy (Rego)','pol.drawer.meta':'Draft metadata',
     'pol.skip':'Skip, I\'ll configure later',
-    'pol.new':'New policy','pol.new.ai':'AI-generate','pol.new.manual':'Write manually',
+    'pol.new':'New policy draft','pol.new.ai':'Use AI to draft','pol.new.manual':'Write draft manually',
     's5.title':'Choose the presentation upstream',
     's5.sub':'This controls only the running demo server upstream. It does not configure endpoint clients or production tenant routes.',
     's5.note':'A live mode change applies to this demo process after provider validation. Treat it as a pilot control, not production failover or zero-downtime switching.',
@@ -990,44 +1022,63 @@ const T = {
     'pol.loading':'Загрузка…',
     'pol.sync.groups':'{n} групп синхронизировано из {p}',
     'pol.sync.last':'Подключено в этой сессии',
+    'pol.sync.local':'Поставщик удостоверений ещё не подключён. Эти названия групп остаются локальными ярлыками черновика в браузере, пока вы не синхронизируете каталог или не создадите группы позже.',
     'pol.default.t':'Черновик политики по умолчанию','pol.default.s':'Предпросмотр для всех с правилами, выбранными в черновике.',
     'pol.default.meta.status':'Статус','pol.default.meta.enforcement':'Применение','pol.default.meta.scope':'Охват','pol.default.meta.version':'Версия','pol.default.meta.evidence':'Runtime-доказательства','pol.default.meta.change':'Источник изменений',
     'pol.default.state.draft':'Черновик','pol.default.state.not_enforced':'Не применяется','pol.default.state.scope_all':'Все в этом локальном черновике','pol.default.state.version_local':'Локальный черновик браузера','pol.default.state.no_evidence':'Пока нет runtime-доказательств','pol.default.state.local_change':'Только в этом браузере мастера',
-    'pol.tag.default':'черновик','pol.tag.custom':'черновик','pol.tag.ai':'AI-черновик','pol.tag.rec':'рекоменд.',
+    'pol.tag.default':'черновик по умолчанию','pol.tag.custom':'ручной старт','pol.tag.ai':'с подсказкой AI','pol.tag.rec':'шаблон',
+    'pol.local.only':'Сохранено только в этом браузере. Не публикуется и не применяется.',
     'pol.bind.label':'Привязка','pol.bind.all':'Все',
-    'pol.view':'Просмотр черновика','pol.add':'Добавить','pol.add_to_my':'Добавить в черновик','pol.added':'В черновике',
+    'pol.view':'Проверить черновик','pol.add':'Добавить','pol.add_to_my':'Добавить как черновик','pol.added':'В черновике',
     'pol.del':'Удалить','pol.del.confirm':'Удалить эту политику?',
     'pol.rec.heading':'Рекомендуется для вашей отрасли',
     'pol.rec.eng.t':'Защита инженерных данных','pol.rec.eng.s':'Инженеры могут использовать код; секреты заблокированы для всех; PII заблокированы вне Engineering.',
     'pol.rec.cs.t':'Защита клиентских данных','pol.rec.cs.s':'Sales и Support не могут отправлять PII клиентов в ИИ. Личный ChatGPT перенаправляется на одобренные инструменты.',
-    'pol.rec.oh.t':'Ограничение по рабочим часам','pol.rec.oh.s':'Блокировать ИИ вне 8:00–18:00 в рабочие дни. Режим мониторинга в рабочие часы.',
-    'pol.rec.mnpi.t':'Защита от MNPI (топ-менеджмент)','pol.rec.mnpi.s':'Блокировать непубличную финансовую информацию для руководства и финансистов.',
-    'pol.ai.eyebrow':'AI-генератор политик',
-    'pol.ai.title':'Создайте политику по описанию',
-    'pol.ai.desc':'Опишите, что должна делать политика, простым языком…',
+	    'pol.rec.oh.t':'Ограничение по рабочим часам','pol.rec.oh.s':'Блокировать ИИ вне 8:00–18:00 в рабочие дни. Режим мониторинга в рабочие часы.',
+	    'pol.rec.mnpi.t':'Защита от MNPI (топ-менеджмент)','pol.rec.mnpi.s':'Блокировать непубличную финансовую информацию для руководства и финансистов.',
+	    'pol.ai.eyebrow':'AI-помощник',
+	    'pol.ai.title':'Заполнить этот черновик с помощью AI',
+	    'pol.ai.desc':'Опишите политику простым языком. AI заполнит этот же черновик для проверки.',
     'pol.ai.s1':'Блокировать API-ключи для всех, кроме Engineering — им можно использовать код',
     'pol.ai.s2':'Sales и Marketing не могут отправлять номера карт и SSN в ChatGPT',
     'pol.ai.s3':'Разрешать ИИ только в рабочие часы (8:00–18:00)',
-    'pol.ai.s4':'Finance и Executive: блокировать непубличную информацию (MNPI)',
-    'pol.ai.bind':'Привязка к группам SSO',
-    'pol.ai.bind.hint':'Для подключённых групп Entra показано число участников; иначе это шаблоны имён в локальном черновике.',
-    'pol.ai.gen_btn':'Создать','pol.ai.gen_loading':'Создание…',
-    'pol.ai.empty':'Сервис не вернул черновик политики',
-    'pol.ai.apply':'Сохранить черновик','pol.ai.discard':'Отменить','pol.ai.edit':'Rego вручную',
-    'pol.man.new_eyebrow':'Новая политика','pol.man.edit_eyebrow':'Редактирование политики',
-    'pol.man.new_title':'Написать политику вручную',
-    'pol.man.name':'Название','pol.man.name.ph':'напр. Защита секретов Engineering',
-    'pol.man.desc':'Описание','pol.man.desc.ph':'Что эта политика обеспечивает и зачем',
-    'pol.man.bind':'Привязка к группам SSO','pol.man.bind.hint':'Выберите группы для черновика. Пустая привязка означает черновик для всех.',
-    'pol.man.rego':'Rego-политика','pol.man.rego.hint':'Стандартный синтаксис Rego.',
-    'pol.man.create':'Сохранить черновик','pol.man.save':'Сохранить черновик',
-    'pol.man.save.err':'Укажите название и тело Rego.',
-    'pol.opa.title':'Живая OPA-политика','pol.opa.sub':'Это политика, исполняемая шлюзом. Шаблон Rego фиксирован — меняется только документ данных.',
+	    'pol.ai.s4':'Finance и Executive: блокировать непубличную информацию (MNPI)',
+	    'pol.ai.bind':'Привязка к группам SSO',
+	    'pol.ai.bind.hint':'Для подключённых групп Entra показано число участников; иначе это шаблоны имён в локальном черновике.',
+	    'pol.ai.bind.local':'Группы IdP ещё не подключены. Эти привязки остаются локальными ярлыками черновика до синхронизации каталога или последующего создания групп.',
+	    'pol.ai.notice':'AI здесь только стартовая подсказка. Проверьте этот же локальный черновик до любого развёртывания или публикации.',
+	    'pol.ai.assumptions':'Предпосылки',
+	    'pol.ai.clarifications':'Что уточнить',
+	    'pol.ai.validation':'Проверка',
+	    'pol.ai.gen_btn':'Заполнить через AI','pol.ai.gen_loading':'Подготовка черновика…',
+	    'pol.ai.empty':'Сервис не вернул черновик политики',
+	    'pol.ai.apply':'Сохранить черновик','pol.ai.discard':'Отменить','pol.ai.edit':'Rego вручную',
+	    'pol.man.new_eyebrow':'Черновик политики','pol.man.edit_eyebrow':'Редактирование черновика',
+	    'pol.man.new_title':'Подготовить черновик политики',
+	    'pol.man.name':'Название','pol.man.name.ph':'напр. Защита секретов Engineering',
+	    'pol.man.desc':'Описание','pol.man.desc.ph':'Что эта политика обеспечивает и зачем',
+	    'pol.man.bind':'Привязка к группам SSO','pol.man.bind.hint':'Выберите группы для черновика. Пустая привязка означает черновик для всех.',
+	    'pol.man.notice':'Только черновик. Сохранение здесь обновляет локальный черновик в браузере и ничего не публикует и не включает.',
+	    'pol.man.rego':'Техническая политика (Rego)','pol.man.rego.hint':'Откройте этот раздел, чтобы проверить или изменить черновик Rego. Сохранение недоступно, пока редактор не видит строку package и сбалансированные разделители.',
+	    'pol.tech.summary':'Откройте, чтобы проверить или изменить Rego, предпосылки и детали проверки.',
+	    'pol.bind.summary.all':'Черновик действует для всех.',
+	    'pol.bind.summary.some':'Черновик действует для {n} выбранных групп.',
+	    'pol.man.create':'Сохранить черновик','pol.man.save':'Сохранить черновик',
+	    'pol.man.save.err':'Укажите название и тело Rego.',
+	    'pol.man.save.err.name':'Укажите название черновика политики.',
+	    'pol.man.rego.err.empty':'Добавьте тело Rego.',
+	    'pol.man.rego.err.package':'Добавьте объявление package, например package wcf.policies.example.',
+	    'pol.man.rego.err.braces':'Сбалансируйте все разделители { } в теле Rego.',
+	    'pol.man.rego.err.parens':'Сбалансируйте все разделители ( ) в теле Rego.',
+	    'pol.man.rego.err.brackets':'Сбалансируйте все разделители [ ] в теле Rego.',
+	    'pol.man.rego.err.quote':'Закройте все строковые кавычки в теле Rego.',
+	    'pol.man.rego.err.server':'Сервер не смог проверить этот черновик Rego. Повторите попытку перед сохранением.',
+	    'pol.opa.title':'Живая OPA-политика','pol.opa.sub':'Это политика, исполняемая шлюзом. Шаблон Rego фиксирован — меняется только документ данных.',
     'pol.opa.rego':'Шаблон Rego','pol.opa.data':'Документ данных',
     'pol.opa.engine':'Движок','pol.opa.pattern':'Паттерн','pol.opa.policies':'Политики',
     'pol.drawer.bind':'Привязка к группам','pol.drawer.rego':'Политика (Rego)','pol.drawer.meta':'Метаданные черновика',
     'pol.skip':'Пропустить, настрою позже',
-    'pol.new':'Новая политика','pol.new.ai':'AI-генерация','pol.new.manual':'Написать вручную',
+    'pol.new':'Новый черновик политики','pol.new.ai':'Заполнить через AI','pol.new.manual':'Написать черновик вручную',
     's5.title':'Выберите upstream для презентации',
     's5.sub':'Этот выбор управляет только upstream запущенного демо-сервера. Он не настраивает endpoint-клиенты или продакшен-маршруты тенанта.',
     's5.note':'Live-режим применяется к этому демо-процессу после проверки провайдера. Это пилотный контроль, а не продакшен failover или переключение без простоя.',
@@ -1463,7 +1514,10 @@ async function provisionOrg(tenantSlug) {
     // Rule and policy selections are retained as an explicit deployment draft.
     // The provisioning API applies only the tenant-wide enforcement mode.
     persistConfigurationDraft(provisionedTenantId);
-    window.location.href = '/app?tenant=' + encodeURIComponent(provisionedTenantId) + '&new=1&view=tasks';
+    const draftReviewTarget = state.policies.length > 0
+      ? '&new=1&view=rules&onboarding_policy=0'
+      : '&new=1&view=tasks';
+    window.location.href = '/app?tenant=' + encodeURIComponent(provisionedTenantId) + draftReviewTarget;
   } catch (err) {
     body.innerHTML = `<div style="text-align:center;padding:40px 0;">
       <div style="color:var(--danger-fg);font-size:14px;margin-bottom:12px;">${t('prov.error')}</div>
@@ -1664,6 +1718,87 @@ restoreConfigurationDraft();
 function groupName(id) {
   const g = ssoGroups.find(x => x.id === id);
   return g ? g.name : id;
+}
+
+function policyBindingDraftHint() {
+  return entraAccount ? t('pol.ai.bind.hint') : t('pol.ai.bind.local');
+}
+
+function policyBindingDraftSummary(bindings) {
+  return bindings.length === 0
+    ? t('pol.bind.summary.all')
+    : t('pol.bind.summary.some', { n: bindings.length });
+}
+
+function policyEditorScanRego(source) {
+  const stack = [];
+  const pairErrors = { '{}': false, '()': false, '[]': false };
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '#') {
+      while (i < source.length && source[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === '{' || ch === '(' || ch === '[') {
+      stack.push(ch);
+      continue;
+    }
+    if (ch === '}' || ch === ')' || ch === ']') {
+      const expected = ch === '}' ? '{' : ch === ')' ? '(' : '[';
+      if (stack[stack.length - 1] === expected) {
+        stack.pop();
+      } else if (ch === '}') {
+        pairErrors['{}'] = true;
+      } else if (ch === ')') {
+        pairErrors['()'] = true;
+      } else {
+        pairErrors['[]'] = true;
+      }
+    }
+  }
+  for (const ch of stack) {
+    if (ch === '{') pairErrors['{}'] = true;
+    if (ch === '(') pairErrors['()'] = true;
+    if (ch === '[') pairErrors['[]'] = true;
+  }
+  return { unclosedString: inString, pairErrors };
+}
+
+function policyEditorValidationErrors(draft) {
+  const errors = [];
+  if (!draft?.name.trim()) errors.push(t('pol.man.save.err.name'));
+  const rego = String(draft?.rego || '').trim();
+  if (!rego) {
+    errors.push(t('pol.man.rego.err.empty'));
+    return [...new Set(errors)];
+  }
+  if (!/^\s*package\s+[A-Za-z0-9_.]+\b/m.test(rego)) {
+    errors.push(t('pol.man.rego.err.package'));
+  }
+  const scan = policyEditorScanRego(rego);
+  if (scan.unclosedString) errors.push(t('pol.man.rego.err.quote'));
+  if (scan.pairErrors['{}']) errors.push(t('pol.man.rego.err.braces'));
+  if (scan.pairErrors['()']) errors.push(t('pol.man.rego.err.parens'));
+  if (scan.pairErrors['[]']) errors.push(t('pol.man.rego.err.brackets'));
+  return [...new Set(errors)];
 }
 
 function steps() {
@@ -2982,7 +3117,9 @@ function renderPoliciesBody() {
         <span><strong>${ssoGroups.length}</strong> ${t('pol.sync.groups', {n: ssoGroups.length, p: ssoLabel})}</span>
         <span class="ob-pol-sync-meta">${t('pol.sync.last')}</span>
       </div>
-    ` : ''}
+    ` : `
+      <div class="ob-note">${t('pol.sync.local')}</div>
+    `}
 
     <!-- Default system policy -->
     <div class="ob-pol-card" style="border:1.5px solid var(--accent);background:var(--surface);">
@@ -2992,6 +3129,7 @@ function renderPoliciesBody() {
       <div class="ob-pol-body">
         <div class="ob-pol-title">${t('pol.default.t')} <span class="ob-pol-tag" style="background:var(--info-bg);color:var(--info-fg);">${t('pol.tag.default')}</span></div>
         <div class="ob-pol-sub">${t('pol.default.s')}</div>
+        <div class="ob-pol-local">${t('pol.local.only')}</div>
         <div class="ob-pol-binds">
           <span class="ob-pol-binds-label">${t('pol.bind.label')}:</span>
           <span class="gchip">${t('pol.bind.all')}</span>
@@ -3012,8 +3150,9 @@ function renderPoliciesBody() {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
         </span>
         <div class="ob-pol-body">
-          <div class="ob-pol-title">${escHtml(p.name)} <span class="ob-pol-tag">${t('pol.tag.' + (p.method || 'custom'))}</span></div>
+          <div class="ob-pol-title">${escHtml(p.name)} <span class="ob-pol-tag src">${t('pol.tag.' + (p.method || 'custom'))}</span></div>
           ${p.desc ? `<div class="ob-pol-sub">${escHtml(p.desc)}</div>` : ''}
+          <div class="ob-pol-local">${t('pol.local.only')}</div>
           <div class="ob-pol-binds">
             <span class="ob-pol-binds-label">${t('pol.bind.label')}:</span>
             ${p.bindings.length === 0
@@ -3029,11 +3168,7 @@ function renderPoliciesBody() {
 
     <!-- Action buttons -->
     <div style="display:flex;gap:8px;margin:16px 0;">
-      <button class="ob-btn primary" id="polAIBtn" onclick="openPolicyAIDrawer()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;display:inline;vertical-align:-2px;margin-right:4px"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
-        ${t('pol.new.ai')}
-      </button>
-      <button class="ob-btn" onclick="openPolicyManualEditor()">${t('pol.new.manual')}</button>
+      <button class="ob-btn primary" id="polCreateBtn" onclick="openPolicyManualEditor()">${t('pol.new')}</button>
     </div>
 
     <!-- Recommended policies -->
@@ -3046,9 +3181,10 @@ function renderPoliciesBody() {
           <span class="ob-pol-ic" style="background:var(--success-bg);color:var(--success-fg)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
           </span>
-          <div class="ob-pol-body">
-            <div class="ob-pol-title">${t(rec.nameKey)} <span class="ob-pol-tag">${t('pol.tag.rec')}</span></div>
+        <div class="ob-pol-body">
+            <div class="ob-pol-title">${t(rec.nameKey)} <span class="ob-pol-tag src">${t('pol.tag.rec')}</span></div>
             <div class="ob-pol-sub">${t(rec.descKey)}</div>
+            <div class="ob-pol-local">${t('pol.local.only')}</div>
             <div class="ob-pol-binds">
               <span class="ob-pol-binds-label">${t('pol.bind.label')}:</span>
               ${rec.bindings.length === 0
@@ -3128,6 +3264,7 @@ window.viewDefaultPolicy = () => {
     <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="Close">×</button>
   `;
   document.getElementById('obDrawerBody').innerHTML = `
+    <div class="ob-note">${t('pol.local.only')}</div>
     <div class="ob-ds">
       <p class="desc">${t('pol.default.s')}</p>
     </div>
@@ -3148,10 +3285,18 @@ window.viewDefaultPolicy = () => {
         <span class="ob-group-chip on">${t('pol.bind.all')}</span>
       </div>
     </div>
-    <div class="ob-ds">
-      <h4>${t('pol.drawer.rego')}</h4>
-      <div class="ob-rego-display ob-rego-display--drawer">${highlightRego(buildDefaultPolicyRego())}</div>
-    </div>
+    <details class="ob-tech-details">
+      <summary>
+        <div class="ob-tech-summary">
+          <strong>${t('pol.drawer.rego')}</strong>
+          <span>${t('pol.tech.summary')}</span>
+        </div>
+        <span class="ob-tech-caret" aria-hidden="true">›</span>
+      </summary>
+      <div class="ob-tech-panel">
+        <div class="ob-rego-display ob-rego-display--drawer">${highlightRego(buildDefaultPolicyRego())}</div>
+      </div>
+    </details>
   `;
   document.getElementById('obDrawerFoot').innerHTML = `
     <button class="ob-btn" onclick="closeDrawer()">${t('s3.drawer.close')}</button>
@@ -3189,130 +3334,124 @@ window.skipPolicies = () => {
   render();
 };
 
-// ── AI Policy Generator Drawer ──────────────────────────────────────────────
+// ── AI Policy Draft Assist ──────────────────────────────────────────────────
 
-let aiPolDraft = { prompt: '', bindings: [], generatedRego: null, generatedName: '' };
-
-window.openPolicyAIDrawer = () => {
-  aiPolDraft = { prompt: '', bindings: [], generatedRego: null, generatedName: '' };
-  const headEl = document.querySelector('.ob-drawer-head');
-  headEl.innerHTML = `
-    <div>
-      <div class="eyebrow">${t('pol.ai.eyebrow')}</div>
-      <h3 id="obDrawerTitle">${t('pol.ai.title')}</h3>
-    </div>
-    <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="Close">×</button>
-  `;
-  renderAIDrawerBody();
-  document.getElementById('obDrawerFoot').innerHTML = '';
-  openDrawer();
-};
-
-function renderAIDrawerBody() {
-  document.getElementById('obDrawerBody').innerHTML = `
-    <div class="ob-ds">
-      <p style="font-size:13px;color:var(--text-2);margin:0 0 10px;">${t('pol.ai.desc')}</p>
-      <div class="ob-ai-chips" style="margin-bottom:10px;">
-        <button class="ob-ai-chip" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s1')}</button>
-        <button class="ob-ai-chip" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s2')}</button>
-        <button class="ob-ai-chip" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s3')}</button>
-        <button class="ob-ai-chip" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s4')}</button>
-      </div>
-      <div class="ob-ai-row">
-        <input class="ob-ai-input" id="aiPolPrompt" type="text" placeholder="${t('pol.ai.desc')}" value="${escHtml(aiPolDraft.prompt)}" onkeydown="if(event.key==='Enter')generatePolicyAI()">
-        <button class="ob-btn primary" id="aiPolGenBtn" onclick="generatePolicyAI()">${t('pol.ai.gen_btn')}</button>
-      </div>
-    </div>
-    <div class="ob-ds">
-      <h4>${t('pol.ai.bind')}</h4>
-      <div class="ob-group-list" id="aiPolBindings">
-        ${ssoGroups.map(g => `
-          <button type="button" class="ob-group-chip ${aiPolDraft.bindings.includes(g.id)?'on':''}" data-grp="${escHtml(g.id)}">
-            ${escHtml(g.name)} ${g.count > 0 ? `<span class="ob-group-chip-count">${g.count}</span>` : ''}
-          </button>
-        `).join('')}
-      </div>
-      <p style="font-size:11px;color:var(--text-3);margin:6px 0 0;">${t('pol.ai.bind.hint')}</p>
-    </div>
-    <div id="aiPolResult"></div>
-  `;
-  // Wire group chip toggles
-  document.querySelectorAll('#aiPolBindings .ob-group-chip').forEach(chip => {
-    chip.onclick = () => {
-      const id = chip.dataset.grp;
-      chip.classList.toggle('on');
-      if (aiPolDraft.bindings.includes(id)) aiPolDraft.bindings = aiPolDraft.bindings.filter(x => x !== id);
-      else aiPolDraft.bindings.push(id);
-    };
-  });
-}
+window.openPolicyAIDrawer = () => openPolicyManualEditor();
 
 window.setAIDrawerPrompt = (text) => {
-  const input = document.getElementById('aiPolPrompt');
-  if (input) { input.value = text; input.focus(); }
-};
-
-window.generatePolicyAI = async () => {
-  const prompt = document.getElementById('aiPolPrompt').value.trim();
-  if (!prompt) return;
-  aiPolDraft.prompt = prompt;
-  const btn = document.getElementById('aiPolGenBtn');
-  btn.textContent = t('pol.ai.gen_loading');
-  btn.disabled = true;
-  const resultEl = document.getElementById('aiPolResult');
-  resultEl.innerHTML = '<div class="ob-loading" style="margin-top:12px;"><div class="ob-spinner"></div></div>';
-  try {
-    const res = await aiSuggest(prompt);
-    if (res.error || !res.suggestion) throw new Error(res.error || t('pol.ai.empty'));
-    const text = res.suggestion;
-    // Try to extract a policy name and rego
-    const regoMatch = text.match(/```(?:rego)?\s*([\s\S]*?)```/);
-    const nameMatch = text.match(/(?:policy|name)[:\s]*["']?([^"'\n]+)/i);
-    aiPolDraft.generatedRego = regoMatch ? regoMatch[1].trim() : text;
-    aiPolDraft.generatedName = nameMatch ? nameMatch[1].trim() : 'Custom policy';
-    const explanation = text.replace(/```[\s\S]*?```/g, '').trim();
-    resultEl.innerHTML = `
-      ${explanation ? `<div style="font-size:13px;line-height:1.6;color:var(--text-2);white-space:pre-wrap;margin-bottom:12px;">${escHtml(explanation)}</div>` : ''}
-      <div class="ob-rego-display">${highlightRego(aiPolDraft.generatedRego)}</div>
-      <div style="display:flex;gap:8px;margin-top:12px;">
-        <button class="ob-btn primary" onclick="applyAIPolicy()">${t('pol.ai.apply')}</button>
-        <button class="ob-btn" onclick="discardAIPolicy()">${t('pol.ai.discard')}</button>
-      </div>
-    `;
-  } catch(e) {
-    resultEl.innerHTML = `<div class="ob-status" style="margin-top:10px;"><div class="ob-dot err"></div>${escHtml(String(e))}</div>`;
-  } finally {
-    btn.textContent = t('pol.ai.gen_btn');
-    btn.disabled = false;
+  const input = document.getElementById('pm_ai_prompt');
+  if (input) {
+    input.value = text;
+    input.focus();
+    if (window._pmDraftMeta) window._pmDraftMeta.aiPrompt = text;
+    return;
   }
+  openPolicyManualEditor(undefined, { name: '', desc: '', bindings: [], rego: '', method: 'manual', aiPrompt: text });
 };
 
-window.applyAIPolicy = () => {
-  if (!aiPolDraft.generatedRego) return;
-  state.policies.push({
-    name: aiPolDraft.generatedName,
-    desc: aiPolDraft.prompt,
-    bindings: [...aiPolDraft.bindings],
-    rego: aiPolDraft.generatedRego,
-    method: 'ai',
-  });
-  persistConfigurationDraft();
-  closeDrawer();
-  renderPoliciesBody();
-};
-
-window.discardAIPolicy = () => {
-  document.getElementById('aiPolResult').innerHTML = '';
-  aiPolDraft.generatedRego = null;
-  aiPolDraft.generatedName = '';
+window.generatePolicyAIDraftFromEditor = async () => {
+  const draft = syncPolicyEditorDraft() || { name: '', desc: '', bindings: [], rego: '' };
+  const meta = window._pmDraftMeta || { method: 'manual', from: '', aiPrompt: '' };
+  const promptInput = document.getElementById('pm_ai_prompt');
+  const prompt = String(promptInput ? promptInput.value : meta.aiPrompt || '').trim();
+  if (!prompt) return;
+  meta.aiPrompt = prompt;
+  const button = document.getElementById('pm_ai_btn');
+  if (button) {
+    button.textContent = t('pol.ai.gen_loading');
+    button.disabled = true;
+  }
+  const statusEl = document.getElementById('pm_status');
+  if (statusEl) {
+    statusEl.style.display = 'none';
+    statusEl.innerHTML = '';
+  }
+  try {
+    const res = await onboardingPolicySuggest({
+      instruction: prompt,
+      bindings: draft.bindings.map(id => ({ id, name: groupName(id) })),
+      lang,
+    });
+    if (res.error || !res.draft?.rego) throw new Error(res.error || t('pol.ai.empty'));
+    const clarifications = Array.isArray(res.clarifications) ? res.clarifications : [];
+    const validationErrors = Array.isArray(res.draft.validation?.errors) ? res.draft.validation.errors : [];
+    openPolicyManualEditor(undefined, {
+      name: String(res.draft.name || '').trim() || draft.name || 'Custom policy',
+      desc: String(res.draft.description || '').trim() || prompt || draft.desc,
+      bindings: Array.isArray(res.draft.bindings) && res.draft.bindings.length ? [...res.draft.bindings] : [...draft.bindings],
+      rego: String(res.draft.rego || '').trim() || draft.rego,
+      method: 'ai',
+      notice: res.notice || t('pol.ai.notice'),
+      bindingNotice: res.binding_notice || policyBindingDraftHint(),
+      assumptions: Array.isArray(res.assumptions) ? res.assumptions : [],
+      clarifications,
+      validationErrors,
+      aiPrompt: prompt,
+      technicalOpen: validationErrors.length > 0 || clarifications.length > 0,
+    });
+  } catch (error) {
+    if (!statusEl) return;
+    statusEl.style.display = 'flex';
+    statusEl.innerHTML = `<div class="ob-dot err"></div><div>${escHtml(String(error))}</div>`;
+  } finally {
+    if (button) {
+      button.textContent = t('pol.ai.gen_btn');
+      button.disabled = false;
+    }
+  }
 };
 
 // ── Manual Policy Editor Drawer ─────────────────────────────────────────────
 
-window.openPolicyManualEditor = (idx) => {
+function syncPolicyEditorDraft() {
+  const draft = window._pmDraft;
+  if (!draft) return null;
+  const nameEl = document.getElementById('pm_name');
+  const descEl = document.getElementById('pm_desc');
+  const regoEl = document.getElementById('pm_rego');
+  draft.name = nameEl ? nameEl.value : draft.name;
+  draft.desc = descEl ? descEl.value : draft.desc;
+  draft.rego = regoEl ? regoEl.value : draft.rego;
+  return draft;
+}
+
+function renderPolicyEditorValidation() {
+  const draft = syncPolicyEditorDraft();
+  const saveBtn = document.getElementById('pm_save_btn');
+  const statusEl = document.getElementById('pm_status');
+  if (!draft || !saveBtn || !statusEl) return false;
+  const errors = policyEditorValidationErrors(draft);
+  const valid = errors.length === 0;
+  saveBtn.disabled = !valid;
+  if (valid) {
+    statusEl.style.display = 'none';
+    statusEl.innerHTML = '';
+    return true;
+  }
+  statusEl.style.display = 'flex';
+  statusEl.innerHTML = `
+    <div class="ob-dot err"></div>
+    <div>
+      <div>${escHtml(t('pol.man.save.err'))}</div>
+      <ul>${errors.map(err => `<li>${escHtml(err)}</li>`).join('')}</ul>
+    </div>
+  `;
+  return false;
+}
+
+window.openPolicyManualEditor = (idx, seed) => {
   const isEdit = typeof idx === 'number';
-  const cur = isEdit ? state.policies[idx] : { name: '', desc: '', bindings: [], rego: '' };
+  const cur = isEdit ? state.policies[idx] : (seed || { name: '', desc: '', bindings: [], rego: '', method: 'manual' });
   state.editingPolicyIdx = isEdit ? idx : null;
+  const assumptions = Array.isArray(cur.assumptions) ? cur.assumptions.filter(Boolean) : [];
+  const clarifications = Array.isArray(cur.clarifications) ? cur.clarifications.filter(Boolean) : [];
+  const validationErrors = Array.isArray(cur.validationErrors) ? cur.validationErrors.filter(Boolean) : [];
+  const aiPrompt = String(cur.aiPrompt || '').trim();
+  const technicalOpen = cur.technicalOpen === true;
+  const topNotices = [
+    cur.notice || t('pol.man.notice'),
+    cur.bindingNotice || policyBindingDraftHint(),
+  ].filter(Boolean);
 
   const headEl = document.querySelector('.ob-drawer-head');
   headEl.innerHTML = `
@@ -3323,9 +3462,26 @@ window.openPolicyManualEditor = (idx) => {
     <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="Close">×</button>
   `;
 
-  const draft = { name: cur.name, desc: cur.desc, bindings: [...cur.bindings], rego: cur.rego };
+  const draft = { name: cur.name || '', desc: cur.desc || '', bindings: [...(cur.bindings || [])], rego: cur.rego || '' };
 
   document.getElementById('obDrawerBody').innerHTML = `
+    ${topNotices.map(note => `<div class="ob-note" style="margin-bottom:10px;">${escHtml(note)}</div>`).join('')}
+    ${isEdit ? '' : `
+      <div class="ob-ai-box">
+        <div class="ob-ai-box-title">${t('pol.ai.eyebrow')}</div>
+        <p class="desc">${t('pol.ai.desc')}</p>
+        <div class="ob-ai-chips" style="margin-bottom:10px;">
+          <button class="ob-ai-chip" type="button" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s1')}</button>
+          <button class="ob-ai-chip" type="button" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s2')}</button>
+          <button class="ob-ai-chip" type="button" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s3')}</button>
+          <button class="ob-ai-chip" type="button" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s4')}</button>
+        </div>
+        <div class="ob-ai-row">
+          <input class="ob-ai-input" id="pm_ai_prompt" type="text" placeholder="${t('pol.ai.desc')}" value="${escHtml(aiPrompt)}" onkeydown="if(event.key==='Enter')generatePolicyAIDraftFromEditor()">
+          <button class="ob-btn primary" id="pm_ai_btn" type="button" onclick="generatePolicyAIDraftFromEditor()">${t('pol.ai.gen_btn')}</button>
+        </div>
+      </div>
+    `}
     <div class="ob-ds">
       <h4>${t('pol.man.name')}</h4>
       <input type="text" id="pm_name" value="${escHtml(draft.name)}" placeholder="${t('pol.man.name.ph')}" style="width:100%;"/>
@@ -3343,18 +3499,46 @@ window.openPolicyManualEditor = (idx) => {
           </button>
         `).join('')}
       </div>
-      <p style="font-size:11px;color:var(--text-3);margin:6px 0 0;">${t('pol.man.bind.hint')}</p>
+      <p style="font-size:11px;color:var(--text-3);margin:6px 0 0;">${policyBindingDraftHint()}</p>
+      <p class="ob-pol-local" id="pm_bind_summary">${policyBindingDraftSummary(draft.bindings)}</p>
     </div>
-    <div class="ob-ds">
-      <h4>${t('pol.man.rego')}</h4>
-      <textarea id="pm_rego" style="width:100%;min-height:160px;font-family:var(--font-mono);font-size:11.5px;padding:10px 12px;border:0.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);resize:vertical;outline:none;" spellcheck="false">${escHtml(draft.rego)}</textarea>
-      <p style="font-size:11px;color:var(--text-3);margin:4px 0 0;">${t('pol.man.rego.hint')}</p>
-    </div>
+    <details class="ob-tech-details" id="pm_technical"${technicalOpen ? ' open' : ''}>
+      <summary>
+        <div class="ob-tech-summary">
+          <strong>${t('pol.man.rego')}</strong>
+          <span>${t('pol.tech.summary')}</span>
+        </div>
+        <span class="ob-tech-caret" aria-hidden="true">›</span>
+      </summary>
+      <div class="ob-tech-panel">
+        ${assumptions.length ? `
+          <div class="ob-note" style="display:block;margin-bottom:10px;">
+            <strong>${t('pol.ai.assumptions')}</strong>
+            <ul style="margin:6px 0 0 16px;padding:0;">${assumptions.map(item => `<li>${escHtml(item)}</li>`).join('')}</ul>
+          </div>
+        ` : ''}
+        ${clarifications.length ? `
+          <div class="ob-note" style="display:block;margin-bottom:10px;">
+            <strong>${t('pol.ai.clarifications')}</strong>
+            <ul style="margin:6px 0 0 16px;padding:0;">${clarifications.map(item => `<li>${escHtml(item)}</li>`).join('')}</ul>
+          </div>
+        ` : ''}
+        ${validationErrors.length ? `
+          <div class="ob-note" style="display:block;margin-bottom:10px;">
+            <strong>${t('pol.ai.validation')}</strong>
+            <ul style="margin:6px 0 0 16px;padding:0;">${validationErrors.map(item => `<li>${escHtml(item)}</li>`).join('')}</ul>
+          </div>
+        ` : ''}
+        <textarea id="pm_rego" style="width:100%;min-height:280px;font-family:var(--font-mono);font-size:11.5px;padding:10px 12px;border:0.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);resize:vertical;outline:none;" spellcheck="false">${escHtml(draft.rego)}</textarea>
+        <p style="font-size:11px;color:var(--text-3);margin:4px 0 0;">${t('pol.man.rego.hint')}</p>
+      </div>
+    </details>
+    <div class="ob-status" id="pm_status" style="display:none;margin-top:10px;"></div>
   `;
 
   document.getElementById('obDrawerFoot').innerHTML = `
     <button class="ob-btn" onclick="closeDrawer()">${t('s3.custom.cancel')}</button>
-    <button class="ob-btn primary" onclick="saveManualPolicy()">${isEdit ? t('pol.man.save') : t('pol.man.create')}</button>
+    <button class="ob-btn primary" id="pm_save_btn" onclick="saveManualPolicy()">${isEdit ? t('pol.man.save') : t('pol.man.create')}</button>
   `;
 
   // Wire group chip toggles
@@ -3364,37 +3548,116 @@ window.openPolicyManualEditor = (idx) => {
       chip.classList.toggle('on');
       if (draft.bindings.includes(id)) draft.bindings = draft.bindings.filter(x => x !== id);
       else draft.bindings.push(id);
+      const summary = document.getElementById('pm_bind_summary');
+      if (summary) summary.textContent = policyBindingDraftSummary(draft.bindings);
     };
   });
 
   // Store draft reference for save
   window._pmDraft = draft;
+  window._pmDraftMeta = {
+    method: cur.method || 'manual',
+    from: cur.from || '',
+    aiPrompt,
+    technicalOpen,
+  };
+  document.getElementById('pm_name').oninput = renderPolicyEditorValidation;
+  document.getElementById('pm_desc').oninput = renderPolicyEditorValidation;
+  document.getElementById('pm_rego').oninput = renderPolicyEditorValidation;
+  const technical = document.getElementById('pm_technical');
+  if (technical) {
+    technical.ontoggle = () => {
+      if (window._pmDraftMeta) window._pmDraftMeta.technicalOpen = technical.open;
+    };
+  }
+  const aiPromptInput = document.getElementById('pm_ai_prompt');
+  if (aiPromptInput) {
+    aiPromptInput.oninput = event => {
+      if (window._pmDraftMeta) window._pmDraftMeta.aiPrompt = event.target.value;
+    };
+  }
+  renderPolicyEditorValidation();
 
   openDrawer();
 };
 
-window.saveManualPolicy = () => {
-  const name = document.getElementById('pm_name').value.trim();
-  const desc = document.getElementById('pm_desc').value.trim();
-  const rego = document.getElementById('pm_rego').value.trim();
-  if (!name || !rego) {
-    alert(t('pol.man.save.err'));
+window.saveManualPolicy = async () => {
+  const draft = syncPolicyEditorDraft();
+  if (!draft || !renderPolicyEditorValidation()) {
+    if (!draft?.name.trim()) {
+      document.getElementById('pm_name')?.focus();
+    } else {
+      const technical = document.getElementById('pm_technical');
+      if (technical && !technical.open) {
+        technical.open = true;
+        if (window._pmDraftMeta) window._pmDraftMeta.technicalOpen = true;
+      }
+      document.getElementById('pm_rego')?.focus();
+    }
     return;
   }
-  const bindings = [];
-  document.querySelectorAll('#pm_bindings .ob-group-chip.on').forEach(c => bindings.push(c.dataset.grp));
-
-  const policy = { name, desc, bindings, rego, method: 'manual' };
+  const saveButton = document.getElementById('pm_save_btn');
+  if (saveButton) saveButton.disabled = true;
+  const submitted = {
+    name: draft.name.trim(),
+    desc: draft.desc.trim(),
+    bindings: [...draft.bindings],
+    rego: draft.rego.trim(),
+  };
+  let authoritative;
+  try {
+    authoritative = await onboardingPolicyValidate({ rego: submitted.rego, lang });
+  } catch (error) {
+    authoritative = { error: String(error) };
+  }
+  const authoritativeErrors = authoritative?.validation?.errors || [];
+  if (authoritative?.error || authoritative?.validation?.valid !== true) {
+    const technical = document.getElementById('pm_technical');
+    if (technical && !technical.open) technical.open = true;
+    const statusEl = document.getElementById('pm_status');
+    if (statusEl) {
+      statusEl.style.display = 'flex';
+      statusEl.innerHTML = `<div class="ob-dot err"></div><div>${escHtml(t('pol.man.save.err'))}<ul>${
+        authoritativeErrors.map(error => `<li>${escHtml(error)}</li>`).join('') ||
+        `<li>${escHtml(authoritative?.error || t('pol.man.rego.err.server'))}</li>`
+      }</ul></div>`;
+    }
+    if (saveButton) saveButton.disabled = false;
+    document.getElementById('pm_rego')?.focus();
+    return;
+  }
+  const current = syncPolicyEditorDraft();
+  if (!current || current.rego.trim() !== submitted.rego) {
+    const statusEl = document.getElementById('pm_status');
+    if (statusEl) {
+      statusEl.style.display = 'flex';
+      statusEl.innerHTML = `<div class="ob-dot err"></div><div>${escHtml(t('pol.man.rego.err.server'))}</div>`;
+    }
+    if (saveButton) saveButton.disabled = false;
+    document.getElementById('pm_rego')?.focus();
+    return;
+  }
+  const meta = window._pmDraftMeta || { method: 'manual', from: '' };
+  const policy = {
+    name: submitted.name,
+    desc: submitted.desc,
+    bindings: submitted.bindings,
+    rego: submitted.rego,
+    method: meta.method || 'manual',
+  };
+  if (meta.from) policy.from = meta.from;
 
   if (state.editingPolicyIdx !== null) {
     const prev = state.policies[state.editingPolicyIdx];
-    policy.method = prev.method || 'manual';
+    policy.method = prev.method || policy.method;
     if (prev.from) policy.from = prev.from;
     state.policies[state.editingPolicyIdx] = policy;
   } else {
     state.policies.push(policy);
   }
   state.editingPolicyIdx = null;
+  window._pmDraft = null;
+  window._pmDraftMeta = null;
   persistConfigurationDraft();
   closeDrawer();
   renderPoliciesBody();

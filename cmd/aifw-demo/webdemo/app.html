@@ -2624,6 +2624,8 @@ const i18n = {
     'd.rk.st.active':'Active','d.rk.st.draft':'Draft','d.rk.st.disabled':'Disabled','d.rk.st.pending_approval':'Pending Approval','d.rk.st.archived':'Archived','d.rk.st.unknown':'Unknown','d.rk.st.pending':'Pending','d.rk.src.ai':'AI proposal','d.rk.src.manual':'Manual','d.rk.src.managed':'Managed',
     'd.rk.m.does':'What it does','d.rk.m.matches':'What it matches','d.rk.m.recent':'Recent activity','d.rk.m.more':'Detection details, limitations & release notes','d.rk.m.scope':'Scope and exclusions','d.rk.m.surfaces':'Traffic surfaces','d.rk.m.examples':'Safe examples','d.rk.m.impact':'Action and activation impact','d.rk.m.packdefault':'Pack default','d.rk.m.supported':'Supported','d.rk.m.limitations':'Known limitations','d.rk.m.releasenotes':'Release notes','d.rk.m.expmatch':'Expected match:','d.rk.m.expnonmatch':'Expected non-match:','d.rk.m.unavail':'Unavailable','d.rk.m.matchesin':'matches in the last {n} days','d.rk.m.sig.any':'Signals — it triggers when text combines:','d.rk.m.sig.all':'Signals — it triggers only when ALL of these appear together:',
     'd.rk.e.edit':'Edit rule','d.rk.e.sub':'Review validation and effective impact before publication','d.rk.e.tab.structured':'Structured fields','d.rk.e.tab.json':'JSON representation','d.rk.e.appshelp':'Comma-separated application IDs. Empty means every supported application.','d.rk.e.roleshelp':'Comma-separated role IDs. Empty means every role.','d.rk.e.jsonlabel':'Editable JSON policy representation','d.rk.e.jsonhelp':'Only the displayed rule fields are accepted. Apply the representation before requesting a server validation preview.','d.rk.e.applyrep':'Apply representation','d.rk.e.resetrep':'Reset from structured fields','d.rk.e.repmatch':'This representation matches the structured fields.','d.rk.e.aireview':'I reviewed the AI interpretation, conditions, exceptions, and action after the latest edit.','d.rk.e.pubready':'Publication readiness','d.rk.e.cancel':'Cancel','d.rk.e.reviewdraft':'Review draft','d.rk.e.reviewact':'Review activation',
+    'd.rk.onboarding.title':'Onboarding draft — not enforced','d.rk.onboarding.sub':'Review the setup draft in the governed rule editor before saving','d.rk.onboarding.notice':'This setup Rego is reference material, not a published rule. Translate and review the intended scope in the supported fields below; activation stays unavailable until the governed rule has a condition.','d.rk.onboarding.summary':'Review setup source','d.rk.onboarding.bindings':'Local draft group labels','d.rk.onboarding.rego':'Setup Rego source',
+    'd.rk.review.title':'Review rule publication','d.rk.review.sub':'Preview bound to the current immutable policy revision','d.rk.review.proposed':'Proposed policy representation','d.rk.review.nochange':'No rule changes until publication. A conflict requires a fresh preview.','d.rk.review.save':'Save as draft','d.rk.review.replace':'Publish active replacement','d.rk.review.activate':'Activate rule','d.rk.review.invalid':'Activation is unavailable until every validation error is resolved.',
     'd.rk.dt.api_key':'API key or secret','d.rk.dt.ssn':'Social Security number','d.rk.dt.credit_card':'Credit card','d.rk.dt.prompt_injection':'Prompt injection',
     'd.rk.ai.title':'Create rules with AI','d.rk.ai.sub':'Natural-language intent becomes server-side Draft proposals only','d.rk.ai.human':'Human review is mandatory','d.rk.ai.humanbody':'AI proposes structured conditions, exceptions, and Monitor or Block actions. It cannot activate, approve, or silently publish an enforcing rule.','d.rk.ai.instruction':'Policy instruction','d.rk.ai.placeholder':'Monitor API keys in ChatGPT for developers, but block them for contractors.','d.rk.ai.help':'Name the action, applications or roles, sensitive data, and any exceptions. Ambiguous requests return clarification questions.','d.rk.ai.create':'Create proposals for review','d.rk.ai.interpreting':'Interpreting…','d.rk.ai.clarify':'Clarification required','d.rk.ai.curassume':'Current assumptions: ','d.rk.ai.tryrevised':'Try revised instruction','d.rk.ai.created':'Proposals created','d.rk.ai.reviewbeforeact':'Review every generated Draft before activation.','d.rk.ai.assumptions':'Assumptions','d.rk.ai.reviewcreated':'Review created drafts','d.rk.ai.retry':'Retry identical proposal','d.rk.ai.reload':'Reload and review','d.rk.ai.createmanually':'Create manually','d.rk.ai.rule':'Rule',
     'd.pol.hdr':'Policies','d.pol.hdr.sub':'what each subject can access + which rules protect it, compiled to OPA','d.pol.guided':'Guided','d.pol.code':'Code',
@@ -3051,6 +3053,8 @@ const i18n = {
     'd.rk.st.active':'Активно','d.rk.st.draft':'Черновик','d.rk.st.disabled':'Отключено','d.rk.st.pending_approval':'Ожидает одобрения','d.rk.st.archived':'Архивировано','d.rk.st.unknown':'Неизвестно','d.rk.st.pending':'Ожидает','d.rk.src.ai':'ИИ-предложение','d.rk.src.manual':'Ручное','d.rk.src.managed':'Управляемое',
     'd.rk.m.does':'Что делает','d.rk.m.matches':'Что обнаруживает','d.rk.m.recent':'Недавняя активность','d.rk.m.more':'Детали обнаружения, ограничения и примечания','d.rk.m.scope':'Область и исключения','d.rk.m.surfaces':'Поверхности трафика','d.rk.m.examples':'Безопасные примеры','d.rk.m.impact':'Действие и влияние активации','d.rk.m.packdefault':'По умолчанию в наборе','d.rk.m.supported':'Поддерживается','d.rk.m.limitations':'Известные ограничения','d.rk.m.releasenotes':'Примечания к выпуску','d.rk.m.expmatch':'Ожидаемое совпадение:','d.rk.m.expnonmatch':'Ожидаемое несовпадение:','d.rk.m.unavail':'Недоступно','d.rk.m.matchesin':'совпадений за последние {n} дн.','d.rk.m.sig.any':'Сигналы — срабатывает, когда текст сочетает:','d.rk.m.sig.all':'Сигналы — срабатывает только когда ВСЕ из них встречаются вместе:',
     'd.rk.e.edit':'Изменить правило','d.rk.e.sub':'Проверьте валидацию и итоговое влияние перед публикацией','d.rk.e.tab.structured':'Поля','d.rk.e.tab.json':'JSON-представление','d.rk.e.appshelp':'ID приложений через запятую. Пусто — все поддерживаемые приложения.','d.rk.e.roleshelp':'ID ролей через запятую. Пусто — все роли.','d.rk.e.jsonlabel':'Редактируемое JSON-представление политики','d.rk.e.jsonhelp':'Принимаются только показанные поля. Примените представление перед запросом серверной проверки.','d.rk.e.applyrep':'Применить представление','d.rk.e.resetrep':'Сбросить к полям','d.rk.e.repmatch':'Представление совпадает с полями.','d.rk.e.aireview':'Я проверил интерпретацию ИИ, условия, исключения и действие после последнего изменения.','d.rk.e.pubready':'Готовность к публикации','d.rk.e.cancel':'Отмена','d.rk.e.reviewdraft':'Проверить черновик','d.rk.e.reviewact':'Проверить активацию',
+    'd.rk.onboarding.title':'Черновик из мастера — не применяется','d.rk.onboarding.sub':'Проверьте черновик настройки в управляемом редакторе правил перед сохранением','d.rk.onboarding.notice':'Rego из мастера — это справочный материал, а не опубликованное правило. Перенесите и проверьте нужный охват в поддерживаемых полях ниже; активация недоступна, пока у управляемого правила нет условия.','d.rk.onboarding.summary':'Проверить исходный черновик','d.rk.onboarding.bindings':'Локальные ярлыки групп черновика','d.rk.onboarding.rego':'Исходный Rego из мастера',
+    'd.rk.review.title':'Проверка публикации правила','d.rk.review.sub':'Предпросмотр привязан к текущей неизменяемой ревизии политики','d.rk.review.proposed':'Предлагаемое представление политики','d.rk.review.nochange':'Правило не изменится до публикации. При конфликте нужен новый предпросмотр.','d.rk.review.save':'Сохранить как черновик','d.rk.review.replace':'Опубликовать активную замену','d.rk.review.activate':'Активировать правило','d.rk.review.invalid':'Активация недоступна, пока не исправлены все ошибки проверки.',
     'd.rk.dt.api_key':'API-ключ или секрет','d.rk.dt.ssn':'Номер соц. страхования','d.rk.dt.credit_card':'Кредитная карта','d.rk.dt.prompt_injection':'Инъекция промпта',
     'd.rk.ai.title':'Создать правила с ИИ','d.rk.ai.sub':'Запрос на естественном языке становится только черновыми предложениями на сервере','d.rk.ai.human':'Проверка человеком обязательна','d.rk.ai.humanbody':'ИИ предлагает структурированные условия, исключения и действия Монитор или Блок. Он не может включить, одобрить или незаметно опубликовать применяемое правило.','d.rk.ai.instruction':'Инструкция политики','d.rk.ai.placeholder':'Мониторить API-ключи в ChatGPT для разработчиков, но блокировать для подрядчиков.','d.rk.ai.help':'Укажите действие, приложения или роли, чувствительные данные и исключения. Неоднозначные запросы вернут уточняющие вопросы.','d.rk.ai.create':'Создать предложения на проверку','d.rk.ai.interpreting':'Интерпретация…','d.rk.ai.clarify':'Требуется уточнение','d.rk.ai.curassume':'Текущие допущения: ','d.rk.ai.tryrevised':'Попробовать уточнённую инструкцию','d.rk.ai.created':'Предложения созданы','d.rk.ai.reviewbeforeact':'Проверьте каждый созданный черновик перед активацией.','d.rk.ai.assumptions':'Допущения','d.rk.ai.reviewcreated':'Проверить созданные черновики','d.rk.ai.retry':'Повторить идентичное предложение','d.rk.ai.reload':'Перезагрузить и проверить','d.rk.ai.createmanually':'Создать вручную','d.rk.ai.rule':'Правило',
     'd.pol.hdr':'Политики','d.pol.hdr.sub':'к чему имеет доступ каждый субъект + какие правила его защищают, компилируется в OPA','d.pol.guided':'Пошагово','d.pol.code':'Код',
@@ -6222,6 +6226,7 @@ async function renderRulesView() {
     requestAnimationFrame(syncPolicyRuleSelectionControls);
     applyI18n();
     renderRuleStagingBar();
+    maybeOpenOnboardingPolicyDraft();
     if (policyRuleFilters.q) {
       requestAnimationFrame(() => {
         const search = document.getElementById('policyRuleSearch');
@@ -6600,6 +6605,7 @@ function ruleCreatorModeBar(active) {
 
 let policyRuleEventPrefill = null;
 let policyRuleEventRequestID = '';
+let policyRuleOnboardingNextIndex = null;
 
 function boundedEventKeywords(prompt) {
   const stopWords = new Set(['a','an','and','for','from','into','not','only','that','the','their','this','with','и','в','во','на','с','со','для','из','по','не','это']);
@@ -6650,6 +6656,85 @@ function policyRuleFromEventPrefill(prefill) {
   };
 }
 
+function boundedOnboardingPolicyDraft(index) {
+  if (!tenantHandoffOwnedByCurrentUser() || !Number.isInteger(index) || index < 0 || index >= 24) return null;
+  try {
+    const raw = localStorage.getItem(`wcf-configuration-draft:${TENANT}`) || '';
+    if (!raw || raw.length > 256 * 1024) return null;
+    const payload = JSON.parse(raw);
+    const currentEmail = String(localStorage.getItem('wcf-auth-email') || '').trim().toLowerCase();
+    if (
+      !payload || payload.version !== 1 || payload.status !== 'draft-not-enforced' ||
+      payload.tenant_id !== TENANT ||
+      String(payload.email || '').trim().toLowerCase() !== currentEmail ||
+      !Array.isArray(payload.policies) || payload.policies.length > 24
+    ) return null;
+    const source = payload.policies[index];
+    if (!source || typeof source !== 'object') return null;
+    const name = String(source.name || '').trim();
+    const description = String(source.desc || '').trim();
+    const rego = String(source.rego || '').trim();
+    const bindings = Array.isArray(source.bindings)
+      ? source.bindings.map(value=>String(value || '').trim().toLowerCase())
+        .filter(value=>/^[a-z0-9][a-z0-9_.:-]{0,63}$/.test(value)).slice(0,24)
+      : [];
+    if (!name || name.length > 160 || description.length > 2000 || !rego || rego.length > 50_000) return null;
+    return {
+      name:name.slice(0,128),
+      description,
+      bindings:[...new Set(bindings)],
+      rego,
+      index,
+      total:payload.policies.length,
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+function policyRuleFromOnboardingDraft(source) {
+  return {
+    name:source.name,
+    description:source.description,
+    configured_action:'monitor',
+    severity:'medium',
+    conditions:{ applications:[], roles:[], data_types:[], keywords:[] },
+    exceptions:{ applications:[], roles:[], data_types:[], keywords:[] },
+  };
+}
+
+function onboardingPolicyDraftSourceMarkup(source) {
+  const bindings = source.bindings.length
+    ? source.bindings.map(value=>`<span class="badge muted">${esc(value)}</span>`).join(' ')
+    : `<span class="policy-note">${tr('d.rk.d.none')}</span>`;
+  return `<section class="policy-band warning" data-onboarding-policy-source>
+    <h3>${tr('d.rk.onboarding.title')}</h3>
+    <p>${tr('d.rk.onboarding.notice')}</p>
+    <details class="drawer-more">
+      <summary>${tr('d.rk.onboarding.summary')}</summary>
+      <div class="drawer-section">
+        <h4>${tr('d.rk.onboarding.bindings')}</h4>
+        <div class="policy-cell-actions">${bindings}</div>
+        <h4>${tr('d.rk.onboarding.rego')}</h4>
+        <pre data-onboarding-policy-rego style="white-space:pre-wrap;max-height:280px;overflow:auto">${esc(source.rego)}</pre>
+      </div>
+    </details>
+  </section>`;
+}
+
+function maybeOpenOnboardingPolicyDraft() {
+  const url = new URL(location.href);
+  const rawIndex = url.searchParams.get('onboarding_policy');
+  if (url.searchParams.get('new') !== '1' || rawIndex === null || !/^(?:0|[1-9]\d?)$/.test(rawIndex)) return false;
+  const source = boundedOnboardingPolicyDraft(Number(rawIndex));
+  if (!source) {
+    url.searchParams.delete('onboarding_policy');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    return false;
+  }
+  return openPolicyRuleEditor('', undefined, source);
+}
+
 window.openEventRuleEditor = id => {
   const e = wcState.activity.events.find(event => event.id === id);
   if (!e || !currentPolicyHead?.can_manage) return false;
@@ -6678,24 +6763,31 @@ window.returnToActivityEvent = id => {
   if (id) requestAnimationFrame(() => wcOpenEvent(id));
 };
 
-window.openPolicyRuleEditor = (id = '', trigger) => {
+window.openPolicyRuleEditor = (id = '', trigger, onboardingSource = null) => {
   if (!currentPolicyHead?.can_manage) return false;
   const drawerWasOpen = document.getElementById('drawer').classList.contains('open');
   const rule = id ? policyRuleCatalog.get(id) : null;
   if (id && (!rule || rule.source === 'managed')) return false;
+  const setupDraft = !rule && onboardingSource ? onboardingSource : null;
+  policyRuleOnboardingNextIndex = setupDraft && setupDraft.index + 1 < setupDraft.total
+    ? setupDraft.index + 1
+    : null;
   const eventPrefill = !rule && policyRuleEventPrefill ? policyRuleEventPrefill : null;
   const eventRequestID = !rule && policyRuleEventRequestID ? policyRuleEventRequestID : '';
   policyRuleEventPrefill = null;
   policyRuleEventRequestID = '';
-  const editorRule = rule || (eventPrefill ? policyRuleFromEventPrefill(eventPrefill) : null);
+  const editorRule = rule || (setupDraft
+    ? policyRuleFromOnboardingDraft(setupDraft)
+    : eventPrefill ? policyRuleFromEventPrefill(eventPrefill) : null);
   document.getElementById('drawerTitle').textContent = rule ? tr('d.rk.e.edit') : tr('d.rk.createrule');
-  document.getElementById('drawerSubtitle').textContent = tr('d.rk.e.sub');
+  document.getElementById('drawerSubtitle').textContent = setupDraft ? tr('d.rk.onboarding.sub') : tr('d.rk.e.sub');
   const dataTypes = new Set(editorRule?.conditions?.data_types || []);
   const exceptionDataTypes = new Set(editorRule?.exceptions?.data_types || []);
   const initialRepresentation = JSON.stringify(policyRuleEditableRepresentation(editorRule),null,2);
   document.getElementById('drawerBody').innerHTML = `
     <div id="policyDrawerError" class="policy-error" role="alert" tabindex="-1" hidden></div>
     ${rule?'':ruleCreatorModeBar('build')}
+    ${setupDraft?onboardingPolicyDraftSourceMarkup(setupDraft):''}
     <form id="policyRuleForm" class="policy-form-grid" data-rule-status="${esc(editorRule?.status||'new')}" data-rule-ai="${editorRule?.ai?'true':'false'}" data-editor-mode="structured" data-representation-dirty="false" data-representation-current="true" novalidate onsubmit="previewPolicyRuleWriteFromForm(event)">
       <input type="hidden" name="rule_id" value="${esc(rule?.id||'')}">
       <div class="policy-editor-modes"><div class="policy-tabs" role="tablist" aria-label="Rule editor mode" onkeydown="policyRuleEditorTabKey(event)"><button type="button" id="policyRuleStructuredTab" role="tab" aria-selected="true" aria-controls="policyRuleStructuredPanel" onclick="setPolicyRuleEditorMode('structured')">${tr('d.rk.e.tab.structured')}</button><button type="button" id="policyRuleRepresentationTab" role="tab" aria-selected="false" aria-controls="policyRuleRepresentationPanel" tabindex="-1" onclick="setPolicyRuleEditorMode('representation')">${tr('d.rk.e.tab.json')}</button></div></div>
@@ -7000,21 +7092,23 @@ window.previewPolicyRuleWriteFromForm = async event => {
       request:{ ...request, preview_hash:preview.preview_hash },
       requestKey:null,
     };
-    document.getElementById('drawerTitle').textContent = 'Review rule publication';
-    document.getElementById('drawerSubtitle').textContent = 'Preview bound to the current immutable policy revision';
+    document.getElementById('drawerTitle').textContent = tr('d.rk.review.title');
+    document.getElementById('drawerSubtitle').textContent = tr('d.rk.review.sub');
     document.getElementById('drawerBody').innerHTML = `
       <div id="policyDrawerError" class="policy-error" role="alert" tabindex="-1" hidden></div>
       <div class="policy-band warning"><h3>${esc(preview.operation||'Rule publication')}</h3><p>${esc(preview.summary)}</p></div>
-      ${rulePolicyRepresentationMarkup(request,'Proposed policy representation')}
+      ${rulePolicyRepresentationMarkup(request,tr('d.rk.review.proposed'))}
       ${ruleValidationMarkup(preview.validation)}
       ${preview.validation?.warnings?.length?'<label style="display:block;margin-top:12px"><input type="checkbox" id="policyAcknowledgeRuleWarnings"> I reviewed and accept these validation warnings.</label>':''}
       ${request.human_reviewed?'<p class="policy-note">Human review acknowledgement will be recorded with this publication.</p>':''}
-      <p class="policy-note">No rule changes until publication. A conflict requires a fresh preview.</p>`;
+      <p class="policy-note">${tr('d.rk.review.nochange')}</p>`;
     const activeReplacement = request.save_as === 'active' && request.rule_id && form.dataset.ruleStatus === 'active';
-    const confirmationLabel = request.save_as === 'draft' ? 'Save as draft' : activeReplacement ? 'Publish active replacement' : 'Activate rule';
+    const confirmationLabel = request.save_as === 'draft'
+      ? tr('d.rk.review.save')
+      : activeReplacement ? tr('d.rk.review.replace') : tr('d.rk.review.activate');
     const activationInvalid = request.save_as === 'active' && preview.validation?.valid === false;
     foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">Cancel</button><button type="button" class="btn primary" id="policyConfirmRuleWrite" onclick="commitPendingPolicyRuleWrite()" ${activationInvalid?'disabled aria-describedby="policyRuleInvalidConfirmation"':''}>${confirmationLabel}</button>`;
-    if (activationInvalid) document.getElementById('drawerBody').insertAdjacentHTML('beforeend','<p id="policyRuleInvalidConfirmation" class="policy-error" role="alert">Activation is unavailable until every validation error is resolved.</p>');
+    if (activationInvalid) document.getElementById('drawerBody').insertAdjacentHTML('beforeend',`<p id="policyRuleInvalidConfirmation" class="policy-error" role="alert">${tr('d.rk.review.invalid')}</p>`);
     document.getElementById('policyConfirmRuleWrite')?.focus();
   } catch (error) {
     policyDrawerError(error);
@@ -7048,11 +7142,21 @@ window.commitPendingPolicyRuleWrite = async () => {
       ? await updateTenantRule(pendingPolicyCommit.ruleID,request,pendingPolicyCommit.requestKey)
       : await createTenantRule(request,pendingPolicyCommit.requestKey);
     const name = result.rule?.name || 'Rule';
+    const onboardingNextIndex = policyRuleOnboardingNextIndex;
+    policyRuleOnboardingNextIndex = null;
     pendingPolicyCommit = null;
     setPolicyDrawerMutationBusy(false);
     closeDrawer();
     showToast(`${name} saved as ${ruleStatusLabel(result.rule?.status)}.`);
     policyLive(`${name} saved as ${ruleStatusLabel(result.rule?.status)}.`);
+    const url = new URL(location.href);
+    if (onboardingNextIndex !== null) {
+      url.searchParams.set('new','1');
+      url.searchParams.set('onboarding_policy',String(onboardingNextIndex));
+    } else {
+      url.searchParams.delete('onboarding_policy');
+    }
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
     refreshCurrentView('rules');
   } catch (error) {
     setPolicyDrawerMutationBusy(false);

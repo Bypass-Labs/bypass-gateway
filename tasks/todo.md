@@ -6,7 +6,27 @@ Files: `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts` and
 - [v] Prove the PR review defect by moving the browser clock past the new 30-day Activity cutoff on the unchanged paging fixture.
 - [v] Freeze the scoped Activity-facing fixtures so the exact `#67` range cases and the 1,300-row paging regression stay inside the intended window.
 - [v] Run the focused affected Activity Playwright tests and the applicable local gate from `CLAUDE.md`.
-- [ ] Commit and push one logical correction so PR #111 points at the new head.
+- [v] Commit and push one logical correction so PR #111 points at the new head.
+
+## Task: PR #133 final integration and governed onboarding draft handoff
+
+Files: `tasks/todo.md`, `cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`
+
+- [x] Integrate current `origin/develop` and resolve the onboarding overlap while preserving truthful draft metadata, token-safe Rego rendering, and the shared AI/manual authoring editor.
+- [x] Add a delayed validation-response browser regression proving edited, unvalidated Rego cannot be saved while an older server validation is in flight.
+- [x] Hand a bounded, owner- and tenant-bound onboarding policy draft into the existing governed dashboard rule editor after provisioning; keep local group/Rego source as non-enforced review context and require supported structured conditions before activation.
+- [x] Cover provision → dashboard prefill → server preview → governed Draft save in EN/RU and ensure malformed or foreign local storage cannot trigger the handoff.
+- [ ] Run focused Go/browser/unit gates, full relevant suites, secret scan, and diff checks; record exact results, commit, push, and wait for exact-head CI/review.
+
+Results:
+- `npx playwright test cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts --grep 'onboarding never saves Rego|provisioned onboarding policy drafts|onboarding draft handoff rejects'` passed (`3 passed`), including resumable sequential drafts and rejection of wrong-owner, wrong-tenant, and malformed JSON state.
+- Post-#134 integration, `npx playwright test cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts` passed (`131 passed`), including verified allowed application evidence and the three onboarding regressions.
+- Post-#134 integration, `npm run test:unit` passed (`15 files`, `159 tests`).
+- `go test ./cmd/aifw-demo -count=1` passed.
+- `cd extension && npm ci && npm test && npm run typecheck && npm run build` passed (`134 tests`, typecheck, production build).
+- `PLAYWRIGHT_START_SERVER=1 AIFW_ACTIVITY_E2E=1 npx playwright test cmd/aifw-demo/webdemo/test/activity-extension-real.spec.ts` passed the disposable real extension Activity journey.
+- The focused onboarding/control-plane Go tests passed.
+- The current-tree secret scan and staged/unstaged diff checks passed.
 
 ## PR #134 final correction — atomic extension policy activation and end-to-end allow evidence
 
@@ -18,11 +38,11 @@ Files: `tasks/todo.md`, `extension/src/background/sw.ts`,
 `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`,
 `cmd/aifw-demo/webdemo/app.html`
 
-- [ ] Add a failing full-service-worker regression that performs a policy sync, makes both published-state removal and repair fail, and proves the response, active rules/identity, durable cache, real `GET_STATUS`, and terminated/restarted offline behavior remain coherent.
-- [ ] Make policy activation transactional across content registration, compiled rules, runtime identity, durable bundle cache, and published-state cleanup; fail closed if runtime rollback itself cannot be completed.
-- [ ] Add a signed same-host allow/inherit bundle regression through runtime evidence, the usage POST/backend activity record, and localized EN/RU Activity rendering using the real extension path.
-- [ ] Integrate the latest `develop` after the serialized #137 Activity change, resolve the overlapping customer/technical evidence layout without regression, and run focused extension/Go/browser tests.
-- [ ] Run the full extension, web, Go, race, static-analysis, integration, release-browser, secret, and diff gates; commit, push, and wait for exact-head CI before merge.
+- [v] Add a failing full-service-worker regression that performs a policy sync, makes both published-state removal and repair fail, and proves the response, active rules/identity, durable cache, real `GET_STATUS`, and terminated/restarted offline behavior remain coherent.
+- [v] Make policy activation transactional across content registration, compiled rules, runtime identity, durable bundle cache, and published-state cleanup; fail closed if runtime rollback itself cannot be completed.
+- [v] Add a signed same-host allow/inherit bundle regression through runtime evidence, the usage POST/backend activity record, and localized EN/RU Activity rendering using the real extension path.
+- [v] Integrate the latest `develop` after the serialized #137 Activity change, resolve the overlapping customer/technical evidence layout without regression, and run focused extension/Go/browser tests.
+- [v] Run the full extension, web, Go, race, static-analysis, integration, release-browser, secret, and diff gates; commit, push, and wait for exact-head CI before merge.
 
 ## Task: GitHub issue #121 — restore customer onboarding after public signup
 
@@ -104,7 +124,7 @@ Files: `cmd/aifw-demo/webdemo/app.html`,
 - [v] Run the focused Playwright acceptance and the applicable webdemo unit suite, then record results and handoff details.
 
 ## Results
-Activity now applies `activityEventsInRange(...)` on the active `wcActivity` fetch and live-refresh paths, while rule-evidence flows remain unchanged. Focused Playwright regressions passed for the exact issue matrix and Activity paging, and the webdemo unit source-contract suite passed `153/153`.
+Activity now applies `activityEventsInRange(...)` on the active `wcActivity` fetch and live-refresh paths, while rule-evidence flows remain unchanged. After integrating PRs #134 and #133, the full presentation browser suite passed `131/131`, the webdemo unit suite passed `159/159`, `go test ./cmd/aifw-demo -count=1` passed, and the current-tree secret/diff checks were clean.
 
 ## What changed (this branch, PR #20 → main)
 The demo's policy data was migrated from the 46 fine-grained banking roles to the **11
