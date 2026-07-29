@@ -671,3 +671,24 @@ Files:
 - [v] Keep the authenticated dashboard Downloads card, onboarding install step, and English/Russian docs consistent with the release-bound state instead of advertising an active macOS download or a universal Linux artifact.
 - [v] Add permanent rendered release/download regressions that exercise every enabled CTA, prove immutable version binding, verify missing artifacts disable visibly, and cover desktop/mobile-supported presentation.
 - [ ] Run the focused Go and Playwright release/download gates, record exact results, then commit, push `agent/issue-114-downloads-production`, and open the PR against `main` with the required production evidence and deployment-scope statement.
+
+## GitHub issue #141 — protected reusable macOS release workflow
+
+Files:
+- `.github/workflows/release.yml`
+- `.github/workflows/macos-release-privileged.yml`
+- `docs/macos-self-hosted-runner.md`
+- `scripts/qa/test_release_workflow_contract.py`
+- `scripts/qa/test_validate_macos_runner_authority.py`
+- `scripts/qa/validate-macos-runner-authority.py`
+- `tasks/todo.md`
+- `tasks/lessons.md`
+
+- [v] Preserve the inherited post-merge worktree and reproduce the two binding #142 review defects.
+- [v] Verify GitHub's reusable-workflow and selected-runner-workflow context contracts from primary documentation.
+- [v] Add failing contracts for the called-workflow identity and exact caller event SHA.
+- [v] Run the hosted authority validator from a protected-main checkout bound to the live API commit, and bind the privileged checkout to the authorized caller SHA.
+- [v] Run focused authority/workflow tests, YAML validation, release secret scan, and diff checks.
+- [v] Review the complete moved macOS job for semantic parity and prepare the actionlint-compatible protected-main correction.
+- [ ] Commit and push the correction, retarget the sole follow-up PR to `develop`, and require terminal exact-head CI before merge.
+- [ ] Provision the isolated macOS VM, organization runner group, protected environment/rules, and runner only when the required organization-owner authority is available; keep both release flags false until the smoke gate passes.
