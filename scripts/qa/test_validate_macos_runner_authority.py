@@ -28,7 +28,16 @@ def valid_evidence():
         },
         "environment": {
             "name": "macos-production-qualification",
-            "protection_rules": [{"type": "required_reviewers"}],
+            "protection_rules": [{
+                "type": "required_reviewers",
+                "reviewers": [{
+                    "type": "Team",
+                    "reviewer": {
+                        "slug": "release-maintainers",
+                        "organization_url": "https://api.github.com/orgs/webcook-ai",
+                    },
+                }],
+            }],
             "deployment_branch_policy": {"protected_branches": True},
             "can_admins_bypass": False,
         },
@@ -39,8 +48,9 @@ def valid_evidence():
         },
         "runner_group_repositories": [{"full_name": "webcook-ai/walter"}],
         "runner_group_workflows": [
-            f"webcook-ai/walter/.github/workflows/release.yml@{'a' * 40}",
-            f"webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@{'a' * 40}",
+            "webcook-ai/walter/.github/workflows/release.yml@refs/heads/main",
+            "webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main",
+            "webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main",
         ],
     }
 
@@ -65,7 +75,25 @@ class AuthorityTests(unittest.TestCase):
     def test_rejects_wait_timer_without_required_reviewers(self):
         evidence = valid_evidence()
         evidence["environment"]["protection_rules"] = [{"type": "wait_timer"}]
-        with self.assertRaisesRegex(authority.AuthorityError, "require reviewers"):
+        with self.assertRaisesRegex(authority.AuthorityError, "required-reviewers"):
+            authority.validate(evidence)
+
+    def test_rejects_empty_required_reviewers(self):
+        evidence = valid_evidence()
+        evidence["environment"]["protection_rules"][0]["reviewers"] = []
+        with self.assertRaisesRegex(authority.AuthorityError, "rule is empty"):
+            authority.validate(evidence)
+
+    def test_rejects_unrelated_environment_rule(self):
+        evidence = valid_evidence()
+        evidence["environment"]["protection_rules"] = [{"type": "branch_policy"}]
+        with self.assertRaisesRegex(authority.AuthorityError, "required-reviewers"):
+            authority.validate(evidence)
+
+    def test_rejects_unapproved_reviewer(self):
+        evidence = valid_evidence()
+        evidence["environment"]["protection_rules"][0]["reviewers"][0]["reviewer"]["slug"] = "other-team"
+        with self.assertRaisesRegex(authority.AuthorityError, "approved"):
             authority.validate(evidence)
 
     def test_rejects_environment_admin_bypass(self):
@@ -74,12 +102,12 @@ class AuthorityTests(unittest.TestCase):
         with self.assertRaisesRegex(authority.AuthorityError, "administrator bypass"):
             authority.validate(evidence)
 
-    def test_rejects_workflow_ref_not_pinned_to_exact_main(self):
+    def test_rejects_workflow_ref_not_pinned_to_protected_main(self):
         evidence = valid_evidence()
         evidence["runner_group_workflows"][0] = (
-            "webcook-ai/walter/.github/workflows/release.yml@refs/heads/main"
+            f"webcook-ai/walter/.github/workflows/release.yml@{'a' * 40}"
         )
-        with self.assertRaisesRegex(authority.AuthorityError, "exact protected main"):
+        with self.assertRaisesRegex(authority.AuthorityError, "protected main"):
             authority.validate(evidence)
 
     def test_rejects_unrestricted_runner_group(self):
