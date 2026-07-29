@@ -6557,8 +6557,8 @@ let policyRuleEventPrefill = null;
 let policyRuleEventRequestID = '';
 
 function boundedEventKeywords(prompt) {
-  const stopWords = new Set(['a','an','and','for','from','into','not','only','that','the','their','this','with']);
-  const matches = String(prompt || '').toLowerCase().match(/[a-z0-9][a-z0-9-]{1,31}/g) || [];
+  const stopWords = new Set(['a','an','and','for','from','into','not','only','that','the','their','this','with','и','в','во','на','с','со','для','из','по','не','это']);
+  const matches = String(prompt || '').toLocaleLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}-]{1,31}/gu) || [];
   const keywords = [];
   for (const match of matches) {
     if (stopWords.has(match) || keywords.includes(match)) continue;
@@ -6578,7 +6578,7 @@ function supportedEventApplicationID(event) {
       .some(value => String(value || '').trim().toLowerCase() === probe));
     if (match?.id) return String(match.id).trim();
   }
-  return direct;
+  return '';
 }
 
 function policyEventPrefillFromEvent(e) {
@@ -6607,11 +6607,25 @@ function policyRuleFromEventPrefill(prefill) {
 
 window.openEventRuleEditor = id => {
   const e = wcState.activity.events.find(event => event.id === id);
-  if (!e || !currentPolicyHead?.can_manage) return;
+  if (!e || !currentPolicyHead?.can_manage) return false;
+  const prefill = policyEventPrefillFromEvent(e);
+  if (!prefill.applications.length && !prefill.keywords.length) {
+    showToast(t('d.fa.createrule.unsafe'));
+    return false;
+  }
   policyRuleEventRequestID = id;
-  policyRuleEventPrefill = policyEventPrefillFromEvent(e);
-  wcCloseSheet();
-  openPolicyRuleEditor('');
+  policyRuleEventPrefill = prefill;
+  try {
+    const opened = openPolicyRuleEditor('');
+    if (!opened) throw new Error('editor unavailable');
+    wcCloseSheet();
+    return true;
+  } catch (_) {
+    policyRuleEventRequestID = '';
+    policyRuleEventPrefill = null;
+    showToast(t('d.fa.createrule.failed'));
+    return false;
+  }
 };
 
 window.returnToActivityEvent = id => {
@@ -6620,10 +6634,10 @@ window.returnToActivityEvent = id => {
 };
 
 window.openPolicyRuleEditor = (id = '', trigger) => {
-  if (!currentPolicyHead?.can_manage) return;
+  if (!currentPolicyHead?.can_manage) return false;
   const drawerWasOpen = document.getElementById('drawer').classList.contains('open');
   const rule = id ? policyRuleCatalog.get(id) : null;
-  if (id && (!rule || rule.source === 'managed')) return;
+  if (id && (!rule || rule.source === 'managed')) return false;
   const eventPrefill = !rule && policyRuleEventPrefill ? policyRuleEventPrefill : null;
   const eventRequestID = !rule && policyRuleEventRequestID ? policyRuleEventRequestID : '';
   policyRuleEventPrefill = null;
@@ -6680,6 +6694,7 @@ window.openPolicyRuleEditor = (id = '', trigger) => {
   form?.addEventListener('change',handleEditorChange);
   syncPolicyRuleEditorActions();
   document.getElementById('policyRuleName')?.focus();
+  return document.getElementById('drawer').classList.contains('open');
 };
 
 function policyRuleRepresentationFromForm(form) {
@@ -9186,7 +9201,9 @@ function activityEvidenceTrust(event) {
 function activityCurrentStagedCount() {
   const appChanges = wcState?.apps?.staged ? Object.keys(wcState.apps.staged).length : 0;
   const ruleChanges = policyRuleStaged instanceof Map ? policyRuleStaged.size : 0;
-  return appChanges + ruleChanges;
+  if (!currentPolicyHead || !(policyRuleCatalog instanceof Map)) return null;
+  const governed = [...policyRuleCatalog.values()].filter(rule => rule?.status === 'draft' || rule?.status === 'pending_approval').length;
+  return { local:appChanges + ruleChanges, governed, total:appChanges + ruleChanges + governed };
 }
 
 function activityPolicyComparisonMarkup(event) {
@@ -9196,13 +9213,14 @@ function activityPolicyComparisonMarkup(event) {
   const catalogVersion = String(event?.catalog_version || '').trim();
   const verdictSource = String(event?.verdict_source || '').trim();
   const changed = Boolean(observedVersion && currentVersion && observedVersion !== currentVersion);
-  const stagedCount = activityCurrentStagedCount();
+  const stagedState = activityCurrentStagedCount();
+  const stagedCount = stagedState?.total ?? null;
   return `<div class="act-application-evidence" data-activity-policy-comparison data-current-policy-changed="${changed}">
     <div class="act-rule-outcomes-title">${t('d.fa.policy_comparison')}</div>
     <div class="act-ev-detail-grid">
       ${observedVersion ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.observed_policy')}</span><code data-activity-observed-policy-version>${esc(observedVersion)}</code></div>` : ''}
       ${currentVersion ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.current_policy')}</span><code data-activity-current-policy-version>${esc(currentVersion)}</code></div>` : ''}
-      <div class="act-ev-detail-item" data-activity-staged-state data-staged-count="${stagedCount}"><span class="lbl">${t('d.fa.staged_policy')}</span><span>${esc(stagedCount ? t('d.fa.policy_staged_some',{ n:stagedCount }) : t('d.fa.policy_staged_none'))}</span></div>
+      <div class="act-ev-detail-item" data-activity-staged-state data-staged-count="${stagedCount ?? ''}"><span class="lbl">${t('d.fa.staged_policy')}</span><span>${esc(stagedCount === null ? t('d.kpi.unavailable') : stagedCount ? t('d.fa.policy_staged_sources',{ local:stagedState.local, governed:stagedState.governed }) : t('d.fa.policy_staged_none'))}</span></div>
       ${(observedVersion || currentVersion) ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.policy_comparison')}</span><span>${esc(changed ? t('d.fa.policy_changed') : t('d.fa.policy_unchanged'))}</span></div>` : ''}
     </div>
     ${(bundleVersion || catalogVersion || verdictSource) ? `<details class="drawer-more">
