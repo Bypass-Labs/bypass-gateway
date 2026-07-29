@@ -228,6 +228,29 @@ test('captures Claude v1/messages requests and Anthropic SSE responses', async (
   assert.equal(message.tokens.output, 5);
 });
 
+test('drains long Claude streams to terminal usage while bounding retained response content', async () => {
+  const longBody = [
+    'data: {"type":"message_start","message":{"usage":{"input_tokens":31,"output_tokens":0}}}',
+    `data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"${'x'.repeat(40000)}"}}`,
+    'data: {"type":"message_delta","usage":{"output_tokens":17}}',
+    'data: [DONE]',
+    '',
+  ].join('\n');
+  const { fetch, messages } = installHook(async () => new Response(longBody, {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream' },
+  }));
+  await fetch('https://claude.ai/v1/messages', {
+    method: 'POST',
+    body: JSON.stringify({ model: 'claude-test', messages: [], stream: true }),
+  });
+
+  const { message } = await nextMessage(messages);
+  assert.equal(message.tokens.input, 31);
+  assert.equal(message.tokens.output, 17);
+  assert.ok(message.response.length <= 32768);
+});
+
 test('captures Claude browser completion SSE for /api/organizations/.../chat_conversations/.../completion', async () => {
   const { fetch, messages } = installHook(async () => claudeBrowserCompletionStreamResponse());
   await fetch('https://claude.ai/api/organizations/o/chat_conversations/c/completion', {
