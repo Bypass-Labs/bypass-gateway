@@ -939,7 +939,7 @@ func TestMacOSAlphaIsOptionalForStablePublication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflowText := string(workflow)
+	workflowText := releaseWorkflowContractText(t, workflow)
 	for _, required := range []string{
 		"if: ${{ github.event_name == 'push' && vars.MACOS_RELEASE_ENABLED == 'true' }}",
 		"- name: Portable macOS qualification evidence validator tests\n        if: vars.MACOS_RELEASE_ENABLED == 'true'",
@@ -981,7 +981,7 @@ func TestMacOSReleaseQualificationIsExplicitAndArtifactBound(t *testing.T) {
 	if err := yaml.Unmarshal(workflow, &document); err != nil {
 		t.Fatalf("release workflow is invalid YAML: %v", err)
 	}
-	workflowText := string(workflow)
+	workflowText := releaseWorkflowContractText(t, workflow)
 	for _, required := range []string{
 		"deployments/macos/validate-qualification.py",
 		"--source-commit \"$GITHUB_SHA\"",
@@ -1001,8 +1001,12 @@ func TestMacOSReleaseQualificationIsExplicitAndArtifactBound(t *testing.T) {
 		"release-qualification.json",
 		"wcf-client-macos-universal.pkg.qualification.json",
 		`"native_validation": "production_e2e_upgrade_passed"`,
+		`"media_type": "application/x-xar"`,
 		`"sha256": package_sha256`,
 		`"sha256": qualification_sha256`,
+		"content_type_for()",
+		"application/x-xar",
+		`--content-type "$content_type"`,
 	} {
 		if !strings.Contains(workflowText, required) {
 			t.Fatalf("macOS release workflow is missing %q", required)
