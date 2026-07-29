@@ -585,6 +585,16 @@ func TestOnboardingPolicySuggestStaysPendingOnlyAndRateLimited(t *testing.T) {
 	if neighbor.Code != http.StatusOK {
 		t.Fatalf("neighbor behind same IP was rate limited status=%d body=%s", neighbor.Code, neighbor.Body.String())
 	}
+	sameEmailOtherProvider, err := s.rt.orgSigner.SignForAuthSource(
+		"user@example.com", unassignedTenant, []string{"admin"}, authSourceFirebase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	providerIsolated, _ := callOnboardingHandler(t, s.handleOnboardingPolicySuggest, http.MethodPost,
+		"/api/onboarding/policy-suggest", sameEmailOtherProvider, body, "")
+	if providerIsolated.Code != http.StatusOK {
+		t.Fatalf("same email from another provider was rate limited status=%d body=%s", providerIsolated.Code, providerIsolated.Body.String())
+	}
 
 	s.rt.onboardingPolicySuggestLimiter = nil
 	skipRes, skipped := callOnboardingHandler(t, s.handleOnboardingSkip, http.MethodPost,
@@ -621,6 +631,14 @@ func TestOnboardingPolicyValidateUsesAuthoritativeOPAParser(t *testing.T) {
 	errors, _ := invalidValidation["errors"].([]any)
 	if len(errors) == 0 {
 		t.Fatalf("invalid validation omitted parser error: %+v", invalidValidation)
+	}
+
+	unsafe, unsafePayload := callOnboardingHandler(t, s.handleOnboardingPolicyValidate, http.MethodPost,
+		"/api/onboarding/policy-validate", pendingToken,
+		`{"lang":"en","rego":"package onboarding.manual\n\nallow if { input.user == undefined_user }"}`, "")
+	unsafeValidation, _ := unsafePayload["validation"].(map[string]any)
+	if unsafe.Code != http.StatusOK || unsafeValidation["valid"] != false {
+		t.Fatalf("unsafe status=%d payload=%+v", unsafe.Code, unsafePayload)
 	}
 }
 
