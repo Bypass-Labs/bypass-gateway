@@ -42,7 +42,7 @@
     .status-row:last-child { border-bottom: none; }
     .label { color: var(--ink-2); }
     .value { font-weight: 500; }
-    #last-sync, #bundle-version { font-family: var(--mono); font-size: 12px; }
+    #last-sync, #active-policy, #published-policy { font-family: var(--mono); font-size: 12px; }
     .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
     .badge.ok { background: rgba(0,181,106,0.14); color: var(--accent-dark); }
     .badge.warn { background: #fff3e0; color: #9a5b00; }
@@ -51,6 +51,10 @@
       .badge.ok { color: var(--accent); }
       .badge.warn { background: rgba(250,179,135,0.16); color: #f5c17a; }
       .badge.off { background: rgba(255,255,255,0.08); }
+    }
+    .status-note {
+      padding: 12px 0 10px; border-top: 1px solid var(--border);
+      color: var(--ink-2); font-size: 12px;
     }
     .enroll-form { margin-top: 14px; }
     .enroll-form label { display: block; font-size: 11px; font-weight: 600; color: var(--ink-2); margin: 0 0 4px 2px; }
@@ -95,9 +99,14 @@
       <span class="value" id="last-sync">—</span>
     </div>
     <div class="status-row">
-      <span class="label">Bundle</span>
-      <span class="value" id="bundle-version">—</span>
+      <span class="label">Active policy</span>
+      <span class="value" id="active-policy">—</span>
     </div>
+    <div class="status-row" id="published-policy-row" style="display:none;">
+      <span class="label">Published policy</span>
+      <span class="value" id="published-policy">—</span>
+    </div>
+    <div id="status-note" class="status-note" hidden></div>
   </div>
   <button id="btn-sync" type="button">Retry policy sync</button>
   <button id="btn-app-access" type="button" style="display:none;">Enable application protection</button>

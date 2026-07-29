@@ -103,11 +103,40 @@ function bundle(mode = 'denylist') {
   } };
 }
 
+function claudeBundle(mode = 'denylist') {
+  return { application_policy: {
+    mode,
+    services: [
+      {
+        id: 'claude',
+        domain: 'claude.ai',
+        aliases: ['api.anthropic.com', 'bridge.claudeusercontent.com', 'platform.claude.com'],
+        dependencies: [],
+        intent: mode === 'allowlist' ? 'allow' : 'block',
+      },
+    ],
+  } };
+}
+
 function grantSpecificCoverage() {
   for (const origin of [
     'http://*.chatgpt.com/*',
     'http://*.ai.example.com/*',
     'https://*.ai.example.com/*',
+  ]) {
+    granted.add(origin);
+    if (!stored.application_permission_origins.includes(origin)) {
+      stored.application_permission_origins.push(origin);
+    }
+  }
+}
+
+function grantClaudePackagedHTTPOrigins() {
+  for (const origin of [
+    'http://*.claude.ai/*',
+    'http://*.api.anthropic.com/*',
+    'http://*.bridge.claudeusercontent.com/*',
+    'http://*.platform.claude.com/*',
   ]) {
     granted.add(origin);
     if (!stored.application_permission_origins.includes(origin)) {
@@ -398,6 +427,31 @@ test('content-script activation failure rolls network controls back atomically',
     /script update failed/,
   );
   assert.deepEqual(dynamicRules, before);
+});
+
+test('denylist Claude aliases activate with packaged HTTPS coverage and no optional wildcard grant', async () => {
+  grantClaudePackagedHTTPOrigins();
+  const result = await registration.reconcileContentRegistration(claudeBundle('denylist'));
+  assert.deepEqual(result.missingOrigins, []);
+  assert.deepEqual(result.dynamicMatches, [
+    'http://*.api.anthropic.com/*',
+    'http://*.bridge.claudeusercontent.com/*',
+    'http://*.claude.ai/*',
+    'http://*.platform.claude.com/*',
+    'http://api.anthropic.com/*',
+    'http://bridge.claudeusercontent.com/*',
+    'http://claude.ai/*',
+    'http://platform.claude.com/*',
+  ]);
+  const blockedDomains = new Set(dynamicRules
+    .filter(rule => rule.priority === 1)
+    .flatMap(rule => rule.condition.requestDomains ?? []));
+  assert.deepEqual(blockedDomains, new Set([
+    'api.anthropic.com',
+    'bridge.claudeusercontent.com',
+    'claude.ai',
+    'platform.claude.com',
+  ]));
 });
 
 test('first-sync quarantine refuses partial host coverage without replacing the last controls', async () => {

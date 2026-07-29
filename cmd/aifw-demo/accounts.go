@@ -70,7 +70,11 @@ func (s *AccountStore) Create(ctx context.Context, email string, passwordHash []
 }
 
 func (s *AccountStore) createPG(ctx context.Context, email string, hash []byte) error {
-	result, err := s.db.ExecContext(ctx, `
+	return s.createPGWithExec(ctx, s.db, email, hash)
+}
+
+func (s *AccountStore) createPGWithExec(ctx context.Context, exec sqlContextExecer, email string, hash []byte) error {
+	result, err := exec.ExecContext(ctx, `
 		INSERT INTO demo.native_accounts (email, password_hash)
 		VALUES ($1, $2)
 		ON CONFLICT DO NOTHING`, email, hash)
@@ -102,6 +106,46 @@ func (s *AccountStore) createMem(ctx context.Context, email string, hash []byte)
 	stored := make([]byte, len(hash))
 	copy(stored, hash)
 	s.byEmail[email] = &Account{Email: email, PasswordHash: stored, CreatedAt: time.Now()}
+	return nil
+}
+
+// DeleteContext removes a stored account. It is used only for atomic signup
+// rollback in the in-memory fallback; database-backed signup rolls back the
+// enclosing transaction instead.
+func (s *AccountStore) DeleteContext(ctx context.Context, email string) error {
+	if s == nil {
+		return errors.New("account store is unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	email = normalizeIdentityEmail(email)
+	if email == "" {
+		return ErrAccountNotFound
+	}
+	if s.db != nil {
+		result, err := s.db.ExecContext(ctx, `DELETE FROM demo.native_accounts WHERE email = $1`, email)
+		if err != nil {
+			return err
+		}
+		deleted, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if deleted != 1 {
+			return ErrAccountNotFound
+		}
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, exists := s.byEmail[email]; !exists {
+		return ErrAccountNotFound
+	}
+	delete(s.byEmail, email)
 	return nil
 }
 

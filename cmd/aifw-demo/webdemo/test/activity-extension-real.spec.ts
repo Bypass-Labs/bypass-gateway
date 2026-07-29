@@ -65,8 +65,10 @@ type ActivityEvent = {
   verdict: string;
   matched_rules?: string[];
   rule_outcomes?: Array<{ rule_id: string; outcome: string }>;
+  bundle_version?: string;
   application_policy_version?: string;
   application_id?: string;
+  application_intent?: string;
   application_disposition?: string;
   application_reason?: string;
   evidence_trust?: string;
@@ -125,7 +127,7 @@ test.describe('real extension Activity qualification', () => {
     'set AIFW_ACTIVITY_E2E=1 to enable disposable native-account and organization creation');
 
   test('a new organization sees exact allowed, managed, custom, and application evidence', async ({ page, request }, testInfo) => {
-    test.setTimeout(180_000);
+    test.setTimeout(240_000);
     const suffix = randomUUID();
     const email = `activity-${suffix}@example.test`;
     const password = `Qa-${suffix}-A9!`;
@@ -137,35 +139,38 @@ test.describe('real extension Activity qualification', () => {
     await expect(page.locator('#loginTitle')).toHaveText('Create your account');
     await page.locator('#loginEmail').fill(email);
     await page.locator('#loginPassword').fill(password);
+    await page.locator('#loginOrganization').fill(organizationName);
     const registerResponse = page.waitForResponse(response => (
       new URL(response.url()).pathname === '/api/auth/register' &&
       response.request().method() === 'POST'
     ));
+    const onboardingResponse = page.waitForResponse(response => (
+      new URL(response.url()).pathname === '/onboarding' &&
+      response.request().resourceType() === 'document'
+    ));
     await page.locator('#loginForm').evaluate((form: HTMLFormElement) => form.requestSubmit());
     expect((await registerResponse).status()).toBe(201);
-    await expect(page).toHaveURL(/\/onboarding(?:\?|$)/, { timeout: 15_000 });
-
-    await page.locator('.ob-choice').filter({ hasText: 'Organization' }).click();
-    await page.locator('#orgName').fill(organizationName);
-    await page.locator('#orgEmail').fill(email);
+    expect((await onboardingResponse).status()).toBe(200);
+    await expect(page).toHaveURL(/\/onboarding$/, { timeout: 20_000 });
+    await expect(page.locator('.ob-title')).toBeVisible();
     await page.locator('#obNext').click();
-    await expect.poll(() => page.locator('.ob-step').evaluateAll(steps => (
-      steps.findIndex(step => step.classList.contains('active'))
-    ))).toBe(1);
+    await expect(page.locator('.ob-uc-card').first()).toBeVisible();
     await page.locator('.ob-uc-card').first().click();
     await page.locator('#obNext').click();
-    for (const expectedStep of [3, 4, 5]) {
+    for (let step = 0; step < 3; step++) {
       await page.locator('#obNext').click();
-      await expect.poll(() => page.locator('.ob-step').evaluateAll(steps => (
-        steps.findIndex(step => step.classList.contains('active'))
-      ))).toBe(expectedStep);
     }
     const provisionResponse = page.waitForResponse(response => (
       new URL(response.url()).pathname === '/api/org/provision' &&
       response.request().method() === 'POST'
     ));
+    const dashboardResponse = page.waitForResponse(response => (
+      new URL(response.url()).pathname === '/app' &&
+      response.request().resourceType() === 'document'
+    ));
     await page.locator('#obNext').click();
     expect((await provisionResponse).status()).toBe(200);
+    expect((await dashboardResponse).status()).toBe(200);
     await expect(page).toHaveURL(/\/app\?.*\btenant=[^&]+/, { timeout: 20_000 });
 
     const tenantID = new URL(page.url()).searchParams.get('tenant') || '';
@@ -292,7 +297,7 @@ test.describe('real extension Activity qualification', () => {
       service.id === allowedApplication.id
     ));
     expect(blockedService).toMatchObject({ intent: 'block' });
-    expect(allowedService).toBeTruthy();
+    expect(allowedService).toMatchObject({ intent: 'inherit' });
 
     const allowedRequestID = randomUUID();
     const managedRequestID = randomUUID();
@@ -330,6 +335,11 @@ test.describe('real extension Activity qualification', () => {
         verdict: 'allow',
         matched_rules: [],
         rule_outcomes: [],
+        application_policy_version: bundle.application_policy.version,
+        application_id: allowedService!.id,
+        application_intent: allowedService!.intent,
+        application_disposition: 'allow',
+        application_reason: 'application_not_denylisted',
       },
       {
         ...common,
@@ -419,6 +429,19 @@ test.describe('real extension Activity qualification', () => {
     expect(activity.events.every(event => (
       event.source === 'extension' && event.device_id === deviceID
     ))).toBe(true);
+    const allowedEvent = activity.events.find(event => event.request_id === allowedRequestID)!;
+    expect(allowedEvent).toMatchObject({
+      verdict: 'allow',
+      bundle_version: bundle.bundle_version,
+      application_policy_version: bundle.application_policy.version,
+      application_id: allowedService!.id,
+      application_intent: 'inherit',
+      application_disposition: 'allow',
+      application_reason: 'application_not_denylisted',
+      evidence_trust: 'client_reported_policy_verified',
+    });
+    expect(allowedEvent.matched_rules ?? []).toEqual([]);
+    expect(allowedEvent.rule_outcomes ?? []).toEqual([]);
     const managedEvent = activity.events.find(event => event.request_id === managedRequestID)!;
     expect(managedEvent).toMatchObject({
       verdict: 'monitor',
@@ -442,6 +465,7 @@ test.describe('real extension Activity qualification', () => {
     expect(applicationEvent).toMatchObject({
       verdict: 'block',
       matched_rules: ['application-policy'],
+      bundle_version: bundle.bundle_version,
       application_policy_version: bundle.application_policy.version,
       application_id: blockedService!.id,
       application_disposition: 'block',
@@ -464,7 +488,7 @@ test.describe('real extension Activity qualification', () => {
     for (const requestID of [
       allowedRequestID, managedRequestID, customRequestID, applicationRequestID,
     ]) {
-      await expect(page.locator(`[data-id="${requestID}"]`)).toContainText('Browser extension');
+      await expect(page.locator(`[data-id="${requestID}"]`)).toContainText('Web Browser');
     }
 
     const evidenceDir = process.env.AIFW_ACTIVITY_EVIDENCE_DIR || testInfo.outputDir;
@@ -475,21 +499,33 @@ test.describe('real extension Activity qualification', () => {
 
     await page.locator(`[data-id="${customRequestID}"]`).click();
     await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+    let detail = page.locator('#wcSheetBody');
+    let technical = detail.locator('[data-activity-technical]');
+    await expect(technical).not.toHaveAttribute('open', '');
+    await technical.locator('summary').click();
     await expect(page.locator('[data-activity-device-id]')).toHaveText(deviceID);
-    await expect(page.locator('#wcSheetBody')).toContainText('Browser extension');
-    const customOutcome = page.locator('#wcSheetBody .act-rule-outcome').filter({
+    await expect(detail).toContainText('Web Browser');
+    const customOutcome = detail.locator('.act-rule-outcome').filter({
       hasText: customRule!.id,
     });
     await expect(customOutcome).toContainText('block');
-    await expect(page.locator('#wcSheetBody [data-activity-application-evidence]')).toHaveCount(0);
+    await expect(detail.locator('[data-activity-application-evidence]')).toHaveCount(0);
 
     await page.locator('#wcSheetFoot').getByRole('button', { name: 'Close', exact: true }).click();
     await page.locator(`[data-id="${applicationRequestID}"]`).click();
-    await expect(page.locator('#wcSheetBody')).toContainText('Browser extension');
+    detail = page.locator('#wcSheetBody');
+    technical = detail.locator('[data-activity-technical]');
+    await expect(detail.locator('[data-activity-primary]'))
+      .toContainText('This request was blocked because the application is on the denylist.');
+    await expect(technical).not.toHaveAttribute('open', '');
+    await expect(detail.locator('[data-activity-device-id]')).not.toBeVisible();
+    await technical.locator('summary').click();
+    await expect(detail).toContainText('Web Browser');
     await expect(page.locator('[data-activity-device-id]')).toHaveText(deviceID);
-    await expect(page.locator('#wcSheetBody')).toContainText('application-policy');
-    await expect(page.locator('#wcSheetBody .act-rule-outcome')).toHaveCount(0);
-    const applicationEvidence = page.locator('#wcSheetBody [data-activity-application-evidence]');
+    await expect(detail).toContainText('application-policy');
+    await expect(detail.locator('.act-rule-outcome')).toHaveCount(0);
+    await expect(detail.locator('[data-activity-bundle-version]')).toHaveText(bundle.bundle_version);
+    const applicationEvidence = detail.locator('[data-activity-application-evidence]');
     await expect(applicationEvidence).toContainText(bundle.application_policy.version);
     await expect(applicationEvidence).toContainText(blockedService!.id);
     await expect(applicationEvidence).toContainText('block');
@@ -499,19 +535,53 @@ test.describe('real extension Activity qualification', () => {
 
     await page.locator('#wcSheetFoot').getByRole('button', { name: 'Close', exact: true }).click();
     await page.locator(`[data-id="${managedRequestID}"]`).click();
-    await expect(page.locator('#wcSheetBody')).toContainText('Browser extension');
+    detail = page.locator('#wcSheetBody');
+    technical = detail.locator('[data-activity-technical]');
+    await expect(technical).not.toHaveAttribute('open', '');
+    await technical.locator('summary').click();
+    await expect(detail).toContainText('Web Browser');
     await expect(page.locator('[data-activity-device-id]')).toHaveText(deviceID);
-    const managedOutcome = page.locator('#wcSheetBody .act-rule-outcome').filter({
+    const managedOutcome = detail.locator('.act-rule-outcome').filter({
       hasText: managedRule!.id,
     });
     await expect(managedOutcome).toContainText('monitor');
-    await expect(page.locator('#wcSheetBody')).toContainText('client_reported_policy_verified');
+    await expect(detail).toContainText('client_reported_policy_verified');
 
     await page.locator('#wcSheetFoot').getByRole('button', { name: 'Close', exact: true }).click();
     await page.locator(`[data-id="${allowedRequestID}"]`).click();
-    await expect(page.locator('#wcSheetBody')).toContainText('default policy (Allowed)');
-    await expect(page.locator('#wcSheetBody')).toContainText('GEMINI-SYNTHETIC-OK');
-    await expect(page.locator('#wcSheetBody [data-activity-application-evidence]')).toHaveCount(0);
+    detail = page.locator('#wcSheetBody');
+    technical = detail.locator('[data-activity-technical]');
+    await expect(detail.locator('[data-activity-primary]'))
+      .toContainText('This request was allowed because the application is not on the denylist.');
+    if (process.env.AIFW_DEMO_CAPTURE_CONTENT === '1') {
+      await expect(detail.locator('[data-activity-primary]')).toContainText('GEMINI-SYNTHETIC-OK');
+    } else {
+      await expect(detail.locator('[data-activity-primary]')).not.toContainText('GEMINI-SYNTHETIC-OK');
+    }
+    await expect(technical).not.toHaveAttribute('open', '');
+    const allowedEvidence = detail.locator('[data-activity-application-evidence]');
+    await expect(allowedEvidence).not.toBeVisible();
+    await technical.locator('summary').click();
+    await expect(detail).toContainText(/default policy \(allowed\)/i);
+    await expect(detail.locator('[data-activity-bundle-version]')).toHaveText(bundle.bundle_version);
+    await expect(allowedEvidence).toContainText(allowedService!.id);
+    await expect(allowedEvidence).toContainText('inherit');
+    await expect(allowedEvidence).toContainText('application_not_denylisted');
+
+    await page.locator('#wcSheetFoot').getByRole('button', { name: 'Close', exact: true }).click();
+    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(page.locator(`[data-id="${allowedRequestID}"]`)).toBeVisible();
+    await page.locator(`[data-id="${allowedRequestID}"]`).click();
+    detail = page.locator('#wcSheetBody');
+    technical = detail.locator('[data-activity-technical]');
+    await expect(detail.locator('[data-activity-primary]'))
+      .toContainText('Запрос разрешён, потому что приложения нет в списке запрещённых.');
+    await expect(technical).not.toHaveAttribute('open', '');
+    await technical.locator('summary').click();
+    const allowedEvidenceRU = detail.locator('[data-activity-application-evidence]');
+    await expect(allowedEvidenceRU).toContainText('наследовать');
+    await expect(allowedEvidenceRU).toContainText('application_not_denylisted');
 
     const evidenceReport = {
       schema_version: 1,

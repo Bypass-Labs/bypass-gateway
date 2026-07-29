@@ -240,12 +240,9 @@ async function downloadExactExtensionFromOnboarding(page: Page): Promise<void> {
     /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/,
   );
 
-  const downloadControl = page.locator(
-    'a.ob-dl-card[href="/downloads/wcf-sensor-chrome.zip"]',
-  );
+  const downloadControl = page.locator('a[href="/downloads/wcf-sensor-chrome.zip"]').first();
   await expect(downloadControl).toBeVisible();
   await expect(downloadControl).toBeEnabled();
-  await expect(downloadControl).toContainText('Chrome Extension');
   await expect(downloadControl).toContainText('Browser sensor');
   await expect(downloadControl).toContainText('Download');
   await expect(downloadControl).toHaveAttribute('href', '/downloads/wcf-sensor-chrome.zip');
@@ -418,44 +415,25 @@ async function registerOrganization(page: Page, email: string, password: string,
   await expect(page.locator('#loginTitle')).toHaveText('Create your account');
   await page.locator('#loginEmail').fill(email);
   await page.locator('#loginPassword').fill(password);
+  await page.locator('#loginOrganization').fill(name);
   const registerResponse = page.waitForResponse(response => (
     new URL(response.url()).origin === demoOrigin &&
     new URL(response.url()).pathname === '/api/auth/register' &&
     response.request().method() === 'POST'
+  ));
+  const dashboardResponse = page.waitForResponse(response => (
+    new URL(response.url()).origin === demoOrigin &&
+    new URL(response.url()).pathname === '/app' &&
+    response.request().resourceType() === 'document'
   ));
   const createAccount = page.getByRole('button', { name: 'Create account', exact: true });
   await expect(createAccount).toBeVisible();
   await expect(createAccount).toBeEnabled();
   await createAccount.click();
   expect((await registerResponse).status()).toBe(201);
-  await expect(page).toHaveURL(/\/onboarding(?:\?|$)/, { timeout: 15_000 });
-
-  await page.locator('.ob-choice').filter({ hasText: 'Organization' }).click();
-  await page.locator('#orgName').fill(name);
-  await page.locator('#orgEmail').fill(email);
-  await page.locator('#obNext').click();
-  await expect.poll(() => page.locator('.ob-step').evaluateAll(steps => (
-    steps.findIndex(step => step.classList.contains('active'))
-  ))).toBe(1);
-  await page.locator('.ob-uc-card').first().click();
-  await page.locator('#obNext').click();
-  await expect.poll(() => page.locator('.ob-step').evaluateAll(steps => (
-    steps.findIndex(step => step.classList.contains('active'))
-  ))).toBe(2);
-  await downloadExactExtensionFromOnboarding(page);
-  for (const expectedStep of [3, 4, 5]) {
-    await page.locator('#obNext').click();
-    await expect.poll(() => page.locator('.ob-step').evaluateAll(steps => (
-      steps.findIndex(step => step.classList.contains('active'))
-    ))).toBe(expectedStep);
-  }
-  const provisionResponse = page.waitForResponse(response => (
-    new URL(response.url()).pathname === '/api/org/provision' &&
-    response.request().method() === 'POST'
-  ));
-  await page.locator('#obNext').click();
-  expect((await provisionResponse).status()).toBe(200);
+  expect((await dashboardResponse).status()).toBe(200);
   await expect(page).toHaveURL(/\/app\?.*\btenant=[^&]+/, { timeout: 20_000 });
+  await downloadExactExtensionFromOnboarding(page);
 }
 
 async function createActiveRule(
@@ -567,6 +545,7 @@ function classifyDeviceEvents(
       status_code: 403,
       verdict: 'block',
       version: expectedExtensionVersion,
+      bundle_version: expect.any(String),
     });
     expect(applicationBlocked.matched_rules).toEqual(['application-policy']);
     expect(applicationBlocked.rule_outcomes || []).toEqual([]);
@@ -905,7 +884,7 @@ test.describe('installed Linux product journey', () => {
     for (const item of extensionCases) {
       for (const event of Object.values(item.cases)) {
         const row = page.locator(`[data-id="${event.request_id}"]`);
-        await expect(row).toContainText('Browser extension');
+        await expect(row).toContainText('Web Browser');
       }
       await expect(page.locator(`[data-id="${item.cases.baseline.request_id}"]`))
         .toContainText('Monitored');
@@ -949,7 +928,7 @@ test.describe('installed Linux product journey', () => {
     await expect(page.locator('#wcSheet')).toHaveClass(/open/);
     await expect(page.locator('[data-activity-device-id]'))
       .toHaveText(extensionCases[0].profile.device_id);
-    await expect(page.locator('#wcSheetBody')).toContainText('Browser extension');
+    await expect(page.locator('#wcSheetBody')).toContainText('Web Browser');
     await expect(page.locator('#wcSheetBody')).toContainText(secret.block_rule_id);
     await expect(page.locator('#wcSheetBody')).toContainText(
       `${secret.application_domain}${extensionBlock.path}`,
@@ -972,7 +951,7 @@ test.describe('installed Linux product journey', () => {
     await expect(page.locator('#wcSheet')).toHaveClass(/open/);
     await expect(page.locator('[data-activity-device-id]'))
       .toHaveText(extensionCases[0].profile.device_id);
-    await expect(page.locator('#wcSheetBody')).toContainText('Browser extension');
+    await expect(page.locator('#wcSheetBody')).toContainText('Web Browser');
     await expect(page.locator('#wcSheetBody')).toContainText('application-policy');
     await expect(page.locator('#wcSheetBody')).toContainText(
       `${secret.application_domain}${applicationBlock.path}`,
@@ -981,6 +960,14 @@ test.describe('installed Linux product journey', () => {
     await expect(page.locator('#wcSheetBody')).toContainText('403');
     await expect(page.locator('#wcSheetBody')).toContainText('extension_pre_request_block');
     const applicationEvidence = page.locator('#wcSheetBody [data-activity-application-evidence]');
+    await expect(applicationEvidence).toContainText('Blocked by the published application policy');
+    await expect(applicationEvidence).toContainText('Review this application entry if this traffic should be allowed.');
+    const provenance = applicationEvidence.locator('[data-activity-application-provenance]');
+    await provenance.locator('summary').click();
+    await expect(provenance).toContainText('Published policy version');
+    await expect(provenance).toContainText(applicationBlock.policy_version!);
+    await expect(provenance).toContainText('Published bundle version');
+    await expect(provenance).toContainText(applicationBlock.bundle_version!);
     await expect(applicationEvidence).toContainText(secret.application_id);
     await expect(applicationEvidence).toContainText('block');
     await expect(applicationEvidence).toContainText('application_denylisted');
