@@ -622,7 +622,8 @@ func TestMacOSReleaseComputeIsPinnedToIsolatedSelfHostedRunner(t *testing.T) {
 		"qualify-macos-release": workflow[qualificationStart:qualificationEnd],
 	} {
 		for _, required := range []string{
-			"runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]",
+			"runs-on:\n      group: webcook-macos-release",
+			"labels: [self-hosted, macOS, ARM64, webcook-macos-release]",
 			"group: macos-release-host",
 			"cancel-in-progress: false",
 		} {
@@ -644,7 +645,8 @@ func TestMacOSRunnerSmokeIsMainOnlyNonSecretAndFailClosed(t *testing.T) {
 	workflow := string(workflowBytes)
 	for _, required := range []string{
 		"github.ref == 'refs/heads/main'",
-		"runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]",
+		"runs-on:\n      group: webcook-macos-release",
+		"labels: [self-hosted, macOS, ARM64, webcook-macos-release]",
 		"group: macos-release-host",
 		"./scripts/qa/macos-runner-preflight.sh all",
 		"permissions:\n  contents: read",
