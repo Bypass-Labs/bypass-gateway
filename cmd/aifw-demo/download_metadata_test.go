@@ -939,7 +939,7 @@ func TestMacOSAlphaIsOptionalForStablePublication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflowText := string(workflow)
+	workflowText := releaseWorkflowContractText(t, workflow)
 	for _, required := range []string{
 		"if: ${{ github.event_name == 'push' && vars.MACOS_RELEASE_ENABLED == 'true' }}",
 		"- name: Portable macOS qualification evidence validator tests\n        if: vars.MACOS_RELEASE_ENABLED == 'true'",
@@ -981,7 +981,7 @@ func TestMacOSReleaseQualificationIsExplicitAndArtifactBound(t *testing.T) {
 	if err := yaml.Unmarshal(workflow, &document); err != nil {
 		t.Fatalf("release workflow is invalid YAML: %v", err)
 	}
-	workflowText := string(workflow)
+	workflowText := releaseWorkflowContractText(t, workflow)
 	for _, required := range []string{
 		"deployments/macos/validate-qualification.py",
 		"--source-commit \"$GITHUB_SHA\"",
