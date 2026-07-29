@@ -2248,12 +2248,12 @@ jobs:
   build-macos:
     # macOS remains an alpha, opt-in release platform. Stable candidate runs
     # must not consume macOS runners or depend on Apple release credentials.
-    if: ${{ github.event_name == 'push' && vars.MACOS_RELEASE_ENABLED == 'true' }}
+    if: ${{ github.event_name == 'push' && vars.MACOS_RELEASE_ENABLED == 'true' && vars.MACOS_RELEASE_RUNNER == 'webcook-macos-release' }}
     # An ad-hoc alpha is useful when it qualifies, but it must never prevent
     # the signed Windows and Linux candidate from becoming publishable.
     continue-on-error: ${{ vars.APPLE_SIGNING_ENABLED != 'true' }}
     needs: [test, build-extension]
-    runs-on: ${{ startsWith(github.ref, 'refs/tags/v') && vars.MACOS_RELEASE_RUNNER != '' && vars.MACOS_RELEASE_RUNNER || 'macos-latest' }}
+    runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]
     timeout-minutes: 60
     env:
       # Exact-package qualification rejects every untracked source input.
@@ -3127,10 +3127,10 @@ jobs:
     # reviewer who has completed production enrollment and true prior-version
     # upgrade QA against the exact candidate artifact from candidate_run_id.
     # It remains fail-closed when the alpha platform is explicitly enabled.
-    if: ${{ needs.qualify-release-candidate.outputs.include_macos == 'true' && vars.APPLE_SIGNING_ENABLED == 'true' }}
+    if: ${{ needs.qualify-release-candidate.outputs.include_macos == 'true' && vars.APPLE_SIGNING_ENABLED == 'true' && vars.MACOS_RELEASE_RUNNER == 'webcook-macos-release' }}
     needs: qualify-release-candidate
     environment: macos-production-qualification
-    runs-on: ${{ vars.MACOS_RELEASE_RUNNER != '' && vars.MACOS_RELEASE_RUNNER || 'macos-latest' }}
+    runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]
     timeout-minutes: 45
     permissions:
       actions: read
