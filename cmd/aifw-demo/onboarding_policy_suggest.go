@@ -213,7 +213,7 @@ func (s *demoServer) handleOnboardingPolicySuggest(w http.ResponseWriter, r *htt
 	// Rate-limit the verified pending identity rather than the source IP alone.
 	// IP-only limits let one user exhaust the allowance for every other pending
 	// user behind the same corporate NAT.
-	rateLimitKey := normalizeIdentityEmail(id.Email) + "\x00" + remoteIPOf(r)
+	rateLimitKey := id.AuthSource + "\x00" + normalizeIdentityEmail(id.Email) + "\x00" + remoteIPOf(r)
 	if s != nil && s.rt != nil && s.rt.onboardingPolicySuggestLimiter != nil &&
 		!s.rt.onboardingPolicySuggestLimiter.allow(rateLimitKey) {
 		writeOnboardingError(w, http.StatusTooManyRequests, "rate_limited", locale.RateLimitedMessage, locale.RateLimitedRecovery)
@@ -449,6 +449,9 @@ func normalizeOnboardingPolicyRemoteDraft(
 	if err != nil {
 		return onboardingPolicyDraft{}, nil, nil, err
 	}
+	if !onboardingPolicyRemoteTextMatchesLanguage(lang, append([]string{name, description}, append(assumptions, clarifications...)...)) {
+		return onboardingPolicyDraft{}, nil, nil, fmt.Errorf("response language mismatch")
+	}
 	rego := strings.TrimSpace(remote.Rego)
 	if rego == "" || len(rego) > 24<<10 || !utf8.ValidString(rego) || !policyAuthoringTextIsSafe(rego) {
 		return onboardingPolicyDraft{}, nil, nil, fmt.Errorf("invalid rego")
@@ -653,9 +656,7 @@ func onboardingPolicyModulePrelude(lang string, bindings []onboardingPolicyBindi
 			fmt.Sprintf("selected_groups := {%s}", quotedPolicyStrings(onboardingPolicyBindingIDs(bindings))),
 			"",
 			"group_in_scope if {",
-			"  some g",
-			"  g := input.user.groups[_]",
-			"  selected_groups[g]",
+			"  selected_groups[input.user.groups[_]]",
 			"}",
 		)
 	} else {
@@ -713,11 +714,41 @@ func quotedPolicyStrings(values []string) string {
 }
 
 func validateOnboardingPolicyDraft(rego, lang string) onboardingPolicyDraftValidation {
-	if _, err := ast.ParseModule("onboarding.rego", rego); err != nil {
+	module, err := ast.ParseModule("onboarding.rego", rego)
+	if err == nil {
+		compiler := ast.NewCompiler()
+		compiler.Compile(map[string]*ast.Module{"onboarding.rego": module})
+		if compiler.Failed() {
+			err = compiler.Errors
+		}
+	}
+	if err != nil {
 		return onboardingPolicyDraftValidation{
 			Valid:  false,
 			Errors: []string{onboardingPolicyLocaleFor(lang).ValidationPrefix + ": " + truncate(strings.Join(strings.Fields(err.Error()), " "), 240)},
 		}
 	}
 	return onboardingPolicyDraftValidation{Valid: true}
+}
+
+func onboardingPolicyRemoteTextMatchesLanguage(lang string, values []string) bool {
+	var letters, cyrillic int
+	for _, value := range values {
+		for _, r := range value {
+			if !unicode.IsLetter(r) {
+				continue
+			}
+			letters++
+			if unicode.In(r, unicode.Cyrillic) {
+				cyrillic++
+			}
+		}
+	}
+	if letters == 0 {
+		return false
+	}
+	if lang == "ru" {
+		return cyrillic*5 >= letters
+	}
+	return cyrillic*5 < letters
 }

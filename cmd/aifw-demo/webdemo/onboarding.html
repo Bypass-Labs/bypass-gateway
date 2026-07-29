@@ -3509,9 +3509,15 @@ window.saveManualPolicy = async () => {
   }
   const saveButton = document.getElementById('pm_save_btn');
   if (saveButton) saveButton.disabled = true;
+  const submitted = {
+    name: draft.name.trim(),
+    desc: draft.desc.trim(),
+    bindings: [...draft.bindings],
+    rego: draft.rego.trim(),
+  };
   let authoritative;
   try {
-    authoritative = await onboardingPolicyValidate({ rego: draft.rego, lang });
+    authoritative = await onboardingPolicyValidate({ rego: submitted.rego, lang });
   } catch (error) {
     authoritative = { error: String(error) };
   }
@@ -3531,12 +3537,23 @@ window.saveManualPolicy = async () => {
     document.getElementById('pm_rego')?.focus();
     return;
   }
+  const current = syncPolicyEditorDraft();
+  if (!current || current.rego.trim() !== submitted.rego) {
+    const statusEl = document.getElementById('pm_status');
+    if (statusEl) {
+      statusEl.style.display = 'flex';
+      statusEl.innerHTML = `<div class="ob-dot err"></div><div>${escHtml(t('pol.man.rego.err.server'))}</div>`;
+    }
+    if (saveButton) saveButton.disabled = false;
+    document.getElementById('pm_rego')?.focus();
+    return;
+  }
   const meta = window._pmDraftMeta || { method: 'manual', from: '' };
   const policy = {
-    name: draft.name.trim(),
-    desc: draft.desc.trim(),
-    bindings: [...draft.bindings],
-    rego: draft.rego.trim(),
+    name: submitted.name,
+    desc: submitted.desc,
+    bindings: submitted.bindings,
+    rego: submitted.rego,
     method: meta.method || 'manual',
   };
   if (meta.from) policy.from = meta.from;
