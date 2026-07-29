@@ -68,6 +68,7 @@ type ActivityEvent = {
   bundle_version?: string;
   application_policy_version?: string;
   application_id?: string;
+  application_intent?: string;
   application_disposition?: string;
   application_reason?: string;
   evidence_trust?: string;
@@ -276,7 +277,7 @@ test.describe('real extension Activity qualification', () => {
       service.id === allowedApplication.id
     ));
     expect(blockedService).toMatchObject({ intent: 'block' });
-    expect(allowedService).toBeTruthy();
+    expect(allowedService).toMatchObject({ intent: 'inherit' });
 
     const allowedRequestID = randomUUID();
     const managedRequestID = randomUUID();
@@ -314,6 +315,11 @@ test.describe('real extension Activity qualification', () => {
         verdict: 'allow',
         matched_rules: [],
         rule_outcomes: [],
+        application_policy_version: bundle.application_policy.version,
+        application_id: allowedService!.id,
+        application_intent: allowedService!.intent,
+        application_disposition: 'allow',
+        application_reason: 'application_not_denylisted',
       },
       {
         ...common,
@@ -403,6 +409,19 @@ test.describe('real extension Activity qualification', () => {
     expect(activity.events.every(event => (
       event.source === 'extension' && event.device_id === deviceID
     ))).toBe(true);
+    const allowedEvent = activity.events.find(event => event.request_id === allowedRequestID)!;
+    expect(allowedEvent).toMatchObject({
+      verdict: 'allow',
+      matched_rules: [],
+      bundle_version: bundle.bundle_version,
+      application_policy_version: bundle.application_policy.version,
+      application_id: allowedService!.id,
+      application_intent: 'inherit',
+      application_disposition: 'allow',
+      application_reason: 'application_not_denylisted',
+      evidence_trust: 'client_reported_policy_verified',
+    });
+    expect(allowedEvent.rule_outcomes ?? []).toEqual([]);
     const managedEvent = activity.events.find(event => event.request_id === managedRequestID)!;
     expect(managedEvent).toMatchObject({
       verdict: 'monitor',
@@ -504,7 +523,23 @@ test.describe('real extension Activity qualification', () => {
     await page.locator(`[data-id="${allowedRequestID}"]`).click();
     await expect(page.locator('#wcSheetBody')).toContainText('default policy (Allowed)');
     await expect(page.locator('#wcSheetBody')).toContainText('GEMINI-SYNTHETIC-OK');
-    await expect(page.locator('#wcSheetBody [data-activity-application-evidence]')).toHaveCount(0);
+    const allowedEvidence = page.locator('#wcSheetBody [data-activity-application-evidence]');
+    await expect(allowedEvidence).toContainText('Allowed by the published application policy');
+    await expect(allowedEvidence).toContainText('No action is required unless this application should be restricted.');
+    await expect(allowedEvidence).toContainText(allowedService!.id);
+    const allowedProvenance = allowedEvidence.locator('[data-activity-application-provenance]');
+    await allowedProvenance.locator('summary').click();
+    await expect(allowedProvenance).toContainText('inherit');
+    await expect(allowedProvenance).toContainText('application_not_denylisted');
+
+    await page.locator('#wcSheetFoot').getByRole('button', { name: 'Close', exact: true }).click();
+    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(page.locator(`[data-id="${allowedRequestID}"]`)).toBeVisible();
+    await page.locator(`[data-id="${allowedRequestID}"]`).click();
+    const allowedEvidenceRU = page.locator('#wcSheetBody [data-activity-application-evidence]');
+    await expect(allowedEvidenceRU).toContainText('Разрешено опубликованной политикой приложений');
+    await expect(allowedEvidenceRU).toContainText('Действие не требуется');
 
     const evidenceReport = {
       schema_version: 1,

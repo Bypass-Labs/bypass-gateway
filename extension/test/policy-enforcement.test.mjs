@@ -372,8 +372,8 @@ test('omits raw prompt and response telemetry unless content capture is explicit
 			applicationDecision: {
 				policy_version: 'pv_1_0123456789abcdef.apps_0123456789ab',
 				service_id: 'claude', service_domain: 'claude.ai', intent: 'inherit',
-				disposition: 'allow', reason_code: 'application_allowed',
-				listed: true, matched: true, dependency: false,
+				disposition: 'allow', reason_code: 'application_not_denylisted',
+				listed: false, matched: true, dependency: false,
 			},
 		},
 	});

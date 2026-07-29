@@ -2987,6 +2987,47 @@ test.describe('presentation-safe controls', () => {
     await expect(detail).toContainText('rule-secret');
   });
 
+  test('verified allowed application evidence is customer-readable in EN and RU', async ({ page }) => {
+    const event={
+      request_id:'allow-inherit-001', timestamp:'2026-07-13T10:00:00Z',
+      username:'analyst@acme.test', provider:'Gemini', model:'gemini-test',
+      source:'extension', verdict:'allow', status_code:200,
+      policy_version:'pv_7_0123456789abcdef',
+      bundle_version:'sb_0123456789abcdef0123456789abcdef',
+      evidence_trust:'client_reported_policy_verified',
+      matched_rules:[], rule_outcomes:[],
+      application_policy_version:'pv_7_0123456789abcdef.apps_0123456789ab',
+      application_id:'gemini', application_intent:'inherit',
+      application_disposition:'allow', application_reason:'application_not_denylisted',
+    };
+    await page.route('**/api/admin/activity*',route=>route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({
+        events:[event], all_total:1, matched_total:1, buffer_limit:1000,
+        history_scope:'current_gateway_process',
+        filters:{providers:['Gemini'],models:['gemini-test'],users:['analyst@acme.test'],verdicts:['allow']},
+      }),
+    }));
+    await page.goto('/app?tenant=acme&view=activity');
+    await page.locator('#wcRows .card[data-id="allow-inherit-001"]').click();
+    const evidence=page.locator('#wcSheetBody [data-activity-application-evidence]');
+    await expect(evidence).toContainText('Allowed by the published application policy');
+    await expect(evidence).toContainText('No action is required unless this application should be restricted.');
+    await expect(evidence).toContainText('gemini');
+    const provenance=evidence.locator('[data-activity-application-provenance]');
+    await provenance.locator('summary').click();
+    await expect(provenance).toContainText('inherit');
+    await expect(provenance).toContainText('application_not_denylisted');
+
+    await page.locator('#wcSheetFoot').getByRole('button',{name:'Close',exact:true}).click();
+    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang','ru');
+    await page.locator('#wcRows .card[data-id="allow-inherit-001"]').click();
+    await expect(page.locator('#wcSheetBody [data-activity-application-evidence]'))
+      .toContainText('Разрешено опубликованной политикой приложений');
+    await expect(page.locator('#wcSheetBody [data-activity-application-evidence]'))
+      .toContainText('Действие не требуется');
+  });
+
   test('manual rules are saved as server-backed Draft versions', async ({ page }) => {
     const writes: Array<{ body:Record<string, any>; key:string|null }> = [];
     page.on('request', request => {
