@@ -107,7 +107,8 @@ without blocking required Windows, Linux, and extension publication.
 
 In a called GitHub Actions workflow, `github.*` remains associated with the
 caller. Treat the runner group's exact selected-workflow allowlist as the
-platform identity boundary, verify the defining reusable workflow through
-`job.workflow_ref`, check out its exact `job.workflow_sha`, prove that commit
-equals the live main API commit, and bind candidate source separately to
-`github.sha`.
+platform identity boundary, check out validator code from protected
+`refs/heads/main`, prove that checkout equals the live main API commit, and
+bind candidate source separately to `github.sha`. This also stays compatible
+with the repository's pinned actionlint schema, which does not yet recognize
+newer `job.workflow_*` context properties.

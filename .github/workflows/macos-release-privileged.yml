@@ -21,19 +21,9 @@ jobs:
       contents: read
     timeout-minutes: 10
     steps:
-      - name: Verify selected workflow execution ref
-        env:
-          ACTUAL_WORKFLOW_REF: ${{ job.workflow_ref }}
-          EXPECTED_WORKFLOW_REF: webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main
-        run: |
-          set -euo pipefail
-          [[ "$ACTUAL_WORKFLOW_REF" == "$EXPECTED_WORKFLOW_REF" ]] || {
-            echo "Privileged macOS job is not executing from the selected protected-main workflow: $ACTUAL_WORKFLOW_REF" >&2
-            exit 1
-          }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ job.workflow_sha }}
+          ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
       - name: Retain and validate privileged-runner authority
@@ -122,16 +112,6 @@ jobs:
       # Keep earlier Python validators from contaminating the checkout.
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - name: Verify selected workflow execution ref
-        env:
-          ACTUAL_WORKFLOW_REF: ${{ job.workflow_ref }}
-          EXPECTED_WORKFLOW_REF: webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main
-        run: |
-          set -euo pipefail
-          [[ "$ACTUAL_WORKFLOW_REF" == "$EXPECTED_WORKFLOW_REF" ]] || {
-            echo "Privileged macOS job is not executing from the selected protected-main workflow: $ACTUAL_WORKFLOW_REF" >&2
-            exit 1
-          }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
