@@ -20,6 +20,7 @@ test('presentation-state cleanup cannot fail an already active policy transition
   const cleared = await state.clearPublishedPolicyStateBestEffort(
     async () => { throw new Error('storage unavailable'); },
     ['published_policy_version'],
+    undefined,
     (message, error) => warnings.push([message, error.message]),
   );
   assert.equal(cleared, false);
@@ -27,6 +28,48 @@ test('presentation-state cleanup cannot fail an already active policy transition
     '[wcf-sensor] active policy state cleanup failed:',
     'storage unavailable',
   ]]);
+});
+
+test('persists a coherent active snapshot when cleanup fails so restart cannot revive stale pending state', async () => {
+  const storage = {
+    published_policy_version: 'stale-policy',
+    published_missing_application_origins: ['https://stale.example/*'],
+  };
+  const cleared = await state.clearPublishedPolicyStateBestEffort(
+    async () => { throw new Error('remove unavailable'); },
+    ['published_policy_version', 'published_missing_application_origins'],
+    async () => Object.assign(storage, {
+      published_policy_version: 'active-policy',
+      published_missing_application_origins: [],
+    }),
+    () => undefined,
+  );
+
+  assert.equal(cleared, false);
+  // This is the storage snapshot a restarted worker reads before a network
+  // sync. It identifies the cached active policy and cannot become "pending".
+  const activeAfterRestart = 'active-policy';
+  const pendingAfterRestart =
+    storage.published_policy_version !== activeAfterRestart;
+  assert.equal(pendingAfterRestart, false);
+  assert.deepEqual(storage.published_missing_application_origins, []);
+});
+
+test('surfaces non-success when neither cleanup nor persistent repair is possible', async () => {
+  const warnings = [];
+  await assert.rejects(
+    state.clearPublishedPolicyStateBestEffort(
+      async () => { throw new Error('remove unavailable'); },
+      ['published_policy_version'],
+      async () => { throw new Error('repair unavailable'); },
+      (message, error) => warnings.push([message, error.message]),
+    ),
+    /repair unavailable/,
+  );
+  assert.deepEqual(warnings, [
+    ['[wcf-sensor] active policy state cleanup failed:', 'remove unavailable'],
+    ['[wcf-sensor] active policy state repair failed:', 'repair unavailable'],
+  ]);
 });
 
 test('reports successful cleanup when presentation state is removed', async () => {
