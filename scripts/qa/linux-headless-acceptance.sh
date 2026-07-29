@@ -80,10 +80,11 @@ done
   die 'refusing destructive acceptance without WCF_LINUX_HEADLESS_DISPOSABLE=1'
 ((EUID != 0)) || die 'run as the normal Linux user, never as root'
 [[ "$(uname -s)" == Linux ]] || die 'this acceptance harness requires Linux'
+[[ "$(uname -m)" == "x86_64" ]] || die 'this acceptance harness requires an AMD64 Linux host'
 
-for command in apt-get awk bash cmp cp curl date dirname dpkg dpkg-deb dpkg-query env \
-  grep install mktemp openssl pgrep ps python3 realpath rm sed sha256sum sleep ss stat \
-  sudo systemctl systemd-run timeout tr uname wc; do
+for command in apt-get awk bash cat cmp cp curl cut date dirname dpkg dpkg-deb dpkg-query env \
+  grep id install mkdir mktemp openssl pgrep ps python3 realpath rm sed seq sha256sum sleep \
+  ss stat sudo systemctl systemd-run timeout tr uname wc; do
   command -v "$command" >/dev/null 2>&1 || die "required command is unavailable: $command"
 done
 sudo -n true >/dev/null 2>&1 || die 'passwordless sudo is required'
@@ -98,6 +99,10 @@ candidate_deb="$(realpath -e -- "$candidate_deb")"
 gateway_binary="$(realpath -e -- "$gateway_binary")"
 [[ -f "$candidate_deb" && ! -L "$candidate_deb" && "$candidate_deb" == *.deb ]] || \
   die 'candidate-deb must be a regular non-symlink .deb file'
+[[ "$(dpkg-deb -f "$candidate_deb" Package)" == "wcf-client" ]] || \
+  die 'candidate-deb package identity must be wcf-client'
+[[ "$(dpkg-deb -f "$candidate_deb" Architecture)" == "amd64" ]] || \
+  die 'candidate-deb architecture must be amd64'
 [[ -f "$gateway_binary" && ! -L "$gateway_binary" && -x "$gateway_binary" ]] || \
   die 'gateway-binary must be a regular executable non-symlink file'
 
@@ -291,6 +296,7 @@ assert status.get("policy_sync_ready") is True
 assert status.get("coverage_mode") == "process"
 assert status.get("process_enforcement_ready") is True
 assert status.get("host_routing_supported") is False
+assert status.get("policy_source") == "gateway"
 assert status.get("ready") is True
 assert status.get("proxy_addr") == expected_proxy
 assert os.path.realpath(status.get("ca_cert_path", "")) == expected_ca
