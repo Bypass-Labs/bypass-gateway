@@ -447,7 +447,7 @@ test.describe('real extension Activity qualification', () => {
     for (const requestID of [
       allowedRequestID, managedRequestID, customRequestID, applicationRequestID,
     ]) {
-      await expect(page.locator(`[data-id="${requestID}"]`)).toContainText('Browser extension');
+      await expect(page.locator(`[data-id="${requestID}"]`)).toContainText('Web Browser');
     }
 
     const evidenceDir = process.env.AIFW_ACTIVITY_EVIDENCE_DIR || testInfo.outputDir;
@@ -459,7 +459,7 @@ test.describe('real extension Activity qualification', () => {
     await page.locator(`[data-id="${customRequestID}"]`).click();
     await expect(page.locator('#wcSheet')).toHaveClass(/open/);
     await expect(page.locator('[data-activity-device-id]')).toHaveText(deviceID);
-    await expect(page.locator('#wcSheetBody')).toContainText('Browser extension');
+    await expect(page.locator('#wcSheetBody')).toContainText('Web Browser');
     const customOutcome = page.locator('#wcSheetBody .act-rule-outcome').filter({
       hasText: customRule!.id,
     });
@@ -468,7 +468,7 @@ test.describe('real extension Activity qualification', () => {
 
     await page.locator('#wcSheetFoot').getByRole('button', { name: 'Close', exact: true }).click();
     await page.locator(`[data-id="${applicationRequestID}"]`).click();
-    await expect(page.locator('#wcSheetBody')).toContainText('Browser extension');
+    await expect(page.locator('#wcSheetBody')).toContainText('Web Browser');
     await expect(page.locator('[data-activity-device-id]')).toHaveText(deviceID);
     await expect(page.locator('#wcSheetBody')).toContainText('application-policy');
     await expect(page.locator('#wcSheetBody .act-rule-outcome')).toHaveCount(0);
@@ -482,7 +482,7 @@ test.describe('real extension Activity qualification', () => {
 
     await page.locator('#wcSheetFoot').getByRole('button', { name: 'Close', exact: true }).click();
     await page.locator(`[data-id="${managedRequestID}"]`).click();
-    await expect(page.locator('#wcSheetBody')).toContainText('Browser extension');
+    await expect(page.locator('#wcSheetBody')).toContainText('Web Browser');
     await expect(page.locator('[data-activity-device-id]')).toHaveText(deviceID);
     const managedOutcome = page.locator('#wcSheetBody .act-rule-outcome').filter({
       hasText: managedRule!.id,
