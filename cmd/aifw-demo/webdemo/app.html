@@ -1181,7 +1181,7 @@
   .policy-primary{font-weight:600;font-size:12px;overflow-wrap:anywhere;}.policy-secondary{color:var(--text-3);font-size:10px;margin-top:3px;font-family:var(--font-mono);overflow-wrap:anywhere;}.policy-cell-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
   .policy-state{display:inline-flex;align-items:center;min-height:22px;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:600;text-transform:capitalize;background:var(--surface-2);color:var(--text-2);}.policy-state.allow,.policy-state.allowed,.policy-state.active{background:var(--success-bg);color:var(--success-fg);}.policy-state.block,.policy-state.blocked,.policy-state.archived{background:var(--danger-bg);color:var(--danger-fg);}.policy-state.monitor,.policy-state.monitored,.policy-state.pending_approval{background:var(--warning-bg);color:var(--warning-fg);}.policy-state.draft,.policy-state.disabled{background:var(--surface-2);color:var(--text-2);}
   .policy-inline-select{height:32px;max-width:150px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;font-size:11px;padding:0 8px;}
-  .policy-empty{padding:36px 18px;text-align:center;color:var(--text-3);}.policy-note{font-size:11px;color:var(--text-3);line-height:1.5;margin-top:8px;}.policy-error{background:var(--danger-bg);color:var(--danger-fg);border-radius:var(--radius-md);padding:10px 12px;font-size:12px;margin-bottom:12px;overflow-wrap:anywhere;}
+  .policy-empty{padding:36px 18px;text-align:center;color:var(--text-3);}.policy-note{font-size:11px;color:var(--text-3);line-height:1.5;margin-top:8px;}.policy-error{background:var(--danger-bg);color:var(--danger-fg);border-radius:var(--radius-md);padding:10px 12px;font-size:12px;margin-bottom:12px;overflow-wrap:anywhere;}.policy-json-dump{margin:10px 0 0;padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-2);font:11px/1.55 var(--font-mono);white-space:pre-wrap;overflow:auto;color:var(--text);}
   .policy-section{padding:22px 0;border-top:1px solid var(--border);}.policy-section:first-of-type{border-top:0;padding-top:0;}.policy-section-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:12px;}.policy-section-head h2{font-size:15px;margin:0 0 3px;}.policy-section-head p{font-size:12px;color:var(--text-2);margin:0;}
   .policy-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}.policy-field{min-width:0;}.policy-field.full{grid-column:1/-1;}.policy-field label{display:block;font-size:11px;color:var(--text-2);font-weight:600;margin-bottom:5px;}.policy-field textarea{width:100%;min-height:82px;resize:vertical;padding:9px 10px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;font-size:12px;}.policy-field .input{width:100%;}.policy-help{font-size:10px;color:var(--text-3);margin-top:4px;line-height:1.45;}
   .policy-editor-modes{grid-column:1/-1;margin-bottom:2px;}.policy-editor-modes .policy-tabs{margin-bottom:0;}.policy-structured-editor{display:contents;}.policy-structured-editor[hidden]{display:none;}.policy-representation-editor{grid-column:1/-1;}.policy-representation-editor textarea{min-height:330px;font-family:var(--font-mono);font-size:11px;line-height:1.55;tab-size:2;}.policy-representation-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;}.policy-representation-status{margin:0;flex:1;min-width:220px;}
@@ -2624,6 +2624,8 @@ const i18n = {
     'd.rk.st.active':'Active','d.rk.st.draft':'Draft','d.rk.st.disabled':'Disabled','d.rk.st.pending_approval':'Pending Approval','d.rk.st.archived':'Archived','d.rk.st.unknown':'Unknown','d.rk.st.pending':'Pending','d.rk.src.ai':'AI proposal','d.rk.src.manual':'Manual','d.rk.src.managed':'Managed',
     'd.rk.m.does':'What it does','d.rk.m.matches':'What it matches','d.rk.m.recent':'Recent activity','d.rk.m.more':'Detection details, limitations & release notes','d.rk.m.scope':'Scope and exclusions','d.rk.m.surfaces':'Traffic surfaces','d.rk.m.examples':'Safe examples','d.rk.m.impact':'Action and activation impact','d.rk.m.packdefault':'Pack default','d.rk.m.supported':'Supported','d.rk.m.limitations':'Known limitations','d.rk.m.releasenotes':'Release notes','d.rk.m.expmatch':'Expected match:','d.rk.m.expnonmatch':'Expected non-match:','d.rk.m.unavail':'Unavailable','d.rk.m.matchesin':'matches in the last {n} days','d.rk.m.sig.any':'Signals — it triggers when text combines:','d.rk.m.sig.all':'Signals — it triggers only when ALL of these appear together:',
     'd.rk.e.edit':'Edit rule','d.rk.e.sub':'Review validation and effective impact before publication','d.rk.e.tab.structured':'Structured fields','d.rk.e.tab.json':'JSON representation','d.rk.e.appshelp':'Comma-separated application IDs. Empty means every supported application.','d.rk.e.roleshelp':'Comma-separated role IDs. Empty means every role.','d.rk.e.jsonlabel':'Editable JSON policy representation','d.rk.e.jsonhelp':'Only the displayed rule fields are accepted. Apply the representation before requesting a server validation preview.','d.rk.e.applyrep':'Apply representation','d.rk.e.resetrep':'Reset from structured fields','d.rk.e.repmatch':'This representation matches the structured fields.','d.rk.e.aireview':'I reviewed the AI interpretation, conditions, exceptions, and action after the latest edit.','d.rk.e.pubready':'Publication readiness','d.rk.e.cancel':'Cancel','d.rk.e.reviewdraft':'Review draft','d.rk.e.reviewact':'Review activation',
+    'd.rk.onboarding.title':'Onboarding draft — not enforced','d.rk.onboarding.sub':'Review the setup draft in the governed rule editor before saving','d.rk.onboarding.notice':'This setup Rego is reference material, not a published rule. Translate and review the intended scope in the supported fields below; activation stays unavailable until the governed rule has a condition.','d.rk.onboarding.summary':'Review setup source','d.rk.onboarding.bindings':'Local draft group labels','d.rk.onboarding.rego':'Setup Rego source',
+    'd.rk.review.title':'Review rule publication','d.rk.review.sub':'Preview bound to the current immutable policy revision','d.rk.review.proposed':'Proposed policy representation','d.rk.review.nochange':'No rule changes until publication. A conflict requires a fresh preview.','d.rk.review.save':'Save as draft','d.rk.review.replace':'Publish active replacement','d.rk.review.activate':'Activate rule','d.rk.review.invalid':'Activation is unavailable until every validation error is resolved.',
     'd.rk.dt.api_key':'API key or secret','d.rk.dt.ssn':'Social Security number','d.rk.dt.credit_card':'Credit card','d.rk.dt.prompt_injection':'Prompt injection',
     'd.rk.ai.title':'Create rules with AI','d.rk.ai.sub':'Natural-language intent becomes server-side Draft proposals only','d.rk.ai.human':'Human review is mandatory','d.rk.ai.humanbody':'AI proposes structured conditions, exceptions, and Monitor or Block actions. It cannot activate, approve, or silently publish an enforcing rule.','d.rk.ai.instruction':'Policy instruction','d.rk.ai.placeholder':'Monitor API keys in ChatGPT for developers, but block them for contractors.','d.rk.ai.help':'Name the action, applications or roles, sensitive data, and any exceptions. Ambiguous requests return clarification questions.','d.rk.ai.create':'Create proposals for review','d.rk.ai.interpreting':'Interpreting…','d.rk.ai.clarify':'Clarification required','d.rk.ai.curassume':'Current assumptions: ','d.rk.ai.tryrevised':'Try revised instruction','d.rk.ai.created':'Proposals created','d.rk.ai.reviewbeforeact':'Review every generated Draft before activation.','d.rk.ai.assumptions':'Assumptions','d.rk.ai.reviewcreated':'Review created drafts','d.rk.ai.retry':'Retry identical proposal','d.rk.ai.reload':'Reload and review','d.rk.ai.createmanually':'Create manually','d.rk.ai.rule':'Rule',
     'd.pol.hdr':'Policies','d.pol.hdr.sub':'what each subject can access + which rules protect it, compiled to OPA','d.pol.guided':'Guided','d.pol.code':'Code',
@@ -2854,9 +2856,23 @@ const i18n = {
     'd.fp.tools_denied': 'Tools denied', 'd.fp.topics_denied': 'Topics denied', 'd.fp.budget': 'Budget',
     'd.fp.loading': 'Loading policies…',
     // Activity detail labels
-    'd.fa.device_id': 'Device ID', 'd.fa.source': 'Source', 'd.fa.model': 'Model', 'd.fa.host': 'Host',
+    'd.fa.device_id': 'Device ID', 'd.fa.source': 'Source', 'd.fa.source.extension':'Web Browser', 'd.fa.source.macos':'macOS client', 'd.fa.source.windows':'Windows client', 'd.fa.source.linux':'Linux client', 'd.fa.source.unknown':'Unknown / legacy', 'd.fa.model': 'Model', 'd.fa.host': 'Host',
     'd.fa.endpoint': 'Endpoint', 'd.fa.status': 'Status', 'd.fa.duration': 'Duration',
     'd.fa.tokens_detail': 'Tokens', 'd.fa.streaming_lbl': 'Streaming', 'd.fa.streaming_yes': 'Yes (SSE)',
+    'd.fa.request_title': 'Request', 'd.fa.decision': 'Decision', 'd.fa.technical_details': 'Technical details',
+    'd.fa.request_id': 'Request ID', 'd.fa.time': 'Time', 'd.fa.user': 'User', 'd.fa.application': 'Application',
+    'd.fa.provider': 'Provider', 'd.fa.http_status': 'HTTP status', 'd.fa.latency': 'Latency',
+    'd.fa.rule_evaluation': 'Rule evaluation', 'd.fa.no_matched_rules': 'None — default policy ({verdict})',
+    'd.fa.close': 'Close', 'd.fa.tokens_io': '{input} in / {output} out',
+    'd.fa.customer_reason.monitor_only': 'This request was monitored because application policy is in monitor-only mode.',
+    'd.fa.customer_reason.allowlisted': 'This request was allowed because the application is on the allowlist.',
+    'd.fa.customer_reason.not_allowlisted': 'This request was blocked because the application is not on the allowlist.',
+    'd.fa.customer_reason.denylisted': 'This request was blocked because the application is on the denylist.',
+    'd.fa.customer_reason.not_denylisted': 'This request was allowed because the application is not on the denylist.',
+    'd.fa.customer_reason.would_block': 'This request was monitored, but a configured rule would block it in enforcement mode.',
+    'd.fa.customer_reason.blocked': 'This request was blocked by the active policy.',
+    'd.fa.customer_reason.monitored': 'This request was monitored by the active policy.',
+    'd.fa.customer_reason.allowed': 'This request was allowed by the active policy.',
     'd.fa.matched_rules': 'Matched Rules', 'd.fa.rule_outcomes': 'Rule outcomes',
     'd.fa.rule': 'Rule', 'd.fa.rule_version': 'Rule version', 'd.fa.policy_version': 'Policy version',
     'd.fa.evidence_trust': 'Evidence trust',
@@ -2865,9 +2881,13 @@ const i18n = {
     'd.fa.server_evaluated_outcomes': 'Gateway-evaluated rule outcomes',
     'd.fa.server_evaluated_notice': 'These outcomes were evaluated by the gateway for this request.',
     'd.fa.unrecognized_trust_notice': 'This evidence trust value is not recognized and is not presented as verified.',
-    'd.fa.tenant_override': 'Tenant override applied',
-    'd.fa.configured_action': 'Configured', 'd.fa.effective_action': 'Effective', 'd.fa.outcome': 'Outcome',
+    'd.fa.tenant_override': 'Tenant override applied', 'd.fa.createrule':'Create rule from event', 'd.fa.createrule.disabled':'Only policy managers can create a rule from this event.', 'd.fa.createrule.unsafe':'This event has no safe application or keyword condition to prefill.', 'd.fa.createrule.failed':'The rule editor could not be opened. The request remains available.', 'd.fa.return_to_event':'Return to request', 'd.fa.observed_policy':'Observed policy', 'd.fa.current_policy':'Current published policy', 'd.fa.staged_policy':'Current staged changes', 'd.fa.policy_comparison':'Current-policy comparison', 'd.fa.policy_changed':'Current policy changed since this request.', 'd.fa.policy_unchanged':'Current published policy still matches this request.', 'd.fa.policy_staged_none':'No staged policy changes', 'd.fa.policy_staged_some':'{n} staged change(s) not published', 'd.fa.policy_staged_sources':'{local} local and {governed} governed staged change(s) not published', 'd.fa.bundle_version':'Bundle version', 'd.fa.catalog_version':'Catalog version', 'd.fa.tech_provenance':'Technical provenance', 'd.fa.verdict_source':'Verdict source',
+    'd.fa.configured_action': 'Configured', 'd.fa.effective_action': 'Effective', 'd.fa.outcome': 'Outcome', 'd.fa.app_policy_evidence':'Application policy evidence', 'd.fa.app_policy_version':'Application policy version', 'd.fa.application_id':'Application ID', 'd.fa.configured_intent':'Configured intent', 'd.fa.disposition':'Disposition', 'd.fa.reason':'Reason', 'd.fa.gateway_evaluated_notice':'The gateway evaluated this outcome against the recorded tenant policy, and the metadata is covered by the audit hash chain.',
     'd.fa.user_prompt': 'User Prompt', 'd.fa.ai_response': 'AI Response',
+    'd.pm.monitor_only':'Monitor-only', 'd.pm.allowlist':'Allowlist', 'd.pm.denylist':'Denylist',
+    'd.air.redacted':'Redacted instruction', 'd.air.hash_only':'Hash only',
+    'd.ph.app_history':'Application policy history', 'd.ph.rule_history':'Rule policy history', 'd.ph.version_history':'Policy version history', 'd.ph.history_subtitle':'Immutable publications and audit context', 'd.ph.loading_history':'Loading policy history…', 'd.ph.inspect':'Inspect', 'd.ph.no_matching_publications':'No matching policy publications were found.', 'd.ph.retry_history':'Retry history', 'd.ph.revision_title':'Policy revision {revision}', 'd.ph.immutable_snapshot':'Immutable historical snapshot', 'd.ph.loading_version':'Loading version…', 'd.ph.historical_policy':'Historical policy', 'd.ph.no_summary':'No summary recorded.', 'd.ph.status':'Status', 'd.ph.current_published_revision':'current published revision', 'd.ph.historical_published_revision':'historical published revision', 'd.ph.current_published_version':'Current published version', 'd.ph.effective_scope':'Effective scope', 'd.ph.scope_applications':'applications', 'd.ph.scope_rules':'rules', 'd.ph.application_mode':'Application mode', 'd.ph.version_inspected':'Version inspected', 'd.ph.rule_override':'Rule override', 'd.ph.configured_per_rule':'Configured per rule', 'd.ph.ai_instruction_retention':'AI instruction retention', 'd.ph.change_evidence':'Change evidence', 'd.ph.tech_detail':'Technical detail', 'd.ph.immutable_provenance':'Immutable provenance', 'd.ph.actor_audit_id':'Actor audit ID', 'd.ph.correlation_id':'Correlation ID', 'd.ph.source_screen':'Source screen', 'd.ph.published_at':'Published at', 'd.ph.json_snapshot':'Policy JSON snapshot', 'd.ph.preview_restore':'Preview restore', 'd.ph.compared_with_active':'Compared with active revision {revision}', 'd.ph.current_active_policy':'This is the currently active policy.', 'd.ph.apps_added_since':'Apps added since', 'd.ph.apps_removed_since':'Apps removed since', 'd.ph.apps_changed_since':'Apps changed since', 'd.ph.rules_added_since':'Rules added since', 'd.ph.rules_removed_since':'Rules removed since', 'd.ph.rules_changed_since':'Rules changed since', 'd.ph.and_more':' and {n} more', 'd.ph.policy_change':'policy change',
+    'd.state.active':'active', 'd.state.allow':'allow', 'd.state.allowed':'allowed', 'd.state.block':'block', 'd.state.blocked':'blocked', 'd.state.disabled':'disabled', 'd.state.inherit':'inherit', 'd.state.monitor':'monitor', 'd.state.monitored':'monitored', 'd.state.observe':'observe', 'd.state.observed':'observed', 'd.state.pass':'pass', 'd.state.passed':'passed', 'd.state.pending':'pending', 'd.state.restricted':'restricted', 'd.state.skip':'skip', 'd.state.skipped':'skipped', 'd.state.unknown':'unknown', 'd.state.would_block':'would block',
     // Roles view
     'd.ro.loading': 'Loading roles…', 'd.ro.empty': 'No roles configured.',
     'd.ro.load_unavailable': 'Role state unavailable',
@@ -3028,6 +3048,8 @@ const i18n = {
     'd.rk.st.active':'Активно','d.rk.st.draft':'Черновик','d.rk.st.disabled':'Отключено','d.rk.st.pending_approval':'Ожидает одобрения','d.rk.st.archived':'Архивировано','d.rk.st.unknown':'Неизвестно','d.rk.st.pending':'Ожидает','d.rk.src.ai':'ИИ-предложение','d.rk.src.manual':'Ручное','d.rk.src.managed':'Управляемое',
     'd.rk.m.does':'Что делает','d.rk.m.matches':'Что обнаруживает','d.rk.m.recent':'Недавняя активность','d.rk.m.more':'Детали обнаружения, ограничения и примечания','d.rk.m.scope':'Область и исключения','d.rk.m.surfaces':'Поверхности трафика','d.rk.m.examples':'Безопасные примеры','d.rk.m.impact':'Действие и влияние активации','d.rk.m.packdefault':'По умолчанию в наборе','d.rk.m.supported':'Поддерживается','d.rk.m.limitations':'Известные ограничения','d.rk.m.releasenotes':'Примечания к выпуску','d.rk.m.expmatch':'Ожидаемое совпадение:','d.rk.m.expnonmatch':'Ожидаемое несовпадение:','d.rk.m.unavail':'Недоступно','d.rk.m.matchesin':'совпадений за последние {n} дн.','d.rk.m.sig.any':'Сигналы — срабатывает, когда текст сочетает:','d.rk.m.sig.all':'Сигналы — срабатывает только когда ВСЕ из них встречаются вместе:',
     'd.rk.e.edit':'Изменить правило','d.rk.e.sub':'Проверьте валидацию и итоговое влияние перед публикацией','d.rk.e.tab.structured':'Поля','d.rk.e.tab.json':'JSON-представление','d.rk.e.appshelp':'ID приложений через запятую. Пусто — все поддерживаемые приложения.','d.rk.e.roleshelp':'ID ролей через запятую. Пусто — все роли.','d.rk.e.jsonlabel':'Редактируемое JSON-представление политики','d.rk.e.jsonhelp':'Принимаются только показанные поля. Примените представление перед запросом серверной проверки.','d.rk.e.applyrep':'Применить представление','d.rk.e.resetrep':'Сбросить к полям','d.rk.e.repmatch':'Представление совпадает с полями.','d.rk.e.aireview':'Я проверил интерпретацию ИИ, условия, исключения и действие после последнего изменения.','d.rk.e.pubready':'Готовность к публикации','d.rk.e.cancel':'Отмена','d.rk.e.reviewdraft':'Проверить черновик','d.rk.e.reviewact':'Проверить активацию',
+    'd.rk.onboarding.title':'Черновик из мастера — не применяется','d.rk.onboarding.sub':'Проверьте черновик настройки в управляемом редакторе правил перед сохранением','d.rk.onboarding.notice':'Rego из мастера — это справочный материал, а не опубликованное правило. Перенесите и проверьте нужный охват в поддерживаемых полях ниже; активация недоступна, пока у управляемого правила нет условия.','d.rk.onboarding.summary':'Проверить исходный черновик','d.rk.onboarding.bindings':'Локальные ярлыки групп черновика','d.rk.onboarding.rego':'Исходный Rego из мастера',
+    'd.rk.review.title':'Проверка публикации правила','d.rk.review.sub':'Предпросмотр привязан к текущей неизменяемой ревизии политики','d.rk.review.proposed':'Предлагаемое представление политики','d.rk.review.nochange':'Правило не изменится до публикации. При конфликте нужен новый предпросмотр.','d.rk.review.save':'Сохранить как черновик','d.rk.review.replace':'Опубликовать активную замену','d.rk.review.activate':'Активировать правило','d.rk.review.invalid':'Активация недоступна, пока не исправлены все ошибки проверки.',
     'd.rk.dt.api_key':'API-ключ или секрет','d.rk.dt.ssn':'Номер соц. страхования','d.rk.dt.credit_card':'Кредитная карта','d.rk.dt.prompt_injection':'Инъекция промпта',
     'd.rk.ai.title':'Создать правила с ИИ','d.rk.ai.sub':'Запрос на естественном языке становится только черновыми предложениями на сервере','d.rk.ai.human':'Проверка человеком обязательна','d.rk.ai.humanbody':'ИИ предлагает структурированные условия, исключения и действия Монитор или Блок. Он не может включить, одобрить или незаметно опубликовать применяемое правило.','d.rk.ai.instruction':'Инструкция политики','d.rk.ai.placeholder':'Мониторить API-ключи в ChatGPT для разработчиков, но блокировать для подрядчиков.','d.rk.ai.help':'Укажите действие, приложения или роли, чувствительные данные и исключения. Неоднозначные запросы вернут уточняющие вопросы.','d.rk.ai.create':'Создать предложения на проверку','d.rk.ai.interpreting':'Интерпретация…','d.rk.ai.clarify':'Требуется уточнение','d.rk.ai.curassume':'Текущие допущения: ','d.rk.ai.tryrevised':'Попробовать уточнённую инструкцию','d.rk.ai.created':'Предложения созданы','d.rk.ai.reviewbeforeact':'Проверьте каждый созданный черновик перед активацией.','d.rk.ai.assumptions':'Допущения','d.rk.ai.reviewcreated':'Проверить созданные черновики','d.rk.ai.retry':'Повторить идентичное предложение','d.rk.ai.reload':'Перезагрузить и проверить','d.rk.ai.createmanually':'Создать вручную','d.rk.ai.rule':'Правило',
     'd.pol.hdr':'Политики','d.pol.hdr.sub':'к чему имеет доступ каждый субъект + какие правила его защищают, компилируется в OPA','d.pol.guided':'Пошагово','d.pol.code':'Код',
@@ -3265,9 +3287,23 @@ const i18n = {
     'd.fp.tools_denied': 'Запрещённые инструменты', 'd.fp.topics_denied': 'Запрещённые темы', 'd.fp.budget': 'Бюджет',
     'd.fp.loading': 'Загрузка политик…',
     // Activity detail labels
-    'd.fa.device_id': 'ID устройства', 'd.fa.source': 'Источник', 'd.fa.model': 'Модель', 'd.fa.host': 'Хост',
+    'd.fa.device_id': 'ID устройства', 'd.fa.source': 'Источник', 'd.fa.source.extension':'Веб-браузер', 'd.fa.source.macos':'клиент macOS', 'd.fa.source.windows':'клиент Windows', 'd.fa.source.linux':'клиент Linux', 'd.fa.source.unknown':'Неизвестно / legacy', 'd.fa.model': 'Модель', 'd.fa.host': 'Хост',
     'd.fa.endpoint': 'Эндпоинт', 'd.fa.status': 'Статус', 'd.fa.duration': 'Длительность',
     'd.fa.tokens_detail': 'Токены', 'd.fa.streaming_lbl': 'Потоковый', 'd.fa.streaming_yes': 'Да (SSE)',
+    'd.fa.request_title': 'Запрос', 'd.fa.decision': 'Решение', 'd.fa.technical_details': 'Технические детали',
+    'd.fa.request_id': 'ID запроса', 'd.fa.time': 'Время', 'd.fa.user': 'Пользователь', 'd.fa.application': 'Приложение',
+    'd.fa.provider': 'Провайдер', 'd.fa.http_status': 'HTTP-статус', 'd.fa.latency': 'Задержка',
+    'd.fa.rule_evaluation': 'Проверка правил', 'd.fa.no_matched_rules': 'Нет — политика по умолчанию ({verdict})',
+    'd.fa.close': 'Закрыть', 'd.fa.tokens_io': '{input} вход / {output} выход',
+    'd.fa.customer_reason.monitor_only': 'Запрос отслеживался, потому что политика приложений работает в режиме только мониторинга.',
+    'd.fa.customer_reason.allowlisted': 'Запрос разрешён, потому что приложение находится в списке разрешённых.',
+    'd.fa.customer_reason.not_allowlisted': 'Запрос заблокирован, потому что приложения нет в списке разрешённых.',
+    'd.fa.customer_reason.denylisted': 'Запрос заблокирован, потому что приложение находится в списке запрещённых.',
+    'd.fa.customer_reason.not_denylisted': 'Запрос разрешён, потому что приложения нет в списке запрещённых.',
+    'd.fa.customer_reason.would_block': 'Запрос отслеживался, но настроенное правило заблокировало бы его в режиме применения.',
+    'd.fa.customer_reason.blocked': 'Запрос заблокирован действующей политикой.',
+    'd.fa.customer_reason.monitored': 'Запрос отслеживался действующей политикой.',
+    'd.fa.customer_reason.allowed': 'Запрос разрешён действующей политикой.',
     'd.fa.matched_rules': 'Сработавшие правила', 'd.fa.rule_outcomes': 'Результаты правил',
     'd.fa.rule': 'Правило', 'd.fa.rule_version': 'Версия правила', 'd.fa.policy_version': 'Версия политики',
     'd.fa.evidence_trust': 'Доверие к доказательству',
@@ -3276,9 +3312,13 @@ const i18n = {
     'd.fa.server_evaluated_outcomes': 'Результаты правил, вычисленные шлюзом',
     'd.fa.server_evaluated_notice': 'Эти результаты были вычислены шлюзом для данного запроса.',
     'd.fa.unrecognized_trust_notice': 'Это значение доверия не распознано и не представлено как проверенное.',
-    'd.fa.tenant_override': 'Применено переопределение тенанта',
-    'd.fa.configured_action': 'Настроено', 'd.fa.effective_action': 'Эффективно', 'd.fa.outcome': 'Результат',
+    'd.fa.tenant_override': 'Применено переопределение тенанта', 'd.fa.createrule':'Создать правило по событию', 'd.fa.createrule.disabled':'Только менеджеры политики могут создать правило по этому событию.', 'd.fa.createrule.unsafe':'В событии нет безопасного условия по приложению или ключевым словам для заполнения.', 'd.fa.createrule.failed':'Не удалось открыть редактор правила. Запрос остаётся доступен.', 'd.fa.return_to_event':'Вернуться к запросу', 'd.fa.observed_policy':'Наблюдаемая политика', 'd.fa.current_policy':'Текущая опубликованная политика', 'd.fa.staged_policy':'Текущие подготовленные изменения', 'd.fa.policy_comparison':'Сравнение с текущей политикой', 'd.fa.policy_changed':'С момента этого запроса текущая политика изменилась.', 'd.fa.policy_unchanged':'Текущая опубликованная политика всё ещё совпадает с этим запросом.', 'd.fa.policy_staged_none':'Нет подготовленных изменений политики', 'd.fa.policy_staged_some':'{n} подготовленное(ых) изменение(й) ещё не опубликовано', 'd.fa.policy_staged_sources':'{local} локальных и {governed} управляемых подготовленных изменений не опубликовано', 'd.fa.bundle_version':'Версия bundle', 'd.fa.catalog_version':'Версия каталога', 'd.fa.tech_provenance':'Техническое происхождение', 'd.fa.verdict_source':'Источник вердикта',
+    'd.fa.configured_action': 'Настроено', 'd.fa.effective_action': 'Эффективно', 'd.fa.outcome': 'Результат', 'd.fa.app_policy_evidence':'Сведения о политике приложений', 'd.fa.app_policy_version':'Версия политики приложений', 'd.fa.application_id':'ID приложения', 'd.fa.configured_intent':'Настроенное намерение', 'd.fa.disposition':'Итоговое состояние', 'd.fa.reason':'Причина', 'd.fa.gateway_evaluated_notice':'Шлюз вычислил этот результат по сохранённой политике тенанта, а метаданные покрыты аудит-цепочкой хэшей.',
     'd.fa.user_prompt': 'Промпт пользователя', 'd.fa.ai_response': 'Ответ ИИ',
+    'd.pm.monitor_only':'Только мониторинг', 'd.pm.allowlist':'Разрешённые', 'd.pm.denylist':'Запрещённые',
+    'd.air.redacted':'Редактированная инструкция', 'd.air.hash_only':'Только хэш',
+    'd.ph.app_history':'История политики приложений', 'd.ph.rule_history':'История политики правил', 'd.ph.version_history':'История версий политики', 'd.ph.history_subtitle':'Неизменяемые публикации и контекст аудита', 'd.ph.loading_history':'Загрузка истории политики…', 'd.ph.inspect':'Проверить', 'd.ph.no_matching_publications':'Подходящие публикации политики не найдены.', 'd.ph.retry_history':'Повторить историю', 'd.ph.revision_title':'Ревизия политики {revision}', 'd.ph.immutable_snapshot':'Неизменяемый исторический снимок', 'd.ph.loading_version':'Загрузка версии…', 'd.ph.historical_policy':'Историческая политика', 'd.ph.no_summary':'Сводка не записана.', 'd.ph.status':'Статус', 'd.ph.current_published_revision':'текущая опубликованная ревизия', 'd.ph.historical_published_revision':'историческая опубликованная ревизия', 'd.ph.current_published_version':'Текущая опубликованная версия', 'd.ph.effective_scope':'Действующая область', 'd.ph.scope_applications':'приложений', 'd.ph.scope_rules':'правил', 'd.ph.application_mode':'Режим политики приложений', 'd.ph.version_inspected':'Просматриваемая версия', 'd.ph.rule_override':'Переопределение правил', 'd.ph.configured_per_rule':'Настроено по правилам', 'd.ph.ai_instruction_retention':'Хранение инструкций ИИ', 'd.ph.change_evidence':'Подтверждение изменений', 'd.ph.tech_detail':'Технические детали', 'd.ph.immutable_provenance':'Неизменяемое происхождение', 'd.ph.actor_audit_id':'Audit ID актора', 'd.ph.correlation_id':'ID корреляции', 'd.ph.source_screen':'Экран-источник', 'd.ph.published_at':'Опубликовано', 'd.ph.json_snapshot':'JSON-снимок политики', 'd.ph.preview_restore':'Предпросмотр восстановления', 'd.ph.compared_with_active':'Сравнение с активной ревизией {revision}', 'd.ph.current_active_policy':'Это текущая активная политика.', 'd.ph.apps_added_since':'Добавленные приложения', 'd.ph.apps_removed_since':'Удалённые приложения', 'd.ph.apps_changed_since':'Изменённые приложения', 'd.ph.rules_added_since':'Добавленные правила', 'd.ph.rules_removed_since':'Удалённые правила', 'd.ph.rules_changed_since':'Изменённые правила', 'd.ph.and_more':' и ещё {n}', 'd.ph.policy_change':'изменение политики',
+    'd.state.active':'активно', 'd.state.allow':'разрешить', 'd.state.allowed':'разрешено', 'd.state.block':'блок', 'd.state.blocked':'заблокировано', 'd.state.disabled':'отключено', 'd.state.inherit':'наследовать', 'd.state.monitor':'монитор', 'd.state.monitored':'отслеживается', 'd.state.observe':'наблюдать', 'd.state.observed':'наблюдается', 'd.state.pass':'пропустить', 'd.state.passed':'пропущено', 'd.state.pending':'ожидает', 'd.state.restricted':'ограничено', 'd.state.skip':'пропуск', 'd.state.skipped':'пропущено', 'd.state.unknown':'неизвестно', 'd.state.would_block':'заблокировал бы',
     // Roles view
     'd.ro.loading': 'Загрузка ролей…', 'd.ro.empty': 'Роли не настроены.',
     'd.ro.load_unavailable': 'Состояние ролей недоступно',
@@ -4914,6 +4954,19 @@ const POLICY_MODE_INFO = Object.freeze({
   },
 });
 
+function localizedStateLabel(state) {
+  const raw = String(state || 'unknown').trim() || 'unknown';
+  const normalized = raw.toLowerCase().replace(/\s+/g, '_');
+  const key = `d.state.${normalized}`;
+  if (i18n[currentLang] && i18n[currentLang][key] !== undefined) return t(key);
+  return raw.replace(/_/g, ' ');
+}
+
+function localizedStateMarkup(state) {
+  const raw = String(state || 'unknown').trim() || 'unknown';
+  return `<span class="policy-state ${esc(raw)}">${esc(localizedStateLabel(raw))}</span>`;
+}
+
 let currentPolicyHead = null;
 let policyApplicationSelection = new Set();
 let pendingPolicyCommit = null;
@@ -4922,7 +4975,17 @@ let roleClientSyncNotice = null;
 let deviceRoleClientSyncNotice = null;
 
 function policyModeLabel(mode) {
+  const raw = String(mode || '').trim().toLowerCase();
+  const key = `d.pm.${raw}`;
+  if (i18n[currentLang] && i18n[currentLang][key] !== undefined) return t(key);
   return POLICY_MODE_INFO[mode]?.label || String(mode || 'Unknown');
+}
+
+function aiInstructionRetentionLabel(mode) {
+  const raw = String(mode || 'redacted').trim().toLowerCase();
+  const key = `d.air.${raw}`;
+  if (i18n[currentLang] && i18n[currentLang][key] !== undefined) return t(key);
+  return AI_INSTRUCTION_RETENTION_INFO[raw]?.label || AI_INSTRUCTION_RETENTION_INFO.redacted.label;
 }
 
 function policyActionLabel(action) {
@@ -5243,7 +5306,7 @@ async function renderAppsView() {
     <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
     <div class="page-head">
       <div><h1>Application policy</h1><p>Control HTTP and HTTPS destination access through runtime policy. Catalog rows provide direct actions for known AI services.</p>${policyHeadMeta(policy)}</div>
-      <div class="page-tools"><button type="button" class="btn" onclick="openPolicyHistory('applications',this)">History and undo</button></div>
+      <div class="page-tools"><button type="button" class="btn" onclick="openPolicyHistory('applications',this)">${t('d.rk.vhist')}</button></div>
     </div>
     ${applicationClientSyncMarkup()}
     ${policyCanManageNote(policy)}
@@ -5694,10 +5757,10 @@ window.openPolicyHistory = async (scope = 'all', trigger) => {
   const subtitle = document.getElementById('drawerSubtitle');
   const body = document.getElementById('drawerBody');
   const foot = document.getElementById('drawerFoot');
-  title.textContent = scope === 'applications' ? 'Application policy history' : scope === 'rules' ? 'Rule policy history' : 'Policy version history';
-  subtitle.textContent = 'Immutable publications and audit context';
-  body.innerHTML = '<div class="loading"><div class="spinner"></div>Loading policy history…</div>';
-  foot.innerHTML = '<button type="button" class="btn" onclick="closeDrawer()">Close</button>';
+  title.textContent = t(scope === 'applications' ? 'd.ph.app_history' : scope === 'rules' ? 'd.ph.rule_history' : 'd.ph.version_history');
+  subtitle.textContent = t('d.ph.history_subtitle');
+  body.innerHTML = `<div class="loading"><div class="spinner"></div>${esc(t('d.ph.loading_history'))}</div>`;
+  foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button>`;
   if (!document.getElementById('drawer').classList.contains('open')) openDrawerShell();
   try {
     const payload = await getTenantPolicyHistory({ limit:100 });
@@ -5706,15 +5769,15 @@ window.openPolicyHistory = async (scope = 'all', trigger) => {
     else if (scope === 'rules') events = events.filter(event => String(event.action||'').startsWith('policy.rule') || event.action === 'policy.ai_propose' || event.action === 'policy.ai_instruction_retention' || event.action === 'policy.rollback');
     body.innerHTML = events.length ? `<div class="policy-history">${events.map(event => `<div class="policy-history-row">
       <strong>r${Number(event.revision)||0}</strong>
-      <div><div class="policy-primary">${esc(String(event.action||'policy change').replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code><div class="policy-note">${esc(event.source_screen||'unknown source')} · ${esc((event.details&&event.details.actor_email)||event.actor_id||'unknown actor')}</div></div>
-      <div>${esc(event.summary||'No summary recorded.')}</div>
+      <div><div class="policy-primary">${esc(String(event.action||t('d.ph.policy_change')).replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code><div class="policy-note">${esc(event.source_screen||t('d.kpi.unavailable'))} · ${esc((event.details&&event.details.actor_email)||event.actor_id||t('d.kpi.unavailable'))}</div></div>
+      <div>${esc(event.summary||t('d.ph.no_summary'))}</div>
       <span>${esc(fmtTime(event.created_at))}</span>
-      <div class="policy-cell-actions"><button type="button" class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">Inspect</button>${currentPolicyHead?.can_manage&&Number(event.revision)!==Number(currentPolicyHead.revision)?`<button type="button" class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">Restore</button>`:''}</div>
-    </div>`).join('')}</div>` : '<div class="policy-empty">No matching policy publications were found.</div>';
+      <div class="policy-cell-actions"><button type="button" class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">${esc(t('d.ph.inspect'))}</button>${currentPolicyHead?.can_manage&&Number(event.revision)!==Number(currentPolicyHead.revision)?`<button type="button" class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">${esc(t('d.pol.mr.restore'))}</button>`:''}</div>
+    </div>`).join('')}</div>` : `<div class="policy-empty">${esc(t('d.ph.no_matching_publications'))}</div>`;
     document.querySelector('#drawer .drawer-close')?.focus();
   } catch (error) {
     body.innerHTML = `<div class="policy-error" role="alert" tabindex="-1">${esc(policyErrorMessage(error))}</div>`;
-    foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">Close</button><button type="button" class="btn primary" data-policy-history-scope="${esc(scope)}" onclick="openPolicyHistory(this.dataset.policyHistoryScope,this)">Retry history</button>`;
+    foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button><button type="button" class="btn primary" data-policy-history-scope="${esc(scope)}" onclick="openPolicyHistory(this.dataset.policyHistoryScope,this)">${esc(t('d.ph.retry_history'))}</button>`;
     body.querySelector('[role="alert"]')?.focus();
   }
 };
@@ -5734,20 +5797,20 @@ function policyVersionComparisonMarkup(historical, current) {
   const rules = compareCollection(historical.rules,current.rules,['name','version','status','configured_action','effective_action','severity']);
   const names = (ids, source) => {
     const records = new Map([...(historical[source]||[]),...(current[source]||[])].map(item=>[item.id,item.name||item.id]));
-    return ids.length ? ids.slice(0,8).map(id=>esc(records.get(id)||id)).join(', ')+(ids.length>8?` and ${ids.length-8} more`:'') : 'None';
+    return ids.length ? ids.slice(0,8).map(id=>esc(records.get(id)||id)).join(', ')+(ids.length>8?t('d.ph.and_more',{n:ids.length-8}):'') : t('d.rk.d.none');
   };
   const isCurrent = Number(historical.revision) === Number(current.revision);
-  return `<div class="drawer-section"><h4>Compared with active revision ${Number(current.revision)||0}</h4>
-    ${isCurrent?'<p class="policy-note">This is the currently active policy.</p>':`<div class="drawer-kv">
-      <div class="drawer-k">Application mode</div><div class="drawer-v">${esc(policyModeLabel(historical.application_mode))} → ${esc(policyModeLabel(current.application_mode))}</div>
-      <div class="drawer-k">Rule override</div><div class="drawer-v">${esc(historical.rule_action_override||'Configured')} → ${esc(current.rule_action_override||'Configured')}</div>
-      <div class="drawer-k">AI instruction retention</div><div class="drawer-v">${esc(AI_INSTRUCTION_RETENTION_INFO[aiInstructionRetentionMode(historical)].label)} → ${esc(AI_INSTRUCTION_RETENTION_INFO[aiInstructionRetentionMode(current)].label)}</div>
-      <div class="drawer-k">Apps added since</div><div class="drawer-v">${names(applications.added,'applications')}</div>
-      <div class="drawer-k">Apps removed since</div><div class="drawer-v">${names(applications.removed,'applications')}</div>
-      <div class="drawer-k">Apps changed since</div><div class="drawer-v">${names(applications.modified,'applications')}</div>
-      <div class="drawer-k">Rules added since</div><div class="drawer-v">${names(rules.added,'rules')}</div>
-      <div class="drawer-k">Rules removed since</div><div class="drawer-v">${names(rules.removed,'rules')}</div>
-      <div class="drawer-k">Rules changed since</div><div class="drawer-v">${names(rules.modified,'rules')}</div>
+  return `<div class="drawer-section"><h4>${esc(t('d.ph.compared_with_active',{revision:Number(current.revision)||0}))}</h4>
+    ${isCurrent?`<p class="policy-note">${esc(t('d.ph.current_active_policy'))}</p>`:`<div class="drawer-kv">
+      <div class="drawer-k">${t('d.ph.application_mode')}</div><div class="drawer-v">${esc(policyModeLabel(historical.application_mode))} → ${esc(policyModeLabel(current.application_mode))}</div>
+      <div class="drawer-k">${t('d.ph.rule_override')}</div><div class="drawer-v">${esc(historical.rule_action_override ? localizedStateLabel(historical.rule_action_override) : t('d.rk.d.configured'))} → ${esc(current.rule_action_override ? localizedStateLabel(current.rule_action_override) : t('d.rk.d.configured'))}</div>
+      <div class="drawer-k">${t('d.ph.ai_instruction_retention')}</div><div class="drawer-v">${esc(aiInstructionRetentionLabel(aiInstructionRetentionMode(historical)))} → ${esc(aiInstructionRetentionLabel(aiInstructionRetentionMode(current)))}</div>
+      <div class="drawer-k">${t('d.ph.apps_added_since')}</div><div class="drawer-v">${names(applications.added,'applications')}</div>
+      <div class="drawer-k">${t('d.ph.apps_removed_since')}</div><div class="drawer-v">${names(applications.removed,'applications')}</div>
+      <div class="drawer-k">${t('d.ph.apps_changed_since')}</div><div class="drawer-v">${names(applications.modified,'applications')}</div>
+      <div class="drawer-k">${t('d.ph.rules_added_since')}</div><div class="drawer-v">${names(rules.added,'rules')}</div>
+      <div class="drawer-k">${t('d.ph.rules_removed_since')}</div><div class="drawer-v">${names(rules.removed,'rules')}</div>
+      <div class="drawer-k">${t('d.ph.rules_changed_since')}</div><div class="drawer-v">${names(rules.modified,'rules')}</div>
     </div>`}
   </div>`;
 }
@@ -5757,33 +5820,52 @@ window.openPolicyVersion = async (revision, trigger) => {
   const subtitle = document.getElementById('drawerSubtitle');
   const body = document.getElementById('drawerBody');
   const foot = document.getElementById('drawerFoot');
-  title.textContent = `Policy revision ${revision}`;
-  subtitle.textContent = 'Immutable historical snapshot';
-  body.innerHTML = '<div class="loading"><div class="spinner"></div>Loading version…</div>';
-  foot.innerHTML = '<button type="button" class="btn" onclick="closeDrawer()">Close</button>';
+  title.textContent = t('d.ph.revision_title',{revision});
+  subtitle.textContent = t('d.ph.immutable_snapshot');
+  body.innerHTML = `<div class="loading"><div class="spinner"></div>${esc(t('d.ph.loading_version'))}</div>`;
+  foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button>`;
   if (!document.getElementById('drawer').classList.contains('open')) openDrawerShell();
   try {
     const payload = await getTenantPolicyVersion(revision);
     const policy = payload.policy || {};
     const event = payload.event || {};
+    const isCurrent = Number(policy.revision ?? revision) === Number(currentPolicyHead?.revision);
+    const rawPolicyJSON = esc(JSON.stringify(policy,null,2));
     body.innerHTML = `
-      <div class="policy-band"><h3>${esc(policy.version||'Historical policy')}</h3><p>${esc(event.summary||'No summary recorded.')}</p></div>
+      <div class="policy-band"><h3>${esc(policy.version||t('d.ph.historical_policy'))}</h3><p>${esc(event.summary||t('d.ph.no_summary'))}</p></div>
       <div class="drawer-kv">
-        <div class="drawer-k">Application mode</div><div class="drawer-v">${esc(policyModeLabel(policy.application_mode))}</div>
-        <div class="drawer-k">Applications</div><div class="drawer-v">${Array.isArray(policy.applications)?policy.applications.length:0}</div>
-        <div class="drawer-k">Rules</div><div class="drawer-v">${Array.isArray(policy.rules)?policy.rules.length:0}</div>
-        <div class="drawer-k">Rule override</div><div class="drawer-v">${esc(policy.rule_action_override||'Configured per rule')}</div>
-        <div class="drawer-k">AI instruction retention</div><div class="drawer-v">${esc(AI_INSTRUCTION_RETENTION_INFO[aiInstructionRetentionMode(policy)].label)}</div>
-        <div class="drawer-k">Actor audit ID</div><div class="drawer-v">${esc(event.actor_id||'Unavailable')}</div>
-        <div class="drawer-k">Correlation ID</div><div class="drawer-v">${esc(event.correlation_id||'Unavailable')}</div>
-      </div>${policyVersionComparisonMarkup(policy,currentPolicyHead)}`;
+        <div class="drawer-k">${t('d.ph.status')}</div><div class="drawer-v">${localizedStateMarkup('active')} ${isCurrent ? `<span class="policy-note">${esc(t('d.ph.current_published_revision'))}</span>` : `<span class="policy-note">${esc(t('d.ph.historical_published_revision'))}</span>`}</div>
+        <div class="drawer-k">${t('d.ph.current_published_version')}</div><div class="drawer-v"><code data-policy-version-current>${esc(currentPolicyHead?.version || policy.version || t('d.kpi.unavailable'))}</code></div>
+        <div class="drawer-k">${t('d.ph.effective_scope')}</div><div class="drawer-v">${Array.isArray(policy.applications)?policy.applications.length:0} ${t('d.ph.scope_applications')} · ${Array.isArray(policy.rules)?policy.rules.length:0} ${t('d.ph.scope_rules')}</div>
+        <div class="drawer-k">${t('d.ph.application_mode')}</div><div class="drawer-v">${esc(policyModeLabel(policy.application_mode))}</div>
+        <div class="drawer-k">${t('d.ph.version_inspected')}</div><div class="drawer-v"><code>${esc(policy.version||t('d.kpi.unavailable'))}</code></div>
+        <div class="drawer-k">${t('d.ph.rule_override')}</div><div class="drawer-v">${esc(policy.rule_action_override ? localizedStateLabel(policy.rule_action_override) : t('d.ph.configured_per_rule'))}</div>
+        <div class="drawer-k">${t('d.ph.ai_instruction_retention')}</div><div class="drawer-v">${esc(aiInstructionRetentionLabel(aiInstructionRetentionMode(policy)))}</div>
+        <div class="drawer-k">${t('d.ph.change_evidence')}</div><div class="drawer-v">${esc(event.summary||t('d.ph.no_summary'))}</div>
+      </div>
+      <details class="drawer-more">
+        <summary>${t('d.ph.tech_detail')}</summary>
+        <div class="drawer-section">
+          <h4>${t('d.ph.immutable_provenance')}</h4>
+          <div class="drawer-kv">
+            <div class="drawer-k">${t('d.ph.actor_audit_id')}</div><div class="drawer-v">${esc(event.actor_id||t('d.kpi.unavailable'))}</div>
+            <div class="drawer-k">${t('d.ph.correlation_id')}</div><div class="drawer-v">${esc(event.correlation_id||t('d.kpi.unavailable'))}</div>
+            <div class="drawer-k">${t('d.ph.source_screen')}</div><div class="drawer-v">${esc(event.source_screen||t('d.kpi.unavailable'))}</div>
+            <div class="drawer-k">${t('d.ph.published_at')}</div><div class="drawer-v">${esc(event.created_at?fmtTime(event.created_at):t('d.kpi.unavailable'))}</div>
+          </div>
+        </div>
+        <div class="drawer-section">
+          <h4>${t('d.ph.json_snapshot')}</h4>
+          <pre class="policy-json-dump">${rawPolicyJSON}</pre>
+        </div>
+      </details>${policyVersionComparisonMarkup(policy,currentPolicyHead)}`;
     if (currentPolicyHead?.can_manage && Number(revision) !== Number(currentPolicyHead.revision)) {
-      foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">Close</button><button type="button" class="btn primary" onclick="previewPolicyRollback(${Number(revision)},this)">Preview restore</button>`;
+      foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button><button type="button" class="btn primary" onclick="previewPolicyRollback(${Number(revision)},this)">${esc(t('d.ph.preview_restore'))}</button>`;
     }
     document.querySelector('#drawer .drawer-close')?.focus();
   } catch (error) {
     body.innerHTML = `<div class="policy-error" role="alert" tabindex="-1">${esc(policyErrorMessage(error))}</div>`;
-    foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">Close</button><button type="button" class="btn primary" data-policy-revision="${Number(revision)}" onclick="openPolicyVersion(Number(this.dataset.policyRevision),this)">Retry version</button>`;
+    foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button><button type="button" class="btn primary" data-policy-revision="${Number(revision)}" onclick="openPolicyVersion(Number(this.dataset.policyRevision),this)">${esc(t('d.rk.stage.retry'))}</button>`;
     body.querySelector('[role="alert"]')?.focus();
   }
 };
@@ -5848,6 +5930,7 @@ window.commitPendingPolicyRollback = async () => {
  // ── Unified Rules Policy View ─────────────────────────────────────────────────
 
 let policyRuleCatalog = new Map();
+let activityGovernedDraftCount = null;
 let policyRuleSelection = new Set();
 // Bulk selection is opt-in: hidden until the user enters select mode.
 let policyRuleSelectMode = false;
@@ -6127,6 +6210,7 @@ async function renderRulesView() {
     requestAnimationFrame(syncPolicyRuleSelectionControls);
     applyI18n();
     renderRuleStagingBar();
+    maybeOpenOnboardingPolicyDraft();
     if (policyRuleFilters.q) {
       requestAnimationFrame(() => {
         const search = document.getElementById('policyRuleSearch');
@@ -6503,35 +6587,207 @@ function ruleCreatorModeBar(active) {
   return `<div class="rule-modebar" role="group" aria-label="${esc(tr('d.rk.createrule'))}">${build}${ai}</div>`;
 }
 
-window.openPolicyRuleEditor = (id = '', trigger) => {
-  if (!currentPolicyHead?.can_manage) return;
+let policyRuleEventPrefill = null;
+let policyRuleEventRequestID = '';
+let policyRuleOnboardingNextIndex = null;
+
+function boundedEventKeywords(prompt) {
+  const stopWords = new Set(['a','an','and','for','from','into','not','only','that','the','their','this','with','и','в','во','на','с','со','для','из','по','не','это']);
+  const matches = String(prompt || '').toLocaleLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}-]{1,31}/gu) || [];
+  const keywords = [];
+  for (const match of matches) {
+    if (stopWords.has(match) || keywords.includes(match)) continue;
+    keywords.push(match);
+    if (keywords.length >= 6) break;
+  }
+  return keywords;
+}
+
+function supportedEventApplicationID(event) {
+  const direct = String(event?.application_id || '').trim();
+  const catalog = Array.isArray(currentPolicyHead?.applications) ? currentPolicyHead.applications : [];
+  if (direct && catalog.some(app => String(app.id || '').trim().toLowerCase() === direct.toLowerCase())) return direct;
+  const probes = [event?.host, event?.provider].map(value => String(value || '').trim().toLowerCase()).filter(Boolean);
+  for (const probe of probes) {
+    const match = catalog.find(app => [app.id, app.domain, ...(Array.isArray(app.aliases) ? app.aliases : [])]
+      .some(value => String(value || '').trim().toLowerCase() === probe));
+    if (match?.id) return String(match.id).trim();
+  }
+  return '';
+}
+
+function policyEventPrefillFromEvent(e) {
+  const applicationID = supportedEventApplicationID(e);
+  return {
+    applications:applicationID ? [applicationID] : [],
+    keywords:e?.prompt ? boundedEventKeywords(e.prompt) : [],
+  };
+}
+
+function policyRuleFromEventPrefill(prefill) {
+  return {
+    name:'',
+    description:'',
+    configured_action:'monitor',
+    severity:'medium',
+    conditions:{
+      applications:Array.isArray(prefill?.applications) ? [...prefill.applications] : [],
+      roles:[],
+      data_types:[],
+      keywords:Array.isArray(prefill?.keywords) ? [...prefill.keywords] : [],
+    },
+    exceptions:{ applications:[], roles:[], data_types:[], keywords:[] },
+  };
+}
+
+function boundedOnboardingPolicyDraft(index) {
+  if (!tenantHandoffOwnedByCurrentUser() || !Number.isInteger(index) || index < 0 || index >= 24) return null;
+  try {
+    const raw = localStorage.getItem(`wcf-configuration-draft:${TENANT}`) || '';
+    if (!raw || raw.length > 256 * 1024) return null;
+    const payload = JSON.parse(raw);
+    const currentEmail = String(localStorage.getItem('wcf-auth-email') || '').trim().toLowerCase();
+    if (
+      !payload || payload.version !== 1 || payload.status !== 'draft-not-enforced' ||
+      payload.tenant_id !== TENANT ||
+      String(payload.email || '').trim().toLowerCase() !== currentEmail ||
+      !Array.isArray(payload.policies) || payload.policies.length > 24
+    ) return null;
+    const source = payload.policies[index];
+    if (!source || typeof source !== 'object') return null;
+    const name = String(source.name || '').trim();
+    const description = String(source.desc || '').trim();
+    const rego = String(source.rego || '').trim();
+    const bindings = Array.isArray(source.bindings)
+      ? source.bindings.map(value=>String(value || '').trim().toLowerCase())
+        .filter(value=>/^[a-z0-9][a-z0-9_.:-]{0,63}$/.test(value)).slice(0,24)
+      : [];
+    if (!name || name.length > 160 || description.length > 2000 || !rego || rego.length > 50_000) return null;
+    return {
+      name:name.slice(0,128),
+      description,
+      bindings:[...new Set(bindings)],
+      rego,
+      index,
+      total:payload.policies.length,
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+function policyRuleFromOnboardingDraft(source) {
+  return {
+    name:source.name,
+    description:source.description,
+    configured_action:'monitor',
+    severity:'medium',
+    conditions:{ applications:[], roles:[], data_types:[], keywords:[] },
+    exceptions:{ applications:[], roles:[], data_types:[], keywords:[] },
+  };
+}
+
+function onboardingPolicyDraftSourceMarkup(source) {
+  const bindings = source.bindings.length
+    ? source.bindings.map(value=>`<span class="badge muted">${esc(value)}</span>`).join(' ')
+    : `<span class="policy-note">${tr('d.rk.d.none')}</span>`;
+  return `<section class="policy-band warning" data-onboarding-policy-source>
+    <h3>${tr('d.rk.onboarding.title')}</h3>
+    <p>${tr('d.rk.onboarding.notice')}</p>
+    <details class="drawer-more">
+      <summary>${tr('d.rk.onboarding.summary')}</summary>
+      <div class="drawer-section">
+        <h4>${tr('d.rk.onboarding.bindings')}</h4>
+        <div class="policy-cell-actions">${bindings}</div>
+        <h4>${tr('d.rk.onboarding.rego')}</h4>
+        <pre data-onboarding-policy-rego style="white-space:pre-wrap;max-height:280px;overflow:auto">${esc(source.rego)}</pre>
+      </div>
+    </details>
+  </section>`;
+}
+
+function maybeOpenOnboardingPolicyDraft() {
+  const url = new URL(location.href);
+  const rawIndex = url.searchParams.get('onboarding_policy');
+  if (url.searchParams.get('new') !== '1' || rawIndex === null || !/^(?:0|[1-9]\d?)$/.test(rawIndex)) return false;
+  const source = boundedOnboardingPolicyDraft(Number(rawIndex));
+  if (!source) {
+    url.searchParams.delete('onboarding_policy');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    return false;
+  }
+  return openPolicyRuleEditor('', undefined, source);
+}
+
+window.openEventRuleEditor = id => {
+  const e = wcState.activity.events.find(event => event.id === id);
+  if (!e || !currentPolicyHead?.can_manage) return false;
+  const prefill = policyEventPrefillFromEvent(e);
+  if (!prefill.applications.length && !prefill.keywords.length) {
+    showToast(t('d.fa.createrule.unsafe'));
+    return false;
+  }
+  policyRuleEventRequestID = id;
+  policyRuleEventPrefill = prefill;
+  try {
+    const opened = openPolicyRuleEditor('');
+    if (!opened) throw new Error('editor unavailable');
+    wcCloseSheet();
+    return true;
+  } catch (_) {
+    policyRuleEventRequestID = '';
+    policyRuleEventPrefill = null;
+    showToast(t('d.fa.createrule.failed'));
+    return false;
+  }
+};
+
+window.returnToActivityEvent = id => {
+  closeDrawer();
+  if (id) requestAnimationFrame(() => wcOpenEvent(id));
+};
+
+window.openPolicyRuleEditor = (id = '', trigger, onboardingSource = null) => {
+  if (!currentPolicyHead?.can_manage) return false;
   const drawerWasOpen = document.getElementById('drawer').classList.contains('open');
   const rule = id ? policyRuleCatalog.get(id) : null;
-  if (id && (!rule || rule.source === 'managed')) return;
+  if (id && (!rule || rule.source === 'managed')) return false;
+  const setupDraft = !rule && onboardingSource ? onboardingSource : null;
+  policyRuleOnboardingNextIndex = setupDraft && setupDraft.index + 1 < setupDraft.total
+    ? setupDraft.index + 1
+    : null;
+  const eventPrefill = !rule && policyRuleEventPrefill ? policyRuleEventPrefill : null;
+  const eventRequestID = !rule && policyRuleEventRequestID ? policyRuleEventRequestID : '';
+  policyRuleEventPrefill = null;
+  policyRuleEventRequestID = '';
+  const editorRule = rule || (setupDraft
+    ? policyRuleFromOnboardingDraft(setupDraft)
+    : eventPrefill ? policyRuleFromEventPrefill(eventPrefill) : null);
   document.getElementById('drawerTitle').textContent = rule ? tr('d.rk.e.edit') : tr('d.rk.createrule');
-  document.getElementById('drawerSubtitle').textContent = tr('d.rk.e.sub');
-  const dataTypes = new Set(rule?.conditions?.data_types || []);
-  const exceptionDataTypes = new Set(rule?.exceptions?.data_types || []);
-  const initialRepresentation = JSON.stringify(policyRuleEditableRepresentation(rule),null,2);
+  document.getElementById('drawerSubtitle').textContent = setupDraft ? tr('d.rk.onboarding.sub') : tr('d.rk.e.sub');
+  const dataTypes = new Set(editorRule?.conditions?.data_types || []);
+  const exceptionDataTypes = new Set(editorRule?.exceptions?.data_types || []);
+  const initialRepresentation = JSON.stringify(policyRuleEditableRepresentation(editorRule),null,2);
   document.getElementById('drawerBody').innerHTML = `
     <div id="policyDrawerError" class="policy-error" role="alert" tabindex="-1" hidden></div>
     ${rule?'':ruleCreatorModeBar('build')}
-    <form id="policyRuleForm" class="policy-form-grid" data-rule-status="${esc(rule?.status||'new')}" data-rule-ai="${rule?.ai?'true':'false'}" data-editor-mode="structured" data-representation-dirty="false" data-representation-current="true" novalidate onsubmit="previewPolicyRuleWriteFromForm(event)">
+    ${setupDraft?onboardingPolicyDraftSourceMarkup(setupDraft):''}
+    <form id="policyRuleForm" class="policy-form-grid" data-rule-status="${esc(editorRule?.status||'new')}" data-rule-ai="${editorRule?.ai?'true':'false'}" data-editor-mode="structured" data-representation-dirty="false" data-representation-current="true" novalidate onsubmit="previewPolicyRuleWriteFromForm(event)">
       <input type="hidden" name="rule_id" value="${esc(rule?.id||'')}">
       <div class="policy-editor-modes"><div class="policy-tabs" role="tablist" aria-label="Rule editor mode" onkeydown="policyRuleEditorTabKey(event)"><button type="button" id="policyRuleStructuredTab" role="tab" aria-selected="true" aria-controls="policyRuleStructuredPanel" onclick="setPolicyRuleEditorMode('structured')">${tr('d.rk.e.tab.structured')}</button><button type="button" id="policyRuleRepresentationTab" role="tab" aria-selected="false" aria-controls="policyRuleRepresentationPanel" tabindex="-1" onclick="setPolicyRuleEditorMode('representation')">${tr('d.rk.e.tab.json')}</button></div></div>
       <div id="policyRuleStructuredPanel" class="policy-structured-editor" role="tabpanel" aria-labelledby="policyRuleStructuredTab">
-        <div class="policy-field full"><label for="policyRuleName">${tr('d.rk.d.name')}</label><input class="input" id="policyRuleName" name="name" maxlength="128" required value="${esc(rule?.name||'')}"></div>
-        <div class="policy-field full"><label for="policyRuleDescription">${tr('d.rk.d.desc')}</label><textarea id="policyRuleDescription" name="description" maxlength="2000">${esc(rule?.description||'')}</textarea></div>
-        <div class="policy-field"><label for="policyRuleAction">${tr('d.rk.d.confaction')}</label><select class="input" id="policyRuleAction" name="action"><option value="monitor" ${rule?.configured_action==='monitor'?'selected':''}>${tr('d.rk.act.monitor')}</option><option value="block" ${rule?.configured_action==='block'?'selected':''}>${tr('d.rk.act.block')}</option></select></div>
-        <div class="policy-field"><label for="policyRuleSeverity">${tr('d.rk.d.severity')}</label><select class="input" id="policyRuleSeverity" name="severity">${['low','medium','high','critical'].map(value=>`<option value="${value}" ${(rule?.severity||'medium')===value?'selected':''}>${ruleSevLabel(value)}</option>`).join('')}</select></div>
+        <div class="policy-field full"><label for="policyRuleName">${tr('d.rk.d.name')}</label><input class="input" id="policyRuleName" name="name" maxlength="128" required value="${esc(editorRule?.name||'')}"></div>
+        <div class="policy-field full"><label for="policyRuleDescription">${tr('d.rk.d.desc')}</label><textarea id="policyRuleDescription" name="description" maxlength="2000">${esc(editorRule?.description||'')}</textarea></div>
+        <div class="policy-field"><label for="policyRuleAction">${tr('d.rk.d.confaction')}</label><select class="input" id="policyRuleAction" name="action"><option value="monitor" ${editorRule?.configured_action==='monitor'?'selected':''}>${tr('d.rk.act.monitor')}</option><option value="block" ${editorRule?.configured_action==='block'?'selected':''}>${tr('d.rk.act.block')}</option></select></div>
+        <div class="policy-field"><label for="policyRuleSeverity">${tr('d.rk.d.severity')}</label><select class="input" id="policyRuleSeverity" name="severity">${['low','medium','high','critical'].map(value=>`<option value="${value}" ${(editorRule?.severity||'medium')===value?'selected':''}>${ruleSevLabel(value)}</option>`).join('')}</select></div>
         <div class="policy-field full"><label>${tr('d.rk.d.datatypes')}</label><div class="policy-cell-actions" role="group" aria-label="Sensitive data conditions">${POLICY_RULE_DATA_TYPES.map(([value,label])=>`<label><input type="checkbox" name="data_type" value="${value}" ${dataTypes.has(value)?'checked':''}> ${tr('d.rk.dt.'+value)}</label>`).join('')}</div></div>
-        <div class="policy-field"><label for="policyRuleApps">${tr('d.rk.d.apps')}</label><input class="input" id="policyRuleApps" name="applications" value="${esc(ruleEditorValue(rule,'conditions.applications'))}" placeholder="chatgpt, claude"><div class="policy-help">${tr('d.rk.e.appshelp')}</div></div>
-        <div class="policy-field"><label for="policyRuleRoles">${tr('d.rk.d.roles')}</label><input class="input" id="policyRuleRoles" name="roles" value="${esc(ruleEditorValue(rule,'conditions.roles'))}" placeholder="employee, developer"><div class="policy-help">${tr('d.rk.e.roleshelp')}</div></div>
-        <div class="policy-field full"><label for="policyRuleKeywords">${tr('d.rk.d.keywords')}</label><input class="input" id="policyRuleKeywords" name="keywords" value="${esc(ruleEditorValue(rule,'conditions.keywords'))}" placeholder="confidential, project atlas"></div>
-        <div class="policy-field"><label for="policyRuleExceptApps">${tr('d.rk.d.exapps')}</label><input class="input" id="policyRuleExceptApps" name="except_applications" value="${esc(ruleEditorValue(rule,'exceptions.applications'))}"></div>
-        <div class="policy-field"><label for="policyRuleExceptRoles">${tr('d.rk.d.exroles')}</label><input class="input" id="policyRuleExceptRoles" name="except_roles" value="${esc(ruleEditorValue(rule,'exceptions.roles'))}"></div>
+        <div class="policy-field"><label for="policyRuleApps">${tr('d.rk.d.apps')}</label><input class="input" id="policyRuleApps" name="applications" value="${esc(ruleEditorValue(editorRule,'conditions.applications'))}" placeholder="chatgpt, claude"><div class="policy-help">${tr('d.rk.e.appshelp')}</div></div>
+        <div class="policy-field"><label for="policyRuleRoles">${tr('d.rk.d.roles')}</label><input class="input" id="policyRuleRoles" name="roles" value="${esc(ruleEditorValue(editorRule,'conditions.roles'))}" placeholder="employee, developer"><div class="policy-help">${tr('d.rk.e.roleshelp')}</div></div>
+        <div class="policy-field full"><label for="policyRuleKeywords">${tr('d.rk.d.keywords')}</label><input class="input" id="policyRuleKeywords" name="keywords" value="${esc(ruleEditorValue(editorRule,'conditions.keywords'))}" placeholder="confidential, project atlas"></div>
+        <div class="policy-field"><label for="policyRuleExceptApps">${tr('d.rk.d.exapps')}</label><input class="input" id="policyRuleExceptApps" name="except_applications" value="${esc(ruleEditorValue(editorRule,'exceptions.applications'))}"></div>
+        <div class="policy-field"><label for="policyRuleExceptRoles">${tr('d.rk.d.exroles')}</label><input class="input" id="policyRuleExceptRoles" name="except_roles" value="${esc(ruleEditorValue(editorRule,'exceptions.roles'))}"></div>
         <div class="policy-field full"><label>${tr('d.rk.d.exdata')}</label><div class="policy-cell-actions" role="group" aria-label="Sensitive data exceptions">${POLICY_RULE_DATA_TYPES.map(([value,label])=>`<label><input type="checkbox" name="except_data_type" value="${value}" ${exceptionDataTypes.has(value)?'checked':''}> ${tr('d.rk.dt.'+value)}</label>`).join('')}</div></div>
-        <div class="policy-field full"><label for="policyRuleExceptKeywords">${tr('d.rk.d.exkw')}</label><input class="input" id="policyRuleExceptKeywords" name="except_keywords" value="${esc(ruleEditorValue(rule,'exceptions.keywords'))}"></div>
+        <div class="policy-field full"><label for="policyRuleExceptKeywords">${tr('d.rk.d.exkw')}</label><input class="input" id="policyRuleExceptKeywords" name="except_keywords" value="${esc(ruleEditorValue(editorRule,'exceptions.keywords'))}"></div>
       </div>
       <div id="policyRuleRepresentationPanel" class="policy-field policy-representation-editor" role="tabpanel" aria-labelledby="policyRuleRepresentationTab" hidden>
         <label for="policyRuleRepresentation">${tr('d.rk.e.jsonlabel')}</label>
@@ -6539,10 +6795,10 @@ window.openPolicyRuleEditor = (id = '', trigger) => {
         <div id="policyRuleRepresentationHelp" class="policy-help">${tr('d.rk.e.jsonhelp')}</div>
         <div class="policy-representation-actions"><button type="button" class="btn primary" id="policyApplyRuleRepresentation" onclick="applyPolicyRuleRepresentation()">${tr('d.rk.e.applyrep')}</button><button type="button" class="btn" onclick="resetPolicyRuleRepresentation()">${tr('d.rk.e.resetrep')}</button><p id="policyRuleRepresentationStatus" class="policy-note policy-representation-status" role="status" aria-live="polite">${tr('d.rk.e.repmatch')}</p></div>
       </div>
-      ${rule?.ai?`<div class="policy-field full"><label><input type="checkbox" name="human_reviewed"> ${tr('d.rk.e.aireview')}</label></div>`:''}
+      ${editorRule?.ai?`<div class="policy-field full"><label><input type="checkbox" name="human_reviewed"> ${tr('d.rk.e.aireview')}</label></div>`:''}
       <div class="policy-field full policy-validation" id="policyRuleActionStatus" role="status" aria-live="polite"><strong>${tr('d.rk.e.pubready')}</strong><p id="policyRuleDraftReason" class="policy-note"></p><p id="policyRuleActivationReason" class="policy-note"></p></div>
     </form>`;
-  document.getElementById('drawerFoot').innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${tr('d.rk.e.cancel')}</button><button type="submit" form="policyRuleForm" class="btn" id="policyReviewDraft" data-save-as="draft" aria-describedby="policyRuleDraftReason">${tr('d.rk.e.reviewdraft')}</button><button type="submit" form="policyRuleForm" class="btn primary" id="policyReviewActivation" data-save-as="active" aria-describedby="policyRuleActivationReason">${tr('d.rk.e.reviewact')}</button>`;
+  document.getElementById('drawerFoot').innerHTML = `${eventRequestID ? `<button type="button" class="btn tertiary" style="margin-right:auto" data-activity-return-to-event onclick="returnToActivityEvent('${esc(eventRequestID)}')">${t('d.fa.return_to_event')}</button>` : ''}<button type="button" class="btn" onclick="closeDrawer()">${tr('d.rk.e.cancel')}</button><button type="submit" form="policyRuleForm" class="btn" id="policyReviewDraft" data-save-as="draft" aria-describedby="policyRuleDraftReason">${tr('d.rk.e.reviewdraft')}</button><button type="submit" form="policyRuleForm" class="btn primary" id="policyReviewActivation" data-save-as="active" aria-describedby="policyRuleActivationReason">${tr('d.rk.e.reviewact')}</button>`;
   if (!drawerWasOpen) openDrawerShell();
   const form = document.getElementById('policyRuleForm');
   const handleEditorChange = event => {
@@ -6559,6 +6815,7 @@ window.openPolicyRuleEditor = (id = '', trigger) => {
   form?.addEventListener('change',handleEditorChange);
   syncPolicyRuleEditorActions();
   document.getElementById('policyRuleName')?.focus();
+  return document.getElementById('drawer').classList.contains('open');
 };
 
 function policyRuleRepresentationFromForm(form) {
@@ -6819,21 +7076,23 @@ window.previewPolicyRuleWriteFromForm = async event => {
       request:{ ...request, preview_hash:preview.preview_hash },
       requestKey:null,
     };
-    document.getElementById('drawerTitle').textContent = 'Review rule publication';
-    document.getElementById('drawerSubtitle').textContent = 'Preview bound to the current immutable policy revision';
+    document.getElementById('drawerTitle').textContent = tr('d.rk.review.title');
+    document.getElementById('drawerSubtitle').textContent = tr('d.rk.review.sub');
     document.getElementById('drawerBody').innerHTML = `
       <div id="policyDrawerError" class="policy-error" role="alert" tabindex="-1" hidden></div>
       <div class="policy-band warning"><h3>${esc(preview.operation||'Rule publication')}</h3><p>${esc(preview.summary)}</p></div>
-      ${rulePolicyRepresentationMarkup(request,'Proposed policy representation')}
+      ${rulePolicyRepresentationMarkup(request,tr('d.rk.review.proposed'))}
       ${ruleValidationMarkup(preview.validation)}
       ${preview.validation?.warnings?.length?'<label style="display:block;margin-top:12px"><input type="checkbox" id="policyAcknowledgeRuleWarnings"> I reviewed and accept these validation warnings.</label>':''}
       ${request.human_reviewed?'<p class="policy-note">Human review acknowledgement will be recorded with this publication.</p>':''}
-      <p class="policy-note">No rule changes until publication. A conflict requires a fresh preview.</p>`;
+      <p class="policy-note">${tr('d.rk.review.nochange')}</p>`;
     const activeReplacement = request.save_as === 'active' && request.rule_id && form.dataset.ruleStatus === 'active';
-    const confirmationLabel = request.save_as === 'draft' ? 'Save as draft' : activeReplacement ? 'Publish active replacement' : 'Activate rule';
+    const confirmationLabel = request.save_as === 'draft'
+      ? tr('d.rk.review.save')
+      : activeReplacement ? tr('d.rk.review.replace') : tr('d.rk.review.activate');
     const activationInvalid = request.save_as === 'active' && preview.validation?.valid === false;
     foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">Cancel</button><button type="button" class="btn primary" id="policyConfirmRuleWrite" onclick="commitPendingPolicyRuleWrite()" ${activationInvalid?'disabled aria-describedby="policyRuleInvalidConfirmation"':''}>${confirmationLabel}</button>`;
-    if (activationInvalid) document.getElementById('drawerBody').insertAdjacentHTML('beforeend','<p id="policyRuleInvalidConfirmation" class="policy-error" role="alert">Activation is unavailable until every validation error is resolved.</p>');
+    if (activationInvalid) document.getElementById('drawerBody').insertAdjacentHTML('beforeend',`<p id="policyRuleInvalidConfirmation" class="policy-error" role="alert">${tr('d.rk.review.invalid')}</p>`);
     document.getElementById('policyConfirmRuleWrite')?.focus();
   } catch (error) {
     policyDrawerError(error);
@@ -6867,11 +7126,21 @@ window.commitPendingPolicyRuleWrite = async () => {
       ? await updateTenantRule(pendingPolicyCommit.ruleID,request,pendingPolicyCommit.requestKey)
       : await createTenantRule(request,pendingPolicyCommit.requestKey);
     const name = result.rule?.name || 'Rule';
+    const onboardingNextIndex = policyRuleOnboardingNextIndex;
+    policyRuleOnboardingNextIndex = null;
     pendingPolicyCommit = null;
     setPolicyDrawerMutationBusy(false);
     closeDrawer();
     showToast(`${name} saved as ${ruleStatusLabel(result.rule?.status)}.`);
     policyLive(`${name} saved as ${ruleStatusLabel(result.rule?.status)}.`);
+    const url = new URL(location.href);
+    if (onboardingNextIndex !== null) {
+      url.searchParams.set('new','1');
+      url.searchParams.set('onboarding_policy',String(onboardingNextIndex));
+    } else {
+      url.searchParams.delete('onboarding_policy');
+    }
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
     refreshCurrentView('rules');
   } catch (error) {
     setPolicyDrawerMutationBusy(false);
@@ -9012,9 +9281,9 @@ function activityRuleOutcomesMarkup(event) {
     <div class="policy-note"><strong>${t('d.fa.evidence_trust')}:</strong> <code>${esc(trust.value)}</code>. ${esc(trust.notice)}</div>
     ${outcomes.map(outcome => `<div class="act-rule-outcome">
       <span class="act-rule-identity"><span class="lbl">${t('d.fa.rule')}</span><code>${esc(outcome.rule_id || '—')}</code>${outcome.rule_version ? `<span class="policy-note">${t('d.fa.rule_version')} ${esc(outcome.rule_version)}</span>` : ''}${outcome.override_applied ? `<span class="policy-note">${t('d.fa.tenant_override')}</span>` : ''}</span>
-      <span><span class="lbl">${t('d.fa.configured_action')}</span>${policyStateMarkup(outcome.configured_action)}</span>
-      <span><span class="lbl">${t('d.fa.effective_action')}</span>${policyStateMarkup(outcome.effective_action)}</span>
-      <span><span class="lbl">${t('d.fa.outcome')}</span>${policyStateMarkup(outcome.outcome)}</span>
+      <span><span class="lbl">${t('d.fa.configured_action')}</span>${localizedStateMarkup(outcome.configured_action)}</span>
+      <span><span class="lbl">${t('d.fa.effective_action')}</span>${localizedStateMarkup(outcome.effective_action)}</span>
+      <span><span class="lbl">${t('d.fa.outcome')}</span>${localizedStateMarkup(outcome.outcome)}</span>
     </div>`).join('')}
   </div>`;
 }
@@ -9027,13 +9296,13 @@ function activityApplicationEvidenceMarkup(event) {
   const reason = String(event?.application_reason || '').trim();
   if (!policyVersion && !applicationID && !intent && !disposition && !reason) return '';
   return `<div class="act-application-evidence" data-activity-application-evidence>
-    <div class="act-rule-outcomes-title">Application policy evidence</div>
+    <div class="act-rule-outcomes-title">${t('d.fa.app_policy_evidence')}</div>
     <div class="act-ev-detail-grid">
-      ${policyVersion ? `<div class="act-ev-detail-item"><span class="lbl">Application policy version</span><code>${esc(policyVersion)}</code></div>` : ''}
-      ${applicationID ? `<div class="act-ev-detail-item"><span class="lbl">Application ID</span><code>${esc(applicationID)}</code></div>` : ''}
-      ${intent ? `<div class="act-ev-detail-item"><span class="lbl">Configured intent</span><span>${esc(intent)}</span></div>` : ''}
-      ${disposition ? `<div class="act-ev-detail-item"><span class="lbl">Disposition</span><span>${esc(disposition)}</span></div>` : ''}
-      ${reason ? `<div class="act-ev-detail-item"><span class="lbl">Reason</span><code>${esc(reason)}</code></div>` : ''}
+      ${policyVersion ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.app_policy_version')}</span><code>${esc(policyVersion)}</code></div>` : ''}
+      ${applicationID ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.application_id')}</span><code>${esc(applicationID)}</code></div>` : ''}
+      ${intent ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.configured_intent')}</span><span>${esc(localizedStateLabel(intent))}</span></div>` : ''}
+      ${disposition ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.disposition')}</span><span>${esc(localizedStateLabel(disposition))}</span></div>` : ''}
+      ${reason ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.reason')}</span><code>${esc(reason)}</code></div>` : ''}
     </div>
   </div>`;
 }
@@ -9053,13 +9322,88 @@ function activityEvidenceTrust(event) {
   if (raw === 'gateway_evaluated_policy') return {
     value:raw,
     heading:t('d.fa.server_evaluated_outcomes'),
-    notice:'The gateway evaluated this outcome against the recorded tenant policy, and the metadata is covered by the audit hash chain.',
+    notice:t('d.fa.gateway_evaluated_notice'),
   };
   return {
     value:raw,
     heading:t('d.fa.rule_outcomes'),
     notice:t('d.fa.unrecognized_trust_notice'),
   };
+}
+
+function activityCurrentStagedCount() {
+  const appChanges = wcState?.apps?.staged ? Object.keys(wcState.apps.staged).length : 0;
+  const ruleChanges = policyRuleStaged instanceof Map ? policyRuleStaged.size : 0;
+  if (!currentPolicyHead || activityGovernedDraftCount === null) return null;
+  const governed = activityGovernedDraftCount;
+  return { local:appChanges + ruleChanges, governed, total:appChanges + ruleChanges + governed };
+}
+
+function activityCustomerDecision(event) {
+  const outcomes = Array.isArray(event?.rule_outcomes) ? event.rule_outcomes : [];
+  const ruleOutcome = outcomes.find(outcome => outcome?.outcome && outcome.outcome !== 'allow')?.outcome;
+  return event?.application_disposition || ruleOutcome || event?.verdict || 'unknown';
+}
+
+function activityCustomerReason(event) {
+  const applicationReason = String(event?.application_reason || '').trim();
+  const applicationReasonKeys = {
+    application_monitor_only:'monitor_only',
+    application_allowlisted:'allowlisted',
+    application_not_allowlisted:'not_allowlisted',
+    application_denylisted:'denylisted',
+    application_not_denylisted:'not_denylisted',
+  };
+  if (applicationReasonKeys[applicationReason]) {
+    return t(`d.fa.customer_reason.${applicationReasonKeys[applicationReason]}`);
+  }
+  const decision = String(activityCustomerDecision(event)).trim().toLowerCase().replace(/\s+/g, '_');
+  if (decision === 'would_block' || decision === 'wouldblock') return t('d.fa.customer_reason.would_block');
+  if (decision === 'block' || decision === 'blocked') return t('d.fa.customer_reason.blocked');
+  if (decision === 'monitor' || decision === 'monitored' || decision === 'observe' || decision === 'observed') return t('d.fa.customer_reason.monitored');
+  return t('d.fa.customer_reason.allowed');
+}
+
+function activityPolicyCustomerSummaryMarkup(event) {
+  const observedVersion = String(event?.policy_version || '').trim();
+  const currentVersion = String(event?.current_policy_version || currentPolicyHead?.version || '').trim();
+  const changed = Boolean(observedVersion && currentVersion && observedVersion !== currentVersion);
+  const stagedState = activityCurrentStagedCount();
+  const stagedCount = stagedState?.total ?? null;
+  if (!observedVersion && !currentVersion && stagedCount === null) return '';
+  return `<div class="d-sec" data-activity-policy-summary>
+    <h3>${t('d.fa.policy_comparison')}</h3>
+    ${(observedVersion || currentVersion) ? `<p>${esc(changed ? t('d.fa.policy_changed') : t('d.fa.policy_unchanged'))}</p>` : ''}
+    <p>${esc(stagedCount === null ? t('d.kpi.unavailable') : stagedCount ? t('d.fa.policy_staged_some',{ n:stagedCount }) : t('d.fa.policy_staged_none'))}</p>
+  </div>`;
+}
+
+function activityPolicyComparisonMarkup(event) {
+  const observedVersion = String(event?.policy_version || '').trim();
+  const currentVersion = String(event?.current_policy_version || currentPolicyHead?.version || '').trim();
+  const bundleVersion = String(event?.bundle_version || '').trim();
+  const catalogVersion = String(event?.catalog_version || '').trim();
+  const verdictSource = String(event?.verdict_source || '').trim();
+  const changed = Boolean(observedVersion && currentVersion && observedVersion !== currentVersion);
+  const stagedState = activityCurrentStagedCount();
+  const stagedCount = stagedState?.total ?? null;
+  return `<div class="act-application-evidence" data-activity-policy-comparison data-current-policy-changed="${changed}">
+    <div class="act-rule-outcomes-title">${t('d.fa.policy_comparison')}</div>
+    <div class="act-ev-detail-grid">
+      ${observedVersion ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.observed_policy')}</span><code data-activity-observed-policy-version>${esc(observedVersion)}</code></div>` : ''}
+      ${currentVersion ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.current_policy')}</span><code data-activity-current-policy-version>${esc(currentVersion)}</code></div>` : ''}
+      <div class="act-ev-detail-item" data-activity-staged-state data-staged-count="${stagedCount ?? ''}"><span class="lbl">${t('d.fa.staged_policy')}</span><span>${esc(stagedCount === null ? t('d.kpi.unavailable') : stagedCount ? t('d.fa.policy_staged_sources',{ local:stagedState.local, governed:stagedState.governed }) : t('d.fa.policy_staged_none'))}</span></div>
+      ${(observedVersion || currentVersion) ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.policy_comparison')}</span><span>${esc(changed ? t('d.fa.policy_changed') : t('d.fa.policy_unchanged'))}</span></div>` : ''}
+    </div>
+    ${(bundleVersion || catalogVersion || verdictSource) ? `<div class="drawer-section">
+      <h4>${t('d.fa.tech_provenance')}</h4>
+      <div class="drawer-kv">
+        ${bundleVersion ? `<div class="drawer-k">${t('d.fa.bundle_version')}</div><div class="drawer-v"><code data-activity-bundle-version>${esc(bundleVersion)}</code></div>` : ''}
+        ${catalogVersion ? `<div class="drawer-k">${t('d.fa.catalog_version')}</div><div class="drawer-v"><code data-activity-catalog-version>${esc(catalogVersion)}</code></div>` : ''}
+        ${verdictSource ? `<div class="drawer-k">${t('d.fa.verdict_source')}</div><div class="drawer-v"><code>${esc(verdictSource)}</code></div>` : ''}
+      </div>
+    </div>` : ''}
+  </div>`;
 }
 
 function activityParams(limit, offset, filters = actFilters) {
@@ -9781,6 +10125,7 @@ function wcNormEvent(e,i){
     streaming:!!e.streaming, matched:Array.isArray(e.matched_rules)?e.matched_rules:[],
     ruleId:rr?rr.rule_id:'', ruleOutcome:rr?rr.outcome:'', detection:e.detection||'',
     rule_outcomes:outcomes, evidence_trust:e.evidence_trust||'', policy_version:e.policy_version||'',
+    bundle_version:e.bundle_version||'', catalog_version:e.catalog_version||'', current_policy_version:currentPolicyHead?.version||'',
     application_policy_version:e.application_policy_version||'', application_id:e.application_id||'',
     application_intent:e.application_intent||'', application_disposition:e.application_disposition||'',
     application_reason:e.application_reason||'',
@@ -9820,7 +10165,15 @@ function wcSheet({title,badge='',body,foot}){
   (foot||[]).forEach(x=>f.appendChild(x)); f.hidden=!(foot&&foot.length);
   b.scrollTop=0; wcOpenSheet();
 }
-function wcMkBtn(label,cls,fn){const b=document.createElement('button');b.className='btn '+cls;b.textContent=label;b.onclick=fn;return b;}
+function wcMkBtn(label,cls,fn,options={}){
+  const b=document.createElement('button');
+  b.className='btn '+cls;
+  b.textContent=label;
+  if(typeof fn==='function') b.onclick=fn;
+  if(options.disabled) b.disabled=true;
+  if(options.attrs) Object.entries(options.attrs).forEach(([key,value])=>b.setAttribute(key,String(value)));
+  return b;
+}
 document.getElementById('wcScrim').addEventListener('click',wcCloseSheet);
 document.querySelectorAll('#wcSheet [data-wc-close]').forEach(x=>x.onclick=wcCloseSheet);
 // Resizable side sheet (desktop): drag the left edge to widen; width persists.
@@ -9962,6 +10315,7 @@ async function wcOverview(){
     const statsError=statsR.status==='rejected'?statsR.reason:null;
     const prev=prevR.status==='fulfilled'&&prevR.value?prevR.value:{};
     const policy=policyR.status==='fulfilled'?policyR.value:null;
+    if (policy) currentPolicyHead = policy;
     const activityAvailable=actR.status==='fulfilled'&&actR.value;
     const events=((activityAvailable&&actR.value.events)||[]).map(wcNormEvent);
     const rangeEvents=activityEventsInRange(events);
@@ -10110,6 +10464,7 @@ async function wcAlerts(){
     ]);
     if(!isActiveRenderTarget(target)) return;
     const policy=policyR.status==='fulfilled'?policyR.value:null;
+    if (policy) currentPolicyHead = policy;
     const events=((actR.status==='fulfilled'&&actR.value&&actR.value.events)||[]).map(wcNormEvent);
     const alerts=wcComputeAlerts(policy,events); wcState.alerts=alerts; wcState.policy=policy; wcState.events=events; wcUpdateAlertsBadge();
     target.innerHTML=`<div class="wc">${pageHead({title:t('d.crumb.alerts'),desc:esc(t('d.hd.alerts.sub'))})}<div class="seg" style="margin:6px 0 12px;max-width:320px" id="wcAlertTabs">
@@ -10199,6 +10554,11 @@ async function wcActivity(){
   target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
   try{
     let act;
+    const policyResult = await getTenantPolicy().catch(() => null);
+    if (policyResult) currentPolicyHead = policyResult;
+    activityGovernedDraftCount = Array.isArray(policyResult?.rules)
+      ? policyResult.rules.filter(rule => rule?.status === 'draft' || rule?.status === 'pending_approval').length
+      : null;
     if(evidenceRule){
       const params=new URLSearchParams({tenant_id:TENANT,limit:'500',rule_id:evidenceRule});
       const data=await adminFetch('/api/admin/policy/evidence?'+params).then(r=>r.json());
@@ -10242,7 +10602,7 @@ function wcActPaint(){
     <div class="card v-${e.vcls}" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="Open event details">
       <span class="time">${wcFmtAgo(e.ts)}</span>
       <span class="user" title="${esc(e.user)}">${esc(e.user)}</span>
-      <span class="pm" data-activity-source="${esc(e.source)}"><span class="dot" style="background:${wcProvColor(e.provider)}"></span><span class="model">${esc(wcSourceLabel(e.source))} · ${esc(e.model)} · ${esc(wcAppName(e.provider))}</span></span>
+      <span class="pm" data-activity-source="${esc(e.source)}"><span class="model">${esc(wcSourceLabel(e.source))} · ${esc(e.model)} · ${esc(wcAppName(e.provider))}</span></span>
       <span class="prompt">${e.prompt?('“'+esc(e.prompt)+'”'):'<span style="font-style:normal;color:var(--faint)">no prompt captured</span>'}</span>
       <span class="badge-wrap"><span class="badge b-${e.vcls}">${esc(e.verdict)}</span></span>
       <span class="meta"><span class="${e.status>=400?'err':''}">HTTP ${e.status||'—'}</span><span class="${e.latency>2?'slow':''}">${e.latency.toFixed(1)}s</span><span>${wcNum(e.tokens)} tok</span>${e.streaming?'<span>SSE</span>':''}</span>
@@ -10320,8 +10680,15 @@ function wcActStartPolling(){
     if(currentView!=='activity'){clearInterval(A.pollTimer);A.pollTimer=null;return;}
     if(!isRealOrg) return;
     try{
-      const act=await fetchAllProcessActivity();
+      const [policy, act] = await Promise.all([
+        getTenantPolicy().catch(() => null),
+        fetchAllProcessActivity(),
+      ]);
       if(currentView!=='activity') return;
+      if (policy) currentPolicyHead = policy;
+      activityGovernedDraftCount = Array.isArray(policy?.rules)
+        ? policy.rules.filter(rule => rule?.status === 'draft' || rule?.status === 'pending_approval').length
+        : null;
       const fresh=(act.events||[]).map(wcNormEvent);
       const delta=Math.max(0,fresh.length-(A.lastCount||0));
       A.lastCount=fresh.length;
@@ -10330,37 +10697,71 @@ function wcActStartPolling(){
     }catch(_){}
   },8000);
 }
-function wcSourceLabel(s){return {extension:'Browser extension',macos:'macOS client',windows:'Windows client',linux:'Linux client',unknown:'Unknown / legacy'}[String(s||'').toLowerCase()]||'Unknown / legacy';}
+function wcSourceLabel(s){
+  const key = 'd.fa.source.'+String(s||'unknown').toLowerCase();
+  if (i18n[currentLang] && i18n[currentLang][key] !== undefined) return t(key);
+  return {extension:'Web Browser',macos:'macOS client',windows:'Windows client',linux:'Linux client',unknown:'Unknown / legacy'}[String(s||'').toLowerCase()]||'Unknown / legacy';
+}
 function wcOpenEvent(id){
   const e=wcState.activity.events.find(x=>x.id===id); if(!e) return;
   const rule = e.matched.length?e.matched[0]:(e.ruleId||'');
   const srcLabel = wcSourceLabel(e.source);
   const auditTimestamp=e.timestamp||new Date(e.ts).toISOString();
+  const decision = activityCustomerDecision(e);
+  const decisionLabel = localizedStateLabel(decision);
   const body=`
-    <div class="d-sec"><h3>Request</h3><div class="kv">
-      <span class="k">Request ID</span><code class="v" data-audit-request-id>${esc(e.id)}</code>
-      <span class="k">Time</span><time class="v" data-audit-timestamp datetime="${esc(auditTimestamp)}">${esc(fmtTime(auditTimestamp))} · ${esc(wcFmtAgo(e.ts))}</time>
-      <span class="k">User</span><span class="v">${esc(e.user)}</span>
-      ${e.deviceId?`<span class="k">Device ID</span><code class="v" data-activity-device-id>${esc(e.deviceId)}</code>`:''}
-      <span class="k">Source</span><span class="v">${esc(srcLabel)}</span>
-      ${e.verdict_source?`<span class="k">Verdict source</span><code class="v" data-audit-verdict-source>${esc(e.verdict_source)}</code>`:''}
-      <span class="k">Application</span><span class="v">${esc(wcAppName(e.provider))}</span>
-      <span class="k">Provider</span><span class="v">${esc(e.provider)}</span>
-      <span class="k">Model</span><span class="v">${esc(e.model)}</span>
-      ${e.host?`<span class="k">Host</span><span class="v">${esc(e.host)}${e.path?esc(e.path):''}${e.streaming?' (SSE)':''}</span>`:''}
-      <span class="k">HTTP status</span><span class="v">${e.status||'—'}</span>
-      <span class="k">Latency</span><span class="v">${e.latency.toFixed(1)}s</span>
-      <span class="k">Tokens</span><span class="v">${wcNum(e.tokIn)} in / ${wcNum(e.tokOut)} out</span>
-    </div></div>
-    ${e.prompt?`<div class="d-sec"><h3>Prompt</h3><div class="prompt-box">“${esc(e.prompt)}”</div></div>`:''}
-    ${e.response?`<div class="d-sec"><h3>AI response</h3><div class="prompt-box" style="font-style:normal">${esc(e.response)}</div></div>`:''}
-    ${rule?`<div class="d-sec"><h3>Rule evaluation</h3><div class="rule-hit"><b>${esc(rule)}</b> → ${esc(e.verdict)}${e.detection?`<div class="why">${esc(e.detection)}</div>`:''}</div></div>`
-      :`<div class="d-sec"><h3>Rule evaluation</h3><div class="kv"><span class="k">Matched rules</span><span class="v">none — default policy (${esc(e.verdict)})</span></div></div>`}
-    ${activityRuleOutcomesMarkup(e)}
-    ${activityApplicationEvidenceMarkup(e)}`;
-  const foot=[wcMkBtn('Close','',wcCloseSheet)];
-  if(isRealOrg && typeof openNewRuleDrawer==='function') foot.push(wcMkBtn('Create rule from event','primary',()=>{wcCloseSheet();try{openNewRuleDrawer();}catch(_){nav('rules');}}));
-  wcSheet({title:'Request',badge:`<span class="badge b-${e.vcls}">${esc(e.verdict)}</span>`,body,foot});
+    <div data-activity-primary>
+      <div class="d-sec"><h3>${t('d.fa.request_title')}</h3><div class="kv">
+        <span class="k">${t('d.fa.decision')}</span><span class="v">${esc(decisionLabel)}</span>
+        <span class="k">${t('d.fa.reason')}</span><span class="v">${esc(activityCustomerReason(e))}</span>
+        <span class="k">${t('d.fa.time')}</span><time class="v" datetime="${esc(auditTimestamp)}">${esc(fmtTime(auditTimestamp))} · ${esc(wcFmtAgo(e.ts))}</time>
+        <span class="k">${t('d.fa.user')}</span><span class="v">${esc(e.user)}</span>
+        <span class="k">${t('d.fa.source')}</span><span class="v">${esc(srcLabel)}</span>
+        <span class="k">${t('d.fa.application')}</span><span class="v">${esc(wcAppName(e.provider))}</span>
+        <span class="k">${t('d.fa.model')}</span><span class="v">${esc(e.model)}</span>
+      </div></div>
+      ${e.prompt?`<div class="d-sec"><h3>${t('d.fa.user_prompt')}</h3><div class="prompt-box">“${esc(e.prompt)}”</div></div>`:''}
+      ${e.response?`<div class="d-sec"><h3>${t('d.fa.ai_response')}</h3><div class="prompt-box" style="font-style:normal">${esc(e.response)}</div></div>`:''}
+      ${activityPolicyCustomerSummaryMarkup(e)}
+    </div>
+    <details class="drawer-more" data-activity-technical>
+      <summary>${t('d.fa.technical_details')}</summary>
+      <div class="drawer-section">
+        <div class="d-sec"><h3>${t('d.fa.request_title')}</h3><div class="kv">
+          <span class="k">${t('d.fa.request_id')}</span><code class="v" data-audit-request-id>${esc(e.id)}</code>
+          <span class="k">${t('d.fa.time')}</span><time class="v" data-audit-timestamp datetime="${esc(auditTimestamp)}">${esc(fmtTime(auditTimestamp))} · ${esc(wcFmtAgo(e.ts))}</time>
+          <span class="k">${t('d.fa.user')}</span><span class="v">${esc(e.user)}</span>
+          ${e.deviceId?`<span class="k">${t('d.fa.device_id')}</span><code class="v" data-activity-device-id>${esc(e.deviceId)}</code>`:''}
+          <span class="k">${t('d.fa.source')}</span><span class="v">${esc(srcLabel)}</span>
+          ${e.verdict_source?`<span class="k">${t('d.fa.verdict_source')}</span><code class="v" data-audit-verdict-source>${esc(e.verdict_source)}</code>`:''}
+          <span class="k">${t('d.fa.application')}</span><span class="v">${esc(wcAppName(e.provider))}</span>
+          <span class="k">${t('d.fa.provider')}</span><span class="v">${esc(e.provider)}</span>
+          <span class="k">${t('d.fa.model')}</span><span class="v">${esc(e.model)}</span>
+          ${e.host?`<span class="k">${t('d.fa.host')}</span><span class="v">${esc(e.host)}${e.path?esc(e.path):''}${e.streaming?` (${t('d.fa.streaming_lbl')})`:''}</span>`:''}
+          <span class="k">${t('d.fa.http_status')}</span><span class="v">${e.status||'—'}</span>
+          <span class="k">${t('d.fa.latency')}</span><span class="v">${e.latency.toFixed(1)}s</span>
+          <span class="k">${t('d.fa.tokens_detail')}</span><span class="v">${t('d.fa.tokens_io',{ input:wcNum(e.tokIn), output:wcNum(e.tokOut) })}</span>
+        </div></div>
+        ${rule?`<div class="d-sec"><h3>${t('d.fa.rule_evaluation')}</h3><div class="rule-hit"><b>${esc(rule)}</b> → ${esc(localizedStateLabel(e.verdict))}${e.detection?`<div class="why">${esc(e.detection)}</div>`:''}</div></div>`
+          :`<div class="d-sec"><h3>${t('d.fa.rule_evaluation')}</h3><div class="kv"><span class="k">${t('d.fa.matched_rules')}</span><span class="v">${esc(t('d.fa.no_matched_rules',{ verdict:localizedStateLabel(e.verdict) }))}</span></div></div>`}
+        ${activityPolicyComparisonMarkup(e)}
+        ${activityRuleOutcomesMarkup(e)}
+        ${activityApplicationEvidenceMarkup(e)}
+      </div>
+    </details>`;
+  const foot=[wcMkBtn(t('d.fa.close'),'',wcCloseSheet)];
+  if (isRealOrg) {
+    if (currentPolicyHead?.can_manage === true) foot.push(wcMkBtn(t('d.fa.createrule'),'primary',()=>openEventRuleEditor(e.id)));
+    else {
+      const note = document.createElement('div');
+      note.className = 'policy-note';
+      note.setAttribute('data-activity-create-rule-disabled','');
+      note.textContent = t('d.fa.createrule.disabled');
+      foot.unshift(note);
+      foot.push(wcMkBtn(t('d.fa.createrule'),'primary',null,{ disabled:true }));
+    }
+  }
+  wcSheet({title:t('d.fa.request_title'),badge:`<span class="badge b-${e.vcls}">${esc(decisionLabel.replace(/^./u, character => character.toLocaleUpperCase(currentLang)))}</span>`,body,foot});
 }
 
 /* ============================== APPLICATIONS ============================== */
@@ -10414,7 +10815,7 @@ function wcAppsPaint(){
   };
   const pend=wcAppsChangedCount();
   root.innerHTML=`
-    ${pageHead({title:t('d.side.apps'), desc:esc(t('d.apps.hdr.desc')), meta:`${esc(t('d.apps.hdr.rev',{r:P.revision}))} · ${c.allow} ${esc(t('d.apps.hdr.allowed'))} · ${c.monitor} ${esc(t('d.apps.hdr.monitored'))} · ${c.block} ${esc(t('d.apps.hdr.blocked'))}`, actions: ro?'':`<button class="btn primary" id="wcAddSvc">＋ ${esc(t('d.apps.addsvc'))}</button>`})}
+    ${pageHead({title:t('d.side.apps'), desc:esc(t('d.apps.hdr.desc')), meta:`${esc(t('d.apps.hdr.rev',{r:P.revision}))} · ${c.allow} ${esc(t('d.apps.hdr.allowed'))} · ${c.monitor} ${esc(t('d.apps.hdr.monitored'))} · ${c.block} ${esc(t('d.apps.hdr.blocked'))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('applications',this)">${esc(t('d.rk.vhist'))}</button>${ro?'':`<button class="btn primary" id="wcAddSvc">＋ ${esc(t('d.apps.addsvc'))}</button>`}`})}
     ${ro?`<p class="subtle" id="wcAppsReadOnly" style="margin:-8px 0 12px">${esc(t('d.apps.viewonly'))}</p>`:''}
     <div class="toolbar" style="padding:0 0 8px">
       <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>

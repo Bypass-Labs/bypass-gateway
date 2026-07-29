@@ -340,9 +340,13 @@
 
   /* Rego display within policies */
   .ob-rego-display { font-family: var(--font-mono); font-size: 11px; line-height: 1.5; padding: 10px 12px; background: #1F1D17; color: #F0EBD8; border-radius: var(--radius-md); white-space: pre-wrap; max-height: 280px; overflow-y: auto; margin-top: 8px; }
+  .ob-rego-display--drawer { max-height: 420px; min-height: 240px; }
   .ob-rego-display .kw { color: #E5A458; }
   .ob-rego-display .str { color: #B5CD93; }
   .ob-rego-display .cm { color: #888780; font-style: italic; }
+  .ob-kv { display: grid; grid-template-columns: minmax(120px, 160px) 1fr; gap: 8px 12px; }
+  .ob-kv .k { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
+  .ob-kv .v { font-size: 13px; color: var(--text); }
 
   /* Enforcement mode radio cards */
   .ob-enf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -758,6 +762,8 @@ const T = {
     'pol.sync.last':'Connected this session',
     'pol.sync.local':'No identity provider is connected yet. These group labels stay local to this browser draft until you sync a directory or create groups later.',
     'pol.default.t':'Default policy draft','pol.default.s':'Preview for all users using the detection rules selected in this draft.',
+    'pol.default.meta.status':'Status','pol.default.meta.enforcement':'Enforcement','pol.default.meta.scope':'Scope','pol.default.meta.version':'Version','pol.default.meta.evidence':'Runtime evidence','pol.default.meta.change':'Change source',
+    'pol.default.state.draft':'Draft','pol.default.state.not_enforced':'Not enforced','pol.default.state.scope_all':'Everyone in this local draft','pol.default.state.version_local':'Local browser draft','pol.default.state.no_evidence':'No runtime evidence yet','pol.default.state.local_change':'This onboarding browser only',
     'pol.tag.default':'default draft','pol.tag.custom':'manual start','pol.tag.ai':'AI-assisted','pol.tag.rec':'template',
     'pol.local.only':'Saved in this browser only. Not enforced or published.',
     'pol.bind.label':'Bound to','pol.bind.all':'Everyone',
@@ -808,7 +814,7 @@ const T = {
 	    'pol.opa.title':'Live OPA policy','pol.opa.sub':'This is the policy enforced by the gateway. The Rego template is audited — only the data document changes.',
     'pol.opa.rego':'Rego template','pol.opa.data':'Data document',
     'pol.opa.engine':'Engine','pol.opa.pattern':'Pattern','pol.opa.policies':'Policies',
-    'pol.drawer.bind':'Group bindings','pol.drawer.rego':'Policy (Rego)',
+    'pol.drawer.bind':'Group bindings','pol.drawer.rego':'Policy (Rego)','pol.drawer.meta':'Draft metadata',
     'pol.skip':'Skip, I\'ll configure later',
     'pol.new':'New policy draft','pol.new.ai':'Use AI to draft','pol.new.manual':'Write draft manually',
     's5.title':'Choose the presentation upstream',
@@ -1018,6 +1024,8 @@ const T = {
     'pol.sync.last':'Подключено в этой сессии',
     'pol.sync.local':'Поставщик удостоверений ещё не подключён. Эти названия групп остаются локальными ярлыками черновика в браузере, пока вы не синхронизируете каталог или не создадите группы позже.',
     'pol.default.t':'Черновик политики по умолчанию','pol.default.s':'Предпросмотр для всех с правилами, выбранными в черновике.',
+    'pol.default.meta.status':'Статус','pol.default.meta.enforcement':'Применение','pol.default.meta.scope':'Охват','pol.default.meta.version':'Версия','pol.default.meta.evidence':'Runtime-доказательства','pol.default.meta.change':'Источник изменений',
+    'pol.default.state.draft':'Черновик','pol.default.state.not_enforced':'Не применяется','pol.default.state.scope_all':'Все в этом локальном черновике','pol.default.state.version_local':'Локальный черновик браузера','pol.default.state.no_evidence':'Пока нет runtime-доказательств','pol.default.state.local_change':'Только в этом браузере мастера',
     'pol.tag.default':'черновик по умолчанию','pol.tag.custom':'ручной старт','pol.tag.ai':'с подсказкой AI','pol.tag.rec':'шаблон',
     'pol.local.only':'Сохранено только в этом браузере. Не публикуется и не применяется.',
     'pol.bind.label':'Привязка','pol.bind.all':'Все',
@@ -1068,7 +1076,7 @@ const T = {
 	    'pol.opa.title':'Живая OPA-политика','pol.opa.sub':'Это политика, исполняемая шлюзом. Шаблон Rego фиксирован — меняется только документ данных.',
     'pol.opa.rego':'Шаблон Rego','pol.opa.data':'Документ данных',
     'pol.opa.engine':'Движок','pol.opa.pattern':'Паттерн','pol.opa.policies':'Политики',
-    'pol.drawer.bind':'Привязка к группам','pol.drawer.rego':'Политика (Rego)',
+    'pol.drawer.bind':'Привязка к группам','pol.drawer.rego':'Политика (Rego)','pol.drawer.meta':'Метаданные черновика',
     'pol.skip':'Пропустить, настрою позже',
     'pol.new':'Новый черновик политики','pol.new.ai':'Заполнить через AI','pol.new.manual':'Написать черновик вручную',
     's5.title':'Выберите upstream для презентации',
@@ -1506,7 +1514,10 @@ async function provisionOrg(tenantSlug) {
     // Rule and policy selections are retained as an explicit deployment draft.
     // The provisioning API applies only the tenant-wide enforcement mode.
     persistConfigurationDraft(provisionedTenantId);
-    window.location.href = '/app?tenant=' + encodeURIComponent(provisionedTenantId) + '&new=1&view=tasks';
+    const draftReviewTarget = state.policies.length > 0
+      ? '&new=1&view=rules&onboarding_policy=0'
+      : '&new=1&view=tasks';
+    window.location.href = '/app?tenant=' + encodeURIComponent(provisionedTenantId) + draftReviewTarget;
   } catch (err) {
     body.innerHTML = `<div style="text-align:center;padding:40px 0;">
       <div style="color:var(--danger-fg);font-size:14px;margin-bottom:12px;">${t('prov.error')}</div>
@@ -2989,14 +3000,81 @@ window.toggleRule = i => {
 };
 
 function highlightRego(code) {
-  // Escape &, <, > but NOT " — quotes are safe in innerHTML and needed for string matching
-  let s = String(code).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  // Order matters: comments first, then strings, then keywords last
-  // (so the keyword regex never sees class="kw" from its own output)
-  s = s.replace(/(#[^\n]*)/g, '<span class="cm">$1</span>');
-  s = s.replace(/"([^"]*)"/g, '<span class="str">"$1"</span>');
-  s = s.replace(/\b(package|import|default|allow|deny|input|data|true|false|not|if|else|with|every|some|in)\b/g, '<span class="kw">$1</span>');
-  return s;
+  const source = String(code || '');
+  const keywords = new Set(['package','import','default','allow','deny','input','data','true','false','not','if','else','with','every','some','in']);
+  const escapeText = value => String(value)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;')
+    .replace(/'/g,'&#39;');
+  const highlightKeywords = value => {
+    let out = '';
+    let cursor = 0;
+    while (cursor < value.length) {
+      const char = value[cursor];
+      if (/[A-Za-z_]/.test(char)) {
+        let end = cursor + 1;
+        while (end < value.length && /[A-Za-z0-9_]/.test(value[end])) end += 1;
+        const word = value.slice(cursor, end);
+        out += keywords.has(word) ? `<span class="kw">${escapeText(word)}</span>` : escapeText(word);
+        cursor = end;
+        continue;
+      }
+      out += escapeText(char);
+      cursor += 1;
+    }
+    return out;
+  };
+  const renderToken = (type, value) => {
+    if (!value) return '';
+    if (type === 'code') return highlightKeywords(value);
+    return `<span class="${type}">${escapeText(value)}</span>`;
+  };
+  let mode = 'code';
+  let token = '';
+  let out = '';
+  for (let i = 0; i < source.length; i += 1) {
+    const char = source[i];
+    if (mode === 'comment') {
+      token += char;
+      if (char === '\n') {
+        out += renderToken('cm', token);
+        token = '';
+        mode = 'code';
+      }
+      continue;
+    }
+    if (mode === 'string') {
+      token += char;
+      if (char === '\\' && i + 1 < source.length) {
+        token += source[i + 1];
+        i += 1;
+        continue;
+      }
+      if (char === '"') {
+        out += renderToken('str', token);
+        token = '';
+        mode = 'code';
+      }
+      continue;
+    }
+    if (char === '#') {
+      out += renderToken('code', token);
+      token = '#';
+      mode = 'comment';
+      continue;
+    }
+    if (char === '"') {
+      out += renderToken('code', token);
+      token = '"';
+      mode = 'string';
+      continue;
+    }
+    token += char;
+  }
+  if (token) out += renderToken(mode === 'code' ? 'code' : mode === 'comment' ? 'cm' : 'str', token);
+  return out;
 }
 
 function highlightJSON(code) {
@@ -3191,6 +3269,17 @@ window.viewDefaultPolicy = () => {
       <p class="desc">${t('pol.default.s')}</p>
     </div>
     <div class="ob-ds">
+      <h4>${t('pol.drawer.meta')}</h4>
+      <div class="ob-kv">
+        <div class="k">${t('pol.default.meta.status')}</div><div class="v">${t('pol.default.state.draft')}</div>
+        <div class="k">${t('pol.default.meta.enforcement')}</div><div class="v">${t('pol.default.state.not_enforced')}</div>
+        <div class="k">${t('pol.default.meta.scope')}</div><div class="v">${t('pol.default.state.scope_all')}</div>
+        <div class="k">${t('pol.default.meta.version')}</div><div class="v">${t('pol.default.state.version_local')}</div>
+        <div class="k">${t('pol.default.meta.evidence')}</div><div class="v">${t('pol.default.state.no_evidence')}</div>
+        <div class="k">${t('pol.default.meta.change')}</div><div class="v">${t('pol.default.state.local_change')}</div>
+      </div>
+    </div>
+    <div class="ob-ds">
       <h4>${t('pol.drawer.bind')}</h4>
       <div class="ob-group-list">
         <span class="ob-group-chip on">${t('pol.bind.all')}</span>
@@ -3205,7 +3294,7 @@ window.viewDefaultPolicy = () => {
         <span class="ob-tech-caret" aria-hidden="true">›</span>
       </summary>
       <div class="ob-tech-panel">
-        <div class="ob-rego-display">${highlightRego(buildDefaultPolicyRego())}</div>
+        <div class="ob-rego-display ob-rego-display--drawer">${highlightRego(buildDefaultPolicyRego())}</div>
       </div>
     </details>
   `;

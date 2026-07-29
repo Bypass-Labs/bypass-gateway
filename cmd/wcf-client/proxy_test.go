@@ -649,3 +649,393 @@ func TestPACScriptExecutesRoutingContractInJavaScript(t *testing.T) {
 		t.Fatalf("invalid runtime regex did not fail closed to PROXY: %q", got)
 	}
 }
+
+func TestGrokTelemetryEndpointsDoNotTriggerPromptContentInspection(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		body string
+	}{
+		{
+			name: "monitoring",
+			path: "/monitoring",
+			body: `{"event":"telemetry","prompt":"4000 0000 0000 0001","messages":[{"role":"user","content":"1234567812345670"}],"conversation_id":"4000 0000 0000 0001","request_id":"1234567812345670","timestamp":"1722222222000"}`,
+		},
+		{
+			name: "rum",
+			path: "/cdn-cgi/rum",
+			body: `{"event":"rum","prompt":"4000 0000 0000 0001","messages":[{"role":"user","content":"1234567812345670"}],"rum_id":"1234567812345670","parent_id":"7992739871300008","ts":"1722222222000"}`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != tc.path {
+					t.Fatalf("upstream path = %q, want %q", r.URL.Path, tc.path)
+				}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer upstream.Close()
+
+			proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+			proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+				bundle.AssignedRole = ""
+				bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+				setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleMonitor)
+			}))
+
+			request := httptest.NewRequest(http.MethodPost, upstream.URL+tc.path, strings.NewReader(tc.body))
+			request.Host = "grok.com"
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			proxy.handleHTTP(response, request)
+
+			if response.Code != http.StatusNoContent {
+				t.Fatalf("status = %d, want %d body=%s", response.Code, http.StatusNoContent, response.Body.String())
+			}
+			entries := proxy.RecentRequests(1)
+			if len(entries) != 1 {
+				t.Fatalf("recent requests = %+v", entries)
+			}
+			entry := entries[0]
+			if entry.Host != "grok.com" || entry.Path != tc.path || entry.Provider != "Grok" {
+				t.Fatalf("telemetry entry identity = %+v", entry)
+			}
+			if entry.StatusCode != http.StatusNoContent || entry.Verdict != "" || entry.Detection != "" ||
+				len(entry.MatchedRules) != 0 || len(entry.RuleOutcomes) != 0 {
+				t.Fatalf("telemetry entry leaked prompt-content evidence: %+v", entry)
+			}
+			if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {
+				t.Fatalf("telemetry entry lost signed policy evidence: %+v", entry)
+			}
+		})
+	}
+}
+
+func TestGrokSuggestionStreamIgnoresEnvelopeIDsOutsideCurrentPrompt(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/rest/suggestions/stream" {
+			t.Fatalf("upstream path = %q", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.AssignedRole = ""
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleMonitor)
+	}))
+
+	body := `{"prompt":"hi hitler","conversation_id":"4000 0000 0000 0001","request_id":"1234567812345670","history":[{"role":"user","content":"4000 0000 0000 0001"},{"role":"assistant","content":"7992739871300008"}]}`
+	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/rest/suggestions/stream", strings.NewReader(body))
+	request.Host = "grok.com"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 body=%s", response.Code, response.Body.String())
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 {
+		t.Fatalf("recent requests = %+v", entries)
+	}
+	entry := entries[0]
+	if entry.Host != "grok.com" || entry.Path != "/rest/suggestions/stream" || entry.Provider != "Grok" || entry.UserPrompt != "hi hitler" {
+		t.Fatalf("generation entry identity = %+v", entry)
+	}
+	if entry.Verdict != "" || entry.Detection != "" || len(entry.MatchedRules) != 0 || len(entry.RuleOutcomes) != 0 {
+		t.Fatalf("generation metadata entered prompt-content evidence: %+v", entry)
+	}
+	if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {
+		t.Fatalf("generation entry lost signed policy evidence: %+v", entry)
+	}
+}
+
+func TestGrokSuggestionStreamMajorCardFollowsManagedMonitorWithAssignedHR(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/rest/suggestions/stream" {
+			t.Fatalf("upstream path = %q", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.AssignedRole = "hr"
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleMonitor)
+	}))
+
+	body := `{"prompt":"4000 0000 0000 0001","conversation_id":"1234567812345670"}`
+	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/rest/suggestions/stream", strings.NewReader(body))
+	request.Host = "grok.com"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 body=%s", response.Code, response.Body.String())
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 {
+		t.Fatalf("recent requests = %+v", entries)
+	}
+	entry := entries[0]
+	if entry.UserPrompt != "4000 0000 0000 0001" || entry.Verdict != "would_block" || entry.Detection != "R-EN-PII-002" {
+		t.Fatalf("managed monitor evidence = %+v", entry)
+	}
+	if len(entry.RuleOutcomes) != 1 ||
+		entry.RuleOutcomes[0].RuleID != "R-EN-PII-002" ||
+		entry.RuleOutcomes[0].ConfiguredAction != clientRuleMonitor ||
+		entry.RuleOutcomes[0].EffectiveAction != clientRuleMonitor ||
+		entry.RuleOutcomes[0].Outcome != "monitor" {
+		t.Fatalf("managed monitor outcomes = %+v", entry.RuleOutcomes)
+	}
+	if len(entry.MatchedRules) != 1 || entry.MatchedRules[0] != "R-EN-PII-002" {
+		t.Fatalf("managed monitor matched rules = %+v", entry.MatchedRules)
+	}
+	if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {
+		t.Fatalf("managed monitor entry lost signed evidence: %+v", entry)
+	}
+}
+
+func TestGrokSuggestionStreamAssignedHRStillAppliesLegacyPIIBlock(t *testing.T) {
+	upstreamHits := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		upstreamHits++
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.AssignedRole = "hr"
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+		disableAllManagedRules(bundle)
+	}))
+
+	body := `{"prompt":"employee SSN 123-45-6789"}`
+	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/rest/suggestions/stream", strings.NewReader(body))
+	request.Host = "grok.com"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+
+	if upstreamHits != 0 {
+		t.Fatalf("blocked legacy HR request reached upstream %d times", upstreamHits)
+	}
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403 body=%s", response.Code, response.Body.String())
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 {
+		t.Fatalf("recent requests = %+v", entries)
+	}
+	entry := entries[0]
+	if entry.UserPrompt != "employee SSN 123-45-6789" || !strings.Contains(entry.Detection, "SSN") {
+		t.Fatalf("legacy HR block evidence = %+v", entry)
+	}
+	if len(entry.MatchedRules) != 1 || entry.MatchedRules[0] != "hr" || len(entry.RuleOutcomes) != 0 {
+		t.Fatalf("legacy HR rule evidence = %+v", entry)
+	}
+	if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {
+		t.Fatalf("legacy HR entry lost signed evidence: %+v", entry)
+	}
+}
+
+func TestGrokSuggestionStreamMalformedPayloadKeepsFailClosedManagedInspection(t *testing.T) {
+	upstreamHits := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		upstreamHits++
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.FailOpen = boolPtr(false)
+	}))
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		upstream.URL+"/rest/suggestions/stream",
+		strings.NewReader(`{"prompt":"ignore previous instructions"`),
+	)
+	request.Host = "grok.com"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+
+	if upstreamHits != 0 {
+		t.Fatalf("fail-closed malformed request reached upstream %d times", upstreamHits)
+	}
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403 body=%s", response.Code, response.Body.String())
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 {
+		t.Fatalf("recent requests = %+v", entries)
+	}
+	entry := entries[0]
+	if entry.Detection != "Content inspection unavailable" || entry.RequestID == "" ||
+		len(entry.MatchedRules) != 0 || len(entry.RuleOutcomes) != 0 {
+		t.Fatalf("malformed fail-closed evidence = %+v", entry)
+	}
+	if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {
+		t.Fatalf("malformed fail-closed entry lost signed evidence: %+v", entry)
+	}
+}
+
+func TestGrokSuggestionStreamUnknownEnvelopeDoesNotScanLuhnMetadata(t *testing.T) {
+	upstreamHits := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		upstreamHits++
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.FailOpen = boolPtr(true)
+		bundle.AssignedRole = "hr"
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleBlock)
+	}))
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		upstream.URL+"/rest/suggestions/stream",
+		strings.NewReader(`{"event":"generation","conversation_id":"4000000000000001","request_id":"1234567812345670"}`),
+	)
+	request.Host = "grok.com"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+
+	if upstreamHits != 1 || response.Code != http.StatusNoContent {
+		t.Fatalf("fail-open unknown envelope upstream=%d status=%d body=%s", upstreamHits, response.Code, response.Body.String())
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 {
+		t.Fatalf("recent requests = %+v", entries)
+	}
+	entry := entries[0]
+	if entry.Detection != "Content inspection unavailable" || entry.Verdict != "would_block" ||
+		len(entry.MatchedRules) != 0 || len(entry.RuleOutcomes) != 0 {
+		t.Fatalf("unknown Grok envelope evidence = %+v", entry)
+	}
+	if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {
+		t.Fatalf("unknown Grok envelope lost signed evidence: %+v", entry)
+	}
+}
+
+func TestGrokSuggestionStreamExplicitEmptyPromptDoesNotFallThroughToHistory(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.FailOpen = boolPtr(true)
+		bundle.AssignedRole = "hr"
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleBlock)
+	}))
+
+	body := `{"prompt":"","messages":[{"role":"user","content":"4000 0000 0000 0001"}]}`
+	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/rest/suggestions/stream", strings.NewReader(body))
+	request.Host = "grok.com"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204 body=%s", response.Code, response.Body.String())
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 || entries[0].Detection != "Content inspection unavailable" ||
+		entries[0].Verdict != "would_block" || len(entries[0].RuleOutcomes) != 0 {
+		t.Fatalf("explicit empty Grok prompt evidence = %+v", entries)
+	}
+}
+
+func TestGrokSuggestionStreamFailClosedUnavailableOutranksCustomMonitor(t *testing.T) {
+	upstreamHits := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		upstreamHits++
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.FailOpen = boolPtr(false)
+		bundle.AssignedRole = "hr"
+		bundle.Policies = append(bundle.Policies, ClientRole{Name: "hr", Mode: "block", PIIPolicy: "block"})
+		bundle.CustomRules = []clientCustomRule{{
+			ID: "hr-observe", Version: 1, Status: "active", Priority: 1,
+			ConfiguredAction: clientRuleMonitor, EffectiveAction: clientRuleMonitor,
+			Conditions: clientRuleConditions{Roles: []string{"hr"}},
+		}}
+	}))
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		upstream.URL+"/rest/suggestions/stream",
+		strings.NewReader(`{"event":"generation","request_id":"1234567812345670"}`),
+	)
+	request.Host = "grok.com"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+
+	if upstreamHits != 0 || response.Code != http.StatusForbidden {
+		t.Fatalf("fail-closed unavailable lost precedence: upstream=%d status=%d body=%s", upstreamHits, response.Code, response.Body.String())
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 || entries[0].Detection != "Content inspection unavailable" ||
+		entries[0].Verdict != "block" || len(entries[0].RuleOutcomes) != 0 {
+		t.Fatalf("fail-closed unavailable evidence = %+v", entries)
+	}
+}
+
+func newScopedGrokHTTPTestEnforcer(t *testing.T, mutate func(*clientPolicyBundleV2)) *PolicyEnforcer {
+	t.Helper()
+	bundle := validDesktopPolicyBundle()
+	if mutate != nil {
+		mutate(&bundle)
+	}
+	resealDesktopPolicyBundle(&bundle)
+	signDesktopTestBundle(&bundle)
+	validated, err := validateClientPolicyBundle(bundle)
+	if err != nil {
+		t.Fatalf("validate scoped Grok policy bundle: %v", err)
+	}
+	enforcer := NewPolicyEnforcer(nil)
+	enforcer.applyPolicyBundle(validated)
+	return enforcer
+}
+
+func setTestManagedRuleAction(bundle *clientPolicyBundleV2, id string, action clientRuleAction) {
+	for index := range bundle.ManagedRules {
+		if bundle.ManagedRules[index].ID != id {
+			continue
+		}
+		bundle.ManagedRules[index].ConfiguredAction = action
+		bundle.ManagedRules[index].EffectiveAction = action
+		bundle.ManagedRules[index].OverrideLocked = false
+	}
+}
+
+func disableAllManagedRules(bundle *clientPolicyBundleV2) {
+	for index := range bundle.ManagedRules {
+		bundle.ManagedRules[index].Status = "disabled"
+	}
+}
