@@ -296,8 +296,11 @@ func onboardingActor(id verifiedIdentity) []byte {
 }
 
 func (s *demoServer) mintOnboardingSession(id verifiedIdentity, workspace resolvedOnboardingWorkspace) (string, error) {
-	if s == nil || s.rt == nil || s.rt.orgSigner == nil || workspace.Type == workspacePending {
+	if s == nil || s.rt == nil || s.rt.orgSigner == nil {
 		return "", nil
+	}
+	if workspace.Type == workspacePending {
+		return s.rt.orgSigner.SignForAuthSource(id.Email, unassignedTenant, []string{"admin"}, id.AuthSource)
 	}
 	return s.rt.orgSigner.SignForAuthSource(id.Email, workspace.TenantID, []string{workspace.Role}, id.AuthSource)
 }
