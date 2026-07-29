@@ -424,7 +424,7 @@ func TestMacOSNativeQualificationBindsPublishedChromeExtension(t *testing.T) {
 	}
 	workflow := string(workflowBytes)
 	for _, required := range []string{
-		"needs: [test, build-extension]",
+		"needs: [test, build-extension, authorize-macos-runner]",
 		"Download exact extension candidate for native browser qualification",
 		`--extension-zip "$extension_zip"`,
 		`--expected-extension-version "$extension_version"`,
