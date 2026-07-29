@@ -53,6 +53,10 @@ type demoRuntime struct {
 	// Login and reset limits protect the two unauthenticated identity endpoints.
 	loginLimiter *ipRateLimiter
 	resetLimiter *ipRateLimiter
+	// Pending-onboarding policy drafting is authenticated but intentionally
+	// bounded so one browser session cannot drive unreviewed generation at an
+	// unbounded rate.
+	onboardingPolicySuggestLimiter *ipRateLimiter
 
 	// Slice 7 Phase 3 — optional real upstream (Anthropic Sonnet).
 	// If nil, live mode is unavailable and the UI toggle is disabled.
@@ -686,43 +690,44 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		initialMode = modeScripted
 	}
 	rt := &demoRuntime{
-		cat:                cat,
-		pe:                 pe,
-		det:                det,
-		san:                san,
-		tStore:             tStore,
-		llmc:               llmc,
-		employees:          emps,
-		proxySrv:           srv,
-		ssStore:            ssStore,
-		logger:             logger,
-		fakeAddr:           fakeLLMAddr,
-		enrollLimiter:      newIPRateLimiter(10, time.Now),
-		loginLimiter:       newIPRateLimiter(10, time.Now),
-		resetLimiter:       newIPRateLimiter(5, time.Now),
-		realUp:             realUp,
-		mode:               initialMode,
-		scriptedOnly:       scriptedOnly,
-		demoDB:             ddb,
-		roleMgr:            roleMgr,
-		auditPool:          auditPool,
-		auditStore:         auditStore,
-		auditWriter:        auditWriter,
-		auditFeed:          auditFeed,
-		auditHMACKey:       auditHMACKey,
-		dashHandler:        dashHandler,
-		gdprHandler:        gdprH,
-		setupMgr:           setupMgr,
-		setupHandler:       setupHandler,
-		orgRegistry:        orgRegistry,
-		orgSigner:          orgSigner,
-		refreshStore:       refreshStore,
-		accounts:           accounts,
-		nativeSignup:       allowUnverifiedNativeSignup,
-		fleetStore:         fleetStore,
-		toolsStore:         toolsStore,
-		policyStore:        policyStore,
-		individualProfiles: individualProfiles,
+		cat:                            cat,
+		pe:                             pe,
+		det:                            det,
+		san:                            san,
+		tStore:                         tStore,
+		llmc:                           llmc,
+		employees:                      emps,
+		proxySrv:                       srv,
+		ssStore:                        ssStore,
+		logger:                         logger,
+		fakeAddr:                       fakeLLMAddr,
+		enrollLimiter:                  newIPRateLimiter(10, time.Now),
+		loginLimiter:                   newIPRateLimiter(10, time.Now),
+		resetLimiter:                   newIPRateLimiter(5, time.Now),
+		onboardingPolicySuggestLimiter: newIPRateLimiter(onboardingPolicySuggestRequestsPerMinute, time.Now),
+		realUp:                         realUp,
+		mode:                           initialMode,
+		scriptedOnly:                   scriptedOnly,
+		demoDB:                         ddb,
+		roleMgr:                        roleMgr,
+		auditPool:                      auditPool,
+		auditStore:                     auditStore,
+		auditWriter:                    auditWriter,
+		auditFeed:                      auditFeed,
+		auditHMACKey:                   auditHMACKey,
+		dashHandler:                    dashHandler,
+		gdprHandler:                    gdprH,
+		setupMgr:                       setupMgr,
+		setupHandler:                   setupHandler,
+		orgRegistry:                    orgRegistry,
+		orgSigner:                      orgSigner,
+		refreshStore:                   refreshStore,
+		accounts:                       accounts,
+		nativeSignup:                   allowUnverifiedNativeSignup,
+		fleetStore:                     fleetStore,
+		toolsStore:                     toolsStore,
+		policyStore:                    policyStore,
+		individualProfiles:             individualProfiles,
 	}
 	ddbOwned = false
 	return rt, nil
