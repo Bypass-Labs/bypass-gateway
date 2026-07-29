@@ -2857,6 +2857,20 @@ const i18n = {
     'd.fa.device_id': 'Device ID', 'd.fa.source': 'Source', 'd.fa.source.extension':'Web Browser', 'd.fa.source.macos':'macOS client', 'd.fa.source.windows':'Windows client', 'd.fa.source.linux':'Linux client', 'd.fa.source.unknown':'Unknown / legacy', 'd.fa.model': 'Model', 'd.fa.host': 'Host',
     'd.fa.endpoint': 'Endpoint', 'd.fa.status': 'Status', 'd.fa.duration': 'Duration',
     'd.fa.tokens_detail': 'Tokens', 'd.fa.streaming_lbl': 'Streaming', 'd.fa.streaming_yes': 'Yes (SSE)',
+    'd.fa.request_title': 'Request', 'd.fa.decision': 'Decision', 'd.fa.technical_details': 'Technical details',
+    'd.fa.request_id': 'Request ID', 'd.fa.time': 'Time', 'd.fa.user': 'User', 'd.fa.application': 'Application',
+    'd.fa.provider': 'Provider', 'd.fa.http_status': 'HTTP status', 'd.fa.latency': 'Latency',
+    'd.fa.rule_evaluation': 'Rule evaluation', 'd.fa.no_matched_rules': 'None — default policy ({verdict})',
+    'd.fa.close': 'Close', 'd.fa.tokens_io': '{input} in / {output} out',
+    'd.fa.customer_reason.monitor_only': 'This request was monitored because application policy is in monitor-only mode.',
+    'd.fa.customer_reason.allowlisted': 'This request was allowed because the application is on the allowlist.',
+    'd.fa.customer_reason.not_allowlisted': 'This request was blocked because the application is not on the allowlist.',
+    'd.fa.customer_reason.denylisted': 'This request was blocked because the application is on the denylist.',
+    'd.fa.customer_reason.not_denylisted': 'This request was allowed because the application is not on the denylist.',
+    'd.fa.customer_reason.would_block': 'This request was monitored, but a configured rule would block it in enforcement mode.',
+    'd.fa.customer_reason.blocked': 'This request was blocked by the active policy.',
+    'd.fa.customer_reason.monitored': 'This request was monitored by the active policy.',
+    'd.fa.customer_reason.allowed': 'This request was allowed by the active policy.',
     'd.fa.matched_rules': 'Matched Rules', 'd.fa.rule_outcomes': 'Rule outcomes',
     'd.fa.rule': 'Rule', 'd.fa.rule_version': 'Rule version', 'd.fa.policy_version': 'Policy version',
     'd.fa.evidence_trust': 'Evidence trust',
@@ -2865,7 +2879,7 @@ const i18n = {
     'd.fa.server_evaluated_outcomes': 'Gateway-evaluated rule outcomes',
     'd.fa.server_evaluated_notice': 'These outcomes were evaluated by the gateway for this request.',
     'd.fa.unrecognized_trust_notice': 'This evidence trust value is not recognized and is not presented as verified.',
-    'd.fa.tenant_override': 'Tenant override applied', 'd.fa.createrule':'Create rule from event', 'd.fa.createrule.disabled':'Only policy managers can create a rule from this event.', 'd.fa.return_to_event':'Return to request', 'd.fa.observed_policy':'Observed policy', 'd.fa.current_policy':'Current published policy', 'd.fa.staged_policy':'Current staged changes', 'd.fa.policy_comparison':'Current-policy comparison', 'd.fa.policy_changed':'Current policy changed since this request.', 'd.fa.policy_unchanged':'Current published policy still matches this request.', 'd.fa.policy_staged_none':'No staged policy changes', 'd.fa.policy_staged_some':'{n} staged change(s) not published', 'd.fa.bundle_version':'Bundle version', 'd.fa.catalog_version':'Catalog version', 'd.fa.tech_provenance':'Technical provenance', 'd.fa.verdict_source':'Verdict source',
+    'd.fa.tenant_override': 'Tenant override applied', 'd.fa.createrule':'Create rule from event', 'd.fa.createrule.disabled':'Only policy managers can create a rule from this event.', 'd.fa.createrule.unsafe':'This event has no safe application or keyword condition to prefill.', 'd.fa.createrule.failed':'The rule editor could not be opened. The request remains available.', 'd.fa.return_to_event':'Return to request', 'd.fa.observed_policy':'Observed policy', 'd.fa.current_policy':'Current published policy', 'd.fa.staged_policy':'Current staged changes', 'd.fa.policy_comparison':'Current-policy comparison', 'd.fa.policy_changed':'Current policy changed since this request.', 'd.fa.policy_unchanged':'Current published policy still matches this request.', 'd.fa.policy_staged_none':'No staged policy changes', 'd.fa.policy_staged_some':'{n} staged change(s) not published', 'd.fa.policy_staged_sources':'{local} local and {governed} governed staged change(s) not published', 'd.fa.bundle_version':'Bundle version', 'd.fa.catalog_version':'Catalog version', 'd.fa.tech_provenance':'Technical provenance', 'd.fa.verdict_source':'Verdict source',
     'd.fa.configured_action': 'Configured', 'd.fa.effective_action': 'Effective', 'd.fa.outcome': 'Outcome', 'd.fa.app_policy_evidence':'Application policy evidence', 'd.fa.app_policy_version':'Application policy version', 'd.fa.application_id':'Application ID', 'd.fa.configured_intent':'Configured intent', 'd.fa.disposition':'Disposition', 'd.fa.reason':'Reason', 'd.fa.gateway_evaluated_notice':'The gateway evaluated this outcome against the recorded tenant policy, and the metadata is covered by the audit hash chain.',
     'd.fa.user_prompt': 'User Prompt', 'd.fa.ai_response': 'AI Response',
     'd.pm.monitor_only':'Monitor-only', 'd.pm.allowlist':'Allowlist', 'd.pm.denylist':'Denylist',
@@ -3272,6 +3286,20 @@ const i18n = {
     'd.fa.device_id': 'ID устройства', 'd.fa.source': 'Источник', 'd.fa.source.extension':'Веб-браузер', 'd.fa.source.macos':'клиент macOS', 'd.fa.source.windows':'клиент Windows', 'd.fa.source.linux':'клиент Linux', 'd.fa.source.unknown':'Неизвестно / legacy', 'd.fa.model': 'Модель', 'd.fa.host': 'Хост',
     'd.fa.endpoint': 'Эндпоинт', 'd.fa.status': 'Статус', 'd.fa.duration': 'Длительность',
     'd.fa.tokens_detail': 'Токены', 'd.fa.streaming_lbl': 'Потоковый', 'd.fa.streaming_yes': 'Да (SSE)',
+    'd.fa.request_title': 'Запрос', 'd.fa.decision': 'Решение', 'd.fa.technical_details': 'Технические детали',
+    'd.fa.request_id': 'ID запроса', 'd.fa.time': 'Время', 'd.fa.user': 'Пользователь', 'd.fa.application': 'Приложение',
+    'd.fa.provider': 'Провайдер', 'd.fa.http_status': 'HTTP-статус', 'd.fa.latency': 'Задержка',
+    'd.fa.rule_evaluation': 'Проверка правил', 'd.fa.no_matched_rules': 'Нет — политика по умолчанию ({verdict})',
+    'd.fa.close': 'Закрыть', 'd.fa.tokens_io': '{input} вход / {output} выход',
+    'd.fa.customer_reason.monitor_only': 'Запрос отслеживался, потому что политика приложений работает в режиме только мониторинга.',
+    'd.fa.customer_reason.allowlisted': 'Запрос разрешён, потому что приложение находится в списке разрешённых.',
+    'd.fa.customer_reason.not_allowlisted': 'Запрос заблокирован, потому что приложения нет в списке разрешённых.',
+    'd.fa.customer_reason.denylisted': 'Запрос заблокирован, потому что приложение находится в списке запрещённых.',
+    'd.fa.customer_reason.not_denylisted': 'Запрос разрешён, потому что приложения нет в списке запрещённых.',
+    'd.fa.customer_reason.would_block': 'Запрос отслеживался, но настроенное правило заблокировало бы его в режиме применения.',
+    'd.fa.customer_reason.blocked': 'Запрос заблокирован действующей политикой.',
+    'd.fa.customer_reason.monitored': 'Запрос отслеживался действующей политикой.',
+    'd.fa.customer_reason.allowed': 'Запрос разрешён действующей политикой.',
     'd.fa.matched_rules': 'Сработавшие правила', 'd.fa.rule_outcomes': 'Результаты правил',
     'd.fa.rule': 'Правило', 'd.fa.rule_version': 'Версия правила', 'd.fa.policy_version': 'Версия политики',
     'd.fa.evidence_trust': 'Доверие к доказательству',
@@ -3280,7 +3308,7 @@ const i18n = {
     'd.fa.server_evaluated_outcomes': 'Результаты правил, вычисленные шлюзом',
     'd.fa.server_evaluated_notice': 'Эти результаты были вычислены шлюзом для данного запроса.',
     'd.fa.unrecognized_trust_notice': 'Это значение доверия не распознано и не представлено как проверенное.',
-    'd.fa.tenant_override': 'Применено переопределение тенанта', 'd.fa.createrule':'Создать правило по событию', 'd.fa.createrule.disabled':'Только менеджеры политики могут создать правило по этому событию.', 'd.fa.return_to_event':'Вернуться к запросу', 'd.fa.observed_policy':'Наблюдаемая политика', 'd.fa.current_policy':'Текущая опубликованная политика', 'd.fa.staged_policy':'Текущие подготовленные изменения', 'd.fa.policy_comparison':'Сравнение с текущей политикой', 'd.fa.policy_changed':'С момента этого запроса текущая политика изменилась.', 'd.fa.policy_unchanged':'Текущая опубликованная политика всё ещё совпадает с этим запросом.', 'd.fa.policy_staged_none':'Нет подготовленных изменений политики', 'd.fa.policy_staged_some':'{n} подготовленное(ых) изменение(й) ещё не опубликовано', 'd.fa.bundle_version':'Версия bundle', 'd.fa.catalog_version':'Версия каталога', 'd.fa.tech_provenance':'Техническое происхождение', 'd.fa.verdict_source':'Источник вердикта',
+    'd.fa.tenant_override': 'Применено переопределение тенанта', 'd.fa.createrule':'Создать правило по событию', 'd.fa.createrule.disabled':'Только менеджеры политики могут создать правило по этому событию.', 'd.fa.createrule.unsafe':'В событии нет безопасного условия по приложению или ключевым словам для заполнения.', 'd.fa.createrule.failed':'Не удалось открыть редактор правила. Запрос остаётся доступен.', 'd.fa.return_to_event':'Вернуться к запросу', 'd.fa.observed_policy':'Наблюдаемая политика', 'd.fa.current_policy':'Текущая опубликованная политика', 'd.fa.staged_policy':'Текущие подготовленные изменения', 'd.fa.policy_comparison':'Сравнение с текущей политикой', 'd.fa.policy_changed':'С момента этого запроса текущая политика изменилась.', 'd.fa.policy_unchanged':'Текущая опубликованная политика всё ещё совпадает с этим запросом.', 'd.fa.policy_staged_none':'Нет подготовленных изменений политики', 'd.fa.policy_staged_some':'{n} подготовленное(ых) изменение(й) ещё не опубликовано', 'd.fa.policy_staged_sources':'{local} локальных и {governed} управляемых подготовленных изменений не опубликовано', 'd.fa.bundle_version':'Версия bundle', 'd.fa.catalog_version':'Версия каталога', 'd.fa.tech_provenance':'Техническое происхождение', 'd.fa.verdict_source':'Источник вердикта',
     'd.fa.configured_action': 'Настроено', 'd.fa.effective_action': 'Эффективно', 'd.fa.outcome': 'Результат', 'd.fa.app_policy_evidence':'Сведения о политике приложений', 'd.fa.app_policy_version':'Версия политики приложений', 'd.fa.application_id':'ID приложения', 'd.fa.configured_intent':'Настроенное намерение', 'd.fa.disposition':'Итоговое состояние', 'd.fa.reason':'Причина', 'd.fa.gateway_evaluated_notice':'Шлюз вычислил этот результат по сохранённой политике тенанта, а метаданные покрыты аудит-цепочкой хэшей.',
     'd.fa.user_prompt': 'Промпт пользователя', 'd.fa.ai_response': 'Ответ ИИ',
     'd.pm.monitor_only':'Только мониторинг', 'd.pm.allowlist':'Разрешённые', 'd.pm.denylist':'Запрещённые',
@@ -5898,6 +5926,7 @@ window.commitPendingPolicyRollback = async () => {
  // ── Unified Rules Policy View ─────────────────────────────────────────────────
 
 let policyRuleCatalog = new Map();
+let activityGovernedDraftCount = null;
 let policyRuleSelection = new Set();
 // Bulk selection is opt-in: hidden until the user enters select mode.
 let policyRuleSelectMode = false;
@@ -9201,9 +9230,48 @@ function activityEvidenceTrust(event) {
 function activityCurrentStagedCount() {
   const appChanges = wcState?.apps?.staged ? Object.keys(wcState.apps.staged).length : 0;
   const ruleChanges = policyRuleStaged instanceof Map ? policyRuleStaged.size : 0;
-  if (!currentPolicyHead || !(policyRuleCatalog instanceof Map)) return null;
-  const governed = [...policyRuleCatalog.values()].filter(rule => rule?.status === 'draft' || rule?.status === 'pending_approval').length;
+  if (!currentPolicyHead || activityGovernedDraftCount === null) return null;
+  const governed = activityGovernedDraftCount;
   return { local:appChanges + ruleChanges, governed, total:appChanges + ruleChanges + governed };
+}
+
+function activityCustomerDecision(event) {
+  const outcomes = Array.isArray(event?.rule_outcomes) ? event.rule_outcomes : [];
+  const ruleOutcome = outcomes.find(outcome => outcome?.outcome && outcome.outcome !== 'allow')?.outcome;
+  return event?.application_disposition || ruleOutcome || event?.verdict || 'unknown';
+}
+
+function activityCustomerReason(event) {
+  const applicationReason = String(event?.application_reason || '').trim();
+  const applicationReasonKeys = {
+    application_monitor_only:'monitor_only',
+    application_allowlisted:'allowlisted',
+    application_not_allowlisted:'not_allowlisted',
+    application_denylisted:'denylisted',
+    application_not_denylisted:'not_denylisted',
+  };
+  if (applicationReasonKeys[applicationReason]) {
+    return t(`d.fa.customer_reason.${applicationReasonKeys[applicationReason]}`);
+  }
+  const decision = String(activityCustomerDecision(event)).trim().toLowerCase().replace(/\s+/g, '_');
+  if (decision === 'would_block' || decision === 'wouldblock') return t('d.fa.customer_reason.would_block');
+  if (decision === 'block' || decision === 'blocked') return t('d.fa.customer_reason.blocked');
+  if (decision === 'monitor' || decision === 'monitored' || decision === 'observe' || decision === 'observed') return t('d.fa.customer_reason.monitored');
+  return t('d.fa.customer_reason.allowed');
+}
+
+function activityPolicyCustomerSummaryMarkup(event) {
+  const observedVersion = String(event?.policy_version || '').trim();
+  const currentVersion = String(event?.current_policy_version || currentPolicyHead?.version || '').trim();
+  const changed = Boolean(observedVersion && currentVersion && observedVersion !== currentVersion);
+  const stagedState = activityCurrentStagedCount();
+  const stagedCount = stagedState?.total ?? null;
+  if (!observedVersion && !currentVersion && stagedCount === null) return '';
+  return `<div class="d-sec" data-activity-policy-summary>
+    <h3>${t('d.fa.policy_comparison')}</h3>
+    ${(observedVersion || currentVersion) ? `<p>${esc(changed ? t('d.fa.policy_changed') : t('d.fa.policy_unchanged'))}</p>` : ''}
+    <p>${esc(stagedCount === null ? t('d.kpi.unavailable') : stagedCount ? t('d.fa.policy_staged_some',{ n:stagedCount }) : t('d.fa.policy_staged_none'))}</p>
+  </div>`;
 }
 
 function activityPolicyComparisonMarkup(event) {
@@ -9223,16 +9291,14 @@ function activityPolicyComparisonMarkup(event) {
       <div class="act-ev-detail-item" data-activity-staged-state data-staged-count="${stagedCount ?? ''}"><span class="lbl">${t('d.fa.staged_policy')}</span><span>${esc(stagedCount === null ? t('d.kpi.unavailable') : stagedCount ? t('d.fa.policy_staged_sources',{ local:stagedState.local, governed:stagedState.governed }) : t('d.fa.policy_staged_none'))}</span></div>
       ${(observedVersion || currentVersion) ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.policy_comparison')}</span><span>${esc(changed ? t('d.fa.policy_changed') : t('d.fa.policy_unchanged'))}</span></div>` : ''}
     </div>
-    ${(bundleVersion || catalogVersion || verdictSource) ? `<details class="drawer-more">
-      <summary>${t('d.fa.tech_provenance')}</summary>
-      <div class="drawer-section">
-        <div class="drawer-kv">
-          ${bundleVersion ? `<div class="drawer-k">${t('d.fa.bundle_version')}</div><div class="drawer-v"><code data-activity-bundle-version>${esc(bundleVersion)}</code></div>` : ''}
-          ${catalogVersion ? `<div class="drawer-k">${t('d.fa.catalog_version')}</div><div class="drawer-v"><code data-activity-catalog-version>${esc(catalogVersion)}</code></div>` : ''}
-          ${verdictSource ? `<div class="drawer-k">${t('d.fa.verdict_source')}</div><div class="drawer-v"><code>${esc(verdictSource)}</code></div>` : ''}
-        </div>
+    ${(bundleVersion || catalogVersion || verdictSource) ? `<div class="drawer-section">
+      <h4>${t('d.fa.tech_provenance')}</h4>
+      <div class="drawer-kv">
+        ${bundleVersion ? `<div class="drawer-k">${t('d.fa.bundle_version')}</div><div class="drawer-v"><code data-activity-bundle-version>${esc(bundleVersion)}</code></div>` : ''}
+        ${catalogVersion ? `<div class="drawer-k">${t('d.fa.catalog_version')}</div><div class="drawer-v"><code data-activity-catalog-version>${esc(catalogVersion)}</code></div>` : ''}
+        ${verdictSource ? `<div class="drawer-k">${t('d.fa.verdict_source')}</div><div class="drawer-v"><code>${esc(verdictSource)}</code></div>` : ''}
       </div>
-    </details>` : ''}
+    </div>` : ''}
   </div>`;
 }
 
@@ -10386,6 +10452,9 @@ async function wcActivity(){
     let act;
     const policyResult = await getTenantPolicy().catch(() => null);
     if (policyResult) currentPolicyHead = policyResult;
+    activityGovernedDraftCount = Array.isArray(policyResult?.rules)
+      ? policyResult.rules.filter(rule => rule?.status === 'draft' || rule?.status === 'pending_approval').length
+      : null;
     if(evidenceRule){
       const params=new URLSearchParams({tenant_id:TENANT,limit:'500',rule_id:evidenceRule});
       const data=await adminFetch('/api/admin/policy/evidence?'+params).then(r=>r.json());
@@ -10507,9 +10576,15 @@ function wcActStartPolling(){
     if(currentView!=='activity'){clearInterval(A.pollTimer);A.pollTimer=null;return;}
     if(!isRealOrg) return;
     try{
-      const [policy, act] = await Promise.all([getTenantPolicy().catch(() => null), fetchAllProcessActivity()]);
+      const [policy, act] = await Promise.all([
+        getTenantPolicy().catch(() => null),
+        fetchAllProcessActivity(),
+      ]);
       if(currentView!=='activity') return;
       if (policy) currentPolicyHead = policy;
+      activityGovernedDraftCount = Array.isArray(policy?.rules)
+        ? policy.rules.filter(rule => rule?.status === 'draft' || rule?.status === 'pending_approval').length
+        : null;
       const fresh=(act.events||[]).map(wcNormEvent);
       const delta=Math.max(0,fresh.length-(A.lastCount||0));
       A.lastCount=fresh.length;
@@ -10528,30 +10603,49 @@ function wcOpenEvent(id){
   const rule = e.matched.length?e.matched[0]:(e.ruleId||'');
   const srcLabel = wcSourceLabel(e.source);
   const auditTimestamp=e.timestamp||new Date(e.ts).toISOString();
+  const decision = activityCustomerDecision(e);
+  const decisionLabel = localizedStateLabel(decision);
   const body=`
-    <div class="d-sec"><h3>Request</h3><div class="kv">
-      <span class="k">Request ID</span><code class="v" data-audit-request-id>${esc(e.id)}</code>
-      <span class="k">Time</span><time class="v" data-audit-timestamp datetime="${esc(auditTimestamp)}">${esc(fmtTime(auditTimestamp))} · ${esc(wcFmtAgo(e.ts))}</time>
-      <span class="k">User</span><span class="v">${esc(e.user)}</span>
-      ${e.deviceId?`<span class="k">Device ID</span><code class="v" data-activity-device-id>${esc(e.deviceId)}</code>`:''}
-      <span class="k">Source</span><span class="v">${esc(srcLabel)}</span>
-      ${e.verdict_source?`<span class="k">Verdict source</span><code class="v" data-audit-verdict-source>${esc(e.verdict_source)}</code>`:''}
-      <span class="k">Application</span><span class="v">${esc(wcAppName(e.provider))}</span>
-      <span class="k">Provider</span><span class="v">${esc(e.provider)}</span>
-      <span class="k">Model</span><span class="v">${esc(e.model)}</span>
-      ${e.host?`<span class="k">Host</span><span class="v">${esc(e.host)}${e.path?esc(e.path):''}${e.streaming?' (SSE)':''}</span>`:''}
-      <span class="k">HTTP status</span><span class="v">${e.status||'—'}</span>
-      <span class="k">Latency</span><span class="v">${e.latency.toFixed(1)}s</span>
-      <span class="k">Tokens</span><span class="v">${wcNum(e.tokIn)} in / ${wcNum(e.tokOut)} out</span>
-    </div></div>
-    ${e.prompt?`<div class="d-sec"><h3>Prompt</h3><div class="prompt-box">“${esc(e.prompt)}”</div></div>`:''}
-    ${e.response?`<div class="d-sec"><h3>AI response</h3><div class="prompt-box" style="font-style:normal">${esc(e.response)}</div></div>`:''}
-    ${rule?`<div class="d-sec"><h3>Rule evaluation</h3><div class="rule-hit"><b>${esc(rule)}</b> → ${esc(e.verdict)}${e.detection?`<div class="why">${esc(e.detection)}</div>`:''}</div></div>`
-      :`<div class="d-sec"><h3>Rule evaluation</h3><div class="kv"><span class="k">Matched rules</span><span class="v">none — default policy (${esc(e.verdict)})</span></div></div>`}
-    ${activityPolicyComparisonMarkup(e)}
-    ${activityRuleOutcomesMarkup(e)}
-    ${activityApplicationEvidenceMarkup(e)}`;
-  const foot=[wcMkBtn('Close','',wcCloseSheet)];
+    <div data-activity-primary>
+      <div class="d-sec"><h3>${t('d.fa.request_title')}</h3><div class="kv">
+        <span class="k">${t('d.fa.decision')}</span><span class="v">${esc(decisionLabel)}</span>
+        <span class="k">${t('d.fa.reason')}</span><span class="v">${esc(activityCustomerReason(e))}</span>
+        <span class="k">${t('d.fa.time')}</span><time class="v" datetime="${esc(auditTimestamp)}">${esc(fmtTime(auditTimestamp))} · ${esc(wcFmtAgo(e.ts))}</time>
+        <span class="k">${t('d.fa.user')}</span><span class="v">${esc(e.user)}</span>
+        <span class="k">${t('d.fa.source')}</span><span class="v">${esc(srcLabel)}</span>
+        <span class="k">${t('d.fa.application')}</span><span class="v">${esc(wcAppName(e.provider))}</span>
+        <span class="k">${t('d.fa.model')}</span><span class="v">${esc(e.model)}</span>
+      </div></div>
+      ${e.prompt?`<div class="d-sec"><h3>${t('d.fa.user_prompt')}</h3><div class="prompt-box">“${esc(e.prompt)}”</div></div>`:''}
+      ${e.response?`<div class="d-sec"><h3>${t('d.fa.ai_response')}</h3><div class="prompt-box" style="font-style:normal">${esc(e.response)}</div></div>`:''}
+      ${activityPolicyCustomerSummaryMarkup(e)}
+    </div>
+    <details class="drawer-more" data-activity-technical>
+      <summary>${t('d.fa.technical_details')}</summary>
+      <div class="drawer-section">
+        <div class="d-sec"><h3>${t('d.fa.request_title')}</h3><div class="kv">
+          <span class="k">${t('d.fa.request_id')}</span><code class="v" data-audit-request-id>${esc(e.id)}</code>
+          <span class="k">${t('d.fa.time')}</span><time class="v" data-audit-timestamp datetime="${esc(auditTimestamp)}">${esc(fmtTime(auditTimestamp))} · ${esc(wcFmtAgo(e.ts))}</time>
+          <span class="k">${t('d.fa.user')}</span><span class="v">${esc(e.user)}</span>
+          ${e.deviceId?`<span class="k">${t('d.fa.device_id')}</span><code class="v" data-activity-device-id>${esc(e.deviceId)}</code>`:''}
+          <span class="k">${t('d.fa.source')}</span><span class="v">${esc(srcLabel)}</span>
+          ${e.verdict_source?`<span class="k">${t('d.fa.verdict_source')}</span><code class="v" data-audit-verdict-source>${esc(e.verdict_source)}</code>`:''}
+          <span class="k">${t('d.fa.application')}</span><span class="v">${esc(wcAppName(e.provider))}</span>
+          <span class="k">${t('d.fa.provider')}</span><span class="v">${esc(e.provider)}</span>
+          <span class="k">${t('d.fa.model')}</span><span class="v">${esc(e.model)}</span>
+          ${e.host?`<span class="k">${t('d.fa.host')}</span><span class="v">${esc(e.host)}${e.path?esc(e.path):''}${e.streaming?` (${t('d.fa.streaming_lbl')})`:''}</span>`:''}
+          <span class="k">${t('d.fa.http_status')}</span><span class="v">${e.status||'—'}</span>
+          <span class="k">${t('d.fa.latency')}</span><span class="v">${e.latency.toFixed(1)}s</span>
+          <span class="k">${t('d.fa.tokens_detail')}</span><span class="v">${t('d.fa.tokens_io',{ input:wcNum(e.tokIn), output:wcNum(e.tokOut) })}</span>
+        </div></div>
+        ${rule?`<div class="d-sec"><h3>${t('d.fa.rule_evaluation')}</h3><div class="rule-hit"><b>${esc(rule)}</b> → ${esc(localizedStateLabel(e.verdict))}${e.detection?`<div class="why">${esc(e.detection)}</div>`:''}</div></div>`
+          :`<div class="d-sec"><h3>${t('d.fa.rule_evaluation')}</h3><div class="kv"><span class="k">${t('d.fa.matched_rules')}</span><span class="v">${esc(t('d.fa.no_matched_rules',{ verdict:localizedStateLabel(e.verdict) }))}</span></div></div>`}
+        ${activityPolicyComparisonMarkup(e)}
+        ${activityRuleOutcomesMarkup(e)}
+        ${activityApplicationEvidenceMarkup(e)}
+      </div>
+    </details>`;
+  const foot=[wcMkBtn(t('d.fa.close'),'',wcCloseSheet)];
   if (isRealOrg) {
     if (currentPolicyHead?.can_manage === true) foot.push(wcMkBtn(t('d.fa.createrule'),'primary',()=>openEventRuleEditor(e.id)));
     else {
@@ -10563,7 +10657,7 @@ function wcOpenEvent(id){
       foot.push(wcMkBtn(t('d.fa.createrule'),'primary',null,{ disabled:true }));
     }
   }
-  wcSheet({title:'Request',badge:`<span class="badge b-${e.vcls}">${esc(e.verdict)}</span>`,body,foot});
+  wcSheet({title:t('d.fa.request_title'),badge:`<span class="badge b-${e.vcls}">${esc(decisionLabel.replace(/^./u, character => character.toLocaleUpperCase(currentLang)))}</span>`,body,foot});
 }
 
 /* ============================== APPLICATIONS ============================== */

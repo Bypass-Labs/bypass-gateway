@@ -638,3 +638,19 @@ Files:
 - [v] Update dashboard activity normalization/detail rendering plus policy-version detail disclosure to preserve observed evidence, staged-vs-published comparisons, and governed progressive disclosure while keeping the primary path concise.
 - [v] Wire `Create rule from event` into the existing manageable rule editor with bounded prefill and explicit disabled-state copy when the current policy is view-only.
 - [v] Run the focused vitest/Playwright suites plus the relevant webdemo acceptance suites, then commit, push `agent/issue-130-evidence-rule-ux`, and open a PR linked to `#130`.
+
+## PR #137 exact-head review correction
+
+Files:
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`
+- `tasks/todo.md`
+
+- [v] Reproduce the default raw-ID/code exposure and incomplete RU Activity sheet with a failing EN/RU 390px progressive-disclosure regression.
+- [v] Localize the complete customer path and move request/device/rule/policy provenance codes behind one accessible technical disclosure.
+- [v] Add exact Cyrillic known/unknown-app, safe-condition refusal, failed editor-open focus retention, and authoritative staged/unavailable-state regressions.
+- [v] Run focused unit/Playwright tests, full web checks, secret scan, and diff checks before committing — 158 unit tests, 126 controls tests, and the CI-style 223-test release gate passed (218 passed, 5 intentional skips); current-tree secret scan and `git diff --check` passed.
+
+### Result
+
+The Activity sheet now presents a localized EN/RU customer explanation by default and keeps immutable request, device, rule, evidence-trust, and policy-provenance fields behind one technical disclosure. Event-to-rule authoring recognizes bounded Unicode keywords only with catalog-backed application identity, fails safely without usable conditions, retains the request on editor failure, and reports server-governed staged state as unavailable instead of claiming zero when the policy snapshot cannot be read.
