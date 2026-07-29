@@ -358,6 +358,31 @@ test('omits raw prompt and response telemetry unless content capture is explicit
 	assert.equal(policyPayload.application_id, 'chatgpt');
 	assert.equal(policyPayload.application_disposition, 'monitor');
 
+	const allowedPayload = usagePayload.buildUsagePayload(message, {
+		...context,
+		policyEvidence: {
+			...policyPayload,
+			policyVersion: 'pv_1_0123456789abcdef',
+			bundleVersion: 'sb_0123456789abcdef0123456789abcdef',
+			matchedRules: [],
+			ruleOutcomes: [],
+			verdict: 'allow',
+			detection: '',
+			evidenceProof: proof,
+			applicationDecision: {
+				policy_version: 'pv_1_0123456789abcdef.apps_0123456789ab',
+				service_id: 'claude', service_domain: 'claude.ai', intent: 'inherit',
+				disposition: 'allow', reason_code: 'application_allowed',
+				listed: true, matched: true, dependency: false,
+			},
+		},
+	});
+	assert.equal(allowedPayload.application_policy_version,
+		'pv_1_0123456789abcdef.apps_0123456789ab');
+	assert.equal(allowedPayload.application_id, 'claude');
+	assert.equal(allowedPayload.application_intent, 'inherit');
+	assert.equal(allowedPayload.application_disposition, 'allow');
+
   const optedIn = usagePayload.buildUsagePayload(message, { ...context, captureContent: true });
   assert.equal(optedIn.user_prompt, 'company secret');
   assert.equal(optedIn.ai_response, 'sensitive answer');

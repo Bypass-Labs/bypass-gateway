@@ -74,8 +74,7 @@ export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext
       rule_outcomes: context.policyEvidence.ruleOutcomes,
       evidence_proof: context.policyEvidence.evidenceProof,
     } : {}),
-    ...(context.policyEvidence &&
-      context.policyEvidence.applicationDecision.disposition !== 'allow' ? {
+    ...(context.policyEvidence ? {
       application_policy_version:
         context.policyEvidence.applicationDecision.policy_version,
       application_id: context.policyEvidence.applicationDecision.service_id,

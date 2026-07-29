@@ -229,25 +229,46 @@
     }
 
     var chunks = [], size = 0, dec = new TextDecoder();
-    var deadline = Date.now() + 8000;
+    var usageFrames = [], usageSize = 0, lineBuffer = '';
+    function retainUsage(text) {
+      lineBuffer += text;
+      var lines = lineBuffer.split(/\r?\n/);
+      lineBuffer = lines.pop() || '';
+      lines.forEach(function(line) {
+        if (usageSize >= 65536 || line.indexOf('data:') !== 0) return;
+        if (line.indexOf('"usage"') === -1 &&
+            line.indexOf('"input_tokens"') === -1 &&
+            line.indexOf('"output_tokens"') === -1) return;
+        var retained = line.slice(0, 65536 - usageSize);
+        usageFrames.push(retained);
+        usageSize += retained.length;
+      });
+    }
     function pump() {
-      if (size > 32768 || Date.now() > deadline) {
+      if (!isStream && size > 32768) {
         reader.cancel().catch(function() {});
         return finish();
       }
       return reader.read().then(function(r) {
         if (r.done) return finish();
-        chunks.push(dec.decode(r.value, {stream:true}));
-        size += r.value.length;
+        var decoded = dec.decode(r.value, {stream:true});
+        retainUsage(decoded);
+        if (size <= 32768) {
+          chunks.push(decoded.slice(0, 32768 - size));
+          size += Math.min(decoded.length, 32768 - size);
+        }
         return pump();
       }).catch(function() { return finish(); });
     }
     function finish() {
-      chunks.push(dec.decode());
+      var tail = dec.decode();
+      retainUsage(tail + '\n');
+      if (size <= 32768) chunks.push(tail.slice(0, 32768 - size));
       var text = chunks.join('');
+      var tokenText = usageFrames.length ? usageFrames.join('\n') : text;
       postTelemetry({ url:url, status:resp.status, duration:duration,
         model:getModel(body), prompt:getPrompt(body), response:getResponse(text),
-        streaming:isStream, tokens:getTokens(text) });
+        streaming:isStream, tokens:getTokens(tokenText) });
     }
     pump();
   }

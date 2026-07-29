@@ -106,6 +106,7 @@ let activeBundle: SensorBundle | null = null;
 let missingApplicationOrigins: string[] = [];
 let pendingPolicyIdentity: EnrollmentIdentity | null = null;
 let runtimeTransitionBlocked = false;
+let publishedStateSupersededByActivePolicy = false;
 let policyMutationTail: Promise<void> = Promise.resolve();
 let enrollmentActivationTail: Promise<void> = Promise.resolve();
 const telemetryBarrier = new TelemetryBarrier();
@@ -207,7 +208,8 @@ async function applyBundle(
     pendingPolicyIdentity = null;
     runtimeTransitionBlocked = false;
     if (options.clearPublishedState === true) {
-      await clearPublishedPolicyPending();
+      publishedStateSupersededByActivePolicy = true;
+      await clearPublishedPolicyPending(bundle.policy_version);
     }
   });
 }
@@ -290,17 +292,28 @@ async function restoreBundleCache(keys: string[], snapshot: Record<string, unkno
   if (Object.keys(existing).length > 0) await chrome.storage.local.set(existing);
 }
 
-async function clearPublishedPolicyPending(): Promise<void> {
-  await clearPublishedPolicyStateBestEffort(
+async function clearPublishedPolicyPending(activePolicyVersion: string): Promise<void> {
+  const cleared = await clearPublishedPolicyStateBestEffort(
     keys => chrome.storage.local.remove(keys),
     [...PUBLISHED_POLICY_STATUS_KEYS],
   );
+  if (!cleared) {
+    // Keep persisted presentation state coherent across a service-worker
+    // restart even when removal itself is temporarily unavailable.
+    await chrome.storage.local.set({
+      published_policy_version: activePolicyVersion,
+      published_missing_application_origins: [],
+    }).catch(error => console.warn(
+      '[wcf-sensor] active policy state repair failed:', error,
+    ));
+  }
 }
 
 async function recordPublishedPolicyPending(
   policyVersion: string,
   missingOrigins: string[],
 ): Promise<void> {
+  publishedStateSupersededByActivePolicy = false;
   await chrome.storage.local.set({
     published_policy_version: policyVersion,
     published_missing_application_origins: [...missingOrigins],
@@ -709,7 +722,8 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       };
       const identity = await getEnrollmentIdentity();
       const bundle = identity ? await getCachedBundle(identity) : null;
-      const pendingPublishedPolicy = typeof published_policy_version === 'string' &&
+      const pendingPublishedPolicy = !publishedStateSupersededByActivePolicy &&
+        typeof published_policy_version === 'string' &&
         published_policy_version.length > 0 &&
         published_policy_version !== (activeBundle?.policy_version ?? '');
       const publishedPolicyVersion = pendingPublishedPolicy
