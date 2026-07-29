@@ -648,7 +648,11 @@ Files:
 - [v] Reproduce the untrusted manual-dispatch, mutable smoke checkout, post-mutation missing-secret, umask-dependent permission, and mixed-case identity defects in focused contracts.
 - [v] Restrict the credentialed smoke to successful main deployment runs and bind its checkout/authority proof to the exact deployed SHA without exposing plaintext credentials to setup steps.
 - [v] Validate a complete production runtime credential trio before rewriting the live env, require it again during merge, and normalize operator identity consistently.
-- [ ] Run focused Go/Python/shell/workflow checks, full applicable tests, secret scan, and diff checks before committing and pushing the exact correction.
+- [v] Run focused Go/Python/shell/workflow checks, full applicable tests, secret scan, and diff checks before committing and pushing the exact correction — pinned actionlint, YAML/Python/bash syntax, focused and full `cmd/aifw-demo`, full short race, vet, 212 Python QA tests (4 intentional skips), 153 web unit tests, current-tree secret scan, and diff checks passed.
+
+### Result
+
+The production smoke is automatic-only and runs the client from the successful deploy run's exact main SHA after proving that SHA belongs to `origin/main`; plaintext credentials exist only on the verification step. Production deploys now validate the complete runtime credential trio before rewriting `.env.demo`, require it during the atomic merge, and normalize the operator email consistently. The hardened-umask permission regression is deterministic.
 
 ## GitHub issue #114 — production downloads honesty and Linux recommendation UX
 
