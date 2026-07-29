@@ -1,5 +1,9 @@
 import pathlib
 import re
+import os
+import stat
+import subprocess
+import tempfile
 import unittest
 
 
@@ -9,6 +13,9 @@ MACOS_SMOKE_WORKFLOW_PATH = (
     REPO_ROOT / ".github" / "workflows" / "macos-runner-smoke.yml"
 )
 MACOS_PREFLIGHT_PATH = REPO_ROOT / "scripts" / "qa" / "macos-runner-preflight.sh"
+MACOS_CLEANUP_PATH = (
+    REPO_ROOT / "scripts" / "qa" / "scrub-persistent-macos-runner.sh"
+)
 
 
 class ReleaseWorkflowContractTests(unittest.TestCase):
@@ -29,6 +36,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             encoding="utf-8"
         )
         cls.macos_preflight = MACOS_PREFLIGHT_PATH.read_text(encoding="utf-8")
+        cls.macos_cleanup = MACOS_CLEANUP_PATH.read_text(encoding="utf-8")
 
     @classmethod
     def _job(cls, name: str, next_name: str) -> str:
@@ -82,7 +90,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         )
         for job in (self.macos_job, self.macos_qualification_job):
             self.assertIn("if: always()", job)
-            self.assertIn("git clean -ffdx", job)
+            self.assertIn("scrub-persistent-macos-runner.sh", job)
         for required in (
             '[[ "$(uname -s)" == "Darwin" ]]',
             '[[ "${RUNNER_ARCH:-}" == "ARM64" && "$(uname -m)" == "arm64" ]]',
@@ -92,8 +100,66 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "/usr/bin/sudo -n /usr/bin/true",
             "minimum_kib=$((20 * 1024 * 1024))",
             "notarytool stapler",
+            'developer_dir="$(xcode-select -p)"',
+            "/Applications/Xcode*.app/Contents/Developer",
+            'xcode_version="$(xcodebuild -version)"',
+            'brew_version="$(brew --version | head -n 1)"',
+            "/Applications/Safari.app:com.apple.Safari",
+            "/Applications/Google Chrome.app:com.google.Chrome",
         ):
             self.assertIn(required, self.macos_preflight)
+
+    def test_macos_authority_gate_precedes_privileged_jobs(self) -> None:
+        authority = self._job("authorize-macos-runner", "build-macos")
+        for required in (
+            "environment: macos-production-qualification",
+            "/branches/main/protection",
+            'name == "macos-release-tags"',
+            "/actions/runner-groups",
+            "validate-macos-runner-authority.py",
+            "Retain organization-owner authority evidence",
+        ):
+            self.assertIn(required, authority)
+        self.assertIn(
+            "needs: [test, build-extension, authorize-macos-runner]",
+            self.macos_job,
+        )
+        self.assertIn(
+            "needs: [qualify-release-candidate, authorize-macos-runner]",
+            self.macos_qualification_job,
+        )
+
+    def test_cleanup_failure_cannot_be_masked_by_later_success(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+            for name, body in (
+                ("security", "#!/bin/sh\nexit 23\n"),
+                ("git", "#!/bin/sh\nexit 0\n"),
+            ):
+                path = fake_bin / name
+                path.write_text(body, encoding="utf-8")
+                path.chmod(path.stat().st_mode | stat.S_IXUSR)
+            env = os.environ.copy()
+            env["PATH"] = f"{fake_bin}:{env['PATH']}"
+            env["RUNNER_TEMP"] = str(root)
+            (root / "wcf-signing.keychain-db").touch()
+            result = subprocess.run(
+                ["bash", str(MACOS_CLEANUP_PATH), "build"],
+                cwd=REPO_ROOT,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("persistent macOS runner cleanup failed", result.stderr)
+
+    def test_preflight_rejects_clt_and_missing_browser_or_homebrew(self) -> None:
+        self.assertIn("Command Line Tools are not sufficient", self.macos_preflight)
+        self.assertIn("Required qualification browser is missing", self.macos_preflight)
+        self.assertIn("Could not identify Homebrew", self.macos_preflight)
 
     def test_adhoc_macos_publication_summary_is_retained_and_truthful(self) -> None:
         self.assertIn(

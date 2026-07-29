@@ -41,10 +41,28 @@ Runner selection is pinned in reviewed workflow code rather than redirected by
 a mutable repository variable. A missing or offline runner queues the job and
 cannot silently route work to `macos-latest`.
 
-Keep the organization runner group limited to `webcook-ai/walter` and the
-reviewed release and smoke workflows. Protect release tags and the
-`macos-production-qualification` environment so only trusted maintainers can
-approve code and release secrets on the machine.
+Keep the organization runner group limited to `webcook-ai/walter` and exactly
+these selected workflows at `refs/heads/main`:
+
+- `webcook-ai/walter/.github/workflows/release.yml@refs/heads/main`
+- `webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main`
+
+Before registration, an organization owner must retain the runner-group API
+evidence showing `visibility=selected`, `restricted_to_workflows=true`, the
+single selected repository, and those two selected workflow refs. Repository
+tokens returning HTTP 403 are not evidence that this boundary exists. Store a
+least-privilege organization-owner GitHub App or fine-grained token able to
+read runner-group policy as the protected environment secret
+`MACOS_RUNNER_AUTHORITY_TOKEN`; do not use a general personal token.
+
+Protect `main` with required pull-request reviews, required status checks, and
+administrator enforcement. Create the active `macos-release-tags` tag ruleset
+covering `refs/tags/v*` and restricting creation, update, and deletion. Protect
+the `macos-production-qualification` environment with required reviewers and
+protected-branch/tag deployment policy. The hosted
+`authorize-macos-runner` job verifies and retains all of this primary API
+evidence and requires the release tag to resolve to exact protected `main`
+before any tagged code can queue a privileged macOS job.
 
 ## VM provisioning
 
@@ -54,8 +72,11 @@ approve code and release secrets on the machine.
 2. Create a dedicated non-root account named `webcook-runner`. Log that account
    into the GUI, keep the VM awake while the runner is enabled, and do not use
    the account for interactive development.
-3. Install current macOS security updates and Xcode command-line tools.
-4. Preinstall `git`, Go from `go.mod`, Python 3, ripgrep, GitHub CLI, AWS CLI v2,
+3. Install current macOS security updates and full Xcode under `/Applications`,
+   select it with `xcode-select`, and accept its license. Command Line Tools
+   alone are insufficient.
+4. Preinstall Homebrew, Safari, current Google Chrome, `git`, Go from `go.mod`,
+   Python 3, ripgrep, GitHub CLI, AWS CLI v2,
    and the Apple command-line tools used by `codesign`, `pkgbuild`,
    `productbuild`, `productsign`, `notarytool`, and `stapler`.
 5. Confirm the runner account can execute `sudo -n /usr/bin/true`. This broad
@@ -97,8 +118,9 @@ paths and a temporary keychain, and scrub those paths after use.
 2. Merge the workflow change only after the runner is online.
 3. Manually run **macOS Self-Hosted Runner Smoke** from `main`. It uses no
    repository secrets and verifies the active GUI owner, required tools,
-   non-root execution, non-interactive privilege, Xcode tools, temporary
-   storage, and free disk.
+   non-root execution, non-interactive privilege, selected full-Xcode path and
+   version, Homebrew identity/version, Safari and Chrome bundle
+   identities/versions, temporary storage, and free disk.
 4. Inspect the smoke logs and confirm it ran on
    `webcook-macos-release-01`, not a GitHub-hosted machine.
 5. Use the next planned release tag for the first complete candidate. Verify

@@ -56,6 +56,7 @@ common_tools=(
   sw_vers
 )
 build_tools=(
+  brew
   codesign
   go
   lipo
@@ -64,15 +65,20 @@ build_tools=(
   productbuild
   productsign
   spctl
+  xcodebuild
+  xcode-select
   xcrun
 )
 qualification_tools=(
   aws
+  brew
   codesign
   gh
   lipo
   pkgutil
   spctl
+  xcodebuild
+  xcode-select
   xcrun
 )
 
@@ -94,11 +100,51 @@ if ((${#missing_tools[@]})); then
   exit 1
 fi
 
+developer_dir="$(xcode-select -p)"
+[[ "$developer_dir" == /Applications/Xcode*.app/Contents/Developer ]] || {
+  echo "Full Xcode must be selected; Command Line Tools are not sufficient: $developer_dir" >&2
+  exit 1
+}
+xcode_version="$(xcodebuild -version)" || {
+  echo "The selected full Xcode installation is unusable." >&2
+  exit 1
+}
+[[ "$xcode_version" == Xcode$'\n'* ]] || {
+  echo "Could not identify the selected full Xcode version." >&2
+  exit 1
+}
+brew_path="$(command -v brew)"
+brew_version="$(brew --version | head -n 1)"
+[[ -n "$brew_version" ]] || {
+  echo "Could not identify Homebrew." >&2
+  exit 1
+}
+
 for xcode_tool in notarytool stapler; do
   xcrun --find "$xcode_tool" >/dev/null 2>&1 || {
     echo "Xcode command-line tool is unavailable: $xcode_tool" >&2
     exit 1
   }
+done
+
+browser_identities=()
+for browser in \
+  "/Applications/Safari.app:com.apple.Safari" \
+  "/Applications/Google Chrome.app:com.google.Chrome"; do
+  app="${browser%%:*}"
+  expected_id="${browser#*:}"
+  plist="$app/Contents/Info.plist"
+  [[ -d "$app" && -f "$plist" ]] || {
+    echo "Required qualification browser is missing: $app" >&2
+    exit 1
+  }
+  actual_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist" 2>/dev/null)"
+  version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist" 2>/dev/null)"
+  [[ "$actual_id" == "$expected_id" && -n "$version" ]] || {
+    echo "Required browser identity is invalid: $app" >&2
+    exit 1
+  }
+  browser_identities+=("$actual_id=$version")
 done
 
 /usr/bin/sudo -n /usr/bin/true >/dev/null 2>&1 || {
@@ -133,5 +179,9 @@ minimum_kib=$((20 * 1024 * 1024))
   exit 1
 }
 
-echo "runner=$RUNNER_NAME os=$RUNNER_OS arch=$RUNNER_ARCH user=$runner_user"
+printf 'runner=%s os=%s arch=%s user=%s\n' \
+  "$RUNNER_NAME" "$RUNNER_OS" "$RUNNER_ARCH" "$runner_user"
+printf 'developer_dir=%s\n%s\n' "$developer_dir" "$xcode_version"
+printf 'homebrew=%s path=%s\n' "$brew_version" "$brew_path"
+printf 'browser=%s\n' "${browser_identities[@]}"
 echo "macOS runner preflight passed for mode=$mode."
