@@ -543,4 +543,5 @@ Files:
 - [v] Add a failing regression that forces a partially mutating `apt-get install` failure and proves the `EXIT` cleanup path still uninstalls/removes residue and restores a clean fixture.
 - [v] Arm package-cleanup ownership immediately before the install transaction, keep cleanup idempotent, and fail visibly when restoration or clean-state proof is missing.
 - [v] Run bash syntax, the focused Python regression, and the relevant harness tests.
+- [v] Require every external command up front, bind the advertised run to an AMD64 host and `wcf-client` AMD64 package, and require the ready policy source to be the owned gateway.
 - [ ] Commit and push one logical correction to PR #112.

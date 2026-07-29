@@ -37,6 +37,21 @@ class LinuxHeadlessAcceptanceHarnessTests(unittest.TestCase):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, self.source)
 
+    def test_preflight_requires_every_external_command_and_exact_amd64_package(self) -> None:
+        for command in ("cat", "cut", "id", "mkdir", "seq"):
+            with self.subTest(command=command):
+                self.assertRegex(
+                    self.source,
+                    rf"for command in [^;]*\b{command}\b[^;]*; do",
+                )
+        for fragment in (
+            '[[ "$(uname -m)" == "x86_64" ]]',
+            '[[ "$(dpkg-deb -f "$candidate_deb" Package)" == "wcf-client" ]]',
+            '[[ "$(dpkg-deb -f "$candidate_deb" Architecture)" == "amd64" ]]',
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, self.source)
+
     def test_exact_headless_contract_commands_are_present(self) -> None:
         for fragment in (
             'enroll --tenant-url "$gateway_url" --app-id "$app_id"',
@@ -63,6 +78,7 @@ class LinuxHeadlessAcceptanceHarnessTests(unittest.TestCase):
             'assert status.get("coverage_mode") == "process"',
             'assert status.get("process_enforcement_ready") is True',
             'assert status.get("host_routing_supported") is False',
+            'assert status.get("policy_source") == "gateway"',
             'assert status.get("ready") is True',
             'assert status.get("proxy_addr") == expected_proxy',
             'assert os.path.realpath(status.get("ca_cert_path", "")) == expected_ca',
