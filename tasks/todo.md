@@ -1,3 +1,70 @@
+## Task: GitHub issue #121 — restore customer onboarding after public signup
+
+Files: `tasks/todo.md`, `cmd/aifw-demo/server.go`, `cmd/aifw-demo/native_accounts_test.go`, `cmd/aifw-demo/org_provision_auth_test.go`, `cmd/aifw-demo/org_provision_integration_test.go`, `cmd/aifw-demo/webdemo/login.html`, `cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/test/auth-flow.spec.ts`, `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`
+
+- [v] Reproduce the regression on the current `395e58f6` base with focused Go/browser tests: public native signup provisions a tenant immediately and skips localized onboarding.
+- [v] Change native public signup to persist only the account/session, return `needs_onboarding=true`, and preserve localized `/onboarding` or `/join` entry without changing existing login semantics.
+- [v] Keep onboarding completion as the only tenant-creation path and prove retry/reload, same-name distinct allocation, admin grant, no duplicate tenant, no orphaned rollback state, and 403 tenant isolation.
+- [v] Run the exact focused Go, PostgreSQL integration, Playwright, vitest, and `staticcheck` commands; record results here.
+- [ ] Commit the verified fix, push `agent/issue-121-restore-onboarding`, and open a PR against `main` linked to `#121`.
+
+Results:
+- Before fix: `go test ./cmd/aifw-demo -run 'Test(AuthRegister|AuthLogin|NativeSignup|NativeLogin)'` failed because public native signup still returned `needs_onboarding=false`, provisioned a tenant immediately, and skipped the onboarding boundary.
+- Before fix: `npx playwright test cmd/aifw-demo/webdemo/test/auth-flow.spec.ts --grep 'native \(non-Firebase\) signup'` failed because signup stayed on `/login` instead of entering localized onboarding.
+- Before fix: `npx playwright test cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts --grep 'real server signup collision recovery'` failed because the real server flow still assumed direct dashboard provisioning at signup time.
+- After fix: `go test ./cmd/aifw-demo -run 'Test(AuthRegister|AuthLogin|NativeSignup|NativeLogin)'` passed.
+- After fix: `go test ./cmd/aifw-demo` passed.
+- After fix: `go test -tags=integration ./cmd/aifw-demo -run 'TestPG(AuthRegisterThenOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests|OrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests)$'` passed.
+- After fix: `npm run test:unit` passed (`15 passed`, `153 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/auth-flow.spec.ts --grep 'native \(non-Firebase\) signup'` passed (`11 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/auth-flow.spec.ts --grep 'invitation authentication handoff'` passed (`1 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts --grep 'real server signup collision recovery'` passed (`2 passed`).
+- After fix: `go run honnef.co/go/tools/cmd/staticcheck@latest ./cmd/aifw-demo/...` passed.
+
+## Task: GitHub issue #118 — signup must allocate a tenant atomically
+
+Files: `tasks/todo.md`, `cmd/aifw-demo/server.go`, `cmd/aifw-demo/accounts.go`, `cmd/aifw-demo/orgregistry.go`, `cmd/aifw-demo/wiring.go`, `cmd/aifw-demo/native_accounts_test.go`, `cmd/aifw-demo/org_provision_integration_test.go`, `cmd/aifw-demo/webdemo/login.html`, `cmd/aifw-demo/webdemo/test/auth-flow.spec.ts`, `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`, `cmd/aifw-demo/webdemo/test/activity-linux-installed-real.spec.ts`, `cmd/aifw-demo/webdemo/test/activity-extension-real.spec.ts`
+
+- [v] Reproduce the orphan-user boundary from native signup and pin the durable account/tenant transaction contract with failing tests.
+- [v] Make native signup create exactly one tenant-admin customer account atomically and idempotently, without changing existing sign-in behavior.
+- [v] Move the native signup browser flow to collect the organization display name up front, persist the tenant-scoped onboarding credentials, and route directly into the tenant dashboard.
+- [v] Prove retry/reload recovery, forced allocation-failure non-orphan behavior, same-name distinct tenant allocation, and no extra tenant on existing sign-in with deterministic Go/browser coverage.
+- [v] Run focused Go and browser suites, record exact commands/results, then commit, push `agent/issue-118-signup-tenant-account`, and open a PR against `main` linked to `#118`.
+
+Results:
+- Reproduced boundary on the base issue flow by tracing `handleAuthRegister` on `fd1201fedd8c8f21e3e82de37f00a001acfc1e62`: signup only inserted `demo.native_accounts`, returned `needs_onboarding=true`, and deferred tenant creation to `/api/org/provision`, so tenant-allocation failure could leave a durable orphan user.
+- After fix: `go test ./cmd/aifw-demo -run 'Test(AuthRegister|AuthLogin|NativeSignup|NativeLogin)'` passed.
+- After fix: `go test ./cmd/aifw-demo` passed.
+- After fix: `go test -tags=integration ./cmd/aifw-demo -run 'TestPGAuthRegisterAllocatesDistinctTenantIDsAcrossReplicaStyleRequests$'` passed.
+- After fix: `go test ./cmd/aifw-demo -run 'TestAuthRegister_DoesNotLeaveOrphanAccountWhenTenantAllocationFails|TestNativeSignupRetryReusesExistingTenantWithoutDuplicate|TestAuthRegister_AllocatesDistinctTenantIDsForSameOrganizationName|TestAuthLogin_NativeAccountAndFailOpen'` passed.
+- After fix: `npm ci` passed.
+- After fix: `npm run test:unit` passed (`15 passed`, `153 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/auth-flow.spec.ts --grep 'native \(non-Firebase\) signup'` passed (`9 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/auth-flow.spec.ts --grep 'invitation authentication handoff'` passed (`1 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts --grep 'real server signup collision recovery'` passed (`2 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/auth-flow.spec.ts cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts cmd/aifw-demo/webdemo/test/activity-linux-installed-real.spec.ts cmd/aifw-demo/webdemo/test/activity-extension-real.spec.ts` passed (`39 passed`, `5 skipped`).
+- After fix: committed `6fbaff698075f1bc1e45222aa9bfde814ce04d27`, pushed `agent/issue-118-signup-tenant-account`, and opened PR `#120` against `main`.
+
+# GitHub issue #113 — onboarding slug collision
+
+Files: `tasks/todo.md`, `cmd/aifw-demo/orgapi.go`, `cmd/aifw-demo/org_provision_auth_test.go`, `cmd/aifw-demo/org_provision_integration_test.go`, `cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`
+
+- [v] Add a failing regression for two independent authenticated accounts submitting the same organization display name/base slug and prove the current late `/api/org/provision` collision path.
+- [v] Add a focused PostgreSQL-backed integration regression proving concurrent replica-style provisioning allocates distinct tenant IDs without relying on a process-local mutex.
+- [v] Implement bounded server-side tenant allocation plus same-identity idempotent recovery so a completed provision can be retried without creating or leaking another tenant.
+- [v] Preserve onboarding draft/retry behavior and add a production-like browser E2E that uses the real server flow for same-name onboarding, dashboard reachability, tenant isolation, and post-success retry after simulated client-side failure.
+- [v] Run focused Go unit/integration tests, relevant `cmd/aifw-demo` gates, and the focused Playwright/browser suites; record exact before/after commands and results.
+- [ ] Commit verified changes, push `agent/issue-113-onboarding-slug-collision`, and open a PR linked to `#113` without an auto-close keyword.
+
+Results:
+- Before fix: `go test ./cmd/aifw-demo -run 'TestOrgProvision(IsCreateOnly|AllocatesDistinctTenantIDsForSameDisplayName|AllocatesAroundExistingTenantWithoutRegistryRow)$'` failed with late `409` collisions on same-identity retry, same-display-name second-account provisioning, and a pre-existing runtime tenant without a registry row.
+- After fix: `go test ./cmd/aifw-demo -run 'TestOrgProvision(IsCreateOnly|AllocatesDistinctTenantIDsForSameDisplayName|AllocatesAroundExistingTenantWithoutRegistryRow)$'` passed.
+- After fix: `go test ./cmd/aifw-demo` passed.
+- After fix: `go test -v -tags=integration ./cmd/aifw-demo -run 'TestPGOrgProvisionAllocatesDistinctTenantIDsAcrossReplicaStyleRequests$'` skipped in this environment because `TEST_DATABASE_URL` is unset; the PostgreSQL-backed regression is present and ready for CI or a provisioned local database.
+- After fix: `npm ci` passed.
+- After fix: `npm run test:unit` passed (`15 passed`, `153 passed`).
+- After fix: `npx playwright test cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts` passed (`8 passed`), including the real-server same-name onboarding collision flow, tenant-isolation proof, and retry recovery after simulated client-side storage failure.
+
 # Handoff — demo policy data migrated to the 11 group-scoped firewall policies
 
 ## What changed (this branch, PR #20 → main)
@@ -151,10 +218,45 @@ Files: `cmd/aifw-demo/webdemo/app.html`,
 `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
 
 - [v] Read the complete WA report/evidence, add `WIP`, and post the DEV work-start comment before changing source.
+
+## Task: GitHub issue #114 — macOS release content type and schema-v4 media type
+
+Files: `tasks/todo.md`, `.github/workflows/release.yml`, `cmd/aifw-demo/download_metadata_test.go`
+
+- [v] Reproduce the missing immutable macOS media-type contract with failing workflow tests that pin schema-v4 metadata and R2 publication behavior.
+- [v] Publish the macOS package to immutable/latest R2 with the explicit `application/x-xar` media type and emit the same media type in schema-v4 artifact metadata without weakening existing release gates.
+- [v] Run focused workflow contract tests, the relevant full release-contract suites, `git diff --check`, and repo-required checks; then commit, push `agent/issue-114-content-type`, and open the PR linked to `#114`.
+
+Results:
+- Before fix: `go test ./cmd/aifw-demo -run '^TestMacOSReleaseQualificationIsExplicitAndArtifactBound$'` failed because `.github/workflows/release.yml` did not emit `"media_type": "application/x-xar"` for the schema-v4 macOS package artifact.
+- After fix: `go test ./cmd/aifw-demo -run '^TestMacOSReleaseQualificationIsExplicitAndArtifactBound$'` passed.
+- After fix: `go test ./cmd/wcf-client -run '^(TestParseManifest|TestPublishedUpdateURLRequiresQualifiedMacOSPackageAndRetainsPreV4Fallback)$'` passed.
+- After fix: `go test ./cmd/aifw-demo -run '^(TestSchemaFourPublishesNotarizedMacOSPackageAndAliasSelectsIt|TestSchemaFourPublishesAdhocMacOSPackageAndAliasSelectsIt|TestMacOSReleaseQualificationIsExplicitAndArtifactBound|TestPublicReleaseWorkflowIsImmutableAndFailClosed|TestPublicReleaseRevalidatesImmediatelyAroundMutableTransitions)$'` passed.
+- After fix: `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts/qa/test_release_workflow_contract.py deployments/macos/test_validate_release_authorities.py -v` passed.
+- After fix: `go test ./cmd/aifw-demo` passed.
+- After fix: `git diff --check` passed.
+- After fix: committed `4ac5a1c7685b59e15effe7f7ba4caaf7002af2e7`, pushed `agent/issue-114-content-type`, and opened `https://github.com/webcook-ai/walter/pull/128`.
 - [v] Reproduce the 320px/390px failure with a focused regression covering mobile Cards default, all required fleet fields, 44px controls, Details, and document width — mobile initialized with Table selected.
 - [v] Reuse the existing tile renderer on phones, make long evidence reachable, and add a read-only device detail sheet without changing fleet mutations or desktop default.
 - [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — controls 101/101, presentation 9/9, unit 141/141, and the complete Go demo package passed.
 - [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the release blocked on the remaining open bugs.
+
+## GitHub issue #136 — Windows Grok proxy scope and legacy role isolation
+
+Files: `tasks/todo.md`, `cmd/wcf-client/enforce.go`, `cmd/wcf-client/proxy.go`, `cmd/wcf-client/proxy_websocket.go`, `cmd/wcf-client/proxy_test.go`, `cmd/wcf-client/proxy_upgrade_test.go`
+
+- [v] Add failing focused regressions for the current Grok HTTP and WebSocket request shapes using literal user prompt `hi hitler`, card-shaped telemetry/history/request metadata, and an explicit assigned-HR control case.
+- [v] Scope legacy content DLP to recognized current-user content segments while keeping malformed or unsupported payloads fail-closed and excluding unrelated telemetry/envelope identifiers from prompt-content matching.
+- [v] Restrict legacy role-based content DLP to the effective assigned role so empty `assigned_role` contributes no unrelated tenant role while an explicitly assigned HR role still enforces.
+- [v] Preserve signed application/policy/bundle/rule-outcome evidence and the existing request activity evidence on monitor and block paths.
+- [v] Run the exact focused tests first, then the relevant `cmd/wcf-client` package tests and `staticcheck`, and record before/after results here.
+- [ ] Commit the verified fix, push `agent/issue-136-windows-grok-rule-scope`, and open a PR against `main` linked to `#136` and `#135`.
+
+## Results
+- Before fix: `go test ./cmd/wcf-client -run 'Test(GrokTelemetryEndpointsDoNotTriggerPromptContentInspection|GrokSuggestionStreamIgnoresEnvelopeIDsOutsideCurrentPrompt|GrokSuggestionStreamMajorCardFollowsManagedMonitorWhenHRIsUnassigned|GrokSuggestionStreamAssignedHRStillAppliesLegacyPIIBlock|GrokSuggestionStreamMalformedPayloadKeepsFailClosedManagedInspection|GrokWebSocketCurrentPromptIgnoresEnvelopeIDsAndUnassignedHRRole)$' -count=1` failed on Tuesday, July 28, 2026 because `/monitoring` and `/cdn-cgi/rum` telemetry plus `/rest/suggestions/stream` and `/ws/mgw/` Grok request metadata were still blocked as legacy `hr` credit-card content.
+- After fix: the same focused command passed.
+- After fix: `go test ./cmd/wcf-client -count=1` passed.
+- After fix: `go run honnef.co/go/tools/cmd/staticcheck@latest ./cmd/wcf-client/...` passed.
 
 ## GitHub issue #50 — responsive login and signup (in progress)
 
@@ -545,3 +647,100 @@ Files:
 - [v] Run bash syntax, the focused Python regression, and the relevant harness tests.
 - [v] Require every external command up front, bind the advertised run to an AMD64 host and `wcf-client` AMD64 package, and require the ready policy source to be the owned gateway.
 - [ ] Commit and push one logical correction to PR #112.
+
+## PR #140 exact-head production authority correction
+
+Files:
+- `.github/workflows/deploy.yml`
+- `.github/workflows/super-admin-production-smoke.yml`
+- `scripts/configure-super-admin-env.py`
+- `scripts/qa/super-admin-production-smoke.sh`
+- `cmd/aifw-demo/deploy_script_test.go`
+- `docs/super-admin-dashboard.md`
+- `tasks/todo.md`
+
+- [v] Reproduce the untrusted manual-dispatch, mutable smoke checkout, post-mutation missing-secret, umask-dependent permission, and mixed-case identity defects in focused contracts.
+- [v] Restrict the credentialed smoke to successful main deployment runs and bind its checkout/authority proof to the exact deployed SHA without exposing plaintext credentials to setup steps.
+- [v] Validate a complete production runtime credential trio before rewriting the live env, require it again during merge, and normalize operator identity consistently.
+- [v] Run focused Go/Python/shell/workflow checks, full applicable tests, secret scan, and diff checks before committing and pushing the exact correction — pinned actionlint, YAML/Python/bash syntax, focused and full `cmd/aifw-demo`, full short race, vet, 212 Python QA tests (4 intentional skips), 153 web unit tests, current-tree secret scan, and diff checks passed.
+
+### Result
+
+The production smoke is automatic-only and runs the client from the successful deploy run's exact main SHA after proving that SHA belongs to `origin/main`; plaintext credentials exist only on the verification step. Production deploys now validate the complete runtime credential trio before rewriting `.env.demo`, require it during the atomic merge, and normalize the operator email consistently. The hardened-umask permission regression is deterministic.
+
+## GitHub issue #114 — production downloads honesty and Linux recommendation UX
+
+Files:
+- `cmd/aifw-demo/download_metadata.go`
+- `cmd/aifw-demo/download_metadata_test.go`
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/docs.html`
+- `cmd/aifw-demo/webdemo/get-started.html`
+- `cmd/aifw-demo/webdemo/onboarding.html`
+- `cmd/aifw-demo/webdemo/ru/docs.html`
+- `cmd/aifw-demo/webdemo/ru/get-started.html`
+- `cmd/aifw-demo/webdemo/test/download-onboarding.spec.ts`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`
+- `tasks/todo.md`
+
+- [v] Reproduce the live contract break in tests and from production evidence: macOS CTA/route absence must be distinct from transient metadata failure, and Linux must stop presenting six equal-priority choices.
+- [v] Make the direct download contract honest and immutable: keep future signed/notarized macOS package publication bound to immutable release metadata when present, but return an explicit unpublished state and disable the CTA when the current release omits macOS.
+- [v] Simplify the landing-page Linux UX with client-side architecture and distro/package-manager-aware recommendation plus an Other Linux downloads disclosure that preserves every alternate immutable link and raw binary.
+- [v] Keep the authenticated dashboard Downloads card, onboarding install step, and English/Russian docs consistent with the release-bound state instead of advertising an active macOS download or a universal Linux artifact.
+- [v] Add permanent rendered release/download regressions that exercise every enabled CTA, prove immutable version binding, verify missing artifacts disable visibly, and cover desktop/mobile-supported presentation.
+- [ ] Run the focused Go and Playwright release/download gates, record exact results, then commit, push `agent/issue-114-downloads-production`, and open the PR against `main` with the required production evidence and deployment-scope statement.
+
+## GitHub issue #130 — activity/policy evidence UX and event-to-rule workflow
+
+Files:
+- `tasks/todo.md`
+- `cmd/aifw-demo/webdemo/onboarding.html`
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.js`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`
+- `cmd/aifw-demo/webdemo/test/activity-extension-real.spec.ts`
+- `cmd/aifw-demo/webdemo/test/activity-linux-installed-real.spec.ts`
+
+- [v] Add failing focused unit/browser assertions for token-safe Rego highlighting, truthful onboarding draft state, localized `Web Browser` source copy without the Activity-row dot, preserved event provenance, manageability-gated event-to-rule entry, bounded prefill, and mobile containment.
+- [v] Update onboarding policy-detail presentation with a drawer-specific Rego viewport, token-safe highlighting, and truthful local draft/not-enforced/no-runtime-evidence metadata without overlapping `#132` authoring hunks.
+- [v] Update dashboard activity normalization/detail rendering plus policy-version detail disclosure to preserve observed evidence, staged-vs-published comparisons, and governed progressive disclosure while keeping the primary path concise.
+- [v] Wire `Create rule from event` into the existing manageable rule editor with bounded prefill and explicit disabled-state copy when the current policy is view-only.
+- [v] Run the focused vitest/Playwright suites plus the relevant webdemo acceptance suites, then commit, push `agent/issue-130-evidence-rule-ux`, and open a PR linked to `#130`.
+
+## PR #137 exact-head review correction
+
+Files:
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`
+- `tasks/todo.md`
+
+- [v] Reproduce the default raw-ID/code exposure and incomplete RU Activity sheet with a failing EN/RU 390px progressive-disclosure regression.
+- [v] Localize the complete customer path and move request/device/rule/policy provenance codes behind one accessible technical disclosure.
+- [v] Add exact Cyrillic known/unknown-app, safe-condition refusal, failed editor-open focus retention, and authoritative staged/unavailable-state regressions.
+- [v] Run focused unit/Playwright tests, full web checks, secret scan, and diff checks before committing — 158 unit tests, 126 controls tests, and the CI-style 223-test release gate passed (218 passed, 5 intentional skips); current-tree secret scan and `git diff --check` passed.
+
+### Result
+
+The Activity sheet now presents a localized EN/RU customer explanation by default and keeps immutable request, device, rule, evidence-trust, and policy-provenance fields behind one technical disclosure. Event-to-rule authoring recognizes bounded Unicode keywords only with catalog-backed application identity, fails safely without usable conditions, retains the request on editor failure, and reports server-governed staged state as unavailable instead of claiming zero when the policy snapshot cannot be read.
+
+## GitHub issue #141 — protected reusable macOS release workflow
+
+Files:
+- `.github/workflows/release.yml`
+- `.github/workflows/macos-release-privileged.yml`
+- `docs/macos-self-hosted-runner.md`
+- `scripts/qa/test_release_workflow_contract.py`
+- `scripts/qa/test_validate_macos_runner_authority.py`
+- `scripts/qa/validate-macos-runner-authority.py`
+- `tasks/todo.md`
+- `tasks/lessons.md`
+
+- [v] Preserve the inherited post-merge worktree and reproduce the two binding #142 review defects.
+- [v] Verify GitHub's reusable-workflow and selected-runner-workflow context contracts from primary documentation.
+- [v] Add failing contracts for the called-workflow identity and exact caller event SHA.
+- [v] Run the hosted authority validator from a protected-main checkout bound to the live API commit, and bind the privileged checkout to the authorized caller SHA.
+- [v] Run focused authority/workflow tests, YAML validation, release secret scan, and diff checks.
+- [v] Review the complete moved macOS job for semantic parity and prepare the actionlint-compatible protected-main correction.
+- [ ] Commit and push the correction, retarget the sole follow-up PR to `develop`, and require terminal exact-head CI before merge.
+- [ ] Provision the isolated macOS VM, organization runner group, protected environment/rules, and runner only when the required organization-owner authority is available; keep both release flags false until the smoke gate passes.
