@@ -251,6 +251,29 @@ test('drains long Claude streams to terminal usage while bounding retained respo
   assert.ok(message.response.length <= 32768);
 });
 
+test('drops an oversized unterminated SSE line but still drains later terminal usage', async () => {
+  const oversizedLine = `data: {"noise":"${'x'.repeat(90000)}"}`;
+  const longBody = [
+    oversizedLine,
+    'data: {"type":"message_delta","usage":{"input_tokens":41,"output_tokens":23}}',
+    'data: [DONE]',
+    '',
+  ].join('\n');
+  const { fetch, messages } = installHook(async () => new Response(longBody, {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream' },
+  }));
+  await fetch('https://claude.ai/v1/messages', {
+    method: 'POST',
+    body: JSON.stringify({ model: 'claude-test', messages: [], stream: true }),
+  });
+
+  const { message } = await nextMessage(messages);
+  assert.equal(message.tokens.input, 41);
+  assert.equal(message.tokens.output, 23);
+  assert.ok(message.response.length <= 32768);
+});
+
 test('captures Claude browser completion SSE for /api/organizations/.../chat_conversations/.../completion', async () => {
   const { fetch, messages } = installHook(async () => claudeBrowserCompletionStreamResponse());
   await fetch('https://claude.ai/api/organizations/o/chat_conversations/c/completion', {

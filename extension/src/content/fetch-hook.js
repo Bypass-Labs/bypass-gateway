@@ -229,20 +229,44 @@
     }
 
     var chunks = [], size = 0, dec = new TextDecoder();
-    var usageFrames = [], usageSize = 0, lineBuffer = '';
+    var usageFrames = [], usageSize = 0, lineBuffer = '', droppingOversizedLine = false;
+    var MAX_USAGE_LINE = 65536;
     function retainUsage(text) {
-      lineBuffer += text;
-      var lines = lineBuffer.split(/\r?\n/);
-      lineBuffer = lines.pop() || '';
-      lines.forEach(function(line) {
-        if (usageSize >= 65536 || line.indexOf('data:') !== 0) return;
+      var cursor = 0;
+      while (cursor < text.length) {
+        var newline = text.indexOf('\n', cursor);
+        var piece = text.slice(cursor, newline === -1 ? text.length : newline);
+        if (!droppingOversizedLine) {
+          if (lineBuffer.length + piece.length <= MAX_USAGE_LINE) {
+            lineBuffer += piece;
+          } else {
+            lineBuffer = '';
+            droppingOversizedLine = true;
+          }
+        }
+        if (newline === -1) break;
+        var line = lineBuffer.endsWith('\r') ? lineBuffer.slice(0, -1) : lineBuffer;
+        lineBuffer = '';
+        if (droppingOversizedLine) {
+          droppingOversizedLine = false;
+          cursor = newline + 1;
+          continue;
+        }
+        if (usageSize >= 65536 || line.indexOf('data:') !== 0) {
+          cursor = newline + 1;
+          continue;
+        }
         if (line.indexOf('"usage"') === -1 &&
             line.indexOf('"input_tokens"') === -1 &&
-            line.indexOf('"output_tokens"') === -1) return;
+            line.indexOf('"output_tokens"') === -1) {
+          cursor = newline + 1;
+          continue;
+        }
         var retained = line.slice(0, 65536 - usageSize);
         usageFrames.push(retained);
         usageSize += retained.length;
-      });
+        cursor = newline + 1;
+      }
     }
     function pump() {
       if (!isStream && size > 32768) {

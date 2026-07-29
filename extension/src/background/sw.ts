@@ -208,8 +208,8 @@ async function applyBundle(
     pendingPolicyIdentity = null;
     runtimeTransitionBlocked = false;
     if (options.clearPublishedState === true) {
-      publishedStateSupersededByActivePolicy = true;
       await clearPublishedPolicyPending(bundle.policy_version);
+      publishedStateSupersededByActivePolicy = true;
     }
   });
 }
@@ -296,17 +296,12 @@ async function clearPublishedPolicyPending(activePolicyVersion: string): Promise
   const cleared = await clearPublishedPolicyStateBestEffort(
     keys => chrome.storage.local.remove(keys),
     [...PUBLISHED_POLICY_STATUS_KEYS],
-  );
-  if (!cleared) {
-    // Keep persisted presentation state coherent across a service-worker
-    // restart even when removal itself is temporarily unavailable.
-    await chrome.storage.local.set({
+    () => chrome.storage.local.set({
       published_policy_version: activePolicyVersion,
       published_missing_application_origins: [],
-    }).catch(error => console.warn(
-      '[wcf-sensor] active policy state repair failed:', error,
-    ));
-  }
+    }),
+  );
+  if (!cleared) console.warn('[wcf-sensor] active policy state repaired');
 }
 
 async function recordPublishedPolicyPending(
