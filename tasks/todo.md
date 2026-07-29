@@ -682,7 +682,13 @@ Files:
 - [v] Arm package-cleanup ownership immediately before the install transaction, keep cleanup idempotent, and fail visibly when restoration or clean-state proof is missing.
 - [v] Run bash syntax, the focused Python regression, and the relevant harness tests.
 - [v] Require every external command up front, bind the advertised run to an AMD64 host and `wcf-client` AMD64 package, and require the ready policy source to be the owned gateway.
-- [ ] Commit and push one logical correction to PR #112.
+- [v] Commit and push one logical correction to PR #112.
+
+Results:
+- `bash -n scripts/qa/linux-headless-acceptance.sh` passed.
+- `python3 -m unittest discover -s scripts/qa -p 'test_linux_*.py' -v` passed 102 tests with four intentional host-specific skips on macOS.
+- Current-tree secret scan and staged/branch diff checks passed after integration with PRs #134 and #133.
+- The destructive installed-product journey is intentionally not claimed on this macOS host; it requires the owned disposable AMD64 Linux QA machine after merge.
 
 ## PR #140 exact-head production authority correction
 
