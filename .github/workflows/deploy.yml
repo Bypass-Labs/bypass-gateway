@@ -163,6 +163,14 @@ jobs:
           git reset --hard "$TARGET_SHA"
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
 
+      - name: Validate production super-admin secrets
+        env:
+          AIFW_DEPLOY_SUPER_ADMIN_EMAIL: ${{ secrets.PROD_SUPER_ADMIN_EMAIL }}
+          AIFW_DEPLOY_SUPER_ADMIN_PASSWORD_BCRYPT: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD_BCRYPT }}
+          AIFW_DEPLOY_SUPER_ADMIN_SESSION_SECRET: ${{ secrets.PROD_SUPER_ADMIN_SESSION_SECRET }}
+        run: >-
+          /home/walter/walter/ai-firewall/scripts/configure-super-admin-env.py --check-required
+
       - name: Write .env.demo from secret
         env:
           # Database-backed deployments must include exactly one stable
@@ -179,6 +187,15 @@ jobs:
             echo "ERROR: ENV_DEMO secret not set and $dest does not exist" >&2
             exit 1
           fi
+
+      - name: Configure production super-admin
+        env:
+          AIFW_DEPLOY_SUPER_ADMIN_EMAIL: ${{ secrets.PROD_SUPER_ADMIN_EMAIL }}
+          AIFW_DEPLOY_SUPER_ADMIN_PASSWORD_BCRYPT: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD_BCRYPT }}
+          AIFW_DEPLOY_SUPER_ADMIN_SESSION_SECRET: ${{ secrets.PROD_SUPER_ADMIN_SESSION_SECRET }}
+        run: |
+          /home/walter/walter/ai-firewall/scripts/configure-super-admin-env.py --require \
+            /home/walter/walter/ai-firewall/.env.demo
 
       - name: Build and restart demo
         run: /home/walter/walter/ai-firewall/scripts/deploy-demo.sh
