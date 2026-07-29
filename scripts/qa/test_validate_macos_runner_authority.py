@@ -30,6 +30,7 @@ def valid_evidence():
             "name": "macos-production-qualification",
             "protection_rules": [{"type": "required_reviewers"}],
             "deployment_branch_policy": {"protected_branches": True},
+            "can_admins_bypass": False,
         },
         "runner_group": {
             "name": "webcook-macos-release",
@@ -38,8 +39,8 @@ def valid_evidence():
         },
         "runner_group_repositories": [{"full_name": "webcook-ai/walter"}],
         "runner_group_workflows": [
-            "webcook-ai/walter/.github/workflows/release.yml@refs/heads/main",
-            "webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main",
+            f"webcook-ai/walter/.github/workflows/release.yml@{'a' * 40}",
+            f"webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@{'a' * 40}",
         ],
     }
 
@@ -60,6 +61,26 @@ class AuthorityTests(unittest.TestCase):
             evidence[path] = {}
             with self.subTest(path=path), self.assertRaises(authority.AuthorityError):
                 authority.validate(evidence)
+
+    def test_rejects_wait_timer_without_required_reviewers(self):
+        evidence = valid_evidence()
+        evidence["environment"]["protection_rules"] = [{"type": "wait_timer"}]
+        with self.assertRaisesRegex(authority.AuthorityError, "require reviewers"):
+            authority.validate(evidence)
+
+    def test_rejects_environment_admin_bypass(self):
+        evidence = valid_evidence()
+        evidence["environment"]["can_admins_bypass"] = True
+        with self.assertRaisesRegex(authority.AuthorityError, "administrator bypass"):
+            authority.validate(evidence)
+
+    def test_rejects_workflow_ref_not_pinned_to_exact_main(self):
+        evidence = valid_evidence()
+        evidence["runner_group_workflows"][0] = (
+            "webcook-ai/walter/.github/workflows/release.yml@refs/heads/main"
+        )
+        with self.assertRaisesRegex(authority.AuthorityError, "exact protected main"):
+            authority.validate(evidence)
 
     def test_rejects_unrestricted_runner_group(self):
         for key in ("visibility", "restricted_to_workflows"):
