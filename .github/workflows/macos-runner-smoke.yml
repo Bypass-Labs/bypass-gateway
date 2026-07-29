@@ -1,0 +1,43 @@
+name: macOS Self-Hosted Runner Smoke
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: macos-release-host
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/main'
+    runs-on:
+      group: webcook-macos-release
+      labels: [self-hosted, macOS, ARM64, webcook-macos-release]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify isolated runner prerequisites
+        run: ./scripts/qa/macos-runner-preflight.sh all
+
+      - name: Prove job-local temporary storage
+        run: |
+          set -euo pipefail
+          probe="$RUNNER_TEMP/webcook-macos-runner-smoke"
+          cleanup() { rm -rf "$probe"; }
+          trap cleanup EXIT
+          install -d -m 0700 "$probe"
+          printf '%s\n' "$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT" > "$probe/probe"
+          chmod 0600 "$probe/probe"
+          [[ "$(stat -f '%Su:%Lp' "$probe/probe")" == "$(id -un):600" ]]
+
+      - name: Scrub smoke workspace
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/webcook-macos-runner-smoke"
+          git clean -ffdx
