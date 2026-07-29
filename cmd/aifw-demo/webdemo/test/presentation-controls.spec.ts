@@ -4416,7 +4416,11 @@ test.describe('presentation-safe controls', () => {
     await page.locator('#obNext').click();
     await page.locator('#obNext').click();
 
-    await expect(page.getByText('Draft selections are saved in this browser')).toBeVisible();
+    // Security step renders without the pipeline explainer or the draft-notice
+    // bar; the draft semantics are pinned by the localStorage assertions below.
+    await expect(page.getByRole('heading', { name: 'Detection rules & default action' })).toBeVisible();
+    await expect(page.locator('.ob-pipe')).toHaveCount(0);
+    await expect(page.getByText('Draft selections are saved in this browser')).toHaveCount(0);
     await expect(page.locator('.ob-enf-card')).toHaveCount(3);
     await page.locator('.ob-enf-card').filter({ hasText: 'Monitor' }).click();
     await page.locator('.ob-toggle').first().click();

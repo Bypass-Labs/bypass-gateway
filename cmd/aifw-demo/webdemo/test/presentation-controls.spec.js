@@ -475,13 +475,17 @@ describe('presentation control contracts', () => {
     expect(onboarding).toContain("sso_provider: connectedSSOProvider");
   });
 
-  test('setup assistant is exposed only when the backend capability exists', () => {
-    expect(onboarding).toContain('config?.setupAssistant === true');
-    expect(onboarding).toContain('id="claudeFab" onclick="openPanel()" style="display:none;"');
-    expect(onboarding).toContain("if (!setupAssistantAvailable || !state.setupConversationId) return");
-    expect(onboarding).toContain("t('claude.unavailable')");
-    expect(onboarding).not.toContain("state.setupConversationId = 'demo'");
-    expect(onboarding).not.toContain("state.setupConversationId || 'demo'");
+  test('setup assistant is local, step-aware, and always available', () => {
+    expect(onboarding).not.toContain('/api/auth/config');
+    expect(onboarding).not.toContain('config?.setupAssistant === true');
+    expect(onboarding).not.toContain('startSetup');
+    expect(onboarding).not.toContain('sendSetupMessage');
+    expect(onboarding).not.toContain('setupConversationId');
+    expect(onboarding).not.toContain('claude.unavailable');
+    expect(onboarding).toContain('const helpTopics = {');
+    expect(onboarding).toContain('helpTopics.global');
+    expect(onboarding).toContain('/[Ѐ-ӿ]/.test(text)');
+    expect(onboarding).toContain('window.openPanel = () =>');
   });
 
   test('empty Firebase configuration is an optional built-in-login deployment', () => {
@@ -523,6 +527,10 @@ describe('presentation control contracts', () => {
     expect(onboarding).toContain("'claude.title':'Need Help?'");
     expect(onboarding).toContain("'claude.fab':'Need Help?'");
     expect(onboarding).toContain('<div class="cp-title" id="cpTitle">Need Help?</div>');
+    expect(onboarding).toContain('id="obHelp"');
+    expect(onboarding).toContain("getElementById('obHelpLabel').textContent = t('claude.fab')");
+    expect(onboarding).not.toContain('id="claudeFab"');
+    expect(onboarding).not.toContain('claude-fab');
     expect(onboarding).not.toContain("'claude.fab':'Ask Claude'");
   });
 
