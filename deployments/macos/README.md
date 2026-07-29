@@ -292,10 +292,14 @@ fail-closed window cannot expose staged payloads.
 
 Repository configuration for that flow includes
 `MACOS_RELEASE_ENABLED=true`; `MACOS_SAFARI_QUALIFICATION_ENABLED=true`;
-optional `MACOS_RELEASE_RUNNER` for a
-dedicated ephemeral GUI Mac; the Apple variables/secrets listed in the QA
-handoff; and the environment public keys, signed-attestation secrets, and exact
-evidence-file secrets listed there. It also requires repository variables
+the `webcook-macos-release` label on the isolated active-GUI self-hosted Mac
+described in
+[`../../docs/macos-self-hosted-runner.md`](../../docs/macos-self-hosted-runner.md);
+the Apple variables/secrets listed in the QA handoff; and the environment
+public keys, signed-attestation secrets, and exact evidence-file secrets listed
+there. The workflow pins `self-hosted`, `macOS`, `ARM64`, and
+`webcook-macos-release` in reviewed code and has no `macos-latest` fallback. It
+also requires repository variables
 `R2_ENABLED=true` and `RELEASE_PUBLISH_ENABLED=true` plus repository secrets
 `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `CF_ACCOUNT_ID`. Those R2
 values must be available to both tagged candidate authority checks and the

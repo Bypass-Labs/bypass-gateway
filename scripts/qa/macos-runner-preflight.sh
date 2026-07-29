@@ -1,0 +1,187 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+
+usage() {
+  echo "usage: $0 build|qualification|all" >&2
+  exit 64
+}
+
+mode="${1:-}"
+case "$mode" in
+  build|qualification|all) ;;
+  *) usage ;;
+esac
+
+[[ "$(uname -s)" == "Darwin" ]] || {
+  echo "The macOS release job is not running on Darwin." >&2
+  exit 1
+}
+[[ "${RUNNER_OS:-}" == "macOS" ]] || {
+  echo "RUNNER_OS does not identify a GitHub macOS runner." >&2
+  exit 1
+}
+[[ "${RUNNER_ARCH:-}" == "ARM64" && "$(uname -m)" == "arm64" ]] || {
+  echo "The macOS release runner must execute natively on Apple silicon." >&2
+  exit 1
+}
+[[ "$(id -u)" -ne 0 ]] || {
+  echo "The GitHub runner must not run as root." >&2
+  exit 1
+}
+
+runner_user="$(id -un)"
+[[ "$runner_user" == "webcook-runner" ]] || {
+  echo "The GitHub runner must use the isolated webcook-runner account." >&2
+  exit 1
+}
+console_user="$(/usr/bin/stat -f '%Su' /dev/console)"
+[[ -n "$console_user" && "$console_user" != "root" &&
+   "$console_user" != "loginwindow" && "$console_user" == "$runner_user" ]] || {
+  echo "The runner account must own the active GUI session." >&2
+  echo "runner=$runner_user console=$console_user" >&2
+  exit 1
+}
+
+common_tools=(
+  bash
+  curl
+  dscl
+  git
+  openssl
+  python3
+  rg
+  security
+  shasum
+  sw_vers
+)
+build_tools=(
+  brew
+  codesign
+  go
+  lipo
+  pkgbuild
+  pkgutil
+  productbuild
+  productsign
+  spctl
+  xcodebuild
+  xcode-select
+  xcrun
+)
+qualification_tools=(
+  aws
+  brew
+  codesign
+  gh
+  lipo
+  pkgutil
+  spctl
+  xcodebuild
+  xcode-select
+  xcrun
+)
+
+required_tools=("${common_tools[@]}")
+if [[ "$mode" == "build" || "$mode" == "all" ]]; then
+  required_tools+=("${build_tools[@]}")
+fi
+if [[ "$mode" == "qualification" || "$mode" == "all" ]]; then
+  required_tools+=("${qualification_tools[@]}")
+fi
+
+missing_tools=()
+for tool in "${required_tools[@]}"; do
+  command -v "$tool" >/dev/null 2>&1 || missing_tools+=("$tool")
+done
+if ((${#missing_tools[@]})); then
+  printf 'The macOS release runner is missing required tools: %s\n' \
+    "${missing_tools[*]}" >&2
+  exit 1
+fi
+
+developer_dir="$(xcode-select -p)"
+[[ "$developer_dir" == /Applications/Xcode*.app/Contents/Developer ]] || {
+  echo "Full Xcode must be selected; Command Line Tools are not sufficient: $developer_dir" >&2
+  exit 1
+}
+xcode_version="$(xcodebuild -version)" || {
+  echo "The selected full Xcode installation is unusable." >&2
+  exit 1
+}
+[[ "$xcode_version" == Xcode$'\n'* ]] || {
+  echo "Could not identify the selected full Xcode version." >&2
+  exit 1
+}
+brew_path="$(command -v brew)"
+brew_version="$(brew --version | head -n 1)"
+[[ -n "$brew_version" ]] || {
+  echo "Could not identify Homebrew." >&2
+  exit 1
+}
+
+for xcode_tool in notarytool stapler; do
+  xcrun --find "$xcode_tool" >/dev/null 2>&1 || {
+    echo "Xcode command-line tool is unavailable: $xcode_tool" >&2
+    exit 1
+  }
+done
+
+browser_identities=()
+for browser in \
+  "/Applications/Safari.app:com.apple.Safari" \
+  "/Applications/Google Chrome.app:com.google.Chrome"; do
+  app="${browser%%:*}"
+  expected_id="${browser#*:}"
+  plist="$app/Contents/Info.plist"
+  [[ -d "$app" && -f "$plist" ]] || {
+    echo "Required qualification browser is missing: $app" >&2
+    exit 1
+  }
+  actual_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist" 2>/dev/null)"
+  version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist" 2>/dev/null)"
+  [[ "$actual_id" == "$expected_id" && -n "$version" ]] || {
+    echo "Required browser identity is invalid: $app" >&2
+    exit 1
+  }
+  browser_identities+=("$actual_id=$version")
+done
+
+/usr/bin/sudo -n /usr/bin/true >/dev/null 2>&1 || {
+  echo "The isolated release environment needs pre-authorized non-interactive sudo." >&2
+  exit 1
+}
+
+runner_temp="${RUNNER_TEMP:-}"
+[[ -n "$runner_temp" && -d "$runner_temp" && -w "$runner_temp" ]] || {
+  echo "RUNNER_TEMP is missing or not writable." >&2
+  exit 1
+}
+runner_home="$(dscl . -read "/Users/$runner_user" NFSHomeDirectory |
+  awk '{ print $2 }')"
+[[ "$HOME" == "$runner_home" ]] || {
+  echo "The runner HOME does not belong to the isolated account." >&2
+  exit 1
+}
+runner_workspace="${RUNNER_WORKSPACE:-}"
+[[ "$runner_workspace" == "$runner_home/actions-runner/_work/"* ]] || {
+  echo "RUNNER_WORKSPACE is outside the isolated runner home." >&2
+  exit 1
+}
+available_kib="$(df -Pk "$runner_temp" | awk 'NR == 2 { print $4 }')"
+[[ "$available_kib" =~ ^[0-9]+$ ]] || {
+  echo "Could not determine free runner disk space." >&2
+  exit 1
+}
+minimum_kib=$((20 * 1024 * 1024))
+((available_kib >= minimum_kib)) || {
+  echo "The macOS release runner requires at least 20 GiB free." >&2
+  exit 1
+}
+
+printf 'runner=%s os=%s arch=%s user=%s\n' \
+  "$RUNNER_NAME" "$RUNNER_OS" "$RUNNER_ARCH" "$runner_user"
+printf 'developer_dir=%s\n%s\n' "$developer_dir" "$xcode_version"
+printf 'homebrew=%s path=%s\n' "$brew_version" "$brew_path"
+printf 'browser=%s\n' "${browser_identities[@]}"
+echo "macOS runner preflight passed for mode=$mode."
