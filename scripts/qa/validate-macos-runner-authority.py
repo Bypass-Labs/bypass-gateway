@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Fail-closed authorization for code scheduled on the privileged macOS runner."""
+
+import argparse
+import json
+import pathlib
+import sys
+
+
+class AuthorityError(ValueError):
+    pass
+
+
+def require(value: bool, message: str) -> None:
+    if not value:
+        raise AuthorityError(message)
+
+
+def validate(evidence: dict) -> None:
+    require(evidence.get("schema") == 1, "unsupported authority evidence schema")
+    require(evidence.get("tag_commit") == evidence.get("main_commit"),
+            "release tag is not the exact protected main commit")
+
+    branch = evidence.get("main_protection", {})
+    require(branch.get("required_pull_request_reviews") is not None,
+            "main does not require pull-request reviews")
+    require(bool(branch.get("required_status_checks", {}).get("contexts")),
+            "main does not require status checks")
+    require(branch.get("enforce_admins", {}).get("enabled") is True,
+            "main protection does not include administrators")
+
+    tag = evidence.get("tag_ruleset", {})
+    require(tag.get("enforcement") == "active", "release-tag ruleset is not active")
+    require(tag.get("target") == "tag", "release-tag ruleset does not target tags")
+    include = tag.get("conditions", {}).get("ref_name", {}).get("include", [])
+    require("refs/tags/v*" in include, "release-tag ruleset does not cover v* tags")
+    rule_types = {rule.get("type") for rule in tag.get("rules", [])}
+    require("creation" in rule_types and "update" in rule_types and "deletion" in rule_types,
+            "release-tag ruleset does not restrict create, update, and delete")
+
+    environment = evidence.get("environment", {})
+    require(environment.get("name") == "macos-production-qualification",
+            "wrong protected environment")
+    require(bool(environment.get("protection_rules")),
+            "macOS environment has no protection rules")
+    policy = environment.get("deployment_branch_policy") or {}
+    require(policy.get("protected_branches") is True,
+            "macOS environment is not limited to protected branches")
+
+    group = evidence.get("runner_group", {})
+    require(group.get("name") == "webcook-macos-release", "wrong runner group")
+    require(group.get("visibility") == "selected", "runner group is not repository-restricted")
+    require(group.get("restricted_to_workflows") is True,
+            "runner group is not selected-workflow-restricted")
+    repositories = {repo.get("full_name") for repo in evidence.get("runner_group_repositories", [])}
+    require(repositories == {"webcook-ai/walter"},
+            "runner group repository access is not exactly webcook-ai/walter")
+    workflows = set(evidence.get("runner_group_workflows", []))
+    require(workflows == {
+        "webcook-ai/walter/.github/workflows/release.yml@refs/heads/main",
+        "webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main",
+    }, "runner group selected workflows are not the reviewed main workflows")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--evidence", required=True, type=pathlib.Path)
+    args = parser.parse_args()
+    try:
+        evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
+        validate(evidence)
+    except (OSError, json.JSONDecodeError, AuthorityError) as exc:
+        print(f"macOS runner authority rejected: {exc}", file=sys.stderr)
+        return 1
+    print("macOS runner authority accepted")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
