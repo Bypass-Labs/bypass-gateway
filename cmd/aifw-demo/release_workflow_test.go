@@ -622,8 +622,9 @@ func TestMacOSReleaseComputeIsPinnedToIsolatedSelfHostedRunner(t *testing.T) {
 		"qualify-macos-release": workflow[qualificationStart:qualificationEnd],
 	} {
 		for _, required := range []string{
-			"vars.MACOS_RELEASE_RUNNER == 'webcook-macos-release'",
 			"runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]",
+			"group: macos-release-host",
+			"cancel-in-progress: false",
 		} {
 			if !strings.Contains(job, required) {
 				t.Errorf("%s is missing self-hosted runner guard %q", name, required)
@@ -643,10 +644,9 @@ func TestMacOSRunnerSmokeIsMainOnlyNonSecretAndFailClosed(t *testing.T) {
 	workflow := string(workflowBytes)
 	for _, required := range []string{
 		"github.ref == 'refs/heads/main'",
-		"vars.MACOS_RELEASE_RUNNER == 'webcook-macos-release'",
 		"runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]",
-		"EXPECTED_RUNNER_USER: webcook-runner",
-		"minimum_free_kib=$((80 * 1024 * 1024))",
+		"group: macos-release-host",
+		"./scripts/qa/macos-runner-preflight.sh all",
 		"permissions:\n  contents: read",
 	} {
 		if !strings.Contains(workflow, required) {
@@ -712,7 +712,7 @@ func TestMacOSReleaseJobKeepsCheckoutFreeOfPythonBytecode(t *testing.T) {
 	}
 }
 
-func TestMacOSRunnerInstallsNativeTestDependenciesBeforeClientTests(t *testing.T) {
+func TestMacOSRunnerVerifiesPreinstalledDependenciesBeforeClientTests(t *testing.T) {
 	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
 		t.Fatal(err)
@@ -724,25 +724,23 @@ func TestMacOSRunnerInstallsNativeTestDependenciesBeforeClientTests(t *testing.T
 		t.Fatal("release workflow is missing bounded build-macos job")
 	}
 	macOSJob := workflow[start:end]
-	dependencyStep := strings.Index(macOSJob, "      - name: Install native macOS test dependencies")
+	preflightStep := strings.Index(macOSJob, "      - name: Verify isolated macOS release runner")
 	clientTests := strings.Index(macOSJob, "      - name: Native macOS client tests")
-	if dependencyStep < 0 {
-		t.Fatal("build-macos is missing native test dependency provisioning")
+	if preflightStep < 0 {
+		t.Fatal("build-macos is missing its native runner preflight")
 	}
 	if clientTests < 0 {
 		t.Fatal("build-macos is missing native macOS client tests")
 	}
-	if dependencyStep >= clientTests {
-		t.Fatal("build-macos must provision native test dependencies before client tests")
+	if preflightStep >= clientTests {
+		t.Fatal("build-macos must verify native test dependencies before client tests")
 	}
-	provisioning := macOSJob[dependencyStep:clientTests]
-	for _, required := range []string{
-		"brew install ripgrep",
-		"command -v rg",
-	} {
-		if count := strings.Count(provisioning, required); count != 1 {
-			t.Errorf("macOS dependency provisioning %q occurs %d times, want 1", required, count)
-		}
+	preflight := macOSJob[preflightStep:clientTests]
+	if count := strings.Count(preflight, "./scripts/qa/macos-runner-preflight.sh build"); count != 1 {
+		t.Errorf("macOS runner preflight occurs %d times, want 1", count)
+	}
+	if strings.Contains(macOSJob, "brew install") {
+		t.Fatal("persistent macOS release jobs must not mutate Homebrew dependencies")
 	}
 }
 
