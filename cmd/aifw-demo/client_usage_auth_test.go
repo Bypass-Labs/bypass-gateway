@@ -19,6 +19,7 @@ import (
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
 	"github.com/aifw/aifw/internal/audit"
+	"github.com/aifw/aifw/internal/controlplane"
 	"github.com/aifw/aifw/internal/detection/normalizer"
 	"github.com/aifw/aifw/internal/policy"
 	"github.com/google/uuid"
@@ -100,6 +101,41 @@ func newClientUsageAuthTestServer(t *testing.T) (*demoServer, *OrgRecord) {
 		toolsStore:   NewToolsStore(),
 		logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}}, rec
+}
+
+func performTenantPolicyRequest(
+	t *testing.T,
+	server *demoServer,
+	tenantID, method, path string,
+	body any,
+	key string,
+	roles ...string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	var encoded []byte
+	if body != nil {
+		var err error
+		encoded, err = json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := httptest.NewRequest(method, path, bytes.NewReader(encoded))
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
+	if len(roles) == 0 {
+		roles = []string{"admin"}
+	}
+	principal := controlplane.Principal{
+		Subject: "admin@example.com",
+		Roles:   roles,
+		Tenants: []string{tenantID},
+	}
+	req = req.WithContext(controlplane.WithPrincipal(req.Context(), principal))
+	res := httptest.NewRecorder()
+	server.handleAdminPolicyManagement(res, req)
+	return res
 }
 
 func TestClientUsageRequiresBearerToken(t *testing.T) {
@@ -1219,5 +1255,128 @@ func TestSensorBundleAcceptsDeviceBearerToken(t *testing.T) {
 	}
 	if payload.CompiledRules.Combos[0].ID != "R-EN-COMBO-001" {
 		t.Fatalf("first compiled combo = %+v", payload.CompiledRules.Combos[0])
+	}
+}
+
+func TestSensorBundlePreviewPublishBoundaryRequiresPublishedRevisionAndRefetch(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	registerTokenTestDevice(t, s, rec, "device-123")
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", rec.TenantID, []string{"user"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetchBundle := func(etag string) (*httptest.ResponseRecorder, sensorBundlePayload) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/v1/sensor/bundle?app_id="+rec.AppID, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		if etag != "" {
+			req.Header.Set("If-None-Match", etag)
+		}
+		res := httptest.NewRecorder()
+		s.handleSensorBundle(res, req)
+		if res.Code == http.StatusNotModified {
+			return res, sensorBundlePayload{}
+		}
+		if res.Code != http.StatusOK {
+			t.Fatalf("sensor bundle status=%d body=%s", res.Code, res.Body.String())
+		}
+		var envelope sensorBundleResp
+		if err := json.NewDecoder(res.Body).Decode(&envelope); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := base64.StdEncoding.DecodeString(envelope.SignedPayload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var payload sensorBundlePayload
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			t.Fatal(err)
+		}
+		return res, payload
+	}
+
+	initialResponse, initialPayload := fetchBundle("")
+	initialETag := initialResponse.Header().Get("ETag")
+	if initialETag == "" {
+		t.Fatal("initial sensor bundle omitted its ETag")
+	}
+	before, err := applicationpolicy.Evaluate(initialPayload.ApplicationPolicy, "platform.claude.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Intent != applicationpolicy.IntentInherit ||
+		before.Disposition != applicationpolicy.DispositionMonitor ||
+		before.ReasonCode != "application_monitor_only" {
+		t.Fatalf("published pre-mutation decision = %+v", before)
+	}
+
+	current := performTenantPolicyRequest(t, s, rec.TenantID, http.MethodGet,
+		"/api/admin/policy?tenant_id="+rec.TenantID, nil, "")
+	if current.Code != http.StatusOK {
+		t.Fatalf("current policy status=%d body=%s", current.Code, current.Body.String())
+	}
+	initialAdmin := decodePolicyResponse[tenantPolicyAdminDTO](t, current)
+	request := applicationPolicyMutationRequest{
+		ExpectedRevision: int(initialAdmin.Revision),
+		Mode:             applicationpolicy.ModeDenylist,
+		Changes: []applicationPolicyChange{
+			{ApplicationID: "claude", Intent: applicationpolicy.IntentBlock},
+		},
+	}
+	previewResponse := performTenantPolicyRequest(t, s, rec.TenantID, http.MethodPost,
+		"/api/admin/policy/preview?tenant_id="+rec.TenantID, request, "")
+	if previewResponse.Code != http.StatusOK {
+		t.Fatalf("preview status=%d body=%s", previewResponse.Code, previewResponse.Body.String())
+	}
+	preview := decodePolicyResponse[policyPreviewDTO](t, previewResponse)
+	if preview.After.Blocked != 1 || preview.PreviewHash == "" {
+		t.Fatalf("preview=%+v", preview)
+	}
+
+	notModified, _ := fetchBundle(initialETag)
+	if notModified.Code != http.StatusNotModified {
+		t.Fatalf("preview changed the conditional sensor bundle response: status=%d body=%s",
+			notModified.Code, notModified.Body.String())
+	}
+	previewBundleResponse, previewPayload := fetchBundle("")
+	if previewBundleResponse.Header().Get("ETag") != initialETag ||
+		previewPayload.PolicyVersion != initialPayload.PolicyVersion ||
+		previewPayload.BundleVersion != initialPayload.BundleVersion {
+		t.Fatalf("preview changed the published sensor bundle: before=%+v preview=%+v etag=%q want=%q",
+			initialPayload, previewPayload, previewBundleResponse.Header().Get("ETag"), initialETag)
+	}
+
+	request.PreviewHash = preview.PreviewHash
+	publishedResponse := performTenantPolicyRequest(t, s, rec.TenantID, http.MethodPut,
+		"/api/admin/policy/applications?tenant_id="+rec.TenantID, request, "sensor-app-block-0001")
+	if publishedResponse.Code != http.StatusOK {
+		t.Fatalf("publish status=%d body=%s", publishedResponse.Code, publishedResponse.Body.String())
+	}
+	published := decodePolicyResponse[tenantPolicyAdminDTO](t, publishedResponse)
+	if published.ApplicationMode != applicationpolicy.ModeDenylist || published.ApplicationCounts.Blocked != 1 {
+		t.Fatalf("published policy=%+v", published)
+	}
+
+	afterResponse, afterPayload := fetchBundle(initialETag)
+	if afterResponse.Code != http.StatusOK {
+		t.Fatalf("post-publish sensor bundle status=%d body=%s", afterResponse.Code, afterResponse.Body.String())
+	}
+	if afterResponse.Header().Get("ETag") == initialETag {
+		t.Fatalf("published sensor bundle retained stale ETag %q", initialETag)
+	}
+	if afterPayload.PolicyVersion != published.Version ||
+		afterPayload.BundleVersion == initialPayload.BundleVersion {
+		t.Fatalf("published bundle identity did not advance: before=%+v after=%+v published=%+v",
+			initialPayload, afterPayload, published)
+	}
+	after, err := applicationpolicy.Evaluate(afterPayload.ApplicationPolicy, "platform.claude.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.ServiceID != "claude" ||
+		after.Intent != applicationpolicy.IntentBlock ||
+		after.Disposition != applicationpolicy.DispositionBlock ||
+		after.ReasonCode != "application_denylisted" {
+		t.Fatalf("published post-sync decision = %+v", after)
 	}
 }

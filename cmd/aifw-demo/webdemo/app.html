@@ -2855,6 +2855,11 @@ const i18n = {
     'd.fp.models_allowed': 'Models allowed', 'd.fp.models_all': 'Models: all allowed (no restriction)',
     'd.fp.tools_denied': 'Tools denied', 'd.fp.topics_denied': 'Topics denied', 'd.fp.budget': 'Budget',
     'd.fp.loading': 'Loading policies…',
+    'd.sync.title': 'Client synchronization pending',
+    'd.sync.version_unknown': 'authoritative version unavailable — refresh policy status',
+    'd.sync.confirm_button': 'I confirmed the client updated',
+    'd.sync.application_published_notice': 'Policy version {version} is published. Enrolled clients poll every 15 seconds. Before testing enforcement, confirm the enrolled client shows this publication as active. On desktop, <code>localhost:8401</code> shows policy version {version_again} and reports organization policy active. In the browser sensor, the popup reports <strong>Policy active</strong> instead of <strong>Published update pending</strong>.',
+    'd.sync.application_confirmed': 'Client policy synchronization confirmed.',
     // Activity detail labels
     'd.fa.device_id': 'Device ID', 'd.fa.source': 'Source', 'd.fa.source.extension':'Web Browser', 'd.fa.source.macos':'macOS client', 'd.fa.source.windows':'Windows client', 'd.fa.source.linux':'Linux client', 'd.fa.source.unknown':'Unknown / legacy', 'd.fa.model': 'Model', 'd.fa.host': 'Host',
     'd.fa.endpoint': 'Endpoint', 'd.fa.status': 'Status', 'd.fa.duration': 'Duration',
@@ -3286,6 +3291,11 @@ const i18n = {
     'd.fp.models_allowed': 'Разрешённые модели', 'd.fp.models_all': 'Модели: все разрешены (без ограничений)',
     'd.fp.tools_denied': 'Запрещённые инструменты', 'd.fp.topics_denied': 'Запрещённые темы', 'd.fp.budget': 'Бюджет',
     'd.fp.loading': 'Загрузка политик…',
+    'd.sync.title': 'Ожидается синхронизация клиента',
+    'd.sync.confirm_button': 'Я подтвердил(а) обновление клиента',
+    'd.sync.application_published_notice': 'Версия политики {version} опубликована. Подключённые клиенты опрашивают обновления каждые 15 секунд. Перед проверкой принудительного применения убедитесь, что клиент показывает эту публикацию как активную. На десктопе <code>localhost:8401</code> показывает версию политики {version_again} и сообщает, что политика организации активна. В браузерном сенсоре во всплывающем окне должно быть <strong>Policy active</strong>, а не <strong>Published update pending</strong>.',
+    'd.sync.version_unknown': 'точная версия недоступна — обновите состояние политики',
+    'd.sync.application_confirmed': 'Синхронизация клиентской политики подтверждена.',
     // Activity detail labels
     'd.fa.device_id': 'ID устройства', 'd.fa.source': 'Источник', 'd.fa.source.extension':'Веб-браузер', 'd.fa.source.macos':'клиент macOS', 'd.fa.source.windows':'клиент Windows', 'd.fa.source.linux':'клиент Linux', 'd.fa.source.unknown':'Неизвестно / legacy', 'd.fa.model': 'Модель', 'd.fa.host': 'Хост',
     'd.fa.endpoint': 'Эндпоинт', 'd.fa.status': 'Статус', 'd.fa.duration': 'Длительность',
@@ -5087,10 +5097,16 @@ function policyCanManageNote(policy) {
 
 function applicationClientSyncMarkup() {
   if (!applicationClientSyncNotice) return '';
+  const version = applicationClientSyncNotice.version
+    ? `<code>${esc(applicationClientSyncNotice.version)}</code>`
+    : `<strong>${esc(t('d.sync.version_unknown'))}</strong>`;
   return `<div id="applicationClientSyncNotice" class="policy-band warning" role="status">
     <div class="policy-band-head">
-      <div><h2>Client synchronization pending</h2><p>Policy version ${esc(applicationClientSyncNotice.version)} is published. Enrolled clients poll every 15 seconds. Before testing enforcement, confirm <code>localhost:8401</code> shows policy version ${esc(applicationClientSyncNotice.version)} and reports organization policy active.</p></div>
-      <button type="button" class="btn" onclick="acknowledgeApplicationClientSync()">I confirmed the client updated</button>
+      <div><h2>${t('d.sync.title')}</h2><p>${t('d.sync.application_published_notice', {
+        version,
+        version_again: version,
+      })}</p></div>
+      <button type="button" class="btn" onclick="acknowledgeApplicationClientSync()">${t('d.sync.confirm_button')}</button>
     </div>
   </div>`;
 }
@@ -5098,7 +5114,7 @@ function applicationClientSyncMarkup() {
 window.acknowledgeApplicationClientSync = () => {
   applicationClientSyncNotice = null;
   document.getElementById('applicationClientSyncNotice')?.remove();
-  policyLive('Client policy synchronization confirmed.');
+  policyLive(t('d.sync.application_confirmed'));
 };
 
 function roleQuotaSummary(rpm, tokens) {
@@ -9663,7 +9679,11 @@ async function renderActivity() {
            <p style="margin:0;font-size:13px;max-width:400px;display:inline-block;line-height:1.6;">${isRuleEvidence?'This rule has no structured gateway or verified-client outcomes recorded in the last 30 days.':(hasFilters ? t('d.fa.no_match_hint') : t(noActivityHintKey))}</p>
          </div>`
       : `<div class="act-list">${events.map((ev, idx) => {
-        const hasDetail = ev.user_prompt || ev.ai_response || ev.device_id || ev.host || ev.path || ev.matched_rules?.length || ev.rule_outcomes?.length || ev.evidence_trust;
+        const hasApplicationEvidence = ev.application_policy_version || ev.application_id ||
+          ev.application_disposition || ev.application_reason || ev.bundle_version || ev.policy_version;
+        const hasDetail = ev.user_prompt || ev.ai_response || ev.device_id || ev.host || ev.path ||
+          ev.matched_rules?.length || ev.rule_outcomes?.length || ev.evidence_trust ||
+          hasApplicationEvidence;
         const detId = 'act-det-' + idx;
         const tokIn = ev.input_tokens||0, tokOut = ev.output_tokens||0;
         const tokTotal = ev.total_tokens || (tokIn+tokOut);
@@ -10816,6 +10836,7 @@ function wcAppsPaint(){
   const pend=wcAppsChangedCount();
   root.innerHTML=`
     ${pageHead({title:t('d.side.apps'), desc:esc(t('d.apps.hdr.desc')), meta:`${esc(t('d.apps.hdr.rev',{r:P.revision}))} · ${c.allow} ${esc(t('d.apps.hdr.allowed'))} · ${c.monitor} ${esc(t('d.apps.hdr.monitored'))} · ${c.block} ${esc(t('d.apps.hdr.blocked'))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('applications',this)">${esc(t('d.rk.vhist'))}</button>${ro?'':`<button class="btn primary" id="wcAddSvc">＋ ${esc(t('d.apps.addsvc'))}</button>`}`})}
+    ${applicationClientSyncMarkup()}
     ${ro?`<p class="subtle" id="wcAppsReadOnly" style="margin:-8px 0 12px">${esc(t('d.apps.viewonly'))}</p>`:''}
     <div class="toolbar" style="padding:0 0 8px">
       <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
@@ -11537,8 +11558,12 @@ async function wcAppsReview(){
       pubBtn.disabled=true; pubBtn.textContent='Publishing…';
       try{
         const key=createPolicyRequestKey();
-        if(plan.modeChanged){ await publishTenantApplicationMode({expected_revision:P.revision, mode:plan.targetMode, preview_hash:prev.preview_hash}, key); }
-        else { await publishTenantApplicationChanges({expected_revision:P.revision, changes:plan.changes, preview_hash:prev.preview_hash}, key); }
+        const next = plan.modeChanged
+          ? await publishTenantApplicationMode({expected_revision:P.revision, mode:plan.targetMode, preview_hash:prev.preview_hash}, key)
+          : await publishTenantApplicationChanges({expected_revision:P.revision, changes:plan.changes, preview_hash:prev.preview_hash}, key);
+        applicationClientSyncNotice = {
+          version: typeof next?.version === 'string' ? next.version.trim() : '',
+        };
         wcState.apps.staged={}; document.body.classList.remove('wc-haspend'); wcCloseSheet();
         showToast(`Revision r${P.revision+1} published`); wcApps();
       }catch(e){ pubBtn.disabled=false; pubBtn.textContent=`Publish r${P.revision+1}`;

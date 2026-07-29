@@ -3485,6 +3485,57 @@ test.describe('presentation-safe controls', () => {
     await expect(detail).toContainText('rule-secret');
   });
 
+  test('verified allowed application evidence is customer-readable in EN and RU', async ({ page }) => {
+    const event={
+      request_id:'allow-inherit-001', timestamp:'2026-07-13T10:00:00Z',
+      username:'analyst@acme.test', provider:'Gemini', model:'gemini-test',
+      source:'extension', verdict:'allow', status_code:200,
+      policy_version:'pv_7_0123456789abcdef',
+      bundle_version:'sb_0123456789abcdef0123456789abcdef',
+      evidence_trust:'client_reported_policy_verified',
+      matched_rules:[], rule_outcomes:[],
+      application_policy_version:'pv_7_0123456789abcdef.apps_0123456789ab',
+      application_id:'gemini', application_intent:'inherit',
+      application_disposition:'allow', application_reason:'application_not_denylisted',
+    };
+    await page.route('**/api/admin/activity*',route=>route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({
+        events:[event], all_total:1, matched_total:1, buffer_limit:1000,
+        history_scope:'current_gateway_process',
+        filters:{providers:['Gemini'],models:['gemini-test'],users:['analyst@acme.test'],verdicts:['allow']},
+      }),
+    }));
+    await page.goto('/app?tenant=acme&view=activity');
+    await page.locator('#wcRows .card[data-id="allow-inherit-001"]').click();
+    const detail=page.locator('#wcSheetBody');
+    const primary=detail.locator('[data-activity-primary]');
+    const technical=detail.locator('[data-activity-technical]');
+    const evidence=detail.locator('[data-activity-application-evidence]');
+    await expect(primary)
+      .toContainText('This request was allowed because the application is not on the denylist.');
+    await expect(technical).not.toHaveAttribute('open', '');
+    await expect(evidence).not.toBeVisible();
+    await technical.locator('summary').click();
+    await expect(evidence).toBeVisible();
+    await expect(evidence).toContainText('gemini');
+    await expect(evidence).toContainText('inherit');
+    await expect(evidence).toContainText('application_not_denylisted');
+
+    await page.locator('#wcSheetFoot').getByRole('button',{name:'Close',exact:true}).click();
+    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang','ru');
+    await page.locator('#wcRows .card[data-id="allow-inherit-001"]').click();
+    const detailRU=page.locator('#wcSheetBody');
+    const technicalRU=detailRU.locator('[data-activity-technical]');
+    await expect(detailRU.locator('[data-activity-primary]'))
+      .toContainText('Запрос разрешён, потому что приложения нет в списке запрещённых.');
+    await expect(technicalRU).not.toHaveAttribute('open', '');
+    await technicalRU.locator('summary').click();
+    await expect(detailRU.locator('[data-activity-application-evidence]')).toContainText('наследовать');
+    await expect(detailRU.locator('[data-activity-application-evidence]'))
+      .toContainText('application_not_denylisted');
+  });
+
   test('manual rules are saved as server-backed Draft versions', async ({ page }) => {
     const writes: Array<{ body:Record<string, any>; key:string|null }> = [];
     page.on('request', request => {
@@ -4022,6 +4073,11 @@ test.describe('presentation-safe controls', () => {
     expect(writes[0].key).toMatch(/^policy-/);
     await expect(page.locator('#wcSheet')).not.toHaveClass(/open/);
     await expect(page.getByText('Revision r8 published')).toBeVisible();
+    const notice = page.locator('#applicationClientSyncNotice');
+    await expect(notice).toContainText('policy-v8');
+    await expect(notice).toContainText('shows this publication as active');
+    await expect(notice).toContainText('Policy active');
+    await expect(notice).toContainText('Published update pending');
   });
 
   test('a staged block decision previews an atomic denylist mode change', async ({ page }) => {

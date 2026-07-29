@@ -10,11 +10,29 @@ Files: `tasks/todo.md`, `cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/
 
 Results:
 - `npx playwright test cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts --grep 'onboarding never saves Rego|provisioned onboarding policy drafts|onboarding draft handoff rejects'` passed (`3 passed`), including resumable sequential drafts and rejection of wrong-owner, wrong-tenant, and malformed JSON state.
-- `npx playwright test cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts` passed (`130 passed`).
-- `npm run test:unit` passed (`15 files`, `158 tests`).
+- Post-#134 integration, `npx playwright test cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts` passed (`131 passed`), including verified allowed application evidence and the three onboarding regressions.
+- Post-#134 integration, `npm run test:unit` passed (`15 files`, `159 tests`).
 - `go test ./cmd/aifw-demo -count=1` passed.
+- `cd extension && npm ci && npm test && npm run typecheck && npm run build` passed (`134 tests`, typecheck, production build).
+- `PLAYWRIGHT_START_SERVER=1 AIFW_ACTIVITY_E2E=1 npx playwright test cmd/aifw-demo/webdemo/test/activity-extension-real.spec.ts` passed the disposable real extension Activity journey.
 - The focused onboarding/control-plane Go tests passed.
 - The current-tree secret scan and staged/unstaged diff checks passed.
+
+## PR #134 final correction — atomic extension policy activation and end-to-end allow evidence
+
+Files: `tasks/todo.md`, `extension/src/background/sw.ts`,
+`extension/test/service-worker-policy-transition.test.mjs`,
+`extension/test/policy-enforcement.test.mjs`,
+`cmd/aifw-demo/client_usage_auth_test.go`,
+`cmd/aifw-demo/webdemo/test/activity-extension-real.spec.ts`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`,
+`cmd/aifw-demo/webdemo/app.html`
+
+- [v] Add a failing full-service-worker regression that performs a policy sync, makes both published-state removal and repair fail, and proves the response, active rules/identity, durable cache, real `GET_STATUS`, and terminated/restarted offline behavior remain coherent.
+- [v] Make policy activation transactional across content registration, compiled rules, runtime identity, durable bundle cache, and published-state cleanup; fail closed if runtime rollback itself cannot be completed.
+- [v] Add a signed same-host allow/inherit bundle regression through runtime evidence, the usage POST/backend activity record, and localized EN/RU Activity rendering using the real extension path.
+- [v] Integrate the latest `develop` after the serialized #137 Activity change, resolve the overlapping customer/technical evidence layout without regression, and run focused extension/Go/browser tests.
+- [v] Run the full extension, web, Go, race, static-analysis, integration, release-browser, secret, and diff gates; commit, push, and wait for exact-head CI before merge.
 
 ## Task: GitHub issue #121 — restore customer onboarding after public signup
 
