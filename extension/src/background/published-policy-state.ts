@@ -8,9 +8,9 @@ export async function clearPublishedPolicyStateBestEffort(
     await remove(keys);
     return true;
   } catch (error) {
-    // The bundle is already active in memory and cache. Stale presentation
-    // metadata must not turn a successful policy activation into a failed sync
-    // or roll the cache back behind the rules currently being enforced.
+    // The caller owns the activation transaction. Give it one durable repair
+    // opportunity before surfacing failure so memory, cache, and presentation
+    // state can either advance together or roll back together.
     warn('[wcf-sensor] active policy state cleanup failed:', error);
     if (!repair) return false;
     try {
