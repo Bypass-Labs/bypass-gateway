@@ -634,6 +634,22 @@ Files:
 - [v] Run focused tests, full Go/web suites, browser acceptance, PostgreSQL lifecycle/rollback/expiry, vet/fmt, clean-env startup, secret scan, desktop/mobile visual QA, and evidence-backed security self-review.
 - [ ] Commit verified checkpoints, push `agent/super-admin-dashboard`, and open a PR only if validation and security review are clean.
 
+## PR #140 exact-head production authority correction
+
+Files:
+- `.github/workflows/deploy.yml`
+- `.github/workflows/super-admin-production-smoke.yml`
+- `scripts/configure-super-admin-env.py`
+- `scripts/qa/super-admin-production-smoke.sh`
+- `cmd/aifw-demo/deploy_script_test.go`
+- `docs/super-admin-dashboard.md`
+- `tasks/todo.md`
+
+- [v] Reproduce the untrusted manual-dispatch, mutable smoke checkout, post-mutation missing-secret, umask-dependent permission, and mixed-case identity defects in focused contracts.
+- [v] Restrict the credentialed smoke to successful main deployment runs and bind its checkout/authority proof to the exact deployed SHA without exposing plaintext credentials to setup steps.
+- [v] Validate a complete production runtime credential trio before rewriting the live env, require it again during merge, and normalize operator identity consistently.
+- [ ] Run focused Go/Python/shell/workflow checks, full applicable tests, secret scan, and diff checks before committing and pushing the exact correction.
+
 ## GitHub issue #114 — production downloads honesty and Linux recommendation UX
 
 Files:

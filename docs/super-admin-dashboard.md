@@ -75,18 +75,24 @@ encrypted GitHub Actions repository secrets together:
 - `PROD_SUPER_ADMIN_PASSWORD`
 
 The deploy job receives the email, bcrypt hash, and independent session secret.
-It never receives the plaintext password. The `Super-admin production smoke`
-workflow receives only the email and plaintext password, targets exactly
-`https://gateway.webcook.app`, and performs login, session, overview, logout,
-and post-logout revocation checks. It does not call tenant lifecycle endpoints,
-upload response bodies, or run for pull requests.
+It never receives the plaintext password. Deployment validates that the
+complete email/hash/session-secret trio is present and well-formed before
+rewriting `.env.demo`, requires the trio again during the atomic merge, and
+stops before restart if either check fails.
 
-The smoke runs after a successful `Deploy demo` workflow and may also be
-dispatched manually. This workflow has no pull-request trigger, and GitHub
-withholds repository secrets from workflows originating in forks. If the
-repository later supports protected GitHub Actions environments, move the
-plaintext smoke credential into an approval-gated production environment
-without changing the runtime credential split.
+The `Super-admin production smoke` workflow receives the email and plaintext
+password only on its verification step, targets exactly
+`https://gateway.webcook.app`, and performs login, session, overview, logout,
+and post-logout revocation checks. It does not call tenant lifecycle endpoints
+or upload response bodies.
+
+The smoke runs only after a successful `Deploy demo` workflow for `main`; it has
+no manual or pull-request trigger. The default-branch workflow validates the
+deploy run's exact 40-character commit, checks out that commit, proves it is on
+`origin/main`, and then executes the smoke client from that exact deployed
+revision. If the repository later supports a protected, approval-gated
+production environment, the plaintext smoke credential can move there without
+changing the runtime credential split.
 
 ## Durable lifecycle prerequisite
 

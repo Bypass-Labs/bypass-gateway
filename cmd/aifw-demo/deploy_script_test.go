@@ -103,7 +103,7 @@ func TestProductionSuperAdminEnvironmentMerge(t *testing.T) {
 	sessionSecret := strings.Repeat("b", 64)
 	command := exec.Command("python3", "../../scripts/configure-super-admin-env.py", envFile)
 	command.Env = append(os.Environ(),
-		"AIFW_DEPLOY_SUPER_ADMIN_EMAIL=ci-super-admin@webcook.ai",
+		"AIFW_DEPLOY_SUPER_ADMIN_EMAIL=CI-Super-Admin@WebCook.AI",
 		"AIFW_DEPLOY_SUPER_ADMIN_PASSWORD_BCRYPT="+passwordHash,
 		"AIFW_DEPLOY_SUPER_ADMIN_SESSION_SECRET="+sessionSecret,
 		"AIFW_DEPLOY_SUPER_ADMIN_RECOVERY_DAYS=30",
@@ -197,6 +197,9 @@ func TestProductionSuperAdminEnvironmentMergeFailsClosed(t *testing.T) {
 			if err := os.WriteFile(envFile, []byte(original), test.mode); err != nil {
 				t.Fatal(err)
 			}
+			if err := os.Chmod(envFile, test.mode); err != nil {
+				t.Fatal(err)
+			}
 			command := exec.Command("python3", "../../scripts/configure-super-admin-env.py", envFile)
 			command.Env = append(os.Environ(), test.env...)
 			if output, err := command.CombinedOutput(); err == nil {
@@ -229,6 +232,29 @@ func TestProductionSuperAdminEnvironmentMergePreservesFileWhenSecretsAreAbsent(t
 	}
 }
 
+func TestProductionSuperAdminEnvironmentRequiredModeFailsBeforeMutation(t *testing.T) {
+	envFile := filepath.Join(t.TempDir(), ".env.demo")
+	const original = "UNCHANGED_SECRET=preserve-me\n"
+	if err := os.WriteFile(envFile, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"--check-required"},
+		{"--require", envFile},
+	} {
+		command := exec.Command("python3", append([]string{"../../scripts/configure-super-admin-env.py"}, args...)...)
+		command.Env = filteredEnvironment("AIFW_DEPLOY_SUPER_ADMIN_")
+		if output, err := command.CombinedOutput(); err == nil {
+			t.Fatalf("%v accepted absent production credentials: %s", args, output)
+		}
+		if contents, err := os.ReadFile(envFile); err != nil {
+			t.Fatal(err)
+		} else if string(contents) != original {
+			t.Fatalf("%v modified the destination before validation", args)
+		}
+	}
+}
+
 func filteredEnvironment(prefix string) []string {
 	var filtered []string
 	for _, entry := range os.Environ() {
@@ -247,9 +273,13 @@ func TestProductionSuperAdminSmokeWorkflowIsReadOnlyAndFixedOrigin(t *testing.T)
 	workflow := string(workflowBytes)
 	for _, required := range []string{
 		"workflow_run:",
-		"workflow_dispatch:",
 		"workflows: [Deploy demo]",
 		"branches: [main]",
+		"github.event.workflow_run.head_branch == 'main'",
+		"DEPLOYED_SHA: ${{ github.event.workflow_run.head_sha }}",
+		"ref: ${{ steps.target.outputs.sha }}",
+		"fetch-depth: 0",
+		`git merge-base --is-ancestor "$DEPLOYED_SHA" refs/remotes/origin/main`,
 		"SUPER_ADMIN_BASE_URL: https://gateway.webcook.app",
 		"SUPER_ADMIN_EMAIL: ${{ secrets.PROD_SUPER_ADMIN_EMAIL }}",
 		"SUPER_ADMIN_PASSWORD: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD }}",
@@ -259,7 +289,13 @@ func TestProductionSuperAdminSmokeWorkflowIsReadOnlyAndFixedOrigin(t *testing.T)
 			t.Errorf("production smoke workflow is missing %q", required)
 		}
 	}
-	for _, forbidden := range []string{"pull_request:", "tenants/", "schedule-delete", "restore", "purge"} {
+	verifyStep := strings.Index(workflow, "- name: Verify authenticated production access")
+	firstEmailSecret := strings.Index(workflow, "SUPER_ADMIN_EMAIL: ${{ secrets.PROD_SUPER_ADMIN_EMAIL }}")
+	firstPasswordSecret := strings.Index(workflow, "SUPER_ADMIN_PASSWORD: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD }}")
+	if verifyStep < 0 || firstEmailSecret < verifyStep || firstPasswordSecret < verifyStep {
+		t.Fatal("plaintext smoke credentials must be scoped only to the verification step")
+	}
+	for _, forbidden := range []string{"workflow_dispatch:", "pull_request:", "tenants/", "schedule-delete", "restore", "purge"} {
 		if strings.Contains(workflow, forbidden) {
 			t.Errorf("production smoke workflow contains forbidden capability %q", forbidden)
 		}
@@ -279,6 +315,7 @@ func TestProductionSuperAdminSmokeWorkflowIsReadOnlyAndFixedOrigin(t *testing.T)
 		`/api/super-admin/overview`,
 		`/api/super-admin/logout`,
 		`if [ "$revoked_status" != "401" ]`,
+		`SUPER_ADMIN_EMAIL="${SUPER_ADMIN_EMAIL,,}"`,
 	} {
 		if !strings.Contains(script, required) {
 			t.Errorf("production smoke script is missing %q", required)
@@ -288,5 +325,27 @@ func TestProductionSuperAdminSmokeWorkflowIsReadOnlyAndFixedOrigin(t *testing.T)
 		if strings.Contains(script, forbidden) {
 			t.Errorf("production smoke script contains forbidden capability %q", forbidden)
 		}
+	}
+}
+
+func TestProductionDeployRequiresSuperAdminSecretsBeforeLiveEnvironmentMutation(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/deploy.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	validate := strings.Index(workflow, "- name: Validate production super-admin secrets")
+	writeEnvironment := strings.Index(workflow, "- name: Write .env.demo from secret")
+	configure := strings.Index(workflow, "- name: Configure production super-admin")
+	restart := strings.Index(workflow, "- name: Build and restart demo")
+	if validate < 0 || writeEnvironment < validate || configure < writeEnvironment || restart < configure {
+		t.Fatalf("production credential validation must precede env mutation and restart: validate=%d write=%d configure=%d restart=%d",
+			validate, writeEnvironment, configure, restart)
+	}
+	if !strings.Contains(workflow[validate:writeEnvironment], "configure-super-admin-env.py --check-required") {
+		t.Fatal("production deploy does not validate the complete runtime credential trio before env mutation")
+	}
+	if !strings.Contains(workflow[configure:restart], "configure-super-admin-env.py --require") {
+		t.Fatal("production deploy does not require the credential trio while merging the runtime env")
 	}
 }
