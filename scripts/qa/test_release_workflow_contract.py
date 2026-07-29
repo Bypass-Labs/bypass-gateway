@@ -5,6 +5,10 @@ import unittest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "release.yml"
+MACOS_SMOKE_WORKFLOW_PATH = (
+    REPO_ROOT / ".github" / "workflows" / "macos-runner-smoke.yml"
+)
+MACOS_PREFLIGHT_PATH = REPO_ROOT / "scripts" / "qa" / "macos-runner-preflight.sh"
 
 
 class ReleaseWorkflowContractTests(unittest.TestCase):
@@ -15,9 +19,16 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         cls.candidate_job = cls._job(
             "qualify-release-candidate", "qualify-macos-release"
         )
+        cls.macos_qualification_job = cls._job(
+            "qualify-macos-release", "release"
+        )
         cls.release_job = cls.workflow[
             cls.workflow.index("\n  release:\n") :
         ]
+        cls.macos_smoke_workflow = MACOS_SMOKE_WORKFLOW_PATH.read_text(
+            encoding="utf-8"
+        )
+        cls.macos_preflight = MACOS_PREFLIGHT_PATH.read_text(encoding="utf-8")
 
     @classmethod
     def _job(cls, name: str, next_name: str) -> str:
@@ -30,6 +41,57 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "continue-on-error: ${{ vars.APPLE_SIGNING_ENABLED != 'true' }}",
             self.macos_job,
         )
+
+    def test_macos_release_compute_is_self_hosted_and_fail_closed(self) -> None:
+        runner_contract = (
+            "runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]"
+        )
+        for job in (self.macos_job, self.macos_qualification_job):
+            self.assertIn(runner_contract, job)
+            self.assertIn("group: macos-release-host", job)
+            self.assertIn("cancel-in-progress: false", job)
+            self.assertNotIn("macos-latest", job)
+        self.assertNotIn("macos-latest", self.macos_smoke_workflow)
+        self.assertIn(runner_contract, self.macos_smoke_workflow)
+
+    def test_macos_runner_smoke_is_manual_and_non_secret(self) -> None:
+        self.assertIn("on:\n  workflow_dispatch:\n", self.macos_smoke_workflow)
+        for forbidden in ("pull_request:", "push:", "secrets."):
+            self.assertNotIn(forbidden, self.macos_smoke_workflow)
+        self.assertIn("permissions:\n  contents: read", self.macos_smoke_workflow)
+        self.assertIn(
+            "if: github.ref == 'refs/heads/main'",
+            self.macos_smoke_workflow,
+        )
+        self.assertIn(
+            "./scripts/qa/macos-runner-preflight.sh all",
+            self.macos_smoke_workflow,
+        )
+
+    def test_macos_jobs_verify_and_scrub_the_persistent_runner(self) -> None:
+        self.assertNotIn("brew install", self.macos_job)
+        self.assertIn(
+            "./scripts/qa/macos-runner-preflight.sh build",
+            self.macos_job,
+        )
+        self.assertIn(
+            "./scripts/qa/macos-runner-preflight.sh qualification",
+            self.macos_qualification_job,
+        )
+        for job in (self.macos_job, self.macos_qualification_job):
+            self.assertIn("if: always()", job)
+            self.assertIn("git clean -ffdx", job)
+        for required in (
+            '[[ "$(uname -s)" == "Darwin" ]]',
+            '[[ "${RUNNER_ARCH:-}" == "ARM64" && "$(uname -m)" == "arm64" ]]',
+            '[[ "$(id -u)" -ne 0 ]]',
+            '[[ "$runner_user" == "webcook-runner" ]]',
+            'console_user="$(/usr/bin/stat -f \'%Su\' /dev/console)"',
+            "/usr/bin/sudo -n /usr/bin/true",
+            "minimum_kib=$((20 * 1024 * 1024))",
+            "notarytool stapler",
+        ):
+            self.assertIn(required, self.macos_preflight)
 
     def test_adhoc_macos_publication_summary_is_retained_and_truthful(self) -> None:
         self.assertIn(

@@ -2248,12 +2248,17 @@ jobs:
   build-macos:
     # macOS remains an alpha, opt-in release platform. Stable candidate runs
     # must not consume macOS runners or depend on Apple release credentials.
-    if: ${{ github.event_name == 'push' && vars.MACOS_RELEASE_ENABLED == 'true' && vars.MACOS_RELEASE_RUNNER == 'webcook-macos-release' }}
+    if: ${{ github.event_name == 'push' && vars.MACOS_RELEASE_ENABLED == 'true' }}
     # An ad-hoc alpha is useful when it qualifies, but it must never prevent
     # the signed Windows and Linux candidate from becoming publishable.
     continue-on-error: ${{ vars.APPLE_SIGNING_ENABLED != 'true' }}
     needs: [test, build-extension]
+    # The self-hosted label is mandatory: a missing or offline Mac queues the
+    # job instead of silently spending GitHub-hosted macOS minutes.
     runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]
+    concurrency:
+      group: macos-release-host
+      cancel-in-progress: false
     timeout-minutes: 60
     env:
       # Exact-package qualification rejects every untracked source input.
@@ -2268,16 +2273,14 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Verify isolated macOS release runner
+        run: ./scripts/qa/macos-runner-preflight.sh build
+
       - name: Download exact extension candidate for native browser qualification
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: extension-artifacts
           path: ${{ runner.temp }}/wcf-extension-candidate
-
-      - name: Install native macOS test dependencies
-        run: |
-          brew install ripgrep
-          command -v rg
 
       - name: Native macOS client tests
         run: |
@@ -2809,6 +2812,23 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Scrub persistent macOS runner state
+        if: always()
+        run: |
+          set +e
+          security delete-keychain "$RUNNER_TEMP/wcf-signing.keychain-db" \
+            >/dev/null 2>&1
+          rm -f \
+            "$RUNNER_TEMP/wcf-application.p12" \
+            "$RUNNER_TEMP/wcf-installer.p12" \
+            "$RUNNER_TEMP"/AuthKey_*.p8 \
+            "$RUNNER_TEMP/wcf-notary-result.json" \
+            "$RUNNER_TEMP"/wcf-trust-settings-*
+          rm -rf \
+            "$RUNNER_TEMP/wcf-extension-candidate" \
+            "$RUNNER_TEMP/wcf-macos-smoke-evidence"
+          git clean -ffdx
+
   build-linux:
     needs: test
     runs-on: ubuntu-latest
@@ -3127,10 +3147,13 @@ jobs:
     # reviewer who has completed production enrollment and true prior-version
     # upgrade QA against the exact candidate artifact from candidate_run_id.
     # It remains fail-closed when the alpha platform is explicitly enabled.
-    if: ${{ needs.qualify-release-candidate.outputs.include_macos == 'true' && vars.APPLE_SIGNING_ENABLED == 'true' && vars.MACOS_RELEASE_RUNNER == 'webcook-macos-release' }}
+    if: ${{ needs.qualify-release-candidate.outputs.include_macos == 'true' && vars.APPLE_SIGNING_ENABLED == 'true' }}
     needs: qualify-release-candidate
     environment: macos-production-qualification
     runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]
+    concurrency:
+      group: macos-release-host
+      cancel-in-progress: false
     timeout-minutes: 45
     permissions:
       actions: read
@@ -3140,6 +3163,13 @@ jobs:
       candidate_run_attempt: ${{ steps.candidate.outputs.candidate_run_attempt }}
       candidate_release_date: ${{ steps.candidate.outputs.candidate_release_date }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify isolated macOS release runner
+        run: ./scripts/qa/macos-runner-preflight.sh qualification
+
       - name: Validate immutable candidate workflow run
         id: candidate
         env:
@@ -3705,6 +3735,19 @@ jobs:
           path: ${{ steps.evidence.outputs.evidence_dir }}
           if-no-files-found: error
           retention-days: 30
+
+      - name: Scrub persistent macOS qualification state
+        if: always()
+        run: |
+          set +e
+          rm -f \
+            "$RUNNER_TEMP/candidate-run.json" \
+            "$RUNNER_TEMP"/AuthKey_*.p8
+          rm -rf \
+            "$RUNNER_TEMP/macos-release-qualification" \
+            "$RUNNER_TEMP/wcf-prior-release-bootstrap" \
+            "$RUNNER_TEMP/expanded-macos-candidate"
+          git clean -ffdx
 
   release:
     # Publication is a separate, manually dispatched workflow run. It consumes
