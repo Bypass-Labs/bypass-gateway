@@ -1,3 +1,19 @@
+## PR #134 final correction — atomic extension policy activation and end-to-end allow evidence
+
+Files: `tasks/todo.md`, `extension/src/background/sw.ts`,
+`extension/test/service-worker-policy-transition.test.mjs`,
+`extension/test/policy-enforcement.test.mjs`,
+`cmd/aifw-demo/client_usage_auth_test.go`,
+`cmd/aifw-demo/webdemo/test/activity-extension-real.spec.ts`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`,
+`cmd/aifw-demo/webdemo/app.html`
+
+- [ ] Add a failing full-service-worker regression that performs a policy sync, makes both published-state removal and repair fail, and proves the response, active rules/identity, durable cache, real `GET_STATUS`, and terminated/restarted offline behavior remain coherent.
+- [ ] Make policy activation transactional across content registration, compiled rules, runtime identity, durable bundle cache, and published-state cleanup; fail closed if runtime rollback itself cannot be completed.
+- [ ] Add a signed same-host allow/inherit bundle regression through runtime evidence, the usage POST/backend activity record, and localized EN/RU Activity rendering using the real extension path.
+- [ ] Integrate the latest `develop` after the serialized #137 Activity change, resolve the overlapping customer/technical evidence layout without regression, and run focused extension/Go/browser tests.
+- [ ] Run the full extension, web, Go, race, static-analysis, integration, release-browser, secret, and diff gates; commit, push, and wait for exact-head CI before merge.
+
 ## Task: GitHub issue #121 — restore customer onboarding after public signup
 
 Files: `tasks/todo.md`, `cmd/aifw-demo/server.go`, `cmd/aifw-demo/native_accounts_test.go`, `cmd/aifw-demo/org_provision_auth_test.go`, `cmd/aifw-demo/org_provision_integration_test.go`, `cmd/aifw-demo/webdemo/login.html`, `cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/test/auth-flow.spec.ts`, `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`

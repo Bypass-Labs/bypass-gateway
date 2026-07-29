@@ -9,6 +9,7 @@
   const AI_RE = [
     /\/backend-api\/conversation/i,          // ChatGPT web
     /\/api\/.*\/(completion|chat|message)/i, // Claude, generic
+    /\/v1\/messages(?:\?|$|\/(?!(count_tokens|batches)(?:\/|$)))/i, // Claude Messages API
     /\/v1\/chat\/completions/i,             // OpenAI API, Groq, Mistral
     /\/v1beta.*:generate/i,                  // Gemini public API
     /BardFrontendService\/StreamGenerate/i,  // Gemini web
@@ -24,6 +25,30 @@
     try { return JSON.parse(b).model || ''; } catch(e) { return ''; }
   }
 
+  function contentText(content) {
+    if (typeof content === 'string') return content;
+    if (Array.isArray(content)) {
+      return content
+        .filter(function(part) {
+          return part && typeof part === 'object' && part.type === 'text' && typeof part.text === 'string';
+        })
+        .map(function(part) { return part.text; })
+        .join('');
+    }
+    if (content && typeof content === 'object') {
+      if (typeof content.text === 'string') return content.text;
+      if (Array.isArray(content.parts)) return content.parts.join('');
+    }
+    return '';
+  }
+
+  function promptText(prompt) {
+    var text = contentText(prompt);
+    if (text) return text;
+    if (typeof prompt === 'string') return prompt;
+    return '';
+  }
+
   function getPrompt(b) {
     try {
       var j = JSON.parse(b);
@@ -32,13 +57,16 @@
           if (j.messages[i].role === 'user') {
             var c = j.messages[i].content;
             if (typeof c === 'string') return c.slice(0, 500);
+            var plain = contentText(c);
+            if (plain) return plain.slice(0, 500);
             // ChatGPT web: {content_type:"text", parts:["msg"]}
             if (c && c.parts && Array.isArray(c.parts)) return c.parts.join('').slice(0, 500);
             return JSON.stringify(c).slice(0, 500);
           }
         }
       }
-      if (j.prompt) return String(j.prompt).slice(0, 500);
+      var prompt = promptText(j.prompt);
+      if (prompt) return prompt.slice(0, 500);
       // Gemini: {contents:[{role:"user",parts:[{text:"..."}]}]}
       if (j.contents && Array.isArray(j.contents)) {
         for (var i = j.contents.length - 1; i >= 0; i--) {
@@ -52,19 +80,20 @@
   }
 
   function getResponse(t) {
-    if (t.indexOf('data: ') !== -1) {
+    var ssePayloads = parseSSEPayloads(t);
+    if (ssePayloads.length > 0) {
       var parts = [];
       var lastChatGPTMsg = '';
-      var lines = t.split('\n');
-      for (var i = 0; i < lines.length; i++) {
-        if (lines[i].indexOf('data: ') !== 0) continue;
-        var d = lines[i].slice(6);
+      for (var i = 0; i < ssePayloads.length; i++) {
+        var d = ssePayloads[i];
         if (d === '[DONE]') break;
         try {
           var j = JSON.parse(d);
           // OpenAI API streaming format
           if (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content)
             parts.push(j.choices[0].delta.content);
+          if (typeof j.completion === 'string')
+            parts.push(j.completion);
           // Claude streaming format
           if (j.type === 'content_block_delta' && j.delta && j.delta.text)
             parts.push(j.delta.text);
@@ -86,6 +115,8 @@
       if (j.content && Array.isArray(j.content)) {
         return j.content.filter(function(b){return b.type==='text'}).map(function(b){return b.text}).join('').slice(0, 500);
       }
+      if (typeof j.completion === 'string')
+        return j.completion.slice(0, 500);
       // ChatGPT web non-streaming (rare)
       if (j.message && j.message.content && j.message.content.parts)
         return j.message.content.parts.join('').slice(0, 500);
@@ -96,25 +127,49 @@
     return '';
   }
 
-  function getTokens(t) {
-    var sources = [t];
-    if (t.indexOf('data: ') !== -1) {
-      var lines = t.split('\n').filter(function(l){return l.indexOf('data: ')===0});
-      for (var i = lines.length - 1; i >= Math.max(0, lines.length - 5); i--) {
-        sources.push(lines[i].slice(6));
-      }
+  function parseSSEPayloads(t) {
+    var payloads = [];
+    var lines = String(t || '').replace(/\r\n?/g, '\n').split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (!line) continue;
+      if (line.charAt(0) === ':') continue;
+      if (line.indexOf('data:') !== 0) continue;
+      var value = line.slice(5);
+      if (value.charAt(0) === ' ') value = value.slice(1);
+      payloads.push(value);
     }
+    return payloads;
+  }
+
+  function getTokens(t) {
+    function mergeUsage(merged, usage) {
+      if (!usage || typeof usage !== 'object') return false;
+      merged.input = Math.max(
+        merged.input,
+        usage.prompt_tokens || usage.input_tokens || usage.promptTokenCount || 0
+      );
+      merged.output = Math.max(
+        merged.output,
+        usage.completion_tokens || usage.output_tokens || usage.candidatesTokenCount || 0
+      );
+      return merged.input > 0 || merged.output > 0;
+    }
+
+    var sources = parseSSEPayloads(t);
+    if (sources.length === 0) sources = [t];
+    var merged = { input: 0, output: 0 };
+    var found = false;
     for (var i = 0; i < sources.length; i++) {
       try {
         var j = JSON.parse(sources[i]);
-        var u = j.usage || j.usageMetadata || (j.x_groq && j.x_groq.usage);
-        if (u) return {
-          input: u.prompt_tokens || u.input_tokens || u.promptTokenCount || 0,
-          output: u.completion_tokens || u.output_tokens || u.candidatesTokenCount || 0
-        };
+        found = mergeUsage(merged, j.usage) || found;
+        found = mergeUsage(merged, j.message && j.message.usage) || found;
+        found = mergeUsage(merged, j.usageMetadata) || found;
+        found = mergeUsage(merged, j.x_groq && j.x_groq.usage) || found;
       } catch(e) {}
     }
-    return { input: 0, output: 0 };
+    return found ? merged : { input: 0, output: 0 };
   }
 
   function bodyValueToText(value) {
@@ -174,25 +229,70 @@
     }
 
     var chunks = [], size = 0, dec = new TextDecoder();
-    var deadline = Date.now() + 8000;
+    var usageFrames = [], usageSize = 0, lineBuffer = '', droppingOversizedLine = false;
+    var MAX_USAGE_LINE = 65536;
+    function retainUsage(text) {
+      var cursor = 0;
+      while (cursor < text.length) {
+        var newline = text.indexOf('\n', cursor);
+        var piece = text.slice(cursor, newline === -1 ? text.length : newline);
+        if (!droppingOversizedLine) {
+          if (lineBuffer.length + piece.length <= MAX_USAGE_LINE) {
+            lineBuffer += piece;
+          } else {
+            lineBuffer = '';
+            droppingOversizedLine = true;
+          }
+        }
+        if (newline === -1) break;
+        var line = lineBuffer.endsWith('\r') ? lineBuffer.slice(0, -1) : lineBuffer;
+        lineBuffer = '';
+        if (droppingOversizedLine) {
+          droppingOversizedLine = false;
+          cursor = newline + 1;
+          continue;
+        }
+        if (usageSize >= 65536 || line.indexOf('data:') !== 0) {
+          cursor = newline + 1;
+          continue;
+        }
+        if (line.indexOf('"usage"') === -1 &&
+            line.indexOf('"input_tokens"') === -1 &&
+            line.indexOf('"output_tokens"') === -1) {
+          cursor = newline + 1;
+          continue;
+        }
+        var retained = line.slice(0, 65536 - usageSize);
+        usageFrames.push(retained);
+        usageSize += retained.length;
+        cursor = newline + 1;
+      }
+    }
     function pump() {
-      if (size > 32768 || Date.now() > deadline) {
+      if (!isStream && size > 32768) {
         reader.cancel().catch(function() {});
         return finish();
       }
       return reader.read().then(function(r) {
         if (r.done) return finish();
-        chunks.push(dec.decode(r.value, {stream:true}));
-        size += r.value.length;
+        var decoded = dec.decode(r.value, {stream:true});
+        retainUsage(decoded);
+        if (size <= 32768) {
+          chunks.push(decoded.slice(0, 32768 - size));
+          size += Math.min(decoded.length, 32768 - size);
+        }
         return pump();
       }).catch(function() { return finish(); });
     }
     function finish() {
-      chunks.push(dec.decode());
+      var tail = dec.decode();
+      retainUsage(tail + '\n');
+      if (size <= 32768) chunks.push(tail.slice(0, 32768 - size));
       var text = chunks.join('');
+      var tokenText = usageFrames.length ? usageFrames.join('\n') : text;
       postTelemetry({ url:url, status:resp.status, duration:duration,
         model:getModel(body), prompt:getPrompt(body), response:getResponse(text),
-        streaming:isStream, tokens:getTokens(text) });
+        streaming:isStream, tokens:getTokens(tokenText) });
     }
     pump();
   }

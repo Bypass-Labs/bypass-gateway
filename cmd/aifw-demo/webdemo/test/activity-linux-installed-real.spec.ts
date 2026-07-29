@@ -545,6 +545,7 @@ function classifyDeviceEvents(
       status_code: 403,
       verdict: 'block',
       version: expectedExtensionVersion,
+      bundle_version: expect.any(String),
     });
     expect(applicationBlocked.matched_rules).toEqual(['application-policy']);
     expect(applicationBlocked.rule_outcomes || []).toEqual([]);
@@ -959,6 +960,14 @@ test.describe('installed Linux product journey', () => {
     await expect(page.locator('#wcSheetBody')).toContainText('403');
     await expect(page.locator('#wcSheetBody')).toContainText('extension_pre_request_block');
     const applicationEvidence = page.locator('#wcSheetBody [data-activity-application-evidence]');
+    await expect(applicationEvidence).toContainText('Blocked by the published application policy');
+    await expect(applicationEvidence).toContainText('Review this application entry if this traffic should be allowed.');
+    const provenance = applicationEvidence.locator('[data-activity-application-provenance]');
+    await provenance.locator('summary').click();
+    await expect(provenance).toContainText('Published policy version');
+    await expect(provenance).toContainText(applicationBlock.policy_version!);
+    await expect(provenance).toContainText('Published bundle version');
+    await expect(provenance).toContainText(applicationBlock.bundle_version!);
     await expect(applicationEvidence).toContainText(secret.application_id);
     await expect(applicationEvidence).toContainText('block');
     await expect(applicationEvidence).toContainText('application_denylisted');

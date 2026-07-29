@@ -10,6 +10,7 @@ import type { EnrollmentIdentity } from '../shared/enrollment-identity.js';
 import { planEnrollmentTransition } from '../shared/enrollment-transition.js';
 import { normalizeGatewayURL } from '../shared/gateway-url.js';
 import { gatewayErrorMessage, gatewayRequestSignal } from '../shared/network-timeout.js';
+import { buildPopupStatusView } from './status-model.js';
 import {
   ensureGatewayPermission,
   ensureQuarantinePermission,
@@ -44,41 +45,55 @@ async function render(): Promise<void> {
     throw new Error(raw.error || 'Invalid status response.');
   }
   const resp = raw as GetStatusResponse;
+  const view = buildPopupStatusView(resp);
   const syncButton = $('btn-sync');
   const disconnectButton = $('btn-disconnect');
   const applicationAccessButton = $('btn-app-access');
+  const publishedPolicyRow = $('published-policy-row');
+  const statusNote = $('status-note');
 
   if (resp.enrolled) {
     $('status-view').style.display = 'block';
     $('enroll-view').style.display = 'none';
-    $('status-badge').innerHTML = resp.enforcement_ready
-      ? '<span class="badge ok">Connected</span>'
-      : '<span class="badge warn">Policy sync required</span>';
-    syncButton.style.display = resp.enforcement_ready ? 'none' : 'block';
+    $('status-badge').innerHTML = `<span class="badge ${view.badgeTone}">${view.badgeLabel}</span>`;
+    syncButton.style.display = view.showSyncButton ? 'block' : 'none';
     disconnectButton.style.display = 'block';
-    missingApplicationOrigins = resp.missing_application_origins ?? [];
-    applicationAccessButton.style.display = missingApplicationOrigins.length > 0 ? 'block' : 'none';
-    applicationAccessButton.textContent = 'Enable application protection';
+    missingApplicationOrigins = [...(resp.missing_application_origins ?? [])];
+    applicationAccessButton.style.display = view.showAppAccessButton ? 'block' : 'none';
+    applicationAccessButton.textContent = view.appAccessButtonLabel;
     $('last-sync').textContent = resp.last_sync
       ? new Date(resp.last_sync).toLocaleTimeString()
       : '—';
-    $('bundle-version').textContent = resp.version;
+    $('active-policy').textContent = view.activePolicyLabel;
+    publishedPolicyRow.style.display = view.publishedPolicyLabel ? 'flex' : 'none';
+    $('published-policy').textContent = view.publishedPolicyLabel ?? '—';
+    statusNote.hidden = view.note === null;
+    statusNote.textContent = view.note ?? '';
   } else {
     $('status-view').style.display = 'block';
     $('enroll-view').style.display = 'block';
-    $('status-badge').innerHTML = '<span class="badge off">Not enrolled</span>';
+    $('status-badge').innerHTML = `<span class="badge ${view.badgeTone}">${view.badgeLabel}</span>`;
     syncButton.style.display = 'none';
     disconnectButton.style.display = 'none';
     applicationAccessButton.style.display = 'none';
+    publishedPolicyRow.style.display = 'none';
+    statusNote.hidden = true;
+    statusNote.textContent = '';
     missingApplicationOrigins = [];
     $('last-sync').textContent = '—';
-    $('bundle-version').textContent = 'none';
+    $('active-policy').textContent = view.activePolicyLabel;
+    $('published-policy').textContent = '—';
   }
 }
 
 async function syncPolicy(): Promise<void> {
   const result: SyncBundleResponse = await chrome.runtime.sendMessage({ type: 'SYNC_BUNDLE' });
   if (!result.ok) throw new Error(result.error || 'Policy sync failed.');
+}
+
+function isCoverageError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.startsWith('application coverage permission is missing for ');
 }
 
 // Pre-fill email field from Chrome identity on popup open.
@@ -204,6 +219,10 @@ $('btn-enroll').addEventListener('click', async () => {
     }
     if (!enrollmentSaved && !transitionProtectionActive && quarantinePermission) {
       await rollbackQuarantinePermission(quarantinePermission).catch(() => undefined);
+    }
+    if (enrollmentSaved && isCoverageError(err)) {
+      await render().catch(() => undefined);
+      return;
     }
     errEl.textContent = enrollmentSaved
       ? `Enrollment saved, but policy sync failed: ${gatewayErrorMessage(err)}`
