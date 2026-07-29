@@ -604,6 +604,62 @@ func TestMacOSPackageVersionDoesNotUseCommitCount(t *testing.T) {
 	}
 }
 
+func TestMacOSReleaseComputeIsPinnedToIsolatedSelfHostedRunner(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	buildStart := strings.Index(workflow, "  build-macos:")
+	buildEnd := strings.Index(workflow, "  build-linux:")
+	qualificationStart := strings.Index(workflow, "  qualify-macos-release:")
+	qualificationEnd := strings.Index(workflow, "  release:")
+	if buildStart < 0 || buildEnd <= buildStart || qualificationStart < 0 || qualificationEnd <= qualificationStart {
+		t.Fatal("release workflow is missing bounded macOS release jobs")
+	}
+	for name, job := range map[string]string{
+		"build-macos":           workflow[buildStart:buildEnd],
+		"qualify-macos-release": workflow[qualificationStart:qualificationEnd],
+	} {
+		for _, required := range []string{
+			"vars.MACOS_RELEASE_RUNNER == 'webcook-macos-release'",
+			"runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]",
+		} {
+			if !strings.Contains(job, required) {
+				t.Errorf("%s is missing self-hosted runner guard %q", name, required)
+			}
+		}
+		if strings.Contains(job, "macos-latest") {
+			t.Errorf("%s must never fall back to billable macos-latest", name)
+		}
+	}
+}
+
+func TestMacOSRunnerSmokeIsMainOnlyNonSecretAndFailClosed(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/macos-runner-smoke.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	for _, required := range []string{
+		"github.ref == 'refs/heads/main'",
+		"vars.MACOS_RELEASE_RUNNER == 'webcook-macos-release'",
+		"runs-on: [self-hosted, macOS, ARM64, webcook-macos-release]",
+		"EXPECTED_RUNNER_USER: webcook-runner",
+		"minimum_free_kib=$((80 * 1024 * 1024))",
+		"permissions:\n  contents: read",
+	} {
+		if !strings.Contains(workflow, required) {
+			t.Errorf("macOS runner smoke is missing guard %q", required)
+		}
+	}
+	for _, forbidden := range []string{"pull_request:", "macos-latest", "secrets."} {
+		if strings.Contains(workflow, forbidden) {
+			t.Errorf("macOS runner smoke contains forbidden contract %q", forbidden)
+		}
+	}
+}
+
 func TestMacOSPackageLifecycleContractsRunInCI(t *testing.T) {
 	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {

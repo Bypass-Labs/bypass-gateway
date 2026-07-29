@@ -941,7 +941,7 @@ func TestMacOSAlphaIsOptionalForStablePublication(t *testing.T) {
 	}
 	workflowText := string(workflow)
 	for _, required := range []string{
-		"if: ${{ github.event_name == 'push' && vars.MACOS_RELEASE_ENABLED == 'true' }}",
+		"if: ${{ github.event_name == 'push' && vars.MACOS_RELEASE_ENABLED == 'true' && vars.MACOS_RELEASE_RUNNER == 'webcook-macos-release' }}",
 		"- name: Portable macOS qualification evidence validator tests\n        if: vars.MACOS_RELEASE_ENABLED == 'true'",
 		"- name: Native macOS qualification harness tests",
 		"qualify-release-candidate:",
