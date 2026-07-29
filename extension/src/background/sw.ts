@@ -34,7 +34,6 @@ import {
   managedRuleMatches,
   matchingCustomRuleMatches,
   orderRuntimeRuleMatches,
-  requiredApplicationOrigins,
   resolveRuntimeRuleAction,
 } from './runtime-policy.js';
 import {
@@ -186,33 +185,77 @@ async function applyBundle(
     if (bundle.app_id !== identity.appID) {
       throw new Error('policy bundle belongs to another enrollment');
     }
+    const previousBundle = activeBundle;
+    const previousPolicyIdentity = activePolicyIdentity;
+    const previousPendingIdentity = pendingPolicyIdentity;
+    const previousTransitionBlocked = runtimeTransitionBlocked;
+    const previousMissingOrigins = [...missingApplicationOrigins];
+    const previousPublishedStateSuperseded = publishedStateSupersededByActivePolicy;
     const effective = effectiveCompiledRules(bundle);
+    let nextMissingOrigins: string[] = [];
+    // Content registration and detector state are distinct browser surfaces.
+    // Keep message handling fail-closed while they and the durable presentation
+    // marker cross the activation boundary.
+    runtimeTransitionBlocked = true;
     try {
       const registration = await reconcileContentRegistration(bundle);
-      missingApplicationOrigins = registration.missingOrigins;
-    } catch (error) {
-      missingApplicationOrigins = error instanceof ApplicationCoverageError
-        ? [...error.missingOrigins]
-        : requiredApplicationOrigins(bundle.application_policy);
-      throw error;
-    }
-    try {
+      nextMissingOrigins = registration.missingOrigins;
       loadRules(effective.regex, effective.combos, bundle.normalizer);
       if (!isRulesReady()) throw new Error('bundle did not contain any usable regex rules');
+      if (options.clearPublishedState === true) {
+        await clearPublishedPolicyPending(bundle.policy_version);
+      }
     } catch (error) {
-      if (activeBundle) await reconcileContentRegistration(activeBundle).catch(() => undefined);
-      else await installEnrollmentQuarantine(identity.gatewayURL).catch(() => undefined);
+      try {
+        await restoreActivePolicyRuntime(previousBundle, previousPolicyIdentity, identity);
+        activeBundle = previousBundle;
+        activePolicyIdentity = previousPolicyIdentity;
+        pendingPolicyIdentity = previousPendingIdentity;
+        runtimeTransitionBlocked = previousTransitionBlocked;
+        missingApplicationOrigins = previousMissingOrigins;
+        publishedStateSupersededByActivePolicy = previousPublishedStateSuperseded;
+      } catch (rollbackError) {
+        clearRules();
+        activeBundle = null;
+        activePolicyIdentity = null;
+        pendingPolicyIdentity = identity;
+        runtimeTransitionBlocked = true;
+        missingApplicationOrigins = [...FULL_APPLICATION_COVERAGE_ORIGINS];
+        publishedStateSupersededByActivePolicy = false;
+        throw new AggregateError(
+          [error, rollbackError],
+          `policy activation failed and runtime rollback failed: ${
+            rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
+          }`,
+        );
+      }
       throw error;
     }
     activeBundle = bundle;
     activePolicyIdentity = identity;
     pendingPolicyIdentity = null;
+    missingApplicationOrigins = nextMissingOrigins;
     runtimeTransitionBlocked = false;
     if (options.clearPublishedState === true) {
-      await clearPublishedPolicyPending(bundle.policy_version);
       publishedStateSupersededByActivePolicy = true;
     }
   });
+}
+
+async function restoreActivePolicyRuntime(
+  previousBundle: SensorBundle | null,
+  previousIdentity: EnrollmentIdentity | null,
+  currentIdentity: EnrollmentIdentity,
+): Promise<void> {
+  if (previousBundle && previousIdentity) {
+    await reconcileContentRegistration(previousBundle);
+    const effective = effectiveCompiledRules(previousBundle);
+    loadRules(effective.regex, effective.combos, previousBundle.normalizer);
+    if (!isRulesReady()) throw new Error('previous policy rules could not be restored');
+    return;
+  }
+  clearRules();
+  await installEnrollmentQuarantine(currentIdentity.gatewayURL);
 }
 
 async function withPolicyMutation<T>(operation: () => Promise<T>): Promise<T> {
