@@ -234,10 +234,45 @@ Files: `cmd/aifw-demo/webdemo/app.html`,
 `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
 
 - [v] Read the complete WA report/evidence, add `WIP`, and post the DEV work-start comment before changing source.
+
+## Task: GitHub issue #114 — macOS release content type and schema-v4 media type
+
+Files: `tasks/todo.md`, `.github/workflows/release.yml`, `cmd/aifw-demo/download_metadata_test.go`
+
+- [v] Reproduce the missing immutable macOS media-type contract with failing workflow tests that pin schema-v4 metadata and R2 publication behavior.
+- [v] Publish the macOS package to immutable/latest R2 with the explicit `application/x-xar` media type and emit the same media type in schema-v4 artifact metadata without weakening existing release gates.
+- [v] Run focused workflow contract tests, the relevant full release-contract suites, `git diff --check`, and repo-required checks; then commit, push `agent/issue-114-content-type`, and open the PR linked to `#114`.
+
+Results:
+- Before fix: `go test ./cmd/aifw-demo -run '^TestMacOSReleaseQualificationIsExplicitAndArtifactBound$'` failed because `.github/workflows/release.yml` did not emit `"media_type": "application/x-xar"` for the schema-v4 macOS package artifact.
+- After fix: `go test ./cmd/aifw-demo -run '^TestMacOSReleaseQualificationIsExplicitAndArtifactBound$'` passed.
+- After fix: `go test ./cmd/wcf-client -run '^(TestParseManifest|TestPublishedUpdateURLRequiresQualifiedMacOSPackageAndRetainsPreV4Fallback)$'` passed.
+- After fix: `go test ./cmd/aifw-demo -run '^(TestSchemaFourPublishesNotarizedMacOSPackageAndAliasSelectsIt|TestSchemaFourPublishesAdhocMacOSPackageAndAliasSelectsIt|TestMacOSReleaseQualificationIsExplicitAndArtifactBound|TestPublicReleaseWorkflowIsImmutableAndFailClosed|TestPublicReleaseRevalidatesImmediatelyAroundMutableTransitions)$'` passed.
+- After fix: `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts/qa/test_release_workflow_contract.py deployments/macos/test_validate_release_authorities.py -v` passed.
+- After fix: `go test ./cmd/aifw-demo` passed.
+- After fix: `git diff --check` passed.
+- After fix: committed `4ac5a1c7685b59e15effe7f7ba4caaf7002af2e7`, pushed `agent/issue-114-content-type`, and opened `https://github.com/webcook-ai/walter/pull/128`.
 - [v] Reproduce the 320px/390px failure with a focused regression covering mobile Cards default, all required fleet fields, 44px controls, Details, and document width — mobile initialized with Table selected.
 - [v] Reuse the existing tile renderer on phones, make long evidence reachable, and add a read-only device detail sheet without changing fleet mutations or desktop default.
 - [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — controls 101/101, presentation 9/9, unit 141/141, and the complete Go demo package passed.
 - [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the release blocked on the remaining open bugs.
+
+## GitHub issue #136 — Windows Grok proxy scope and legacy role isolation
+
+Files: `tasks/todo.md`, `cmd/wcf-client/enforce.go`, `cmd/wcf-client/proxy.go`, `cmd/wcf-client/proxy_websocket.go`, `cmd/wcf-client/proxy_test.go`, `cmd/wcf-client/proxy_upgrade_test.go`
+
+- [v] Add failing focused regressions for the current Grok HTTP and WebSocket request shapes using literal user prompt `hi hitler`, card-shaped telemetry/history/request metadata, and an explicit assigned-HR control case.
+- [v] Scope legacy content DLP to recognized current-user content segments while keeping malformed or unsupported payloads fail-closed and excluding unrelated telemetry/envelope identifiers from prompt-content matching.
+- [v] Restrict legacy role-based content DLP to the effective assigned role so empty `assigned_role` contributes no unrelated tenant role while an explicitly assigned HR role still enforces.
+- [v] Preserve signed application/policy/bundle/rule-outcome evidence and the existing request activity evidence on monitor and block paths.
+- [v] Run the exact focused tests first, then the relevant `cmd/wcf-client` package tests and `staticcheck`, and record before/after results here.
+- [ ] Commit the verified fix, push `agent/issue-136-windows-grok-rule-scope`, and open a PR against `main` linked to `#136` and `#135`.
+
+## Results
+- Before fix: `go test ./cmd/wcf-client -run 'Test(GrokTelemetryEndpointsDoNotTriggerPromptContentInspection|GrokSuggestionStreamIgnoresEnvelopeIDsOutsideCurrentPrompt|GrokSuggestionStreamMajorCardFollowsManagedMonitorWhenHRIsUnassigned|GrokSuggestionStreamAssignedHRStillAppliesLegacyPIIBlock|GrokSuggestionStreamMalformedPayloadKeepsFailClosedManagedInspection|GrokWebSocketCurrentPromptIgnoresEnvelopeIDsAndUnassignedHRRole)$' -count=1` failed on Tuesday, July 28, 2026 because `/monitoring` and `/cdn-cgi/rum` telemetry plus `/rest/suggestions/stream` and `/ws/mgw/` Grok request metadata were still blocked as legacy `hr` credit-card content.
+- After fix: the same focused command passed.
+- After fix: `go test ./cmd/wcf-client -count=1` passed.
+- After fix: `go run honnef.co/go/tools/cmd/staticcheck@latest ./cmd/wcf-client/...` passed.
 
 ## GitHub issue #50 — responsive login and signup (in progress)
 
@@ -636,3 +671,58 @@ Files:
 - [v] Keep the authenticated dashboard Downloads card, onboarding install step, and English/Russian docs consistent with the release-bound state instead of advertising an active macOS download or a universal Linux artifact.
 - [v] Add permanent rendered release/download regressions that exercise every enabled CTA, prove immutable version binding, verify missing artifacts disable visibly, and cover desktop/mobile-supported presentation.
 - [ ] Run the focused Go and Playwright release/download gates, record exact results, then commit, push `agent/issue-114-downloads-production`, and open the PR against `main` with the required production evidence and deployment-scope statement.
+
+## GitHub issue #130 — activity/policy evidence UX and event-to-rule workflow
+
+Files:
+- `tasks/todo.md`
+- `cmd/aifw-demo/webdemo/onboarding.html`
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.js`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`
+- `cmd/aifw-demo/webdemo/test/activity-extension-real.spec.ts`
+- `cmd/aifw-demo/webdemo/test/activity-linux-installed-real.spec.ts`
+
+- [v] Add failing focused unit/browser assertions for token-safe Rego highlighting, truthful onboarding draft state, localized `Web Browser` source copy without the Activity-row dot, preserved event provenance, manageability-gated event-to-rule entry, bounded prefill, and mobile containment.
+- [v] Update onboarding policy-detail presentation with a drawer-specific Rego viewport, token-safe highlighting, and truthful local draft/not-enforced/no-runtime-evidence metadata without overlapping `#132` authoring hunks.
+- [v] Update dashboard activity normalization/detail rendering plus policy-version detail disclosure to preserve observed evidence, staged-vs-published comparisons, and governed progressive disclosure while keeping the primary path concise.
+- [v] Wire `Create rule from event` into the existing manageable rule editor with bounded prefill and explicit disabled-state copy when the current policy is view-only.
+- [v] Run the focused vitest/Playwright suites plus the relevant webdemo acceptance suites, then commit, push `agent/issue-130-evidence-rule-ux`, and open a PR linked to `#130`.
+
+## PR #137 exact-head review correction
+
+Files:
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`
+- `tasks/todo.md`
+
+- [v] Reproduce the default raw-ID/code exposure and incomplete RU Activity sheet with a failing EN/RU 390px progressive-disclosure regression.
+- [v] Localize the complete customer path and move request/device/rule/policy provenance codes behind one accessible technical disclosure.
+- [v] Add exact Cyrillic known/unknown-app, safe-condition refusal, failed editor-open focus retention, and authoritative staged/unavailable-state regressions.
+- [v] Run focused unit/Playwright tests, full web checks, secret scan, and diff checks before committing — 158 unit tests, 126 controls tests, and the CI-style 223-test release gate passed (218 passed, 5 intentional skips); current-tree secret scan and `git diff --check` passed.
+
+### Result
+
+The Activity sheet now presents a localized EN/RU customer explanation by default and keeps immutable request, device, rule, evidence-trust, and policy-provenance fields behind one technical disclosure. Event-to-rule authoring recognizes bounded Unicode keywords only with catalog-backed application identity, fails safely without usable conditions, retains the request on editor failure, and reports server-governed staged state as unavailable instead of claiming zero when the policy snapshot cannot be read.
+
+## GitHub issue #141 — protected reusable macOS release workflow
+
+Files:
+- `.github/workflows/release.yml`
+- `.github/workflows/macos-release-privileged.yml`
+- `docs/macos-self-hosted-runner.md`
+- `scripts/qa/test_release_workflow_contract.py`
+- `scripts/qa/test_validate_macos_runner_authority.py`
+- `scripts/qa/validate-macos-runner-authority.py`
+- `tasks/todo.md`
+- `tasks/lessons.md`
+
+- [v] Preserve the inherited post-merge worktree and reproduce the two binding #142 review defects.
+- [v] Verify GitHub's reusable-workflow and selected-runner-workflow context contracts from primary documentation.
+- [v] Add failing contracts for the called-workflow identity and exact caller event SHA.
+- [v] Run the hosted authority validator from a protected-main checkout bound to the live API commit, and bind the privileged checkout to the authorized caller SHA.
+- [v] Run focused authority/workflow tests, YAML validation, release secret scan, and diff checks.
+- [v] Review the complete moved macOS job for semantic parity and prepare the actionlint-compatible protected-main correction.
+- [ ] Commit and push the correction, retarget the sole follow-up PR to `develop`, and require terminal exact-head CI before merge.
+- [ ] Provision the isolated macOS VM, organization runner group, protected environment/rules, and runner only when the required organization-owner authority is available; keep both release flags false until the smoke gate passes.

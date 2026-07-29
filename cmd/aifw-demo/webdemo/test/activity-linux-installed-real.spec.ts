@@ -884,7 +884,7 @@ test.describe('installed Linux product journey', () => {
     for (const item of extensionCases) {
       for (const event of Object.values(item.cases)) {
         const row = page.locator(`[data-id="${event.request_id}"]`);
-        await expect(row).toContainText('Browser extension');
+        await expect(row).toContainText('Web Browser');
       }
       await expect(page.locator(`[data-id="${item.cases.baseline.request_id}"]`))
         .toContainText('Monitored');
@@ -928,7 +928,7 @@ test.describe('installed Linux product journey', () => {
     await expect(page.locator('#wcSheet')).toHaveClass(/open/);
     await expect(page.locator('[data-activity-device-id]'))
       .toHaveText(extensionCases[0].profile.device_id);
-    await expect(page.locator('#wcSheetBody')).toContainText('Browser extension');
+    await expect(page.locator('#wcSheetBody')).toContainText('Web Browser');
     await expect(page.locator('#wcSheetBody')).toContainText(secret.block_rule_id);
     await expect(page.locator('#wcSheetBody')).toContainText(
       `${secret.application_domain}${extensionBlock.path}`,
@@ -951,7 +951,7 @@ test.describe('installed Linux product journey', () => {
     await expect(page.locator('#wcSheet')).toHaveClass(/open/);
     await expect(page.locator('[data-activity-device-id]'))
       .toHaveText(extensionCases[0].profile.device_id);
-    await expect(page.locator('#wcSheetBody')).toContainText('Browser extension');
+    await expect(page.locator('#wcSheetBody')).toContainText('Web Browser');
     await expect(page.locator('#wcSheetBody')).toContainText('application-policy');
     await expect(page.locator('#wcSheetBody')).toContainText(
       `${secret.application_domain}${applicationBlock.path}`,
