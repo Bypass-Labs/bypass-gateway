@@ -1,3 +1,40 @@
+# Task: Make headless Linux acceptance propagate parser failures
+
+Files: `scripts/qa/linux-headless-acceptance.sh`,
+`scripts/qa/test_linux_headless_acceptance.py`, and `tasks/todo.md`.
+
+- [x] Reproduce the exact `v1.0.253` native failure where process-substitution
+  `mapfile` hides a status-validator failure and later crashes on a missing
+  field.
+- [x] Add focused regressions requiring validator failures and incomplete
+  field sets to remain retryable/fail closed.
+- [x] Fix all affected status, local Activity, and gateway Activity collectors,
+  including their outer consumers.
+- [x] Run focused harness tests, shell syntax, the exact published-package
+  headless acceptance, secret scan, and diff checks.
+- [ ] Commit, push, open a PR, and merge only after exact-head checks pass.
+
+Results:
+
+- Before the fix, status validation failed inside process substitution while
+  `mapfile` still returned success, leaving an incomplete field array and
+  failing later with an unbound field.
+- `bash -n scripts/qa/linux-headless-acceptance.sh` passed and all `17` focused
+  Python harness regressions passed.
+- The exact published `v1.0.253` AMD64 Debian package passed the terminal-only
+  installed-product journey on Ubuntu 24.04.4 x86_64 with no GUI:
+  SHA-256 `41fa89970bd1a005b7835d603e4c3d9273bf7edf1d12a44c0eeb377a4cbe3486`,
+  client build `27cc0cb34986e62efefc416c662094b7f88ebfe5`.
+- Enrollment, signed policy, process-scoped readiness, `doctor --headless`,
+  two real routed/TLS requests, exact Linux-source gateway Activity, and
+  restart persistence passed. Exact cleanup removed the package, temporary
+  home, fingerprint-matched system trust, reserved trust links, hosts fixture,
+  processes, units, and protected ports.
+- The sanitized evidence scan passed with no retained credential, tenant,
+  device, authorization, cookie, prompt, or response fields. The
+  machine-readable result SHA-256 is
+  `6d0da3d43d3d407623805b7e2fd6612f96a5b26c80f91891c1e30d51326a0f11`.
+
 # Task: Recover the abandoned onboarding QA work safely
 
 Files: `cmd/aifw-demo/webdemo/onboarding.html`,
