@@ -28,7 +28,9 @@ jobs:
        github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-    runs-on: [self-hosted, Linux, X64, hetzner-ci]
+    runs-on:
+      group: webcook-ci-linux
+      labels: [self-hosted, Linux, X64, hetzner-ci]
     timeout-minutes: 45
     services:
       postgres:

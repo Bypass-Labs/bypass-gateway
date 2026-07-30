@@ -15,4 +15,4 @@ permissions:
 
 jobs:
   trusted-linux-ci:
-    uses: ./.github/workflows/ci-engine.yml
+    uses: webcook-ai/walter/.github/workflows/ci-engine.yml@main
