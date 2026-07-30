@@ -146,10 +146,6 @@ jobs:
         run: |
           set -euo pipefail
           cd /home/walter/walter/ai-firewall
-          if ! git diff --quiet || ! git diff --cached --quiet; then
-            echo "ERROR: refusing to overwrite tracked changes in the deployment checkout" >&2
-            exit 1
-          fi
           # Credential helper reads the token from the env (kept out of argv and
           # out of the persistent .git/config).
           # Variables expand in the helper subprocess spawned later by Git.
@@ -162,12 +158,10 @@ jobs:
             echo "ERROR: tested revision $TARGET_SHA is no longer on origin/main" >&2
             exit 1
           fi
-          # The canonical checkout may have been left on any historical local
-          # branch. Deploy the tested commit without updating that branch ref:
-          # stale refs can be owned by a different service account, and no
-          # deployment needs to mutate them.
-          git checkout --detach --force "$TARGET_SHA"
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          # Execute the recovery helper from the already-authorized target
+          # object, before changing the persistent checkout.
+          git show "$TARGET_SHA:scripts/qa/prepare-demo-deploy-checkout.sh" |
+            bash -s -- "$TARGET_SHA"
 
       - name: Write .env.demo from secret
         env:
