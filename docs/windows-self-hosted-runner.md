@@ -1,0 +1,55 @@
+# Windows self-hosted runners
+
+## Organization boundary
+
+The privileged Windows release runner belongs to the
+`webcook-windows-release` organization runner group. The group:
+
+- is available only to `webcook-ai/walter`;
+- does not allow public repositories;
+- is restricted to the reviewed `release.yml` and
+  `windows-runner-smoke.yml` workflows on `main`;
+- uses the required `webcook-windows-release` custom label.
+
+The release workflow also uses the `windows-release-host` concurrency group.
+Only one MSI installation, certificate-store test, signing operation, or
+release build can execute on the host at a time.
+
+## Host contract
+
+`webcook-windows-release-01` is a dedicated x64 Windows runner installed under
+`C:\actions-runner\webcook-release`. It runs as a LocalSystem service because
+the release qualification installs and removes an MSI, changes system trust,
+and exercises Windows proxy settings.
+
+The host must provide:
+
+- Git for Windows and Git Bash;
+- PowerShell 7.4 or newer;
+- Chocolatey;
+- WiX Toolset `3.14.1.20250415`;
+- at least 50 GiB free on `C:`;
+- Windows Time synchronized to an approved network source.
+
+The workflow installs Go with `actions/setup-go` and disables its shared cache.
+The checked-in preflight rejects a mismatched host before native qualification.
+The final cleanup step runs even after failure and fails closed if processes,
+MSI state, proxy settings, CA trust, credentials, or workspace files remain.
+
+Run the non-secret preflight from **Actions > Windows Self-Hosted Runner Smoke**
+on `main` after host maintenance or runner upgrades.
+
+## Windows CI capacity
+
+Do not register general pull-request runners on the privileged release
+machine. The `webcook-windows-ci` organization runner group already exists,
+is limited to `webcook-ai/walter`, and is restricted to an empty workflow
+allowlist so it fails closed. Two runners should be registered into that group
+from two separate Windows VM endpoints, without release signing secrets. This
+preserves concurrent CI capacity without allowing general build workloads to
+share the release host's trust and signing boundary.
+
+Each future CI VM should use its own runner directory, service identity, runner
+name, and work directory. Register it with a short-lived organization runner
+token and the labels assigned by the reviewed Windows CI workflow; never place
+the registration token in the repository or a persistent script.

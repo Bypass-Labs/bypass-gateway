@@ -16,12 +16,22 @@ MACOS_PREFLIGHT_PATH = REPO_ROOT / "scripts" / "qa" / "macos-runner-preflight.sh
 MACOS_CLEANUP_PATH = (
     REPO_ROOT / "scripts" / "qa" / "scrub-persistent-macos-runner.sh"
 )
+WINDOWS_SMOKE_WORKFLOW_PATH = (
+    REPO_ROOT / ".github" / "workflows" / "windows-runner-smoke.yml"
+)
+WINDOWS_PREFLIGHT_PATH = (
+    REPO_ROOT / "scripts" / "qa" / "windows-runner-preflight.ps1"
+)
+WINDOWS_CLEANUP_PATH = (
+    REPO_ROOT / "scripts" / "qa" / "scrub-persistent-windows-runner.ps1"
+)
 
 
 class ReleaseWorkflowContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
+        cls.windows_job = cls._job("build-windows", "authorize-macos-runner")
         cls.macos_job = cls._job("build-macos", "build-linux")
         cls.candidate_job = cls._job(
             "qualify-release-candidate", "qualify-macos-release"
@@ -37,6 +47,11 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         )
         cls.macos_preflight = MACOS_PREFLIGHT_PATH.read_text(encoding="utf-8")
         cls.macos_cleanup = MACOS_CLEANUP_PATH.read_text(encoding="utf-8")
+        cls.windows_smoke_workflow = WINDOWS_SMOKE_WORKFLOW_PATH.read_text(
+            encoding="utf-8"
+        )
+        cls.windows_preflight = WINDOWS_PREFLIGHT_PATH.read_text(encoding="utf-8")
+        cls.windows_cleanup = WINDOWS_CLEANUP_PATH.read_text(encoding="utf-8")
 
     @classmethod
     def _job(cls, name: str, next_name: str) -> str:
@@ -77,6 +92,68 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "./scripts/qa/macos-runner-preflight.sh all",
             self.macos_smoke_workflow,
         )
+
+    def test_windows_release_compute_is_self_hosted_and_serialized(self) -> None:
+        runner_contract = (
+            "runs-on:\n"
+            "      group: webcook-windows-release\n"
+            "      labels: [self-hosted, Windows, X64, webcook-windows-release]"
+        )
+        for workflow in (self.windows_job, self.windows_smoke_workflow):
+            self.assertIn(runner_contract, workflow)
+            self.assertIn("group: windows-release-host", workflow)
+            self.assertIn("cancel-in-progress: false", workflow)
+            self.assertNotIn("windows-latest", workflow)
+
+    def test_windows_runner_smoke_is_manual_main_only_and_non_secret(self) -> None:
+        self.assertIn("on:\n  workflow_dispatch:\n", self.windows_smoke_workflow)
+        for forbidden in ("pull_request:", "push:", "secrets."):
+            self.assertNotIn(forbidden, self.windows_smoke_workflow)
+        for required in (
+            "permissions:\n  contents: read",
+            "github.repository == 'webcook-ai/walter'",
+            "github.event_name == 'workflow_dispatch'",
+            "github.ref == 'refs/heads/main'",
+            "windows-runner-smoke.yml@refs/heads/main",
+            "persist-credentials: false",
+            "go-version-file: go.mod\n          cache: false",
+            "./scripts/qa/windows-runner-preflight.ps1 -Mode all",
+            "./scripts/qa/scrub-persistent-windows-runner.ps1",
+        ):
+            self.assertIn(required, self.windows_smoke_workflow)
+
+    def test_windows_jobs_verify_and_scrub_the_persistent_runner(self) -> None:
+        self.assertNotIn("choco install wixtoolset", self.windows_job)
+        for required in (
+            "go-version-file: go.mod\n          cache: false",
+            "./scripts/qa/windows-runner-preflight.ps1 -Mode build",
+            "if: always()",
+            "./scripts/qa/scrub-persistent-windows-runner.ps1",
+        ):
+            self.assertIn(required, self.windows_job)
+        for required in (
+            "$identity.User.Value -eq 'S-1-5-18'",
+            "'C:\\actions-runner\\webcook-release'",
+            "mutationRights",
+            "minimumFreeBytes = 50GB",
+            "wixtoolset|3.14.1.20250415",
+            "time\\.cloudflare\\.com|time\\.windows\\.com",
+            "clockSkewSeconds -le 120",
+            "HKLM:\\Software\\WCF",
+            "A WCF loopback PAC configuration remains",
+            "WebCook Firewall CA",
+        ):
+            self.assertIn(required, self.windows_preflight)
+        for required in (
+            "Stop-Process -Force",
+            "WCF_SKIP_LAUNCH=1",
+            "Cert:\\LocalMachine\\Root",
+            "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings",
+            "HKLM:\\Software\\WCF",
+            "git.exe clean -ffdx",
+            "Persistent Windows runner cleanup failed",
+        ):
+            self.assertIn(required, self.windows_cleanup)
 
     def test_macos_develop_candidate_is_exact_and_non_publishing(self) -> None:
         for required in (
