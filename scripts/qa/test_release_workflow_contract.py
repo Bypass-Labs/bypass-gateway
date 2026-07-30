@@ -87,6 +87,8 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "ref: ${{ inputs.develop_sha }}",
             "persist-credentials: false",
             "go-version-file: go.mod\n          cache: false",
+            "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
+            "node-version: '20'",
             "./scripts/qa/macos-runner-preflight.sh build",
             "--adhoc",
             '"purpose": "non_publishing_develop_release_candidate_test"',
