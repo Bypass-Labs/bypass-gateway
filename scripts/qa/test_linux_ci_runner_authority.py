@@ -1,0 +1,66 @@
+import pathlib
+import unittest
+
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+ENTRYPOINT = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+ENGINE = REPO_ROOT / ".github" / "workflows" / "ci-engine.yml"
+DEPLOY = REPO_ROOT / ".github" / "workflows" / "deploy.yml"
+
+
+class LinuxCIRunnerAuthorityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.entrypoint = ENTRYPOINT.read_text(encoding="utf-8")
+        cls.engine = ENGINE.read_text(encoding="utf-8")
+        cls.deploy = DEPLOY.read_text(encoding="utf-8")
+
+    def test_entrypoint_is_the_only_general_event_surface(self) -> None:
+        self.assertIn("pull_request:\n    branches: [main, develop]", self.entrypoint)
+        self.assertIn("push:\n    branches: [main]", self.entrypoint)
+        self.assertIn(
+            "uses: webcook-ai/walter/.github/workflows/ci-engine.yml@main",
+            self.entrypoint,
+        )
+        self.assertNotIn("runs-on:", self.entrypoint)
+
+    def test_engine_is_reusable_only_and_least_privilege(self) -> None:
+        self.assertIn("on:\n  workflow_call:", self.engine)
+        for forbidden in ("pull_request:", "\n  push:", "workflow_dispatch:"):
+            self.assertNotIn(forbidden, self.engine)
+        self.assertIn("permissions:\n  contents: read", self.engine)
+
+    def test_all_linux_compute_stays_on_the_dedicated_runner(self) -> None:
+        runner = (
+            "runs-on:\n"
+            "      group: webcook-ci-linux\n"
+            "      labels: [self-hosted, Linux, X64, hetzner-ci]"
+        )
+        self.assertEqual(self.engine.count(runner), 4)
+        self.assertIn(runner, self.deploy)
+        self.assertNotIn("ubuntu-latest", self.engine)
+
+    def test_engine_rejects_unrelated_and_fork_callers_before_scheduling(self) -> None:
+        self.assertEqual(
+            self.engine.count("github.repository == 'webcook-ai/walter'"),
+            4,
+        )
+        self.assertEqual(
+            self.engine.count("github.ref == 'refs/heads/main'"),
+            4,
+        )
+        self.assertEqual(
+            self.engine.count(
+                "github.event.pull_request.head.repo.full_name "
+                "== github.repository"
+            ),
+            4,
+        )
+
+    def test_untrusted_checkout_never_persists_credentials(self) -> None:
+        self.assertEqual(self.engine.count("uses: actions/checkout@"), 4)
+        self.assertEqual(self.engine.count("persist-credentials: false"), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()
