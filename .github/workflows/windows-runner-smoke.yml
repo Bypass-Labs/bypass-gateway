@@ -1,0 +1,66 @@
+name: Windows Self-Hosted Runner Smoke
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: windows-release-host
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: >-
+      github.repository == 'webcook-ai/walter' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main'
+    runs-on:
+      group: webcook-windows-release
+      labels: [self-hosted, Windows, X64, webcook-windows-release]
+    timeout-minutes: 10
+    steps:
+      - name: Verify trusted invocation before checkout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -ne 'webcook-ai/walter' -or
+              $env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or
+              $env:GITHUB_REF -ne 'refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_REF -ne
+                'webcook-ai/walter/.github/workflows/windows-runner-smoke.yml@refs/heads/main') {
+            throw 'The privileged Windows runner rejected an unauthorized workflow invocation.'
+          }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Verify isolated runner prerequisites
+        shell: pwsh
+        run: ./scripts/qa/windows-runner-preflight.ps1 -Mode all
+
+      - name: Prove job-local temporary storage
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $probe = Join-Path $env:RUNNER_TEMP 'webcook-windows-runner-smoke'
+          Remove-Item $probe -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path $probe | Out-Null
+          "$env:GITHUB_RUN_ID`:$env:GITHUB_RUN_ATTEMPT" |
+            Set-Content -LiteralPath (Join-Path $probe 'probe') -Encoding ascii
+          $contents = Get-Content -LiteralPath (Join-Path $probe 'probe') -Raw
+          if ($contents.Trim() -ne "$env:GITHUB_RUN_ID`:$env:GITHUB_RUN_ATTEMPT") {
+            throw 'Runner temporary storage did not preserve the smoke probe.'
+          }
+
+      - name: Scrub smoke workspace
+        if: always()
+        shell: pwsh
+        run: ./scripts/qa/scrub-persistent-windows-runner.ps1
