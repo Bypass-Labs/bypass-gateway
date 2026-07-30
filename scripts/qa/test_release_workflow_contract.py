@@ -86,6 +86,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "Requested source is not the current develop commit.",
             "ref: ${{ inputs.develop_sha }}",
             "persist-credentials: false",
+            "go-version-file: go.mod\n          cache: false",
             "./scripts/qa/macos-runner-preflight.sh build",
             "--adhoc",
             '"purpose": "non_publishing_develop_release_candidate_test"',
