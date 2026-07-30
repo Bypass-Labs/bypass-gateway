@@ -693,6 +693,26 @@ Files:
 - [v] Run focused tests, full Go/web suites, browser acceptance, PostgreSQL lifecycle/rollback/expiry, vet/fmt, clean-env startup, secret scan, desktop/mobile visual QA, and evidence-backed security self-review.
 - [ ] Commit verified checkpoints, push `agent/super-admin-dashboard`, and open a PR only if validation and security review are clean.
 
+## GitHub issue #93 — bounded Linux headless acceptance harness (in progress)
+
+Files:
+- `scripts/qa/linux-headless-acceptance.sh`
+- `scripts/qa/test_linux_headless_acceptance.py`
+- `tasks/todo.md`
+
+- [v] Reconfirm the exact correction scope from `/Users/stepan/dev/walter/CLAUDE.md`, the full PR #112 review thread, and the existing Linux QA harness/test surface.
+- [v] Add a failing regression that forces a partially mutating `apt-get install` failure and proves the `EXIT` cleanup path still uninstalls/removes residue and restores a clean fixture.
+- [v] Arm package-cleanup ownership immediately before the install transaction, keep cleanup idempotent, and fail visibly when restoration or clean-state proof is missing.
+- [v] Run bash syntax, the focused Python regression, and the relevant harness tests.
+- [v] Require every external command up front, bind the advertised run to an AMD64 host and `wcf-client` AMD64 package, and require the ready policy source to be the owned gateway.
+- [v] Commit and push one logical correction to PR #112.
+
+Results:
+- `bash -n scripts/qa/linux-headless-acceptance.sh` passed.
+- `python3 -m unittest discover -s scripts/qa -p 'test_linux_*.py' -v` passed 102 tests with four intentional host-specific skips on macOS.
+- Current-tree secret scan and staged/branch diff checks passed after integration with PRs #134 and #133.
+- The destructive installed-product journey is intentionally not claimed on this macOS host; it requires the owned disposable AMD64 Linux QA machine after merge.
+
 ## PR #140 exact-head production authority correction
 
 Files:
