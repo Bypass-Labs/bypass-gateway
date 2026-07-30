@@ -208,7 +208,12 @@ jobs:
 
   build-windows:
     needs: test
-    runs-on: windows-latest
+    runs-on:
+      group: webcook-windows-release
+      labels: [self-hosted, Windows, X64, webcook-windows-release]
+    concurrency:
+      group: windows-release-host
+      cancel-in-progress: false
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -218,6 +223,11 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+          cache: false
+
+      - name: Verify isolated Windows release runner
+        shell: pwsh
+        run: ./scripts/qa/windows-runner-preflight.ps1 -Mode build
 
       - name: Native Windows certificate-store checks
         shell: pwsh
@@ -321,8 +331,6 @@ jobs:
         shell: bash
         run: |
           VER="${{ steps.ver.outputs.VER }}"
-          choco install wixtoolset --version=3.14.1.20250415 -y --no-progress
-          export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin"
           candle.exe -wx -dVersion="$VER" \
             -ext WixUIExtension -ext WixUtilExtension \
             -out wcf-client.wixobj deployments/msi/wcf-client.wxs
@@ -2247,6 +2255,11 @@ jobs:
           path: |
             bin/wcf-client.exe
             bin/wcf-client.msi
+
+      - name: Scrub persistent Windows runner state
+        if: always()
+        shell: pwsh
+        run: ./scripts/qa/scrub-persistent-windows-runner.ps1
 
   authorize-macos-runner:
     if: vars.MACOS_RELEASE_ENABLED == 'true'
