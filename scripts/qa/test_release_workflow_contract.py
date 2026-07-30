@@ -121,6 +121,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             'developer_dir="$(xcode-select -p)"',
             "/Applications/Xcode*.app/Contents/Developer",
             'xcode_version="$(xcodebuild -version)"',
+            '[[ "$xcode_version" == Xcode\\ *$\'\\n\'Build\\ version\\ * ]]',
             'brew_version="$(brew --version | head -n 1)"',
             "/Applications/Safari.app:com.apple.Safari",
             "/Applications/Google Chrome.app:com.google.Chrome",
