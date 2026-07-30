@@ -149,6 +149,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "WCF_SKIP_LAUNCH=1",
             "Cert:\\LocalMachine\\Root",
             "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings",
+            "$userEnvironment.PSObject.Properties[$name]",
             "HKLM:\\Software\\WCF",
             "git.exe clean -ffdx",
             "Persistent Windows runner cleanup failed",
