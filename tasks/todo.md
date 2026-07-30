@@ -1,3 +1,21 @@
+# Task: Restore the installed Linux journey after pending-workspace onboarding
+
+Files: `cmd/aifw-demo/webdemo/test/activity-linux-installed-real.spec.ts` and
+`tasks/todo.md`.
+
+- [x] Preserve the first exact-`develop` native failure and prove cleanup before changing the harness.
+- [x] Identify the obsolete direct-dashboard expectation after public signup was restored to pending-workspace onboarding.
+- [ ] Update the native acceptance path to complete the real onboarding flow and download the exact extension from its install step.
+- [ ] Re-run the focused browser contracts and the full disposable installed-product journey from a pristine guest.
+- [ ] Run applicable full gates, review the exact diff, commit, open a PR, and merge only after exact-head CI passes.
+
+Initial result: exact merged `develop` reached `POST /api/auth/register` with
+HTTP 201, then the native-only bootstrap timed out waiting for the obsolete
+direct `/app` document. The product correctly redirected the pending account to
+`/onboarding`. Cleanup removed the owned PostgreSQL role/database and left no
+package, WCF state, browser profile, CA, routing, proxy, listener, or owned
+process residue.
+
 # Task: Recover the abandoned onboarding QA work safely
 
 Files: `cmd/aifw-demo/webdemo/onboarding.html`,
@@ -10,7 +28,7 @@ Files: `cmd/aifw-demo/webdemo/onboarding.html`,
 - [x] Keep the real setup assistant path when the server advertises it, and provide bilingual step-aware local help when that capability is absent or fails.
 - [x] Run focused onboarding browser coverage, all webdemo units, the full presentation suite, Go demo tests, secret scan, and diff checks.
 - [x] Review the exact diff and prepare one logical recovery commit.
-- [ ] Open one PR and merge only after all exact-head required checks pass.
+- [x] Open one PR and merge only after all exact-head required checks pass.
 
 Results: the two new unit contracts failed before the implementation and pass
 after it. The focused local bilingual-help/tooltip and server-assistant browser
