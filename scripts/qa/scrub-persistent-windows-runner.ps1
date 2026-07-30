@@ -30,7 +30,8 @@ foreach ($processName in @('wcf-client', 'enrollment-smoke-gateway')) {
     }
 }
 
-$installedExe = Join-Path $env:ProgramFiles 'WCF\wcf-client.exe'
+$installRoot = Join-Path $env:ProgramFiles 'WCF'
+$installedExe = Join-Path $installRoot 'wcf-client.exe'
 $currentMSI = Join-Path $env:GITHUB_WORKSPACE 'bin\wcf-client.msi'
 if (Test-Path -LiteralPath $installedExe) {
     Add-CleanupFailure 'Runner cleanup found an installed WCF client.'
@@ -89,14 +90,27 @@ $internetSettingsPath =
     'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
 if (Test-Path $internetSettingsPath) {
     $internetSettings = Get-ItemProperty $internetSettingsPath
-    if ([string] $internetSettings.AutoConfigURL -match
+    $autoConfigProperty = $internetSettings.PSObject.Properties['AutoConfigURL']
+    $proxyServerProperty = $internetSettings.PSObject.Properties['ProxyServer']
+    $autoConfigURL = if ($null -ne $autoConfigProperty) {
+        $autoConfigProperty.Value
+    } else {
+        $null
+    }
+    $proxyServer = if ($null -ne $proxyServerProperty) {
+        $proxyServerProperty.Value
+    } else {
+        $null
+    }
+    if ([string] $autoConfigURL -match
         '^http://127\.0\.0\.1:[0-9]+/proxy\.pac$') {
         Add-CleanupFailure 'Runner cleanup found a WCF loopback PAC configuration.'
         Remove-ItemProperty $internetSettingsPath -Name AutoConfigURL -ErrorAction SilentlyContinue
     }
-    if ([string] $internetSettings.ProxyServer -match '127\.0\.0\.1:[0-9]+') {
+    if ([string] $proxyServer -match '127\.0\.0\.1:[0-9]+') {
         Add-CleanupFailure 'Runner cleanup found a WCF loopback proxy configuration.'
-        Set-ItemProperty $internetSettingsPath -Name ProxyEnable -Type DWord -Value 0
+        New-ItemProperty $internetSettingsPath -Name ProxyEnable `
+            -PropertyType DWord -Value 0 -Force | Out-Null
         Remove-ItemProperty $internetSettingsPath -Name ProxyServer -ErrorAction SilentlyContinue
     }
 }
@@ -128,10 +142,33 @@ if (Test-Path $machineStatePath) {
     Remove-Item $machineStatePath -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-$profileState = Join-Path $env:APPDATA 'WCF'
-if (Test-Path -LiteralPath $profileState) {
-    Add-CleanupFailure "Runner cleanup found residual profile state: $profileState"
-    Remove-CleanupPath $profileState
+$profileAppData = [Environment]::GetFolderPath(
+    [Environment+SpecialFolder]::ApplicationData
+)
+if ([string]::IsNullOrWhiteSpace($profileAppData)) {
+    Add-CleanupFailure 'Windows did not resolve the runner service profile.'
+} else {
+    $profileState = Join-Path $profileAppData 'WCF'
+    if (Test-Path -LiteralPath $profileState) {
+        Add-CleanupFailure "Runner cleanup found residual profile state: $profileState"
+        Remove-CleanupPath $profileState
+    }
+}
+
+if (Test-Path -LiteralPath $installRoot) {
+    Add-CleanupFailure "Runner cleanup found residual install state: $installRoot"
+    Remove-CleanupPath $installRoot
+}
+
+$commonPrograms = [Environment]::GetFolderPath(
+    [Environment+SpecialFolder]::CommonPrograms
+)
+if (-not [string]::IsNullOrWhiteSpace($commonPrograms)) {
+    $startMenuState = Join-Path $commonPrograms 'WebCook Client'
+    if (Test-Path -LiteralPath $startMenuState) {
+        Add-CleanupFailure "Runner cleanup found residual Start Menu state: $startMenuState"
+        Remove-CleanupPath $startMenuState
+    }
 }
 
 foreach ($path in @(
