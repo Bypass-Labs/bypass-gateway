@@ -7,9 +7,15 @@ The privileged Windows release runner belongs to the
 
 - is available only to `webcook-ai/walter`;
 - does not allow public repositories;
-- is restricted to the reviewed `release.yml` and
+- is restricted to the reviewed `windows-release.yml` and
   `windows-runner-smoke.yml` workflows on `main`;
 - uses the required `webcook-windows-release` custom label.
+
+Tag-triggered candidate runs call `windows-release.yml@main` as a reusable
+workflow. Before checkout, that reviewed workflow resolves the exact tag
+through the GitHub API and requires its commit to be the current `main` commit
+or an ancestor of `main`. This keeps the privileged runner group pinned to
+reviewed workflow code while still building the caller's exact release tag.
 
 The release workflow also uses the `windows-release-host` concurrency group.
 Only one MSI installation, certificate-store test, signing operation, or
