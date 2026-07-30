@@ -19,6 +19,9 @@ MACOS_CLEANUP_PATH = (
 WINDOWS_SMOKE_WORKFLOW_PATH = (
     REPO_ROOT / ".github" / "workflows" / "windows-runner-smoke.yml"
 )
+WINDOWS_RELEASE_WORKFLOW_PATH = (
+    REPO_ROOT / ".github" / "workflows" / "windows-release.yml"
+)
 WINDOWS_PREFLIGHT_PATH = (
     REPO_ROOT / "scripts" / "qa" / "windows-runner-preflight.ps1"
 )
@@ -31,7 +34,10 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
-        cls.windows_job = cls._job("build-windows", "authorize-macos-runner")
+        cls.windows_caller_job = cls._job(
+            "build-windows", "authorize-macos-runner"
+        )
+        cls.windows_job = WINDOWS_RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
         cls.macos_job = cls._job("build-macos", "build-linux")
         cls.candidate_job = cls._job(
             "qualify-release-candidate", "qualify-macos-release"
@@ -104,6 +110,41 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             self.assertIn("group: windows-release-host", workflow)
             self.assertIn("cancel-in-progress: false", workflow)
             self.assertNotIn("windows-latest", workflow)
+
+    def test_windows_release_job_is_main_pinned_reusable_compute(self) -> None:
+        for required in (
+            "if: github.event_name == 'push'",
+            "needs: test",
+            "uses: webcook-ai/walter/.github/workflows/windows-release.yml@main",
+            "secrets: inherit",
+        ):
+            self.assertIn(required, self.windows_caller_job)
+        self.assertIn("on:\n  workflow_call:\n", self.windows_job)
+        for forbidden in ("workflow_dispatch:", "pull_request:", "\n  push:"):
+            self.assertNotIn(forbidden, self.windows_job)
+        self.assertIn("permissions:\n  contents: read", self.windows_job)
+
+    def test_windows_reusable_workflow_authorizes_source_before_checkout(self) -> None:
+        authority = self.windows_job.index(
+            "- name: Authorize exact reviewed tag source before checkout"
+        )
+        checkout = self.windows_job.index(
+            "- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+        )
+        self.assertLess(authority, checkout)
+        for required in (
+            "github.repository == 'webcook-ai/walter'",
+            "github.event_name == 'push'",
+            "startsWith(github.ref, 'refs/tags/v')",
+            "$apiRoot/git/ref/tags/$env:SOURCE_TAG",
+            "$apiRoot/git/ref/heads/main",
+            "$apiRoot/compare/$($target.sha)...$mainSHA",
+            "The release tag source is not a reviewed main-branch commit.",
+            "ref: ${{ steps.authority.outputs.source_sha }}",
+            "main.buildID=$SOURCE_SHA",
+            "EXPECTED_BUILD: ${{ steps.authority.outputs.source_sha }}",
+        ):
+            self.assertIn(required, self.windows_job)
 
     def test_windows_runner_smoke_is_manual_main_only_and_non_secret(self) -> None:
         self.assertIn("on:\n  workflow_dispatch:\n", self.windows_smoke_workflow)
