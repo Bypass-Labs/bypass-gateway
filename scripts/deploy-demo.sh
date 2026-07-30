@@ -12,7 +12,7 @@
 # systemd --user service, then gate on dependency-aware readiness.
 set -euo pipefail
 
-REPO_DIR="${REPO_DIR:-/home/walter/walter/ai-firewall}"
+REPO_DIR="${REPO_DIR:-/home/walter/walter/ai-firewall-deploy}"
 GO="${GO:-/home/walter/.local/go/bin/go}"
 SERVICE="${SERVICE:-aifw-demo}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:48081/readyz}"
