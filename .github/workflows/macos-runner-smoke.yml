@@ -2,6 +2,19 @@ name: macOS Self-Hosted Runner Smoke
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Runner preflight or a non-publishing macOS candidate build
+        required: true
+        default: preflight
+        type: choice
+        options:
+          - preflight
+          - develop-release-candidate
+      develop_sha:
+        description: Exact current develop commit for the candidate build
+        required: false
+        type: string
 
 concurrency:
   group: macos-release-host
@@ -12,7 +25,7 @@ permissions:
 
 jobs:
   smoke:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'preflight'
     runs-on:
       group: webcook-macos-release
       labels: [self-hosted, macOS, ARM64, webcook-macos-release]
@@ -41,3 +54,211 @@ jobs:
         run: |
           rm -rf "$RUNNER_TEMP/webcook-macos-runner-smoke"
           git clean -ffdx
+
+  develop-release-candidate:
+    # This is an explicitly requested, non-publishing build test. The reviewed
+    # workflow stays on main and binds the untrusted source checkout to the
+    # exact current develop commit before executing any repository code.
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'develop-release-candidate'
+    runs-on:
+      group: webcook-macos-release
+      labels: [self-hosted, macOS, ARM64, webcook-macos-release]
+    timeout-minutes: 45
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      SOURCE_SHA: ${{ inputs.develop_sha }}
+    steps:
+      - name: Bind request to exact current develop source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo 'develop_sha must be an exact lowercase 40-character commit.' >&2
+            exit 1
+          }
+          live_develop_sha="$(gh api \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "/repos/${GITHUB_REPOSITORY}/git/ref/heads/develop" \
+            --jq '.object.sha')"
+          [[ "$SOURCE_SHA" == "$live_develop_sha" ]] || {
+            echo 'Requested source is not the current develop commit.' >&2
+            echo "requested=$SOURCE_SHA current=$live_develop_sha" >&2
+            exit 1
+          }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.develop_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact detached source
+        run: |
+          set -euo pipefail
+          checkout_sha="$(git rev-parse 'HEAD^{commit}')"
+          [[ "$checkout_sha" == "$SOURCE_SHA" ]] || {
+            echo 'Candidate checkout differs from the authorized develop source.' >&2
+            exit 1
+          }
+          [[ -z "$(git status --porcelain)" ]] || {
+            echo 'Candidate checkout is not clean before build.' >&2
+            exit 1
+          }
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Verify isolated macOS release runner
+        run: ./scripts/qa/macos-runner-preflight.sh build
+
+      - name: Build exact extension companion
+        working-directory: extension
+        run: |
+          set -euo pipefail
+          command -v node >/dev/null
+          command -v npm >/dev/null
+          npm ci
+          npm run build
+          rm -rf pkg wcf-sensor-chrome.zip
+          mkdir -p pkg
+          cp manifest.json pkg/
+          cp -R dist pkg/
+          cp -R icons pkg/
+          (
+            cd pkg
+            zip -r ../wcf-sensor-chrome.zip .
+          )
+
+      - name: Native macOS client and package tests
+        run: |
+          set -euo pipefail
+          go test -race -count=1 -timeout 10m ./cmd/wcf-client
+          ./deployments/macos/test-derive-package-version.sh
+          ./deployments/macos/test-postinstall-policy.sh
+          ./deployments/macos/test-app-launcher.sh
+          ./deployments/macos/test-postinstall-lifecycle.sh
+          ./deployments/macos/test-uninstall-retry.sh
+          ./deployments/macos/test-install-latest-resolution.sh
+          ./deployments/macos/test-install-team-pinning.sh
+          ./deployments/macos/test-install-transaction.sh
+          ./deployments/macos/test-pkgutil-receipt-contract.sh
+          ./deployments/macos/test-smoke-cleanup-recovery.sh
+          ./deployments/macos/test-smoke-pristine-refusal.sh
+          python3 deployments/macos/test-smoke-safety-contract.py
+
+      - name: Native macOS qualification harness tests
+        run: |
+          python3 -m unittest \
+            scripts/qa/test_macos_production_extension_evidence.py \
+            scripts/qa/test_macos_chrome_extension_install.py \
+            scripts/qa/test_macos_hosts_owned_block.py \
+            scripts/qa/test_macos_safari_webdriver.py \
+            scripts/qa/test_macos_routing_watchdog.py
+
+      - name: Compute test candidate version
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(./deployments/macos/derive-package-version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Candidate version: $version"
+
+      - name: Build universal candidate binary
+        env:
+          CANDIDATE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          MACOSX_DEPLOYMENT_TARGET=12.0 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 \
+            go build -trimpath \
+              -ldflags "-s -w -X main.version=$CANDIDATE_VERSION -X main.buildID=$SOURCE_SHA" \
+              -o wcf-client-darwin-arm64 ./cmd/wcf-client
+          MACOSX_DEPLOYMENT_TARGET=12.0 CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 \
+            go build -trimpath \
+              -ldflags "-s -w -X main.version=$CANDIDATE_VERSION -X main.buildID=$SOURCE_SHA" \
+              -o wcf-client-darwin-amd64 ./cmd/wcf-client
+          lipo -create -output wcf-client-macos \
+            wcf-client-darwin-arm64 wcf-client-darwin-amd64
+          rm wcf-client-darwin-arm64 wcf-client-darwin-amd64
+          [[ "$(lipo -archs wcf-client-macos)" == *arm64* ]]
+          [[ "$(lipo -archs wcf-client-macos)" == *x86_64* ]]
+
+      - name: Build ad-hoc macOS candidate package
+        env:
+          CANDIDATE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          ./deployments/macos/build-package.sh \
+            --binary wcf-client-macos \
+            --version "$CANDIDATE_VERSION" \
+            --output wcf-client-macos-universal.pkg \
+            --adhoc
+
+      - name: Bind candidate artifact metadata
+        env:
+          CANDIDATE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          package_sha256="$(shasum -a 256 wcf-client-macos-universal.pkg | awk '{print $1}')"
+          binary_sha256="$(shasum -a 256 wcf-client-macos | awk '{print $1}')"
+          extension_sha256="$(shasum -a 256 extension/wcf-sensor-chrome.zip | awk '{print $1}')"
+          python3 - \
+            "$SOURCE_SHA" "$CANDIDATE_VERSION" \
+            "$package_sha256" "$binary_sha256" "$extension_sha256" \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" <<'PY'
+          import json
+          import sys
+
+          (
+              source_sha,
+              version,
+              package_sha256,
+              binary_sha256,
+              extension_sha256,
+              run_id,
+              run_attempt,
+          ) = sys.argv[1:]
+          metadata = {
+              "schema": 1,
+              "purpose": "non_publishing_develop_release_candidate_test",
+              "source_branch": "develop",
+              "source_sha": source_sha,
+              "version": version,
+              "package_trust": "local_adhoc",
+              "distribution": "internal_test_only",
+              "notarized": False,
+              "package_sha256": package_sha256,
+              "binary_sha256": binary_sha256,
+              "extension_sha256": extension_sha256,
+              "run_id": run_id,
+              "run_attempt": run_attempt,
+          }
+          with open("macos-develop-rc-metadata.json", "w", encoding="utf-8") as stream:
+              json.dump(metadata, stream, indent=2, sort_keys=True)
+              stream.write("\n")
+          PY
+          {
+            shasum -a 256 wcf-client-macos-universal.pkg
+            shasum -a 256 wcf-client-macos
+            shasum -a 256 extension/wcf-sensor-chrome.zip
+            shasum -a 256 macos-develop-rc-metadata.json
+          } > SHA256SUMS
+
+      - name: Retain non-publishing candidate artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-develop-rc-artifacts
+          path: |
+            wcf-client-macos-universal.pkg
+            wcf-client-macos
+            extension/wcf-sensor-chrome.zip
+            macos-develop-rc-metadata.json
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Scrub candidate workspace
+        if: always()
+        run: ./scripts/qa/scrub-persistent-macos-runner.sh build
