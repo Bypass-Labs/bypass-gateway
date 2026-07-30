@@ -2915,7 +2915,6 @@ const i18n = {
     'd.ro.enter_desc': 'Enter a description first.',
     // Breadcrumbs
     'd.hd.overview.sub':'AI usage, alerts, and traffic across your organization.','d.hd.alerts.sub':'Active and resolved security alerts.','d.hd.activity.sub':'Every inspected AI request across your fleet.','d.hd.compliance.sub':'Framework controls evidenced by verified gateway records.','d.hd.chain.sub':'Backend verification of the immutable audit record chain.',
-    'd.comp.rf.title':'AI and data regulation in Russia','d.comp.rf.note':'Informational only — no readiness assessment',
     'd.crumb.overview': 'Overview', 'd.crumb.events': 'Events', 'd.crumb.apps': 'Applications',
     'd.crumb.alerts': 'Alerts',
     'd.crumb.rules': 'Rules', 'd.crumb.users': 'Users & groups', 'd.crumb.roles': 'Policies',
@@ -3330,7 +3329,6 @@ const i18n = {
     'd.ro.enter_desc': 'Сначала введите описание.',
     // Breadcrumbs
     'd.hd.overview.sub':'Использование ИИ, оповещения и трафик по организации.','d.hd.alerts.sub':'Активные и решённые оповещения безопасности.','d.hd.activity.sub':'Все проверенные ИИ-запросы вашего парка устройств.','d.hd.compliance.sub':'Контроли фреймворков, подтверждённые записями шлюза.','d.hd.chain.sub':'Проверка неизменяемой цепочки аудита на бэкенде.',
-    'd.comp.rf.title':'Регулирование ИИ и данных в РФ','d.comp.rf.note':'Справочно — без оценки готовности',
     'd.crumb.overview': 'Обзор', 'd.crumb.events': 'События', 'd.crumb.apps': 'Приложения',
     'd.crumb.alerts': 'Оповещения',
     'd.crumb.rules': 'Правила', 'd.crumb.users': 'Пользователи', 'd.crumb.roles': 'Политики',
@@ -7666,7 +7664,7 @@ window.handleExportAuditMetadata = async function(idx) {
 
 // ── Existing views: Compliance, Chain, Roles, Employees, Demo, Tasks ──────────
 
-const FW_LABELS={soc2:'SOC 2',hipaa:'HIPAA',gdpr:'GDPR',pcidss:'PCI DSS',iso27001:'ISO 27001'};
+const FW_LABELS={soc2:'SOC 2',hipaa:'HIPAA',gdpr:'GDPR',pcidss:'PCI DSS',iso27001:'ISO 27001','152fz':'152-ФЗ','243fz':'243-ФЗ',aiethics:'Кодекс этики ИИ'};
 const COMP_STATUS={
   satisfied:{label:'Satisfied',cls:'success'},
   partial:{label:'Partial evidence',cls:'warning'},
@@ -11265,7 +11263,7 @@ async function wcAppsReview(){
 }
 
 /* ============================== COMPLIANCE ============================== */
-const WC_FRAMEWORKS=['soc2','hipaa','gdpr','pcidss','iso27001'];
+const WC_FRAMEWORKS=['soc2','hipaa','gdpr','pcidss','iso27001',...(currentLang==='ru'?['152fz','243fz','aiethics']:[])];
 function wcCtrlEv(c){ return (c.evidence_items||[]).reduce((s,e)=>s+(Number(e.count)||0),0); }
 function wcCtrlBadge(status){
   if(status==='satisfied') return {cls:'Satisfied',label:'Satisfied'};
@@ -11328,37 +11326,11 @@ function wcCompPaint(){
         <div class="subtle" style="margin-top:7px">${done} of ${ctrls.length} controls have complete verified evidence${gaps?` · ${gaps} gap${gaps>1?'s':''} can be closed by adding a detection rule`:''}</div>
         <div style="margin-top:10px"><button class="btn sm" id="wcFwOscal">OSCAL export</button></div></div></div>
     <div class="dt-head dt-ctrl"><span>ID</span><span>Control</span><span style="text-align:right">Evidence</span><span>Status</span></div>
-    <div class="ctrl-shell">${ctrlRows}</div>
-    ${currentLang==='ru'?wcCompRuFrameworks():''}`;
+    <div class="ctrl-shell">${ctrlRows}</div>`;
   root.querySelectorAll('[data-fw]').forEach(b=>b.onclick=()=>{wcState.comp.fw=b.dataset.fw;wcCompPaint();});
   root.querySelectorAll('[data-ctrl]').forEach(b=>b.onclick=()=>wcCompCtrlSheet(b.dataset.ctrl));
   root.querySelector('#wcFwPdf').onclick=async()=>{try{await generateComplianceReport(fw,'pdf');showToast(`Evidence package generated for ${FW_LABELS[fw]||fw} (PDF)`);}catch(_){showToast('Evidence export queued');}};
   root.querySelector('#wcFwOscal').onclick=async()=>{try{await generateComplianceReport(fw,'oscal');showToast('OSCAL export generated');}catch(_){showToast('OSCAL export queued');}};
-}
-/* Informational overview of Russian AI/data regulation — rendered only in the
-   RU locale, after the evidenced controls table. Unlike the international
-   frameworks above, these entries carry no readiness assessment and no
-   evidence counts (Справочно). Content is RU-only by design. */
-function wcCompRuFrameworks(){
-  const items=[
-    {n:'152-ФЗ «О персональных данных»', s:'Действует',
-     d:'Базовый закон о ПДн: согласие субъекта, обязанности оператора, локализация данных граждан РФ в базах на территории России (полный цикл обработки — с 01.07.2025), уведомление Роскомнадзора об утечках в течение 24 часов, штрафы до 3% выручки. Ст. 16 ограничивает решения, принимаемые исключительно автоматически.'},
-    {n:'243-ФЗ «О поддержке развития технологий ИИ»', s:'Подписан 26.07.2026 · в силе с 01.09.2026',
-     d:'Первый рамочный закон об ИИ: права и обязанности разработчиков, операторов и пользователей ИИ, правила для больших базовых моделей (от 1 млрд параметров), маркировка ИИ-контента, риск-ориентированный подход.'},
-    {n:'149-ФЗ «Об информации, информационных технологиях и о защите информации»', s:'Действует',
-     d:'Базовый закон IT-сферы: обязанности владельцев информации, требования к защите информации, надзор Роскомнадзора.'},
-    {n:'Указ Президента № 490', s:'Действует (ред. 15.02.2024)',
-     d:'Национальная стратегия развития ИИ до 2030 года: цели, человекоцентричные принципы и принципы доверенного ИИ, структура управления.'},
-    {n:'258-ФЗ «Об экспериментальных правовых режимах»', s:'Действует',
-     d:'Регуляторные песочницы для пилотов ИИ (медицина, транспорт, финансы) с временными изъятиями из требований.'},
-    {n:'Кодекс этики в сфере ИИ (2021)', s:'Добровольный',
-     d:'Добровольный национальный кодекс: прозрачность, человеческий контроль, недискриминация, безопасность; присоединилось более 900 организаций.'},
-  ];
-  return `<div class="widget"><div class="widget-head"><b>${esc(t('d.comp.rf.title'))}</b><span class="sub">${esc(t('d.comp.rf.note'))}</span></div>
-    ${items.map(x=>`<div style="padding:12px 14px;border-top:1px solid var(--line)">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:13px">${esc(x.n)}</b><span class="badge b-neutral">${esc(x.s)}</span></div>
-      <div class="subtle" style="margin-top:4px;font-size:12.5px;line-height:1.55">${esc(x.d)}</div>
-    </div>`).join('')}</div>`;
 }
 function wcCompCtrlSheet(id){
   const {data,fw}=wcState.comp; const c=(data[fw].controls||[]).find(x=>x.id===id); if(!c) return;

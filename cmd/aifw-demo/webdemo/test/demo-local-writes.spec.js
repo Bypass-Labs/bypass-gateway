@@ -199,7 +199,7 @@ describe('"saved locally" copy exists in both i18n dicts', () => {
   test('toast + quiet hint keys appear exactly twice (EN and RU)', () => {
     // Counted keys (the count would collide with ternary usage for d.demo.local,
     // which is pinned by full entry strings below instead).
-    for (const key of ["'d.demo.saved':", "'d.comp.rf.title':", "'d.comp.rf.note':"]) {
+    for (const key of ["'d.demo.saved':"]) {
       expect(app.split(key).length - 1).toBe(2);
     }
     expect(app).toContain("'d.demo.saved':'Saved locally — demo changes stay in this browser'");
@@ -209,28 +209,18 @@ describe('"saved locally" copy exists in both i18n dicts', () => {
   });
 });
 
-describe('Feature D — RU compliance frameworks section', () => {
-  test('renders only in the RU locale, after the controls table', () => {
-    expect(app).toContain("${currentLang==='ru'?wcCompRuFrameworks():''}");
-    const paint = app.slice(app.indexOf('function wcCompPaint()'), app.indexOf('function wcCompCtrlSheet('));
-    expect(paint.indexOf('<div class="ctrl-shell">')).toBeLessThan(paint.indexOf("wcCompRuFrameworks()"));
+describe('RU compliance — real evidence-backed frameworks', () => {
+  // The RU locale gets the Russian frameworks as first-class checker chips
+  // (controls assessed by the compliance engine over the audit chain), not an
+  // informational list — that round-3 section was removed intentionally.
+  test('RU frameworks join the checker list only in the RU locale', () => {
+    expect(app).toContain("WC_FRAMEWORKS=['soc2','hipaa','gdpr','pcidss','iso27001',...(currentLang==='ru'?['152fz','243fz','aiethics']:[])]");
+    expect(app).not.toContain('wcCompRuFrameworks');
   });
 
-  test('the widget lists all six frameworks, marked informational', () => {
-    const esc = s => String(s);
-    const t = k => ({ 'd.comp.rf.title':'Регулирование ИИ и данных в РФ', 'd.comp.rf.note':'Справочно — без оценки готовности' }[k] || k);
-    const wcCompRuFrameworks = new Function('esc', 't', 'return (' + fnSource('wcCompRuFrameworks') + ')')(esc, t);
-    const html = wcCompRuFrameworks();
-    expect(html).toContain('Регулирование ИИ и данных в РФ');
-    expect(html).toContain('Справочно — без оценки готовности');
-    expect(html).toContain('152-ФЗ «О персональных данных»');
-    expect(html).toContain('243-ФЗ «О поддержке развития технологий ИИ»');
-    expect(html).toContain('149-ФЗ «Об информации, информационных технологиях и о защите информации»');
-    expect(html).toContain('Указ Президента № 490');
-    expect(html).toContain('258-ФЗ «Об экспериментальных правовых режимах»');
-    expect(html).toContain('Кодекс этики в сфере ИИ (2021)');
-    // Informational only: no fake evidence counts or readiness status.
-    expect(html).not.toContain('matches');
-    expect(html).not.toContain('Satisfied');
+  test('FW_LABELS covers the three Russian frameworks', () => {
+    expect(app).toContain("'152fz':'152-ФЗ'");
+    expect(app).toContain("'243fz':'243-ФЗ'");
+    expect(app).toContain("aiethics:'Кодекс этики ИИ'");
   });
 });
