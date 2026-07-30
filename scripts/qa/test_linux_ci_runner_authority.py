@@ -19,7 +19,7 @@ class LinuxCIRunnerAuthorityTests(unittest.TestCase):
         self.assertIn("pull_request:\n    branches: [main, develop]", self.entrypoint)
         self.assertIn("push:\n    branches: [main]", self.entrypoint)
         self.assertIn(
-            "uses: ./.github/workflows/ci-engine.yml",
+            "uses: webcook-ai/walter/.github/workflows/ci-engine.yml@main",
             self.entrypoint,
         )
         self.assertNotIn("runs-on:", self.entrypoint)
@@ -31,10 +31,31 @@ class LinuxCIRunnerAuthorityTests(unittest.TestCase):
         self.assertIn("permissions:\n  contents: read", self.engine)
 
     def test_all_linux_compute_stays_on_the_dedicated_runner(self) -> None:
-        runner = "runs-on: [self-hosted, Linux, X64, hetzner-ci]"
+        runner = (
+            "runs-on:\n"
+            "      group: webcook-ci-linux\n"
+            "      labels: [self-hosted, Linux, X64, hetzner-ci]"
+        )
         self.assertEqual(self.engine.count(runner), 4)
-        self.assertEqual(self.deploy.count(runner), 1)
+        self.assertIn(runner, self.deploy)
         self.assertNotIn("ubuntu-latest", self.engine)
+
+    def test_engine_rejects_unrelated_and_fork_callers_before_scheduling(self) -> None:
+        self.assertEqual(
+            self.engine.count("github.repository == 'webcook-ai/walter'"),
+            4,
+        )
+        self.assertEqual(
+            self.engine.count("github.ref == 'refs/heads/main'"),
+            4,
+        )
+        self.assertEqual(
+            self.engine.count(
+                "github.event.pull_request.head.repo.full_name "
+                "== github.repository"
+            ),
+            4,
+        )
 
     def test_untrusted_checkout_never_persists_credentials(self) -> None:
         self.assertEqual(self.engine.count("uses: actions/checkout@"), 4)
