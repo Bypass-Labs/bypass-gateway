@@ -117,6 +117,7 @@ if (Test-Path $internetSettingsPath) {
 
 $userEnvironmentPath = 'HKCU:\Environment'
 if (Test-Path $userEnvironmentPath) {
+    $userEnvironment = Get-ItemProperty $userEnvironmentPath
     foreach ($name in @(
         'HTTP_PROXY',
         'HTTPS_PROXY',
@@ -124,10 +125,12 @@ if (Test-Path $userEnvironmentPath) {
         'REQUESTS_CA_BUNDLE',
         'SSL_CERT_FILE'
     )) {
-        $value = [string] (
-            Get-ItemPropertyValue $userEnvironmentPath -Name $name `
-                -ErrorAction SilentlyContinue
-        )
+        $property = $userEnvironment.PSObject.Properties[$name]
+        $value = if ($null -ne $property) {
+            [string] $property.Value
+        } else {
+            ''
+        }
         if ($value -match '(^http://127\.0\.0\.1:[0-9]+$|\\WCF\\ca\\wfca\.crt$)') {
             Add-CleanupFailure "Runner cleanup found WCF-owned environment value $name."
             Remove-ItemProperty $userEnvironmentPath -Name $name `
