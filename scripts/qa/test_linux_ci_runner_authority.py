@@ -61,6 +61,13 @@ class LinuxCIRunnerAuthorityTests(unittest.TestCase):
         self.assertEqual(self.engine.count("uses: actions/checkout@"), 4)
         self.assertEqual(self.engine.count("persist-credentials: false"), 4)
 
+    def test_deploy_checkout_does_not_mutate_a_stale_local_branch(self) -> None:
+        self.assertIn(
+            'git checkout --detach --force "$TARGET_SHA"',
+            self.deploy,
+        )
+        self.assertNotIn('git reset --hard "$TARGET_SHA"', self.deploy)
+
 
 if __name__ == "__main__":
     unittest.main()
