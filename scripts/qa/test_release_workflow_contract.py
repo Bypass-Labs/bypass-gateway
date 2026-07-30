@@ -134,10 +134,13 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         for required in (
             "$identity.User.Value -eq 'S-1-5-18'",
             "'C:\\actions-runner\\webcook-release'",
+            "mutationRights",
             "minimumFreeBytes = 50GB",
             "wixtoolset|3.14.1.20250415",
             "time\\.cloudflare\\.com|time\\.windows\\.com",
             "clockSkewSeconds -le 120",
+            "HKLM:\\Software\\WCF",
+            "A WCF loopback PAC configuration remains",
             "WebCook Firewall CA",
         ):
             self.assertIn(required, self.windows_preflight)

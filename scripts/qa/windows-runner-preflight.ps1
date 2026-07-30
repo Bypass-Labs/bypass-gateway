@@ -62,9 +62,11 @@ foreach ($protectedPath in @($runnerRoot, $workRoot, $env:RUNNER_TEMP)) {
 }
 
 $unsafeSIDs = @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545')
-$writeRights = [Security.AccessControl.FileSystemRights]::Write -bor
-    [Security.AccessControl.FileSystemRights]::Modify -bor
-    [Security.AccessControl.FileSystemRights]::FullControl
+$mutationRights = [Security.AccessControl.FileSystemRights]::Write -bor
+    [Security.AccessControl.FileSystemRights]::Delete -bor
+    [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+    [Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+    [Security.AccessControl.FileSystemRights]::TakeOwnership
 foreach ($rule in (Get-Acl -LiteralPath $runnerRoot).Access) {
     $sid = try {
         $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
@@ -73,7 +75,7 @@ foreach ($rule in (Get-Acl -LiteralPath $runnerRoot).Access) {
     }
     if ($sid -in $unsafeSIDs -and
         $rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
-        ($rule.FileSystemRights -band $writeRights)) {
+        ($rule.FileSystemRights -band $mutationRights)) {
         throw "An untrusted principal can modify the runner root: $sid"
     }
 }
@@ -137,6 +139,41 @@ Assert-Condition (
 Assert-Condition (
     -not (Test-Path -LiteralPath "$env:ProgramFiles\WCF\wcf-client.exe")
 ) 'A WCF client installation remains on the isolated release host.'
+Assert-Condition (-not (Test-Path 'HKLM:\Software\WCF')) `
+    'Residual WCF machine state remains on the isolated release host.'
+
+$profileAppData = [Environment]::GetFolderPath(
+    [Environment+SpecialFolder]::ApplicationData
+)
+Assert-Condition (-not [string]::IsNullOrWhiteSpace($profileAppData)) `
+    'Windows did not resolve the runner service profile.'
+Assert-Condition (-not (Test-Path -LiteralPath (Join-Path $profileAppData 'WCF'))) `
+    'Residual WCF profile state remains on the isolated release host.'
+
+$internetSettingsPath =
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+if (Test-Path $internetSettingsPath) {
+    $internetSettings = Get-ItemProperty $internetSettingsPath
+    $autoConfigProperty = $internetSettings.PSObject.Properties['AutoConfigURL']
+    $proxyServerProperty = $internetSettings.PSObject.Properties['ProxyServer']
+    $autoConfigURL = if ($null -ne $autoConfigProperty) {
+        $autoConfigProperty.Value
+    } else {
+        $null
+    }
+    $proxyServer = if ($null -ne $proxyServerProperty) {
+        $proxyServerProperty.Value
+    } else {
+        $null
+    }
+    Assert-Condition (
+        [string] $autoConfigURL -notmatch
+            '^http://127\.0\.0\.1:[0-9]+/proxy\.pac$'
+    ) 'A WCF loopback PAC configuration remains on the release host.'
+    Assert-Condition (
+        [string] $proxyServer -notmatch '127\.0\.0\.1:[0-9]+'
+    ) 'A WCF loopback proxy configuration remains on the release host.'
+}
 
 $webCookRootCertificates = @(
     Get-ChildItem Cert:\LocalMachine\Root -ErrorAction Stop |
