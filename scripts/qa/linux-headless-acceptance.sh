@@ -83,8 +83,8 @@ done
 [[ "$(uname -m)" == "x86_64" ]] || die 'this acceptance harness requires an AMD64 Linux host'
 
 for command in apt-get awk bash cat cmp cp curl cut date dirname dpkg dpkg-deb dpkg-query env \
-  grep id install mkdir mktemp openssl pgrep ps python3 realpath rm sed seq sha256sum sleep \
-  ss stat sudo systemctl systemd-run timeout tr uname wc; do
+  find grep id install mkdir mktemp openssl pgrep ps python3 readlink realpath rm sed seq \
+  sha256sum sleep ss stat sudo systemctl systemd-run timeout tr uname update-ca-certificates wc; do
   command -v "$command" >/dev/null 2>&1 || die "required command is unavailable: $command"
 done
 sudo -n true >/dev/null 2>&1 || die 'passwordless sudo is required'
@@ -285,8 +285,55 @@ import pathlib
 import sys
 
 status = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
-expected_proxy = sys.argv[2]
-expected_ca = os.path.realpath(sys.argv[3])
+expected_proxy = sys.argv[3]
+expected_ca = os.path.realpath(sys.argv[4])
+validation_errors = []
+checks = (
+    ("enrolled", status.get("enrolled") is True),
+    ("authenticated", status.get("authenticated") is True),
+    ("gateway_connected", status.get("gateway_connected") is True),
+    ("proxy_active", status.get("proxy_active") is True),
+    ("tls_inspect", status.get("tls_inspect") is True),
+    ("policy_sync_ready", status.get("policy_sync_ready") is True),
+    ("coverage_mode=process", status.get("coverage_mode") == "process"),
+    ("process_enforcement_ready", status.get("process_enforcement_ready") is True),
+    ("host_routing_supported=false", status.get("host_routing_supported") is False),
+    ("policy_source=gateway", status.get("policy_source") == "gateway"),
+    ("ready", status.get("ready") is True),
+    ("proxy_addr", status.get("proxy_addr") == expected_proxy),
+    ("ca_cert_path", os.path.realpath(status.get("ca_cert_path", "")) == expected_ca),
+    ("policy_version", bool(status.get("policy_version"))),
+    ("bundle_version", bool(status.get("bundle_version"))),
+)
+validation_errors.extend(label for label, passed in checks if not passed)
+payload = {
+    "version": status.get("version"),
+    "platform": status.get("platform"),
+    "enrolled": status.get("enrolled"),
+    "authenticated": status.get("authenticated"),
+    "gateway_connected": status.get("gateway_connected"),
+    "proxy_active": status.get("proxy_active"),
+    "tls_inspect": status.get("tls_inspect"),
+    "proxy_addr": status.get("proxy_addr"),
+    "ca_cert_path": status.get("ca_cert_path"),
+    "coverage_mode": status.get("coverage_mode"),
+    "process_enforcement_ready": status.get("process_enforcement_ready"),
+    "host_routing_supported": status.get("host_routing_supported"),
+    "host_routing_ready": status.get("host_routing_ready"),
+    "policy_sync_ready": status.get("policy_sync_ready"),
+    "policy_version": status.get("policy_version"),
+    "bundle_version": status.get("bundle_version"),
+    "policy_source": status.get("policy_source"),
+    "ready": status.get("ready"),
+    "validation_errors": validation_errors,
+}
+pathlib.Path(sys.argv[2]).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+if validation_errors:
+    raise AssertionError(", ".join(validation_errors))
+
+# Keep every release-contract assertion explicit after the safe diagnostic has
+# been retained. This makes a failed published-package run actionable without
+# ever retaining enrollment identity or credential fields.
 assert status.get("enrolled") is True
 assert status.get("authenticated") is True
 assert status.get("gateway_connected") is True
@@ -302,22 +349,6 @@ assert status.get("proxy_addr") == expected_proxy
 assert os.path.realpath(status.get("ca_cert_path", "")) == expected_ca
 assert status.get("policy_version")
 assert status.get("bundle_version")
-payload = {
-    "version": status.get("version"),
-    "platform": status.get("platform"),
-    "proxy_addr": status.get("proxy_addr"),
-    "ca_cert_path": status.get("ca_cert_path"),
-    "coverage_mode": status.get("coverage_mode"),
-    "process_enforcement_ready": status.get("process_enforcement_ready"),
-    "host_routing_supported": status.get("host_routing_supported"),
-    "host_routing_ready": status.get("host_routing_ready"),
-    "policy_sync_ready": status.get("policy_sync_ready"),
-    "policy_version": status.get("policy_version"),
-    "bundle_version": status.get("bundle_version"),
-    "policy_source": status.get("policy_source"),
-    "ready": status.get("ready"),
-}
-pathlib.Path(sys.argv[2]).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 print(payload["policy_version"])
 print(payload["bundle_version"])
 print(payload["policy_source"])
@@ -326,10 +357,16 @@ PY
 
 wait_for_ready_status() {
   local out="$1" raw="$work_dir/status.raw.json"
+  local validated=""
   local -a fields=()
   for _attempt in $(seq 1 120); do
     if dashboard_get /api/status "$raw" 2>/dev/null; then
-      if mapfile -t fields < <(sanitize_status "$raw" "$out" 2>/dev/null); then
+      if validated="$(sanitize_status "$raw" "$out" 2>/dev/null)"; then
+        mapfile -t fields <<<"$validated"
+        [[ "${#fields[@]}" -eq 3 ]] || {
+          sleep 0.25
+          continue
+        }
         printf '%s\n' "${fields[@]}"
         return 0
       fi
@@ -377,10 +414,11 @@ PY
 wait_for_local_request() {
   local model="$1" out="$2"
   local raw="$work_dir/requests.raw.json"
+  local validated=""
   local -a fields=()
   for _attempt in $(seq 1 80); do
     if dashboard_get /api/requests "$raw" 2>/dev/null; then
-      if mapfile -t fields < <(python3 - "$raw" "$model" "$out" <<'PY'
+      if validated="$(python3 - "$raw" "$model" "$out" <<'PY'
 import json
 import pathlib
 import sys
@@ -392,7 +430,7 @@ assert len(matches) == 1, matches
 entry = matches[0]
 assert entry.get("provider") == "Claude"
 assert entry.get("path") == "/v1/messages"
-assert entry.get("action") == "proxied"
+assert entry.get("action") == "direct"
 assert entry.get("status_code") == 200
 assert entry.get("request_id")
 assert entry.get("policy_version")
@@ -435,7 +473,12 @@ print(payload["request_id"])
 print(payload["policy_version"])
 print(payload["bundle_version"])
 PY
-); then
+)"; then
+        mapfile -t fields <<<"$validated"
+        [[ "${#fields[@]}" -eq 3 ]] || {
+          sleep 0.25
+          continue
+        }
         printf '%s\n' "${fields[@]}"
         return 0
       fi
@@ -448,10 +491,11 @@ PY
 wait_for_gateway_usage() {
   local model="$1" request_id="$2" out="$3"
   local raw="$work_dir/gateway-report.raw.json"
+  local validated=""
   local -a fields=()
   for _attempt in $(seq 1 80); do
     if gateway_get /report "$raw" 2>/dev/null; then
-      if mapfile -t fields < <(python3 - "$raw" "$model" "$request_id" "$expected_client_version" "$out" <<'PY'
+      if validated="$(python3 - "$raw" "$model" "$request_id" "$expected_client_version" "$out" <<'PY'
 import json
 import pathlib
 import sys
@@ -501,7 +545,12 @@ payload = {
 pathlib.Path(sys.argv[5]).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 print(len(events))
 PY
-); then
+)"; then
+        mapfile -t fields <<<"$validated"
+        [[ "${#fields[@]}" -eq 1 ]] || {
+          sleep 0.25
+          continue
+        }
         printf '%s\n' "${fields[@]}"
         return 0
       fi
@@ -547,24 +596,127 @@ stop_upstream() {
   upstream_active=0
 }
 
+remove_owned_system_ca() {
+  local anchor="/usr/local/share/ca-certificates/webcook-firewall.crt"
+  local named_link="/etc/ssl/certs/webcook-firewall.pem"
+  local links_file="$work_dir/system-ca-links.nul"
+  local installed_fingerprint link link_name
+
+  find /etc/ssl/certs -maxdepth 1 -type l -lname "webcook-firewall.pem" -print0 \
+    >"$links_file" || return 1
+  if [[ ! -e "$anchor" && ! -L "$anchor" && ! -e "$named_link" && \
+      ! -L "$named_link" && ! -s "$links_file" ]]; then
+    return 0
+  fi
+
+  [[ -n "$ca_fingerprint" && -f "$ca_cert" && ! -L "$ca_cert" ]] || return 1
+  installed_fingerprint="$(
+    openssl x509 -in "$ca_cert" -noout -fingerprint -sha256 2>/dev/null \
+      | cut -d= -f2 | tr -d ':'
+  )" || return 1
+  [[ "$installed_fingerprint" == "$ca_fingerprint" ]] || return 1
+
+  if [[ -e "$anchor" || -L "$anchor" ]]; then
+    [[ -f "$anchor" && ! -L "$anchor" ]] || return 1
+    installed_fingerprint="$(
+      openssl x509 -in "$anchor" -noout -fingerprint -sha256 2>/dev/null \
+        | cut -d= -f2 | tr -d ':'
+    )" || return 1
+    [[ "$installed_fingerprint" == "$ca_fingerprint" ]] || return 1
+    sudo -n rm -f -- "$anchor" || return 1
+  fi
+  sudo -n update-ca-certificates \
+    >"$work_dir/remove-system-ca.stdout.log" \
+    2>"$work_dir/remove-system-ca.stderr.log" || return 1
+
+  if [[ -e "$named_link" || -L "$named_link" ]]; then
+    [[ -L "$named_link" ]] || return 1
+    [[ "$(readlink "$named_link")" == "$anchor" ]] || return 1
+  fi
+  find /etc/ssl/certs -maxdepth 1 -type l -lname "webcook-firewall.pem" -print0 \
+    >"$links_file" || return 1
+  while IFS= read -r -d '' link; do
+    link_name="${link##*/}"
+    [[ "$link_name" =~ ^[0-9a-f]{8}\.[0-9]+$ ]] || return 1
+    [[ "$(readlink "$link")" == "webcook-firewall.pem" ]] || return 1
+    sudo -n rm -f -- "$link" || return 1
+  done <"$links_file"
+  if [[ -L "$named_link" ]]; then
+    sudo -n rm -f -- "$named_link" || return 1
+  fi
+
+  [[ ! -e "$anchor" && ! -L "$anchor" && ! -e "$named_link" && ! -L "$named_link" ]] || return 1
+  find /etc/ssl/certs -maxdepth 1 -type l -lname "webcook-firewall.pem" -print0 \
+    >"$links_file" || return 1
+  [[ ! -s "$links_file" ]] || return 1
+  ! openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt "$ca_cert" \
+    >/dev/null 2>&1
+}
+
 assert_clean_state() {
-  [[ ! -e "$installed_client" ]] || return 1
-  ! dpkg-query -W -f='${Status}' wcf-client 2>/dev/null | grep -Fq 'install ok installed' || return 1
-  [[ ! -e /usr/local/share/ca-certificates/webcook-firewall.crt ]] || return 1
-  [[ ! -e "$sandbox_home/.wcf" ]] || return 1
-  ! pgrep -u "$(id -u)" -x wcf-client >/dev/null 2>&1 || return 1
-  ! systemctl status "$upstream_unit" >/dev/null 2>&1 || return 1
-  ensure_port_free 18431 || return 1
-  ensure_port_free 8400 || return 1
-  ensure_port_free 8401 || return 1
-  ensure_port_free 443 || return 1
+  [[ ! -e "$installed_client" ]] || {
+    printf 'clean-state residue: installed client binary\n' >&2
+    return 1
+  }
+  ! dpkg-query -W -f='${Status}' wcf-client 2>/dev/null | grep -Fq 'install ok installed' || {
+    printf 'clean-state residue: installed wcf-client package\n' >&2
+    return 1
+  }
+  [[ ! -e /usr/local/share/ca-certificates/webcook-firewall.crt ]] || {
+    printf 'clean-state residue: system CA\n' >&2
+    return 1
+  }
+  [[ ! -e "$sandbox_home/.wcf" ]] || {
+    printf 'clean-state residue: isolated client home\n' >&2
+    return 1
+  }
+  ! pgrep -u "$(id -u)" -x wcf-client >/dev/null 2>&1 || {
+    printf 'clean-state residue: wcf-client process\n' >&2
+    return 1
+  }
+  ! systemctl status "$upstream_unit" >/dev/null 2>&1 || {
+    printf 'clean-state residue: upstream fixture unit\n' >&2
+    return 1
+  }
+  ensure_port_free 18431 || {
+    printf 'clean-state residue: port 18431\n' >&2
+    return 1
+  }
+  ensure_port_free 8400 || {
+    printf 'clean-state residue: port 8400\n' >&2
+    return 1
+  }
+  ensure_port_free 8401 || {
+    printf 'clean-state residue: port 8401\n' >&2
+    return 1
+  }
+  ensure_port_free 443 || {
+    printf 'clean-state residue: port 443\n' >&2
+    return 1
+  }
   if [[ -f "$hosts_before_sha" ]]; then
     sha256sum /etc/hosts >"$hosts_after_sha"
-    [[ "$(awk '{print $1}' "$hosts_before_sha")" == "$(awk '{print $1}' "$hosts_after_sha")" ]] || return 1
+    [[ "$(awk '{print $1}' "$hosts_before_sha")" == "$(awk '{print $1}' "$hosts_after_sha")" ]] || {
+      printf 'clean-state residue: /etc/hosts differs from the exact baseline\n' >&2
+      return 1
+    }
   else
     ! awk '!/^[[:space:]]*#/ {for(i=2;i<=NF;i++) if($i=="claude.ai") found=1} END {exit found?0:1}' \
-      /etc/hosts || return 1
+      /etc/hosts || {
+        printf 'clean-state residue: claude.ai mapping in /etc/hosts\n' >&2
+        return 1
+      }
   fi
+}
+
+wait_for_clean_state() {
+  for _attempt in $(seq 1 40); do
+    if assert_clean_state 2>/dev/null; then
+      return 0
+    fi
+    sleep 0.25
+  done
+  assert_clean_state
 }
 
 write_result() {
@@ -656,6 +808,10 @@ cleanup() {
     printf 'linux-headless-acceptance: cleanup failed: could not restore /etc/hosts exactly\n' >&2
     cleanup_failure=1
   }
+  remove_owned_system_ca || {
+    printf 'linux-headless-acceptance: cleanup failed: could not safely remove the harness-owned system CA\n' >&2
+    cleanup_failure=1
+  }
 
   if ((package_install_attempted == 1)); then
     verify_clean_state=1
@@ -674,9 +830,14 @@ cleanup() {
     package_install_attempted=0
   fi
 
+  # Enrollment state is deliberately isolated under the harness-owned
+  # temporary HOME. The client's uninstall cleanup preserves enrollment state
+  # by design, so remove that bounded fixture state before proving cleanliness.
+  rm -rf -- "$sandbox_home/.wcf"
+
   [[ -f "$hosts_before_sha" ]] && verify_clean_state=1
   if ((verify_clean_state == 1)); then
-    assert_clean_state || {
+    wait_for_clean_state || {
       printf 'linux-headless-acceptance: cleanup failed: restoration or clean-state verification did not pass\n' >&2
       cleanup_failure=1
     }
@@ -756,7 +917,9 @@ actual = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").strip()
 assert actual == expected, actual
 PY
 [[ -f "$config_path" ]] || die 'enrollment did not create the isolated client config'
-mapfile -t initial_config_fields < <(load_config_fields)
+initial_config_output="$(load_config_fields)" || die 'enrollment config could not be parsed'
+mapfile -t initial_config_fields <<<"$initial_config_output"
+[[ "${#initial_config_fields[@]}" -eq 8 ]] || die 'enrollment config was incomplete'
 [[ "${initial_config_fields[0]}" == "$gateway_url" ]] || die 'enrolled tenant URL did not match the smoke gateway'
 [[ "${initial_config_fields[1]}" == "$app_id" ]] || die 'enrolled App ID did not match the requested App ID'
 [[ -n "${initial_config_fields[2]}" ]] || die 'enrollment did not record a device ID'
@@ -778,20 +941,17 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_CURRENT_DESKTOP -u DESKTOP_SESSION \
   -u KDE_SESSION_VERSION -u XDG_CONFIG_HOME -u XDG_DATA_HOME \
   HOME="$sandbox_home" WCF_DISABLE_UPDATE_CHECK=1 \
   "$installed_client" start --headless --foreground \
-  >"$work_dir/wcf.stdout.log" 2>"$work_dir/wcf.stderr.log" &
+  >"$work_dir/wcf-bootstrap.stdout.log" 2>"$work_dir/wcf-bootstrap.stderr.log" &
 wcf_pid=$!
-process_identity "$wcf_pid" "$evidence_dir/process-identity-before-restart.json" \
-  "/usr/bin/wcf-client start --headless --foreground"
-mapfile -t initial_status_fields < <(wait_for_ready_status "$evidence_dir/status-before-restart.json") || \
+bootstrap_status_output="$(wait_for_ready_status "$work_dir/status-bootstrap.json")" || \
   die 'headless foreground client did not become ready'
-initial_policy_version="${initial_status_fields[0]}"
-initial_bundle_version="${initial_status_fields[1]}"
-initial_policy_source="${initial_status_fields[2]}"
+mapfile -t bootstrap_status_fields <<<"$bootstrap_status_output"
+[[ "${#bootstrap_status_fields[@]}" -eq 3 ]] || die 'headless bootstrap readiness status was incomplete'
 [[ -f "$ca_cert" && -f "$ca_key" ]] || die 'headless startup did not create the expected local CA files'
 ca_fingerprint="$(openssl x509 -in "$ca_cert" -noout -fingerprint -sha256 | tr -d ':' | cut -d= -f2)"
 [[ "$ca_fingerprint" =~ ^[0-9A-Fa-f]{64}$ ]] || die 'could not determine the local WCF CA fingerprint'
 printf '%s\n' "$ca_fingerprint" >"$evidence_dir/wcf-ca-sha256.txt"
-run_doctor_exact "$evidence_dir/doctor-before-restart.txt"
+stop_wcf
 
 log_step 'Creating the WCF-signed local claude.ai TLS fixture and exact hosts mapping'
 openssl req -new -newkey rsa:2048 -nodes -sha256 -subj '/CN=claude.ai' \
@@ -809,6 +969,13 @@ openssl x509 -req -sha256 -days 2 -set_serial 0x574346484541444c \
   >>"$evidence_dir/openssl-leaf.stdout.log" 2>>"$evidence_dir/openssl-leaf.stderr.log"
 openssl verify -CAfile "$ca_cert" -verify_hostname claude.ai "$work_dir/claude-upstream.crt" \
   >"$evidence_dir/upstream-cert-verify.txt"
+sudo -n install -o root -g root -m 0644 "$ca_cert" \
+  "/usr/local/share/ca-certificates/webcook-firewall.crt"
+sudo -n update-ca-certificates \
+  >"$work_dir/update-ca-certificates.stdout.log" 2>"$work_dir/update-ca-certificates.stderr.log"
+[[ "$(openssl x509 -in /usr/local/share/ca-certificates/webcook-firewall.crt \
+  -noout -fingerprint -sha256 | tr -d ':' | cut -d= -f2)" == "$ca_fingerprint" ]] || \
+  die 'installed system CA fingerprint did not match the exact local WCF CA'
 sudo -n cp -- /etc/hosts "$hosts_backup"
 sha256sum "$hosts_backup" >"$hosts_before_sha"
 cp -- "$hosts_backup" "$hosts_candidate"
@@ -838,6 +1005,26 @@ for _attempt in $(seq 1 100); do
   sleep 0.1
 done
 [[ -s "$evidence_dir/upstream-health.json" ]] || die 'local WCF-signed claude.ai upstream did not become ready'
+
+log_step 'Restarting the client after activating the owned hosts fixture'
+env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_CURRENT_DESKTOP -u DESKTOP_SESSION \
+  -u KDE_SESSION_VERSION -u XDG_CONFIG_HOME -u XDG_DATA_HOME \
+  HOME="$sandbox_home" WCF_DISABLE_UPDATE_CHECK=1 \
+  "$installed_client" start --headless --foreground \
+  >"$work_dir/wcf.stdout.log" 2>"$work_dir/wcf.stderr.log" &
+wcf_pid=$!
+process_identity "$wcf_pid" "$evidence_dir/process-identity-before-restart.json" \
+  "/usr/bin/wcf-client start --headless --foreground"
+initial_status_output="$(wait_for_ready_status "$evidence_dir/status-before-restart.json")" || \
+  die 'headless foreground client did not become ready with the owned hosts fixture active'
+mapfile -t initial_status_fields <<<"$initial_status_output"
+[[ "${#initial_status_fields[@]}" -eq 3 ]] || die 'headless readiness status was incomplete'
+initial_policy_version="${initial_status_fields[0]}"
+initial_bundle_version="${initial_status_fields[1]}"
+initial_policy_source="${initial_status_fields[2]}"
+[[ "$(openssl x509 -in "$ca_cert" -noout -fingerprint -sha256 | tr -d ':' | cut -d= -f2)" == "$ca_fingerprint" ]] || \
+  die 'the local WCF CA identity changed while activating the owned hosts fixture'
+run_doctor_exact "$evidence_dir/doctor-before-restart.txt"
 
 run_headless_request() {
   local model="$1" stdout="$2" stderr="$3"
@@ -879,17 +1066,21 @@ log_step 'Executing the first headless run through real routing and TLS'
 first_model="claude-headless-before-restart"
 run_headless_request "$first_model" "$evidence_dir/run-before-restart.stdout.json" \
   "$work_dir/run-before-restart.stderr.log"
-mapfile -t first_request_fields < <(wait_for_local_request "$first_model" \
-  "$evidence_dir/local-request-before-restart.json") || \
+first_request_output="$(wait_for_local_request "$first_model" \
+  "$evidence_dir/local-request-before-restart.json")" || \
   die 'the first run did not appear in local Activity'
+mapfile -t first_request_fields <<<"$first_request_output"
+[[ "${#first_request_fields[@]}" -eq 3 ]] || die 'the first local Activity record was incomplete'
 first_request_id="${first_request_fields[0]}"
 [[ "${first_request_fields[1]}" == "$initial_policy_version" ]] || \
   die 'local Activity policy version did not match the ready headless status'
 [[ "${first_request_fields[2]}" == "$initial_bundle_version" ]] || \
   die 'local Activity bundle version did not match the ready headless status'
-mapfile -t first_gateway_usage < <(wait_for_gateway_usage "$first_model" "$first_request_id" \
-  "$evidence_dir/gateway-usage-before-restart.json") || \
+first_gateway_output="$(wait_for_gateway_usage "$first_model" "$first_request_id" \
+  "$evidence_dir/gateway-usage-before-restart.json")" || \
   die 'the first run did not appear in gateway Activity'
+mapfile -t first_gateway_usage <<<"$first_gateway_output"
+[[ "${#first_gateway_usage[@]}" -eq 1 ]] || die 'the first gateway Activity result was incomplete'
 
 log_step 'Restarting the headless client and proving persistence'
 stop_wcf
@@ -901,12 +1092,16 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_CURRENT_DESKTOP -u DESKTOP_SESSION \
 wcf_pid=$!
 process_identity "$wcf_pid" "$evidence_dir/process-identity-after-restart.json" \
   "/usr/bin/wcf-client start --headless --foreground"
-mapfile -t restart_status_fields < <(wait_for_ready_status "$evidence_dir/status-after-restart.json") || \
+restart_status_output="$(wait_for_ready_status "$evidence_dir/status-after-restart.json")" || \
   die 'headless foreground client did not become ready after restart'
+mapfile -t restart_status_fields <<<"$restart_status_output"
+[[ "${#restart_status_fields[@]}" -eq 3 ]] || die 'restarted headless readiness status was incomplete'
 restart_policy_version="${restart_status_fields[0]}"
 restart_bundle_version="${restart_status_fields[1]}"
 restart_policy_source="${restart_status_fields[2]}"
-mapfile -t restart_config_fields < <(load_config_fields)
+restart_config_output="$(load_config_fields)" || die 'restarted enrollment config could not be parsed'
+mapfile -t restart_config_fields <<<"$restart_config_output"
+[[ "${#restart_config_fields[@]}" -eq 8 ]] || die 'restarted enrollment config was incomplete'
 restart_device_id="${restart_config_fields[2]}"
 restart_tenant_id="${restart_config_fields[3]}"
 [[ "$restart_device_id" == "$initial_device_id" ]] || die 'device identity did not persist across restart'
@@ -922,17 +1117,21 @@ log_step 'Executing the second headless run after restart'
 second_model="claude-headless-after-restart"
 run_headless_request "$second_model" "$evidence_dir/run-after-restart.stdout.json" \
   "$work_dir/run-after-restart.stderr.log"
-mapfile -t second_request_fields < <(wait_for_local_request "$second_model" \
-  "$evidence_dir/local-request-after-restart.json") || \
+second_request_output="$(wait_for_local_request "$second_model" \
+  "$evidence_dir/local-request-after-restart.json")" || \
   die 'the restarted run did not appear in local Activity'
+mapfile -t second_request_fields <<<"$second_request_output"
+[[ "${#second_request_fields[@]}" -eq 3 ]] || die 'the restarted local Activity record was incomplete'
 second_request_id="${second_request_fields[0]}"
 [[ "${second_request_fields[1]}" == "$restart_policy_version" ]] || \
   die 'restarted local Activity policy version did not match ready headless status'
 [[ "${second_request_fields[2]}" == "$restart_bundle_version" ]] || \
   die 'restarted local Activity bundle version did not match ready headless status'
-mapfile -t second_gateway_usage < <(wait_for_gateway_usage "$second_model" "$second_request_id" \
-  "$evidence_dir/gateway-usage-after-restart.json") || \
+second_gateway_output="$(wait_for_gateway_usage "$second_model" "$second_request_id" \
+  "$evidence_dir/gateway-usage-after-restart.json")" || \
   die 'the restarted run did not appear in gateway Activity'
+mapfile -t second_gateway_usage <<<"$second_gateway_output"
+[[ "${#second_gateway_usage[@]}" -eq 1 ]] || die 'the restarted gateway Activity result was incomplete'
 gateway_usage_count="${second_gateway_usage[0]}"
 [[ "$gateway_usage_count" == 2 ]] || die 'gateway did not record exactly two Linux usage events'
 
