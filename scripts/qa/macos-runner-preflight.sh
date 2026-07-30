@@ -109,7 +109,7 @@ xcode_version="$(xcodebuild -version)" || {
   echo "The selected full Xcode installation is unusable." >&2
   exit 1
 }
-[[ "$xcode_version" == Xcode$'\n'* ]] || {
+[[ "$xcode_version" == Xcode\ *$'\n'Build\ version\ * ]] || {
   echo "Could not identify the selected full Xcode version." >&2
   exit 1
 }
