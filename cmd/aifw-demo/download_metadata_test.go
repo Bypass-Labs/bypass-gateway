@@ -848,7 +848,7 @@ func TestLinuxReleaseArtifactsAndSmokeClaimsStayBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ciWorkflow, err := os.ReadFile("../../.github/workflows/ci.yml")
+	ciWorkflow, err := os.ReadFile("../../.github/workflows/ci-engine.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -962,7 +962,7 @@ func TestMacOSAlphaIsOptionalForStablePublication(t *testing.T) {
 	if strings.Count(workflowText, "MACOS_RELEASE_ENABLED") < 8 {
 		t.Fatal("macOS alpha gate is not carried through build, qualification, flattening, and manifest publication")
 	}
-	ciWorkflow, err := os.ReadFile("../../.github/workflows/ci.yml")
+	ciWorkflow, err := os.ReadFile("../../.github/workflows/ci-engine.yml")
 	if err != nil {
 		t.Fatal(err)
 	}

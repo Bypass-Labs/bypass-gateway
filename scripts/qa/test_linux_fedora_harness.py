@@ -39,7 +39,12 @@ RPM_SPEC = (
     / "linux"
     / "wcf-client.spec"
 )
-CI_WORKFLOW = pathlib.Path(__file__).parents[2] / ".github" / "workflows" / "ci.yml"
+CI_WORKFLOW = (
+    pathlib.Path(__file__).parents[2]
+    / ".github"
+    / "workflows"
+    / "ci-engine.yml"
+)
 
 
 class FedoraChromiumPathTests(unittest.TestCase):
