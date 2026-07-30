@@ -61,6 +61,23 @@ class LinuxCIRunnerAuthorityTests(unittest.TestCase):
         self.assertEqual(self.engine.count("uses: actions/checkout@"), 4)
         self.assertEqual(self.engine.count("persist-credentials: false"), 4)
 
+    def test_persistent_linux_jobs_do_not_round_trip_go_caches(self) -> None:
+        setup = (
+            "uses: actions/setup-go@"
+            "b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0\n"
+            "        with:\n"
+            "          go-version-file: go.mod\n"
+            "          cache: false"
+        )
+        self.assertEqual(self.engine.count(setup), 3)
+        self.assertIn(
+            "if: github.event_name == 'workflow_dispatch'\n"
+            "        with:\n"
+            "          go-version-file: go.mod\n"
+            "          cache: false",
+            self.deploy,
+        )
+
     def test_deploy_checkout_does_not_mutate_a_stale_local_branch(self) -> None:
         self.assertIn(
             'git checkout --detach --force "$TARGET_SHA"',
