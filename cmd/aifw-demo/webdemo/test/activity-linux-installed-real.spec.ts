@@ -985,18 +985,24 @@ test.describe('installed Linux product journey', () => {
     await expect(page.locator('#wcSheetBody')).toContainText('HTTP status');
     await expect(page.locator('#wcSheetBody')).toContainText('403');
     await expect(page.locator('#wcSheetBody')).toContainText('extension_pre_request_block');
+    const primary = page.locator('#wcSheetBody [data-activity-primary]');
+    const technical = page.locator('#wcSheetBody [data-activity-technical]');
     const applicationEvidence = page.locator('#wcSheetBody [data-activity-application-evidence]');
-    await expect(applicationEvidence).toContainText('Blocked by the published application policy');
-    await expect(applicationEvidence).toContainText('Review this application entry if this traffic should be allowed.');
-    const provenance = applicationEvidence.locator('[data-activity-application-provenance]');
-    await provenance.locator('summary').click();
-    await expect(provenance).toContainText('Published policy version');
-    await expect(provenance).toContainText(applicationBlock.policy_version!);
-    await expect(provenance).toContainText('Published bundle version');
-    await expect(provenance).toContainText(applicationBlock.bundle_version!);
+    await expect(primary)
+      .toContainText('This request was blocked because the application is on the denylist.');
+    await expect(technical).not.toHaveAttribute('open', '');
+    await expect(applicationEvidence).not.toBeVisible();
+    await technical.locator('summary').click();
+    await expect(applicationEvidence).toBeVisible();
     await expect(applicationEvidence).toContainText(secret.application_id);
     await expect(applicationEvidence).toContainText('block');
     await expect(applicationEvidence).toContainText('application_denylisted');
+    await expect(applicationEvidence).toContainText(applicationBlock.application_policy_version!);
+    const policyComparison = technical.locator('[data-activity-policy-comparison]');
+    await expect(policyComparison.locator('[data-activity-observed-policy-version]'))
+      .toHaveText(applicationBlock.policy_version!);
+    await expect(policyComparison.locator('[data-activity-bundle-version]'))
+      .toHaveText(applicationBlock.bundle_version!);
     await expect(page.locator('#wcSheetBody .act-rule-outcome')).toHaveCount(0);
     await page.locator('#wcSheet').screenshot({ path: applicationBlockDetailScreenshot });
 
