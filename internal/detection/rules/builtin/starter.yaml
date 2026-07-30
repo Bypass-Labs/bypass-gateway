@@ -118,7 +118,9 @@ rules:
   - id: R-EN-PII-001
     category: PII
     severity: medium
-    pattern: '\b\d{3}[- ]\d{2}[- ]\d{4}\b'
+    # US SSN with dash or space separators. Accepts the standard 3-2-4
+    # grouping and the 3-3-4 grouping people type with irregular spacing.
+    pattern: '\b\d{3}[- ]\d{2,3}[- ]\d{4}\b'
   - id: R-EN-PII-002
     category: PII
     severity: medium

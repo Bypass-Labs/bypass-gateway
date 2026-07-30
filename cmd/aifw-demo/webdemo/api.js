@@ -765,6 +765,15 @@ export async function aiSuggest(prompt) {
   return res.json();
 }
 
+export async function helpChat(payload) {
+  // Onboarding help assistant: {message, step, lang, history} -> {reply} or {error}.
+  const res = await apiFetch('/api/demo/help-chat', {
+    method: 'POST',
+    body: JSON.stringify({ ...payload }),
+  });
+  return res.json();
+}
+
 export async function generateOPAPolicy(prompt) {
   // /api/admin/opa-policy is GET-only (returns current template).
   // AI-generated policy suggestions go through aiSuggest instead.

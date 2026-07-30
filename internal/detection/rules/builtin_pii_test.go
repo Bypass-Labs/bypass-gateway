@@ -42,7 +42,7 @@ func TestBuiltinPIICardCoversMajorBrands(t *testing.T) {
 }
 
 func TestBuiltinPIISSNAcceptsSpacesAndDashes(t *testing.T) {
-	for _, sample := range []string{"ssn 123-45-6789", "ssn 123 45 6789"} {
+	for _, sample := range []string{"ssn 123-45-6789", "ssn 123 45 6789", "ssn 678 788 9806", "ssn 678-788-9806"} {
 		if !builtinMatchIDs(t, sample)["R-EN-PII-001"] {
 			t.Errorf("expected R-EN-PII-001 to match %q", sample)
 		}

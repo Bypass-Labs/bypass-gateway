@@ -252,7 +252,6 @@
   .ob-flow-leg span { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
   @keyframes flow-req { 0%{offset-distance:0%;opacity:0}5%{opacity:1}40%{offset-distance:42%;opacity:1}45%{offset-distance:42%;opacity:.5}50%{offset-distance:58%;opacity:.5}55%{offset-distance:58%;opacity:1}95%{offset-distance:100%;opacity:1}100%{offset-distance:100%;opacity:0} }
   @keyframes flow-resp { 0%{offset-distance:0%;opacity:0}5%{opacity:1}40%{offset-distance:42%;opacity:1}45%{offset-distance:42%;opacity:.5}50%{offset-distance:58%;opacity:.5}55%{offset-distance:58%;opacity:1}95%{offset-distance:100%;opacity:1}100%{offset-distance:100%;opacity:0} }
-  @keyframes sg-scan { 0%,42%,58%,100%{opacity:0}45%,55%{opacity:.15} }
   @keyframes pulse-ring { 0%,40%,60%,100%{r:14;opacity:0}45%{r:14;opacity:.6}55%{r:26;opacity:0} }
   @keyframes heartbeat { 0%,100%{transform:scale(1);opacity:.35}50%{transform:scale(2);opacity:0} }
 
@@ -585,7 +584,7 @@
 
 <script type="module">
 import {
-  getHealth, getAdminCatalog, getAdminRoles, aiSuggest,
+  getHealth, getAdminCatalog, getAdminRoles, aiSuggest, helpChat,
   getOPAPolicy, getUpstreamMode, setUpstreamMode, setUpstreamModeWithKey, validateToken,
   getScenarios, getEmployees, runScenario
 } from '/static/api.js?v=2';
@@ -671,7 +670,7 @@ const T = {
     's2.wait':'Waiting for gateway to respond…',
     's2.ok':'Gateway is live and healthy',
     's2.fail':'No response — check the host and port',
-    's2.flow.user':'User / App','s2.flow.gw':'WebCook Gateway','s2.flow.gw.sub':'scan & enforce','s2.flow.llm':'LLM Provider',
+    's2.flow.user':'User / App','s2.flow.gw':'WebCook Gateway','s2.flow.llm':'LLM Provider',
     's2.flow.lbl.req':'request','s2.flow.lbl.resp':'response','s2.flow.lbl.scan':'scan',
     's2.flow.leg.req':'Request','s2.flow.leg.resp':'Response','s2.flow.live':'Connected','s2.flow.waiting':'Waiting…',
     'enf.title':'Default action',
@@ -785,7 +784,7 @@ const T = {
     's2r.flow.workstation':'App / browser',
     's2r.flow.client':'WCF Client',
     's2r.flow.client.sub':'local inspect & policy',
-    's2r.flow.tenant':'Tenant service','s2r.flow.tenant.sub':'policy bundles + telemetry',
+    's2r.flow.tenant':'Tenant service',
     's2r.flow.telemetry':'Authenticated telemetry; provider traffic stays endpoint-side','s2r.flow.telemetry.short':'telemetry',
     's2r.step1':'Download a client or extension',
     's2r.download':'Download WCF Client (.msi)',
@@ -969,7 +968,7 @@ const T = {
     's2.wait':'Ожидание ответа шлюза…',
     's2.ok':'Шлюз активен и работает',
     's2.fail':'Нет ответа — проверьте хост и порт',
-    's2.flow.user':'Пользователь','s2.flow.gw':'WebCook Gateway','s2.flow.gw.sub':'проверка и контроль','s2.flow.llm':'LLM провайдер',
+    's2.flow.user':'Пользователь','s2.flow.gw':'WebCook Gateway','s2.flow.llm':'LLM провайдер',
     's2.flow.lbl.req':'запрос','s2.flow.lbl.resp':'ответ','s2.flow.lbl.scan':'скан',
     's2.flow.leg.req':'Запрос','s2.flow.leg.resp':'Ответ','s2.flow.live':'Подключён','s2.flow.waiting':'Ожидание…',
     'enf.title':'Действие по умолчанию',
@@ -1083,7 +1082,7 @@ const T = {
     's2r.flow.workstation':'Приложение / браузер',
     's2r.flow.client':'WCF Client',
     's2r.flow.client.sub':'локальная инспекция и политика',
-    's2r.flow.tenant':'Сервис тенанта','s2r.flow.tenant.sub':'политики + телеметрия',
+    's2r.flow.tenant':'Сервис тенанта',
     's2r.flow.telemetry':'Аутентифицированная телеметрия; трафик провайдера остаётся на endpoint','s2r.flow.telemetry.short':'телеметрия',
     's2r.step1':'Скачайте клиент или расширение',
     's2r.download':'Скачать WCF-клиент (.msi)',
@@ -2194,7 +2193,11 @@ function renderInstallDemo() {
 
     <div class="ob-flow">
       <svg viewBox="0 0 660 170" preserveAspectRatio="xMidYMid meet" style="width:100%;height:170px;">
-        <defs><filter id="scanPulse"><feGaussianBlur stdDeviation="3"/></filter></defs>
+        <defs>
+          <filter id="scanPulse"><feGaussianBlur stdDeviation="3"/></filter>
+          <linearGradient id="og2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/></linearGradient>
+          <linearGradient id="orr2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/></linearGradient>
+        </defs>
 
         <!-- User box -->
         <rect x="10" y="50" width="130" height="70" rx="10" fill="var(--bg-2)" stroke="var(--border)" stroke-width="0.5"/>
@@ -2206,13 +2209,12 @@ function renderInstallDemo() {
         <text x="75" y="108" text-anchor="middle" font-size="11" fill="var(--text)" font-weight="500">${t('s2.flow.user')}</text>
 
         <!-- Tenant policy and telemetry service; provider traffic stays endpoint-side. -->
-        <rect x="260" y="40" width="140" height="90" rx="12" fill="var(--text)"/>
-        <rect x="260" y="40" width="140" height="90" rx="12" fill="#378ADD" opacity="0" style="animation:sg-scan 3s ease-in-out infinite;"/>
-        <g transform="translate(330 72)" fill="var(--bg)">
-          <path d="M0-14 L-10-10 L-10 0 C-10 8 -5 14 0 16 C5 14 10 8 10 0 L10-10 Z" fill="none" stroke="var(--bg)" stroke-width="1.8" stroke-linejoin="round"/>
+        <g transform="translate(330 85) scale(1.05) translate(-20 -21.5)">
+          <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 C10.4 37.6 3.5 30.2 3.5 19 V7.6 Z" fill="none" stroke="var(--text)" stroke-width="2.2" stroke-linejoin="round"/>
+          <circle cx="13.6" cy="20.2" r="4.6" fill="none" stroke="url(#og2)" stroke-width="2.6"/>
+          <circle cx="26.3" cy="20.2" r="4.6" fill="none" stroke="url(#orr2)" stroke-width="2.6"/>
         </g>
-        <text x="330" y="104" text-anchor="middle" font-size="12" fill="var(--bg)" font-weight="500">${t('s2r.flow.tenant')}</text>
-        <text x="330" y="118" text-anchor="middle" font-size="9" fill="var(--bg)" opacity="0.7">${t('s2r.flow.tenant.sub')}</text>
+        <text x="330" y="120" text-anchor="middle" font-size="12" fill="var(--text)" font-weight="500">${t('s2r.flow.tenant')}</text>
 
         <!-- LLM Provider box -->
         <rect x="520" y="50" width="130" height="70" rx="10" fill="var(--bg-2)" stroke="var(--border)" stroke-width="0.5"/>
@@ -2312,15 +2314,13 @@ function renderInstallReal() {
         <text x="75" y="100" text-anchor="middle" font-size="10" fill="var(--text)" font-weight="500">${t('s2r.flow.workstation')}</text>
         <text x="75" y="118" text-anchor="middle" font-size="9" fill="var(--text-3)">WCF Client</text>
 
-        <!-- WebCook Gateway box -->
-        <rect x="260" y="40" width="140" height="90" rx="12" fill="var(--text)"/>
-        <g transform="translate(330 72) scale(0.75) translate(-20 -21.5)">
-          <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 C10.4 37.6 3.5 30.2 3.5 19 V7.6 Z" fill="none" stroke="var(--bg)" stroke-width="2.2" stroke-linejoin="round"/>
+        <!-- WebCook Gateway (bare shield on the page background) -->
+        <g transform="translate(330 85) scale(1.05) translate(-20 -21.5)">
+          <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 C10.4 37.6 3.5 30.2 3.5 19 V7.6 Z" fill="none" stroke="var(--text)" stroke-width="2.2" stroke-linejoin="round"/>
           <circle cx="13.6" cy="20.2" r="4.6" fill="none" stroke="url(#og2)" stroke-width="2.6"/>
           <circle cx="26.3" cy="20.2" r="4.6" fill="none" stroke="url(#orr2)" stroke-width="2.6"/>
         </g>
-        <text x="330" y="104" text-anchor="middle" font-size="12" fill="var(--bg)" font-weight="500">${t('s2.flow.gw')}</text>
-        <text x="330" y="118" text-anchor="middle" font-size="9" fill="var(--bg)" opacity="0.7">${t('s2.flow.gw.sub')}</text>
+        <text x="330" y="120" text-anchor="middle" font-size="12" fill="var(--text)" font-weight="500">${t('s2.flow.gw')}</text>
 
         <!-- LLM Provider box -->
         <rect x="520" y="50" width="130" height="70" rx="10" fill="var(--bg-2)" stroke="var(--border)" stroke-width="0.5"/>
@@ -2587,13 +2587,13 @@ document.addEventListener('keydown', event => {
 
 const ruleDetails = {
   pii: {
-    patterns: ['email:  [\\w.]+@[\\w.]+\\.\\w+', 'us_ssn:  \\d{3}[- ]\\d{2}[- ]\\d{4}', 'phone:  +?\\d{1,3}[\\s-]?\\(?\\d{3}\\)?[\\s-]?\\d{3}[\\s-]?\\d{4}', 'card:  \\d{4}[\\s-]?\\d{4}[\\s-]?\\d{4}[\\s-]?\\d{4}', 'name:  NER classifier (PERSON entity)'],
+    patterns: ['email:  [\\w.]+@[\\w.]+\\.\\w+', 'us_ssn:  \\d{3}[- ]\\d{2,3}[- ]\\d{4}', 'phone:  +?\\d{1,3}[\\s-]?\\(?\\d{3}\\)?[\\s-]?\\d{3}[\\s-]?\\d{4}', 'card:  \\d{4}[\\s-]?\\d{4}[\\s-]?\\d{4}[\\s-]?\\d{4}', 'name:  NER classifier (PERSON entity)'],
     examples: [
       { text: 'Draft an email to', hit: 'jane.doe@acme.com', after: ' about the renewal' },
       { text: 'Customer SSN is ', hit: '542-89-1124', after: ', card on file' },
       { text: 'Call me at ', hit: '+1 (415) 555-0174', after: ' after 3pm' }
     ],
-    regexSample: /([\w.]+@[\w.]+\.\w+|\d{3}[- ]\d{2}[- ]\d{4}|\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4})/g
+    regexSample: /([\w.]+@[\w.]+\.\w+|\d{3}[- ]\d{2,3}[- ]\d{4}|\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4})/g
   },
   secrets: {
     patterns: ['openai:  sk-[a-zA-Z0-9]{20,}', 'aws:  AKIA[0-9A-Z]{16}', 'github:  gh[ps]_[a-zA-Z0-9]{36}', 'stripe:  (sk|pk|whsec)_(live|test)_[a-zA-Z0-9]{24,}', 'jwt:  eyJ[a-zA-Z0-9_-]+\\.eyJ[a-zA-Z0-9_-]+\\.[a-zA-Z0-9_-]+'],
@@ -3597,9 +3597,10 @@ async function renderReview() {
 }
 
 
-// ── Local setup help assistant ────────────────────────────────────────────────
-// Step-aware and fully local: no backend calls. Topics reference i18n keys and
-// carry EN+RU keywords for free-text matching.
+// ── Setup help assistant ──────────────────────────────────────────────────────
+// Free-text questions go to the gateway LLM (/api/demo/help-chat, grounded in
+// product docs). The local topic KB below answers chips instantly and is the
+// offline fallback; topics reference i18n keys and carry EN+RU keywords.
 
 const helpTopics = {
   global: [
@@ -3701,12 +3702,20 @@ window.exitChatMode = () => {
   document.getElementById('claudePanel').classList.remove('open');
 };
 
+// Recent panel messages sent as LLM context (capped at the last 6).
+const helpHistory = [];
+function pushHelpHistory(role, content) {
+  helpHistory.push({ role, content });
+  if (helpHistory.length > 6) helpHistory.splice(0, helpHistory.length - 6);
+}
+
 function appendUserMsg(text) {
   const msgs = document.getElementById('cpMsgs');
   msgs.insertAdjacentHTML('beforeend', `
     <div class="cp-msg user"><div class="cp-msg-bubble">${escHtml(text)}</div></div>
   `);
   msgs.scrollTop = msgs.scrollHeight;
+  pushHelpHistory('user', text);
 }
 
 function appendAssistantMsg(text) {
@@ -3715,6 +3724,7 @@ function appendAssistantMsg(text) {
     <div class="cp-msg assistant"><div class="cp-msg-bubble">${escHtml(text)}</div></div>
   `);
   msgs.scrollTop = msgs.scrollHeight;
+  pushHelpHistory('assistant', text);
 }
 
 // Keyword overlap scoring; current-step topics win ties.
@@ -3735,16 +3745,34 @@ function matchHelpTopic(text) {
   return bestScore > 0 ? best : null;
 }
 
-function sendChatMessage() {
+async function sendChatMessage() {
   const input = document.getElementById('cpInput');
   const text = input.value.trim();
   if (!text) return;
+  const send = document.getElementById('cpSend');
+  if (send.disabled) return;
   input.value = '';
   appendUserMsg(text);
   const L = /[Ѐ-ӿ]/.test(text) ? 'ru' : lang;
+  // Ask the gateway LLM first; on any failure fall back silently to the
+  // local topic KB so the panel always answers.
+  send.disabled = true;
+  try {
+    const data = await helpChat({
+      message: text,
+      step: steps()[currentStep],
+      lang: L,
+      history: helpHistory.slice(0, -1),
+    });
+    const reply = String(data?.reply || '').trim();
+    if (reply) { appendAssistantMsg(reply); return; }
+  } catch (_) {
+    // Offline or scripted deployment: the KB below still answers.
+  } finally {
+    send.disabled = false;
+  }
   const e = matchHelpTopic(text);
-  if (e) appendAssistantMsg(tL(e.a, L));
-  else appendAssistantMsg(tL('help.fallback', L));
+  appendAssistantMsg(e ? tL(e.a, L) : tL('help.fallback', L));
 }
 
 document.getElementById('cpSend').onclick = sendChatMessage;

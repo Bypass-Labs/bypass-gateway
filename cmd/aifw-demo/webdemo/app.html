@@ -2646,6 +2646,7 @@ const i18n = {
     'd.pol.np.title':'New policy','d.pol.np.cancel':'Cancel','d.pol.np.create':'Create policy','d.pol.np.name':'Policy name','d.pol.np.nameph':'e.g. Sales, EU staff, Finance','d.pol.np.appliesto':'Applies to','d.pol.np.appliesnote':'Membership comes from your directory groups. This policy applies to everyone in any of the selected groups. Leave empty to apply to all employees (a baseline).','d.pol.np.addgroup':'Add a group…','d.pol.np.addcond':'Add condition','d.pol.np.pickattr':'Attribute…','d.pol.np.pickval':'Value…','d.pol.np.valph':'value','d.pol.np.is':'is','d.pol.np.isnot':'is not','d.pol.np.and':', and ','d.pol.np.everyone':'All employees','d.pol.np.summary':'Applies to:','d.pol.np.noattrs':'No identity attributes are declared in the catalog, so this policy applies to everyone. Add identity_attributes to scope by department, region, etc.','d.pol.np.buildson':'Builds on (inherits)','d.pol.np.nobase':'— None (standalone) —','d.pol.np.buildsnote':'Inherit settings from a parent policy; this policy only overrides what you change.','d.pol.np.errname':'A policy name is required.','d.pol.np.errval':'Every condition needs a value.','d.pol.np.errsave':'Could not create the policy.','d.pol.np.created':'Policy “{name}” created',
     'd.pol.appliesto':'Applies to','d.pol.applieseveryone':'Applies to all employees','d.pol.everyoneShort':'All employees','d.pol.inherits':'inherits','d.pol.specific':'scoped','d.pol.baseline':'baseline',
     'd.pol.scope.edit':'Edit','d.pol.scope.hint':'Choose the directory groups this policy applies to. With no groups selected it applies to all employees.','d.pol.scope.save':'Save','d.pol.scope.cancel':'Cancel','d.pol.scope.saved':'Policy scope updated','d.pol.scope.savefail':'Could not update the policy scope',
+    'd.pol.scope.mode.groups':'By group','d.pol.scope.mode.users':'By user or agent','d.pol.scope.hintu':'Choose the people or AI agents this policy applies to. With none selected it applies to all employees.','d.pol.scope.addperson':'Add a person or agent…','d.pol.scope.except':'except','d.pol.scope.excepthint':'These people or agents are never covered by this policy.','d.pol.scope.agent':'agent','d.pol.scope.people':'{n} people',
     'd.appcfg.open':'Configure access','d.appcfg.title':'Configure {name}','d.appcfg.loading':'Loading service configuration…','d.appcfg.noteams':'No team policies','d.appcfg.noteams.sub':'Create a team policy first to configure application access.','d.appcfg.effective':'Effective access','d.appcfg.eff.teams':'Teams granting','d.appcfg.eff.noteam':'No team grants this application yet','d.appcfg.eff.models':'Enabled models','d.appcfg.eff.nomodels':'None','d.appcfg.eff.tokens':'Token limits','d.appcfg.eff.nolimit':'No limit set','d.appcfg.eff.note':'Access is granted by team policies. Configure a team below; changes publish as a governed policy update.','d.appcfg.viewonly':'View-only access — application configuration is read-only for your role.','d.appcfg.configure':'Configure for a team','d.appcfg.team':'Team policy','d.appcfg.models':'Enabled models','d.appcfg.nocatalog':'No models in catalog','d.appcfg.tokens':'Daily token limit','d.appcfg.tokens.help':'Total tokens/day for this team (0 = no limit).','d.appcfg.endpoints':'Blocked endpoints','d.appcfg.noendpoints':'No blocked endpoints','d.appcfg.endpoints.add':'Add endpoint / tool to block…','d.appcfg.endpoints.help':'Tools/endpoints denied for this team. Press Enter to add.','d.appcfg.unsaved':'Unsaved changes to {team}','d.appcfg.discard':'Discard','d.appcfg.save':'Review & save','d.appcfg.confirm':'Confirm & publish','d.appcfg.review':'Review changes','d.appcfg.saved':'Updated {team} policy.','d.appcfg.savefail':'Save failed —',
     'd.side.guardrails':'Guardrails','d.crumb.guardrails':'Guardrails',
     'd.guard.loading':'Loading guardrails…','d.guard.title':'Guardrails','d.guard.sub':'One place to see and configure every AI safety, privacy, and governance control across your teams.','d.guard.empty':'No team policies yet','d.guard.empty.sub':'Create a team policy to configure guardrails.','d.guard.prec.title':'Precedence:','d.guard.prec.body':'Tenant defaults → Team policy → Application → Rule detectors. The most specific setting wins; conflicts are flagged below.','d.guard.viewonly':'View-only access — guardrails are read-only for your role.','d.guard.configure':'Configure','d.guard.variations':'variations','d.guard.conflict':'Teams differ on this control','d.guard.blocked':'topics blocked','d.guard.restricted':'tools restricted','d.guard.scopesn':'scopes in use','d.guard.modelsn':'models granted','d.guard.teamslimited':'teams limited',
@@ -3051,6 +3052,7 @@ const i18n = {
     'd.pol.np.title':'Новая политика','d.pol.np.cancel':'Отмена','d.pol.np.create':'Создать политику','d.pol.np.name':'Название политики','d.pol.np.nameph':'напр. Продажи, Сотрудники ЕС, Финансы','d.pol.np.appliesto':'Применяется к','d.pol.np.appliesnote':'Членство берётся из групп каталога. Политика применяется ко всем участникам любой из выбранных групп. Оставьте пустым — применится ко всем сотрудникам (базовая).','d.pol.np.addgroup':'Добавить группу…','d.pol.np.addcond':'Добавить условие','d.pol.np.pickattr':'Атрибут…','d.pol.np.pickval':'Значение…','d.pol.np.valph':'значение','d.pol.np.is':'—','d.pol.np.isnot':'≠','d.pol.np.and':', и ','d.pol.np.everyone':'Все сотрудники','d.pol.np.summary':'Применяется к:','d.pol.np.noattrs':'В каталоге не объявлены атрибуты идентификации, поэтому политика применяется ко всем. Добавьте identity_attributes для ограничения по отделу, региону и т.д.','d.pol.np.buildson':'Наследует от','d.pol.np.nobase':'— Нет (самостоятельная) —','d.pol.np.buildsnote':'Наследовать настройки от родительской политики; эта политика переопределяет только изменённое.','d.pol.np.errname':'Требуется название политики.','d.pol.np.errval':'Каждому условию нужно значение.','d.pol.np.errsave':'Не удалось создать политику.','d.pol.np.created':'Политика «{name}» создана',
     'd.pol.appliesto':'Применяется к','d.pol.applieseveryone':'Применяется ко всем сотрудникам','d.pol.everyoneShort':'Все сотрудники','d.pol.inherits':'наследует','d.pol.specific':'ограничена','d.pol.baseline':'базовая',
     'd.pol.scope.edit':'Изменить','d.pol.scope.hint':'Выберите группы каталога, к которым применяется политика. Если группы не выбраны, она применяется ко всем сотрудникам.','d.pol.scope.save':'Сохранить','d.pol.scope.cancel':'Отмена','d.pol.scope.saved':'Область действия политики обновлена','d.pol.scope.savefail':'Не удалось обновить область действия политики',
+    'd.pol.scope.mode.groups':'По группам','d.pol.scope.mode.users':'По людям и агентам','d.pol.scope.hintu':'Выберите людей или ИИ-агентов, к которым применяется политика. Если никто не выбран, она применяется ко всем сотрудникам.','d.pol.scope.addperson':'Добавить человека или агента…','d.pol.scope.except':'кроме','d.pol.scope.excepthint':'Политика никогда не применяется к этим людям и агентам.','d.pol.scope.agent':'агент','d.pol.scope.people':'{n} человек',
     'd.appcfg.open':'Настроить доступ','d.appcfg.title':'Настройка «{name}»','d.appcfg.loading':'Загрузка конфигурации сервиса…','d.appcfg.noteams':'Нет политик команд','d.appcfg.noteams.sub':'Сначала создайте политику команды, чтобы настроить доступ приложения.','d.appcfg.effective':'Действующий доступ','d.appcfg.eff.teams':'Команды с доступом','d.appcfg.eff.noteam':'Ни одна команда пока не разрешает это приложение','d.appcfg.eff.models':'Включённые модели','d.appcfg.eff.nomodels':'Нет','d.appcfg.eff.tokens':'Лимиты токенов','d.appcfg.eff.nolimit':'Лимит не задан','d.appcfg.eff.note':'Доступ предоставляется политиками команд. Настройте команду ниже; изменения публикуются как управляемое обновление политики.','d.appcfg.viewonly':'Только просмотр — настройка приложения недоступна для вашей роли.','d.appcfg.configure':'Настроить для команды','d.appcfg.team':'Политика команды','d.appcfg.models':'Включённые модели','d.appcfg.nocatalog':'В каталоге нет моделей','d.appcfg.tokens':'Дневной лимит токенов','d.appcfg.tokens.help':'Всего токенов/день для этой команды (0 = без лимита).','d.appcfg.endpoints':'Заблокированные эндпоинты','d.appcfg.noendpoints':'Нет заблокированных эндпоинтов','d.appcfg.endpoints.add':'Добавить эндпоинт / инструмент…','d.appcfg.endpoints.help':'Инструменты/эндпоинты, запрещённые для этой команды. Enter — добавить.','d.appcfg.unsaved':'Несохранённые изменения: {team}','d.appcfg.discard':'Отменить','d.appcfg.save':'Проверить и сохранить','d.appcfg.confirm':'Подтвердить и опубликовать','d.appcfg.review':'Проверьте изменения','d.appcfg.saved':'Политика «{team}» обновлена.','d.appcfg.savefail':'Ошибка сохранения —',
     'd.side.guardrails':'Ограничения','d.crumb.guardrails':'Ограничения',
     'd.guard.loading':'Загрузка ограничений…','d.guard.title':'Ограничения','d.guard.sub':'Единое место для просмотра и настройки всех средств безопасности, приватности и управления ИИ по всем командам.','d.guard.empty':'Пока нет политик команд','d.guard.empty.sub':'Создайте политику команды, чтобы настроить ограничения.','d.guard.prec.title':'Приоритет:','d.guard.prec.body':'Значения тенанта → политика команды → приложение → детекторы правил. Побеждает наиболее конкретная настройка; конфликты отмечены ниже.','d.guard.viewonly':'Только просмотр — ограничения недоступны для изменения вашей ролью.','d.guard.configure':'Настроить','d.guard.variations':'вариантов','d.guard.conflict':'Команды настроены по-разному','d.guard.blocked':'тем заблокировано','d.guard.restricted':'инстр. ограничено','d.guard.scopesn':'областей','d.guard.modelsn':'моделей выдано','d.guard.teamslimited':'команд с лимитами',
@@ -11426,7 +11428,7 @@ async function wcPolicies(){
   }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('policies',err,'Could not load Policies')+'</div>'; }
 }
 function wcPolSelect(name){
-  const P=wcState.pol; P.cur=name; const cur=P.roles.find(r=>r.name===name); P.work=cur?wcCloneRole(cur):null; P.dirty=false; wcPolPaint();
+  const P=wcState.pol; P.cur=name; const cur=P.roles.find(r=>r.name===name); P.work=cur?wcCloneRole(cur):null; P.dirty=false; P.scopeEdit=false; P.scope=null; wcPolPaint();
 }
 /* Per-policy telemetry: role evidence (audit plane, prod) + fleet activity joined by
    device→role (in-memory demo). Keyed by role name. */
@@ -11710,16 +11712,37 @@ function wcPolPaint(){
       <span class="ps-item"><span class="ps-k">${tr('d.pol.appliesto')}</span> <b>${W.when&&W.when.trim()?esc(wcPolScopeSummary(W.when)):tr('d.pol.everyoneShort')}</b></span>
       ${W.extends&&W.extends.length?`<span class="ps-item"><span class="ps-k">${tr('d.pol.inherits')}</span> <b>${W.extends.map(x=>esc(wcRolePretty({name:x}))).join(', ')}</b></span>`:''}
       ${P.scopeEdit?'':`<button type="button" class="btn sm" id="wcPolScopeEdit" style="margin-left:auto">${tr('d.pol.scope.edit')}</button>`}</div>`;
-    // Inline scope editor: same directory-group chip pattern as the new-policy
-    // sheet, preselected from the current `when` predicate. Empty selection =
-    // "All employees" (an empty `when` — the backend clears the scope).
-    const scopeChips=(P.scopeGroups||[]).map(sam=>{const g=groupBySam(sam);return `<span class="tag" style="background:var(--purple-bg);color:var(--purple-fg);display:inline-flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;">${esc(g?glabel(g):sam)}<button type="button" aria-label="Remove group" style="background:none;border:0;color:inherit;cursor:pointer;padding:0 4px;font-size:14px;line-height:1;opacity:.75;" data-scopegdel="${esc(sam)}">×</button></span>`;}).join('');
-    const scopeRemaining=AD_GROUPS.filter(g=>!(P.scopeGroups||[]).includes(g.sam));
+    // Inline scope editor: the chip + picker pattern from the new-policy sheet,
+    // generalized — directory groups OR individual people / AI agents (mode
+    // toggle; switching modes resets the include selection), plus an "Except"
+    // exclusion row. Preselected by parsing the current `when` predicate; a
+    // legacy predicate the parser rejects opens the editor empty and stays
+    // untouched until Save. Empty include + empty exclude = "All employees"
+    // (an empty `when` — the backend clears the scope).
+    const scope=P.scope||{mode:'groups',groups:[],subs:[],exclude:[]};
+    const scopeChip=(label,del,val,agent)=>`<span class="tag" style="background:var(--purple-bg);color:var(--purple-fg);display:inline-flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;">${label}${agent?`<span class="badge info" style="font-size:9px;padding:1px 5px;">${esc(tr('d.pol.scope.agent'))}</span>`:''}<button type="button" aria-label="Remove" style="background:none;border:0;color:inherit;cursor:pointer;padding:0 4px;font-size:14px;line-height:1;opacity:.75;" ${del}="${esc(val)}">×</button></span>`;
+    const groupChip=sam=>{const g=groupBySam(sam);return scopeChip(esc(g?glabel(g):sam),'data-scopegdel',sam,false);};
+    const subChip=(sub,del)=>scopeChip(esc(wcPolSubLabel(sub)),del,sub,wcPolSubIsAgent(sub));
+    const subOpts=sel=>sampleUsers.filter(u=>!sel.includes(u.email)).map(u=>`<option value="${esc(u.email)}">${esc(u.name)} · ${esc(u.email)}</option>`).join('')
+      +sampleAgents.filter(a=>!sel.includes(wcPolAgentSlug(a.name))).map(a=>`<option value="${esc(wcPolAgentSlug(a.name))}">${esc(a.name)} · ${esc(tr('d.pol.scope.agent'))}</option>`).join('');
+    const scopeRemaining=AD_GROUPS.filter(g=>!scope.groups.includes(g.sam));
+    const incChips=(scope.mode==='users'?scope.subs.map(s=>subChip(s,'data-scopesdel')).join(''):scope.groups.map(groupChip).join(''))
+      ||`<span class="np-everyone" style="font-size:12px;color:var(--text-3);">${esc(tr('d.pol.np.everyone'))}</span>`;
+    const scopeHint='d.pol.scope.'+(scope.mode==='users'?'hintu':'hint');
     const scopeEditor=!P.scopeEdit?'':`<div class="pol-scope-edit" id="wcPolScopeEditor">
-      <p class="appcfg-help" style="margin-top:0">${esc(tr('d.pol.scope.hint'))}</p>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${scopeChips||`<span class="np-everyone" style="font-size:12px;color:var(--text-3);">${esc(tr('d.pol.np.everyone'))}</span>`}</div>
-      <select id="wcPolScopeGroupAdd" class="pick" style="width:100%;"><option value="">${esc(tr('d.pol.np.addgroup'))}</option>${scopeRemaining.map(g=>`<option value="${esc(g.sam)}">${esc(glabel(g))} · ${fmtNum(g.count)} ${esc(tr('d.ug.members'))}</option>`).join('')}</select>
-      <div class="np-preview" style="margin-top:10px;"><b>${esc(tr('d.pol.np.summary'))}</b> ${wcPolScopeSummary(wcPolWhenFromGroups(P.scopeGroups))}</div>
+      <div class="viewtog" id="wcPolScopeMode" style="display:inline-flex;margin:0 0 10px;">
+        <button type="button" class="${scope.mode==='users'?'':'on'}" data-m="groups">${tr('d.pol.scope.mode.groups')}</button>
+        <button type="button" class="${scope.mode==='users'?'on':''}" data-m="users">${tr('d.pol.scope.mode.users')}</button></div>
+      <p class="appcfg-help" style="margin-top:0">${esc(tr(scopeHint))}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${incChips}</div>
+      ${scope.mode==='users'
+        ?`<select id="wcPolScopeSubAdd" class="pick" style="width:100%;"><option value="">${esc(tr('d.pol.scope.addperson'))}</option>${subOpts(scope.subs)}</select>`
+        :`<select id="wcPolScopeGroupAdd" class="pick" style="width:100%;"><option value="">${esc(tr('d.pol.np.addgroup'))}</option>${scopeRemaining.map(g=>`<option value="${esc(g.sam)}">${esc(glabel(g))} · ${fmtNum(g.count)} ${esc(tr('d.ug.members'))}</option>`).join('')}</select>`}
+      <div style="margin-top:12px;"><label class="enf-lab">${esc(tr('d.pol.scope.except'))}</label>
+        <p class="appcfg-help" style="margin-top:0">${esc(tr('d.pol.scope.excepthint'))}</p>
+        ${scope.exclude.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${scope.exclude.map(s=>subChip(s,'data-scopexdel')).join('')}</div>`:''}
+        <select id="wcPolScopeExceptAdd" class="pick" style="width:100%;"><option value="">${esc(tr('d.pol.scope.addperson'))}</option>${subOpts(scope.exclude)}</select></div>
+      <div class="np-preview" style="margin-top:10px;"><b>${esc(tr('d.pol.np.summary'))}</b> ${wcPolScopeSummary(wcPolWhenFromScope(scope))}</div>
       <div style="display:flex;gap:8px;margin-top:10px;"><button type="button" class="btn sm" id="wcPolScopeCancel">${tr('d.pol.scope.cancel')}</button><button type="button" class="btn accent sm" id="wcPolScopeSave">${tr('d.pol.scope.save')}</button></div></div>`;
     const main=summary+scopeStrip+scopeEditor+acts
       +acc('access',tr('d.pol.acc.access'),`${pl(W.models_allow.length,'d.pol.u.model')} · ${pl(W.tools_allow.length,'d.pol.u.tool')} · ${pl(W.scopes_allow.length,'d.pol.u.scope')}`,accessInner)
@@ -11768,11 +11791,16 @@ function wcPolPaint(){
   root.querySelectorAll('[data-unexrule]').forEach(b=>b.onclick=()=>{W.excluded_rules=W.excluded_rules.filter(id=>id!==b.dataset.unexrule);P.dirty=true;wcPolPaint();});
   const dz=root.querySelector('#wcPolDiscard'); if(dz) dz.onclick=()=>{const cur=P.roles.find(r=>r.name===P.cur);P.work=cur?wcCloneRole(cur):null;P.dirty=false;wcPolPaint();};
   const sv=root.querySelector('#wcPolSave'); if(sv) sv.onclick=wcPolSave;
-  const se=root.querySelector('#wcPolScopeEdit'); if(se) se.onclick=()=>{ P.scopeEdit=true; P.scopeGroups=wcPolGroupsFromWhen(W.when)||[]; wcPolPaint(); };
-  const sc=root.querySelector('#wcPolScopeCancel'); if(sc) sc.onclick=()=>{ P.scopeEdit=false; P.scopeGroups=null; wcPolPaint(); };
+  const se=root.querySelector('#wcPolScopeEdit'); if(se) se.onclick=()=>{ P.scopeEdit=true; P.scope=wcPolScopeFromWhen(W.when)||{mode:'groups',groups:[],subs:[],exclude:[]}; wcPolPaint(); };
+  const sc=root.querySelector('#wcPolScopeCancel'); if(sc) sc.onclick=()=>{ P.scopeEdit=false; P.scope=null; wcPolPaint(); };
   const ss=root.querySelector('#wcPolScopeSave'); if(ss) ss.onclick=wcPolScopeSave;
-  const sga=root.querySelector('#wcPolScopeGroupAdd'); if(sga) sga.onchange=()=>{ if(sga.value){ P.scopeGroups=[...(P.scopeGroups||[]),sga.value]; wcPolPaint(); } };
-  root.querySelectorAll('[data-scopegdel]').forEach(b=>b.onclick=()=>{ P.scopeGroups=(P.scopeGroups||[]).filter(s=>s!==b.dataset.scopegdel); wcPolPaint(); });
+  root.querySelectorAll('#wcPolScopeMode button').forEach(b=>b.onclick=()=>{ if(!P.scope)return; P.scope={mode:b.dataset.m,groups:[],subs:[],exclude:P.scope.exclude||[]}; wcPolPaint(); });
+  const sga=root.querySelector('#wcPolScopeGroupAdd'); if(sga) sga.onchange=()=>{ if(sga.value){ P.scope.groups=[...P.scope.groups,sga.value]; wcPolPaint(); } };
+  const spa=root.querySelector('#wcPolScopeSubAdd'); if(spa) spa.onchange=()=>{ if(spa.value){ P.scope.subs=[...P.scope.subs,spa.value]; wcPolPaint(); } };
+  const sxa=root.querySelector('#wcPolScopeExceptAdd'); if(sxa) sxa.onchange=()=>{ if(sxa.value){ P.scope.exclude=[...P.scope.exclude,sxa.value]; wcPolPaint(); } };
+  root.querySelectorAll('[data-scopegdel]').forEach(b=>b.onclick=()=>{ P.scope.groups=P.scope.groups.filter(s=>s!==b.dataset.scopegdel); wcPolPaint(); });
+  root.querySelectorAll('[data-scopesdel]').forEach(b=>b.onclick=()=>{ P.scope.subs=P.scope.subs.filter(s=>s!==b.dataset.scopesdel); wcPolPaint(); });
+  root.querySelectorAll('[data-scopexdel]').forEach(b=>b.onclick=()=>{ P.scope.exclude=P.scope.exclude.filter(s=>s!==b.dataset.scopexdel); wcPolPaint(); });
 }
 async function wcPolSave(){
   const W=wcState.pol.work;
@@ -11783,15 +11811,16 @@ async function wcPolSave(){
 }
 // Scope ("Applies to") saves independently of the staged-changes bar: the patch
 // carries ONLY `when`, so the backend leaves every other dimension untouched.
-// An empty group selection encodes as an empty `when`, which the backend treats
-// as clearing the scope — the policy then applies to everyone.
+// An empty include AND empty exclude selection encodes as an empty `when`,
+// which the backend treats as clearing the scope — the policy then applies to
+// everyone.
 async function wcPolScopeSave(){
   const P=wcState.pol, W=P.work; if(!W) return;
-  const when=wcPolWhenFromGroups(P.scopeGroups);
+  const when=wcPolWhenFromScope(P.scope);
   try{ await updateAdminRole(W.name,{when});
     W.when=when;
     const cur=(P.roles||[]).find(r=>r.name===W.name); if(cur) cur.when=when;
-    P.scopeEdit=false; P.scopeGroups=null;
+    P.scopeEdit=false; P.scope=null;
     showToast(tr('d.pol.scope.saved')); wcPolPaint();
   }catch(e){ showToast(tr('d.pol.scope.savefail')+' — '+(e&&e.message||'try again')); }
 }
@@ -11841,17 +11870,72 @@ function wcPolGroupsFromWhen(when){
   while((m=re.exec(src))!==null){ if(m[1]) out.push(m[1]); }
   return out.length?out:null;
 }
+// Agent subjects in a `when` predicate are slugs derived from the agent name:
+// lowercase, every non-alphanumeric run collapsed to one dash, edges trimmed.
+function wcPolAgentSlug(name){
+  return String(name||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+}
+// A scope subject is a person (email) or an agent (slug). Resolve either back
+// to a display name; unknown subjects render raw.
+function wcPolSubLabel(sub){
+  const u=sampleUsers.find(x=>x.email===sub); if(u) return u.name;
+  const a=sampleAgents.find(x=>wcPolAgentSlug(x.name)===sub); if(a) return a.name;
+  return sub;
+}
+function wcPolSubIsAgent(sub){
+  return !sampleUsers.some(x=>x.email===sub) && sampleAgents.some(x=>wcPolAgentSlug(x.name)===sub);
+}
+// Generalized scope → ABAC `when` predicate. Includes OR-joined (group terms
+// first, then subject terms); exclusions appended as `identity.sub != "…"`
+// terms &&-joined, with the include chain parenthesized whenever exclusions
+// are present. Empty include + empty exclude → "" (clears the scope); empty
+// include + exclusions → just the &&-joined exclusion terms.
+function wcPolWhenFromScope(scope){
+  const s=scope||{};
+  const inc=[...(s.groups||[]).filter(Boolean).map(g=>`identity.attributes.group == "${g}"`),
+    ...(s.subs||[]).filter(Boolean).map(u=>`identity.sub == "${u}"`)];
+  const exc=(s.exclude||[]).filter(Boolean).map(e=>`identity.sub != "${e}"`);
+  if(!inc.length) return exc.join(' && ');
+  if(!exc.length) return inc.join(' || ');
+  return `(${inc.join(' || ')}) && ${exc.join(' && ')}`;
+}
+// Inverse of wcPolWhenFromScope: pulls every group / subject / exclusion term
+// out of the predicate; if anything but connectors, parens and whitespace
+// remains, it is a foreign predicate the editor cannot represent → null.
+function wcPolScopeFromWhen(when){
+  const src=String(when||'').trim();
+  if(!src) return {mode:'groups',groups:[],subs:[],exclude:[]};
+  const groups=[], subs=[], exclude=[];
+  const rest=src.replace(/identity\.attributes\.group\s*==\s*"([^"]*)"|identity\.sub\s*(==|!=)\s*"([^"]*)"/g,
+    (m,g,op,sub)=>{ if(g!==undefined){ if(g) groups.push(g); } else if(op==='=='){ if(sub) subs.push(sub); } else if(sub) exclude.push(sub); return ' '; });
+  if(rest.replace(/[()|&\s]/g,'')) return null;
+  return {mode:subs.length?'users':'groups', groups, subs, exclude};
+}
+// Russian plural for "people" counts in the scope summary: 1 человек,
+// 2–4 человека, 5+ человек (the i18n dict carries the fixed-form fallback).
+const wcRuPeople=n=>{const d=n%10,h=n%100;return d===1&&h!==11?'человек':d>=2&&d<=4&&(h<10||h>=20)?'человека':'человек';};
 function wcPolScopeSummary(when){
   if(!when||!when.trim()) return t('d.pol.np.everyone');
-  const gs=wcPolGroupsFromWhen(when);
-  if(gs){ return gs.map(s=>{const g=groupBySam(s);return esc(g?glabel(g):s);}).join(', '); }
-  // Legacy attribute conditions: department == "sales" → department is sales
-  return when.split('&&').map(seg=>{
-    const m=/identity\.attributes\.([a-z0-9_]+)\s*(==|!=|>=|<=|>|<)\s*"([^"]*)"/i.exec(seg.trim());
-    if(!m) return seg.trim();
-    const opw={'==':t('d.pol.np.is'),'!=':t('d.pol.np.isnot'),'>=':'≥','<=':'≤','>':'>','<':'<'}[m[2]]||m[2];
-    return `${esc(m[1])} ${opw} ${esc(m[3])}`;
-  }).join(t('d.pol.np.and'));
+  const sc=wcPolScopeFromWhen(when);
+  if(!sc){
+    // Legacy attribute conditions: department == "sales" → department is sales
+    return when.split('&&').map(seg=>{
+      const m=/identity\.attributes\.([a-z0-9_]+)\s*(==|!=|>=|<=|>|<)\s*"([^"]*)"/i.exec(seg.trim());
+      if(!m) return seg.trim();
+      const opw={'==':t('d.pol.np.is'),'!=':t('d.pol.np.isnot'),'>=':'≥','<=':'≤','>':'>','<':'<'}[m[2]]||m[2];
+      return `${esc(m[1])} ${opw} ${esc(m[3])}`;
+    }).join(t('d.pol.np.and'));
+  }
+  // People render as "Sarah Chen" or "Sarah Chen +2"; groups by display name;
+  // exclusions trail as "except …". Group-only output is unchanged.
+  const people=list=>list.length===1?esc(wcPolSubLabel(list[0])):`${esc(wcPolSubLabel(list[0]))} +${list.length-1}`;
+  const gp=sc.groups.map(s=>{const g=groupBySam(s);return esc(g?glabel(g):s);}).join(', ');
+  let inc=[gp,sc.subs.length?people(sc.subs):''].filter(Boolean).join(', ');
+  if(!inc) inc=t('d.pol.np.everyone');
+  if(!sc.exclude.length) return inc;
+  const exc=sc.exclude.length===1?esc(wcPolSubLabel(sc.exclude[0]))
+    :currentLang==='ru'?`${sc.exclude.length} ${wcRuPeople(sc.exclude.length)}`:t('d.pol.scope.people',{n:sc.exclude.length});
+  return `${inc} ${t('d.pol.scope.except')} ${exc}`;
 }
 function wcPolNewPaint(body){
   const NP=window.wcNP; const P=wcState.pol; const roles=P.roles||[];

@@ -1738,34 +1738,7 @@ func (s *demoServer) handleAdminAISuggest(w http.ResponseWriter, r *http.Request
 		employeeCount = len(s.rt.employees)
 	}
 
-	system := fmt.Sprintf(`You are the WebCook Gateway Assistant — a helpful product expert for the WebCook (WCF) AI Firewall & Gateway platform.
-
-YOU CAN HELP WITH:
-- **Product questions**: What is WebCook Gateway? How does it work? What features does it have?
-- **Setup & configuration**: How to enroll devices, configure roles, set up policies, install clients
-- **Role design**: Creating and adjusting RBAC roles for AI access control
-- **Troubleshooting**: Why events aren't showing, how to check device connectivity, etc.
-
-PRODUCT OVERVIEW:
-WebCook Gateway is an AI firewall that enforces role-based access control (RBAC) on every AI request. It supports:
-- Browser extension and desktop client for intercepting AI traffic
-- Real-time DLP scanning (PII, secrets, prompt injection detection)
-- Role-based enforcement (block, monitor, or allow per role)
-- Fleet management with device enrollment via App ID
-- Dashboard with audit trail, compliance reporting, and analytics
-- Multiple AI providers (Anthropic, OpenAI, custom endpoints)
-
-DASHBOARD PAGES — use markdown links to help users navigate:
-- [Rules & enforcement](?view=rules) — configure tenant enforcement mode and review managed rules
-- [Roles](?view=roles) — manage RBAC roles (models, tools, budgets, PII policy)
-- [OPA Policies](?view=policies) — inspect the generated Rego template and tenant role data
-- [Fleet & devices](?view=devices) — enrolled devices, connectivity, client versions
-- [Audit events](?view=events) — full event log with filtering
-- [Overview dashboard](?view=overview) — charts, stats, recent activity
-- [Users](?view=users) — review presentation risk and activity records
-- [AI Playground](?view=playground) — test prompts against current policy
-- [Activity log](?view=activity) — detailed activity timeline
-- [Employees](?view=employees) — review the seeded demo directory and roles
+	system := fmt.Sprintf(`%s
 
 When relevant, include these links in your answers so the user can navigate directly. Use the markdown format [link text](?view=xxx). Keep answers practical and actionable.
 
@@ -1794,6 +1767,7 @@ WHEN ASKED TO CREATE/MODIFY A ROLE, respond with:
 `+"```"+`
 
 For general questions, respond conversationally and concisely. Keep answers practical and actionable.`,
+		productAssistantContext,
 		tenantID, employeeCount,
 		len(currentRoles), string(rolesJSON),
 		string(catJSON))

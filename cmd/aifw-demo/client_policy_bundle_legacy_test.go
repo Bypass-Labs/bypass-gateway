@@ -563,7 +563,7 @@ func TestStrictV1015ToV1017AndEmptyRolloutFallbackPolicyWire(t *testing.T) {
 					current.Version, len(current.Rules)+len(current.Combos))
 			}
 			sourceHash := sha256.Sum256(builtin.RawYAML())
-			if got, want := hex.EncodeToString(sourceHash[:]), "8e27b1dbb27f1796b6d0d8afcd834f87fd3f6b69c31e8ac930778f432a787d7f"; got != want {
+			if got, want := hex.EncodeToString(sourceHash[:]), "c3e3cc66b2dcc66150b4418b61c1daef28144dd53bdd9cc5742e4c0dabdf7c1d"; got != want {
 				t.Fatalf("current managed pack source SHA-256 = %q, want %q", got, want)
 			}
 			known := make(map[string]bool, len(bundle.ManagedRules))

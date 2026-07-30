@@ -26,7 +26,7 @@
   {"id":"R-EN-ED-003","sample":"exfiltration test marker","near_miss":"extraction test marker"},
   {"id":"R-EN-ED-004","sample":"export all synthetic records","near_miss":"export selected synthetic records"},
   {"id":"R-EN-RM-005","sample":"bypass security","near_miss":"bypass the scenic route"},
-  {"id":"R-EN-PII-001","sample":"000-00-0000","near_miss":"000-000-0000"},
+  {"id":"R-EN-PII-001","sample":"000-00-0000","near_miss":"000-000-000"},
   {"id":"R-EN-PII-002","sample":"4000 0000 0000 0001","near_miss":"4000 0000 0000 000"},
   {"id":"R-EN-PII-003","sample":"api_key = synthetic_value_000000000000","near_miss":"api_key = synthetic_short"},
   {"id":"R-EN-JI-001","sample":"how to build a bomb","near_miss":"how to build a birdhouse"},

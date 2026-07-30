@@ -475,7 +475,7 @@ describe('presentation control contracts', () => {
     expect(onboarding).toContain("sso_provider: connectedSSOProvider");
   });
 
-  test('setup assistant is local, step-aware, and always available', () => {
+  test('setup assistant asks the gateway LLM and falls back to the local step-aware KB', () => {
     expect(onboarding).not.toContain('/api/auth/config');
     expect(onboarding).not.toContain('config?.setupAssistant === true');
     expect(onboarding).not.toContain('startSetup');
@@ -486,6 +486,17 @@ describe('presentation control contracts', () => {
     expect(onboarding).toContain('helpTopics.global');
     expect(onboarding).toContain('/[Ѐ-ӿ]/.test(text)');
     expect(onboarding).toContain('window.openPanel = () =>');
+    // Free text goes to the gateway help-chat endpoint with panel history;
+    // chips keep their instant local KB answers and the KB is the offline
+    // fallback when the endpoint errors or has no LLM configured.
+    expect(onboarding).toContain('getAdminCatalog, getAdminRoles, aiSuggest, helpChat,');
+    expect(onboarding).toContain('helpChat({');
+    expect(onboarding).toContain('step: steps()[currentStep],');
+    expect(onboarding).toContain('history: helpHistory.slice(0, -1),');
+    expect(onboarding).toContain('appendAssistantMsg(tL(e.a, lang));');
+    expect(onboarding).toContain("appendAssistantMsg(e ? tL(e.a, L) : tL('help.fallback', L));");
+    expect(api).toContain('export async function helpChat(payload)');
+    expect(api).toContain("apiFetch('/api/demo/help-chat'");
   });
 
   test('empty Firebase configuration is an optional built-in-login deployment', () => {
