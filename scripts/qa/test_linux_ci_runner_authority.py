@@ -78,9 +78,13 @@ class LinuxCIRunnerAuthorityTests(unittest.TestCase):
             self.deploy,
         )
 
-    def test_deploy_checkout_does_not_mutate_a_stale_local_branch(self) -> None:
+    def test_deploy_checkout_does_not_mutate_the_shared_worktree(self) -> None:
         self.assertIn(
-            'git checkout --detach --force "$TARGET_SHA"',
+            'git -C "$DEPLOY_DIR" checkout --detach --force "$TARGET_SHA"',
+            self.deploy,
+        )
+        self.assertIn(
+            "LEGACY_DEPLOY_DIR: /home/walter/walter/ai-firewall",
             self.deploy,
         )
         self.assertNotIn('git reset --hard "$TARGET_SHA"', self.deploy)
