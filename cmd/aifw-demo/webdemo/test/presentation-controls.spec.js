@@ -513,13 +513,30 @@ describe('presentation control contracts', () => {
     expect(onboarding).toContain("sso_provider: connectedSSOProvider");
   });
 
-  test('setup assistant is exposed only when the backend capability exists', () => {
+  test('setup help keeps the backend assistant and has a truthful local fallback', () => {
     expect(onboarding).toContain('config?.setupAssistant === true');
-    expect(onboarding).toContain('id="claudeFab" onclick="openPanel()" style="display:none;"');
-    expect(onboarding).toContain("if (!setupAssistantAvailable || !state.setupConversationId) return");
-    expect(onboarding).toContain("t('claude.unavailable')");
+    expect(onboarding).toContain('startSetup');
+    expect(onboarding).toContain('sendSetupMessage');
+    expect(onboarding).toContain('const helpTopics = {');
+    expect(onboarding).toContain('helpTopics.global');
+    expect(onboarding).toContain('/[Ѐ-ӿ]/.test(text)');
+    expect(onboarding).toContain('id="obHelp"');
+    expect(onboarding).not.toContain('id="claudeFab"');
+    expect(onboarding).not.toContain('claude-fab');
     expect(onboarding).not.toContain("state.setupConversationId = 'demo'");
     expect(onboarding).not.toContain("state.setupConversationId || 'demo'");
+  });
+
+  test('recovered onboarding UX keeps draft truth and bounded guidance', () => {
+    expect(onboarding).toContain("'draft.notice':'Draft selections are saved in this browser.");
+    expect(onboarding).toContain("'sec.pipe.1.title':'Layer 1: Detection rules'");
+    expect(onboarding).toContain('<div class="ob-note">${t(\'draft.notice\')}</div>');
+    expect(onboarding).toContain('--bg-2: #f1f4f3');
+    expect(onboarding).toContain('class="ob-pill-tip" role="tooltip"');
+    expect(onboarding).toContain("'comp.soc2.hint':");
+    expect(onboarding).toContain("'s2.flow.gw':'WebCook Gateway'");
+    expect(onboarding).toContain("'us_ssn:  \\\\d{3}[- ]\\\\d{2}[- ]\\\\d{4}'");
+    expect(onboarding).not.toContain("fetch('/api/admin/roles/");
   });
 
   test('empty Firebase configuration is an optional built-in-login deployment', () => {

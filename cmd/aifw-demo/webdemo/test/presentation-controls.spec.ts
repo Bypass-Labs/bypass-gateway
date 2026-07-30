@@ -5017,6 +5017,77 @@ test.describe('presentation-safe controls', () => {
     expect(width.scroll).toBeLessThanOrEqual(width.client + 1);
   });
 
+  test('onboarding keeps help available locally and contains guidance inside the frame', async ({ page }) => {
+    await page.goto('/onboarding');
+
+    const help = page.getByRole('button', { name:'Need Help?' });
+    await expect(help).toBeVisible();
+    await help.click();
+    await expect(page.locator('#claudePanel')).toHaveClass(/open/);
+    await expect(page.locator('#cpChips .cp-chip')).toHaveCount(4);
+    await expect(page.locator('#cpMsgs')).toContainText('Ask about account types');
+
+    await page.locator('#cpInput').fill('Что делает комплаенс?');
+    await page.locator('#cpSend').click();
+    await expect(page.locator('#cpMsgs')).toContainText('Он не включает контроли');
+    await page.locator('.cp-close').click();
+
+    await page.getByText('Organization', { exact:true }).click();
+    const soc2 = page.getByRole('button', { name:/^SOC 2/ });
+    await soc2.hover();
+    const tooltip = soc2.getByRole('tooltip');
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText('Independent audit');
+    const bounds = await tooltip.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return { left:box.left, right:box.right, viewport:document.documentElement.clientWidth };
+    });
+    expect(bounds.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.right).toBeLessThanOrEqual(bounds.viewport + 1);
+
+    await page.getByRole('button', { name:/Русский/ }).click();
+    const russianSOC2 = page.getByRole('button', { name:/^SOC 2/ });
+    await russianSOC2.hover();
+    await expect(russianSOC2.getByRole('tooltip')).toContainText('Независимый аудит');
+  });
+
+  test('onboarding uses the server setup assistant when that capability is available', async ({ page }) => {
+    const starts: Array<Record<string, unknown>> = [];
+    const messages: Array<Record<string, unknown>> = [];
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status:200, contentType:'application/json',
+      body:JSON.stringify({ setupAssistant:true }),
+    }));
+    await page.route('**/api/setup/start', route => {
+      starts.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({
+        status:200, contentType:'application/json',
+        body:JSON.stringify({ conversation_id:'setup-browser-proof', greeting:'Server setup assistant is ready.' }),
+      });
+    });
+    await page.route('**/api/setup/message', route => {
+      messages.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({
+        status:200, contentType:'application/json',
+        body:JSON.stringify({ response:'Server-reviewed setup answer.' }),
+      });
+    });
+
+    await page.goto('/onboarding');
+    await page.getByRole('button', { name:'Need Help?' }).click();
+    await expect(page.locator('#cpMsgs')).toContainText('Server setup assistant is ready.');
+
+    await page.locator('#cpInput').fill('Which setup path should I use?');
+    await page.locator('#cpSend').click();
+    await expect(page.locator('#cpMsgs')).toContainText('Server-reviewed setup answer.');
+    await expect.poll(() => starts).toHaveLength(1);
+    expect(starts[0].tenant).toMatch(/^onboarding-\d+$/);
+    expect(messages).toEqual([{
+      conversation_id:'setup-browser-proof',
+      message:'Which setup path should I use?',
+    }]);
+  });
+
   test('onboarding disables unsupported SSO and saves a non-enforced draft', async ({ page }) => {
     await page.goto('/onboarding');
     await page.getByText('Organization', { exact: true }).click();
