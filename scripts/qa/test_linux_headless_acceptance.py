@@ -38,7 +38,7 @@ class LinuxHeadlessAcceptanceHarnessTests(unittest.TestCase):
                 self.assertIn(fragment, self.source)
 
     def test_preflight_requires_every_external_command_and_exact_amd64_package(self) -> None:
-        for command in ("cat", "cut", "id", "mkdir", "seq"):
+        for command in ("cat", "cut", "find", "id", "mkdir", "readlink", "seq", "update-ca-certificates"):
             with self.subTest(command=command):
                 self.assertRegex(
                     self.source,
@@ -86,6 +86,83 @@ class LinuxHeadlessAcceptanceHarnessTests(unittest.TestCase):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, self.source)
 
+    def test_failed_ready_status_retains_only_safe_diagnostics(self) -> None:
+        block = self.source_block(
+            "sanitize_status() {",
+            "\n\nwait_for_ready_status() {",
+        )
+        for fragment in (
+            "expected_proxy = sys.argv[3]",
+            "expected_ca = os.path.realpath(sys.argv[4])",
+            '"enrolled": status.get("enrolled")',
+            '"authenticated": status.get("authenticated")',
+            '"gateway_connected": status.get("gateway_connected")',
+            '"proxy_active": status.get("proxy_active")',
+            '"tls_inspect": status.get("tls_inspect")',
+            '"validation_errors": validation_errors',
+            'pathlib.Path(sys.argv[2]).write_text',
+            'if validation_errors:',
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, block)
+        self.assertLess(
+            block.index('pathlib.Path(sys.argv[2]).write_text'),
+            block.index("if validation_errors:"),
+        )
+        for forbidden in (
+            '"tenant_id"',
+            '"device_id"',
+            '"auth_token"',
+            '"refresh_token"',
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, block)
+
+    def test_collectors_propagate_validator_failures_and_require_exact_fields(self) -> None:
+        expectations = (
+            (
+                "wait_for_ready_status() {",
+                "\n\nrun_doctor_exact() {",
+                'validated="$(sanitize_status "$raw" "$out" 2>/dev/null)"',
+                '[[ "${#fields[@]}" -eq 3 ]]',
+            ),
+            (
+                "wait_for_local_request() {",
+                "\n\nwait_for_gateway_usage() {",
+                'validated="$(python3 - "$raw" "$model" "$out" <<\'PY\'',
+                '[[ "${#fields[@]}" -eq 3 ]]',
+            ),
+            (
+                "wait_for_gateway_usage() {",
+                "\n\nrestore_hosts_exact() {",
+                'validated="$(python3 - "$raw" "$model" "$request_id" "$expected_client_version" "$out" <<\'PY\'',
+                '[[ "${#fields[@]}" -eq 1 ]]',
+            ),
+        )
+        for start, end, validator, cardinality in expectations:
+            with self.subTest(start=start):
+                block = self.source_block(start, end)
+                self.assertIn(validator, block)
+                self.assertIn(cardinality, block)
+                self.assertNotIn("mapfile -t fields < <(", block)
+
+        for fragment in (
+            'initial_status_output="$(wait_for_ready_status "$evidence_dir/status-before-restart.json")"',
+            '[[ "${#initial_status_fields[@]}" -eq 3 ]]',
+            'first_request_output="$(wait_for_local_request "$first_model"',
+            '[[ "${#first_request_fields[@]}" -eq 3 ]]',
+            'first_gateway_output="$(wait_for_gateway_usage "$first_model" "$first_request_id"',
+            '[[ "${#first_gateway_usage[@]}" -eq 1 ]]',
+            'restart_status_output="$(wait_for_ready_status "$evidence_dir/status-after-restart.json")"',
+            '[[ "${#restart_status_fields[@]}" -eq 3 ]]',
+            'second_request_output="$(wait_for_local_request "$second_model"',
+            '[[ "${#second_request_fields[@]}" -eq 3 ]]',
+            'second_gateway_output="$(wait_for_gateway_usage "$second_model" "$second_request_id"',
+            '[[ "${#second_gateway_usage[@]}" -eq 1 ]]',
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, self.source)
+
     def test_doctor_contract_is_exact(self) -> None:
         match = re.search(
             r"expected = \[(?P<body>.*?)\n\s*\]",
@@ -119,12 +196,59 @@ class LinuxHeadlessAcceptanceHarnessTests(unittest.TestCase):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, self.source)
 
+    def test_owned_hosts_fixture_precedes_the_first_qualified_process(self) -> None:
+        bootstrap = self.source.index(
+            "bootstrap_status_output=\"$(wait_for_ready_status \"$work_dir/status-bootstrap.json\")\""
+        )
+        bootstrap_stop = self.source.index("stop_wcf", bootstrap)
+        hosts = self.source.index('sudo -n cp -- "$hosts_candidate" /etc/hosts')
+        qualified_restart = self.source.index(
+            "log_step 'Restarting the client after activating the owned hosts fixture'"
+        )
+        qualified_identity = self.source.index(
+            'process_identity "$wcf_pid" "$evidence_dir/process-identity-before-restart.json"',
+            qualified_restart,
+        )
+        qualified_status = self.source.index(
+            'initial_status_output="$(wait_for_ready_status "$evidence_dir/status-before-restart.json")"',
+            qualified_restart,
+        )
+        first_request = self.source.index(
+            "log_step 'Executing the first headless run through real routing and TLS'"
+        )
+        self.assertLess(bootstrap, hosts)
+        self.assertLess(bootstrap_stop, hosts)
+        self.assertLess(hosts, qualified_restart)
+        self.assertLess(qualified_restart, qualified_identity)
+        self.assertLess(qualified_identity, qualified_status)
+        self.assertLess(qualified_status, first_request)
+
+    def test_owned_tls_fixture_installs_the_exact_ca_before_upstream_use(self) -> None:
+        ca_install = self.source.index(
+            'sudo -n install -o root -g root -m 0644 "$ca_cert"'
+        )
+        trust_refresh = self.source.index("sudo -n update-ca-certificates", ca_install)
+        upstream_start = self.source.index(
+            'sudo -n systemd-run --unit "$upstream_unit"',
+            trust_refresh,
+        )
+        for fragment in (
+            '"/usr/local/share/ca-certificates/webcook-firewall.crt"',
+            'openssl x509 -in /usr/local/share/ca-certificates/webcook-firewall.crt',
+            '== "$ca_fingerprint"',
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, self.source[ca_install:upstream_start])
+        self.assertLess(ca_install, trust_refresh)
+        self.assertLess(trust_refresh, upstream_start)
+
     def test_local_and_gateway_activity_are_sanitized_before_retention(self) -> None:
         for fragment in (
             '"local-request-before-restart.json"',
             '"local-request-after-restart.json"',
             '"gateway-usage-before-restart.json"',
             '"gateway-usage-after-restart.json"',
+            'assert entry.get("action") == "direct"',
             'assert event.get("user_prompt") == ""',
             'assert event.get("ai_response") == ""',
             '"omitted_fields": [',
@@ -152,19 +276,72 @@ class LinuxHeadlessAcceptanceHarnessTests(unittest.TestCase):
     def test_cleanup_requires_uninstall_hosts_restore_and_clean_state(self) -> None:
         for fragment in (
             '"$installed_client" --uninstall-cleanup',
+            'remove_owned_system_ca || {',
+            'client_env "$installed_client" --uninstall-cleanup',
             'sudo -n apt-get remove -y wcf-client',
             'restore_hosts_exact || {',
-            'assert_clean_state || {',
-            '[[ ! -e /usr/local/share/ca-certificates/webcook-firewall.crt ]] || return 1',
+            'rm -rf -- "$sandbox_home/.wcf"',
+            'wait_for_clean_state || {',
+            'clean-state residue: system CA',
             'linux-headless-acceptance: cleanup failed: fixture was not proven clean',
-            'ensure_port_free 443 || return 1',
+            'ensure_port_free 443 || {',
             'result.json',
         ):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, self.source)
+        cleanup = self.source_block("cleanup() {", "\n\ntrap cleanup EXIT")
+        self.assertLess(
+            cleanup.index('rm -rf -- "$sandbox_home/.wcf"'),
+            cleanup.index("wait_for_clean_state || {"),
+        )
+        self.assertLess(
+            cleanup.index("remove_owned_system_ca || {"),
+            cleanup.index('client_env "$installed_client" --uninstall-cleanup'),
+        )
+
+    def test_cleanup_retries_transient_state_and_reports_the_final_reason(self) -> None:
+        block = self.source_block(
+            "assert_clean_state() {",
+            "\n\nwrite_result() {",
+        )
+        for fragment in (
+            "for _attempt in $(seq 1 40); do",
+            "if assert_clean_state 2>/dev/null; then",
+            "sleep 0.25",
+            "assert_clean_state",
+            "clean-state residue: installed client binary",
+            "clean-state residue: wcf-client process",
+            "clean-state residue: port 443",
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, block)
+
+    def test_cleanup_removes_only_the_fingerprint_matched_owned_ca(self) -> None:
+        block = self.source_block(
+            "remove_owned_system_ca() {",
+            "\n\nassert_clean_state() {",
+        )
+        for fragment in (
+            '"/usr/local/share/ca-certificates/webcook-firewall.crt"',
+            '"/etc/ssl/certs/webcook-firewall.pem"',
+            '[[ "$installed_fingerprint" == "$ca_fingerprint" ]]',
+            'sudo -n rm -f -- "$anchor"',
+            "sudo -n update-ca-certificates",
+            '[[ "$(readlink "$named_link")" == "$anchor" ]]',
+            '-lname "webcook-firewall.pem"',
+            '[[ "$link_name" =~ ^[0-9a-f]{8}\\.[0-9]+$ ]]',
+            'sudo -n rm -f -- "$link"',
+            'openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt "$ca_cert"',
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, block)
 
     def test_failed_install_still_runs_exit_cleanup_and_restores_fixture(self) -> None:
         cleanup = self.source_block("cleanup() {", "\n\ntrap cleanup EXIT")
+        wait_for_clean = self.source_block(
+            "wait_for_clean_state() {",
+            "\n\nwrite_result() {",
+        )
         install = self.source_block(
             'dpkg-deb -x "$candidate_deb" "$package_extract_dir"',
             '\n[[ -x "$installed_client" ]] || die \'installed client binary is missing\'',
@@ -258,6 +435,12 @@ class LinuxHeadlessAcceptanceHarnessTests(unittest.TestCase):
                   [[ ! -e "$residue_dir/client-state/config.json" ]] || return 1
                 }}
 
+                {wait_for_clean}
+
+                remove_owned_system_ca() {{
+                  printf 'remove_owned_system_ca\\n' >>"$cleanup_log"
+                }}
+
                 write_result() {{
                   printf 'write_result\\n' >>"$cleanup_log"
                 }}
@@ -282,6 +465,7 @@ class LinuxHeadlessAcceptanceHarnessTests(unittest.TestCase):
                 log,
                 log,
             )
+            self.assertIn("remove_owned_system_ca", log, log)
             self.assertIn("sudo:-n apt-get remove -y wcf-client", log, log)
             self.assertLess(
                 log.index(f"client_env:{installed_client} --uninstall-cleanup"),
