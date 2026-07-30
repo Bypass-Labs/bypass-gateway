@@ -5,8 +5,8 @@ Files: `cmd/aifw-demo/webdemo/test/activity-linux-installed-real.spec.ts` and
 
 - [x] Preserve the first exact-`develop` native failure and prove cleanup before changing the harness.
 - [x] Identify the obsolete direct-dashboard expectation after public signup was restored to pending-workspace onboarding.
-- [ ] Update the native acceptance path to complete the real onboarding flow and download the exact extension from its install step.
-- [ ] Re-run the focused browser contracts and the full disposable installed-product journey from a pristine guest.
+- [x] Update the native acceptance path to complete the real onboarding flow and download the exact extension from its install step.
+- [x] Re-run the focused browser contracts and the full disposable installed-product journey from a pristine guest.
 - [ ] Run applicable full gates, review the exact diff, commit, open a PR, and merge only after exact-head CI passes.
 
 Initial result: exact merged `develop` reached `POST /api/auth/register` with
@@ -15,6 +15,14 @@ direct `/app` document. The product correctly redirected the pending account to
 `/onboarding`. Cleanup removed the owned PostgreSQL role/database and left no
 package, WCF state, browser profile, CA, routing, proxy, listener, or owned
 process residue.
+
+Final native result: exact package `1.0.253` build
+`27cc0cb34986e62efefc416c662094b7f88ebfe5` and extension `0.2.0` completed
+the installed Ubuntu/GNOME journey with `parity_qualified=true`. The retained
+sanitized Activity report contains exactly 16 events (4 Linux and 12 extension)
+across two browser profiles, and every cleanup category is true. The successful
+run used harness commit `fc66a58`; the later task-log-only commit does not alter
+the validated product or harness tree.
 
 # Task: Recover the abandoned onboarding QA work safely
 
