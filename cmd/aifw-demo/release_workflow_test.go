@@ -662,6 +662,45 @@ func TestMacOSRunnerSmokeIsMainOnlyNonSecretAndFailClosed(t *testing.T) {
 	}
 }
 
+func TestMacOSDevelopCandidateBuildIsExactAndNonPublishing(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/macos-runner-smoke.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	for _, required := range []string{
+		"develop-release-candidate:",
+		"inputs.mode == 'develop-release-candidate'",
+		"SOURCE_SHA: ${{ inputs.develop_sha }}",
+		"Requested source is not the current develop commit.",
+		"ref: ${{ inputs.develop_sha }}",
+		"persist-credentials: false",
+		"go-version-file: go.mod\n          cache: false",
+		"./scripts/qa/macos-runner-preflight.sh build",
+		"--adhoc",
+		`"purpose": "non_publishing_develop_release_candidate_test"`,
+		`"distribution": "internal_test_only"`,
+		`"notarized": False`,
+		"name: macos-develop-rc-artifacts",
+		"./scripts/qa/scrub-persistent-macos-runner.sh build",
+	} {
+		if !strings.Contains(workflow, required) {
+			t.Errorf("macOS develop candidate workflow is missing guard %q", required)
+		}
+	}
+	for _, forbidden := range []string{
+		"contents: write",
+		"gh release",
+		"R2_",
+		"APPLE_",
+		"AZURE_",
+	} {
+		if strings.Contains(workflow, forbidden) {
+			t.Errorf("macOS develop candidate workflow contains forbidden contract %q", forbidden)
+		}
+	}
+}
+
 func TestMacOSPackageLifecycleContractsRunInCI(t *testing.T) {
 	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
