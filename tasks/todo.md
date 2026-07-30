@@ -1,3 +1,25 @@
+# Task: Recover the abandoned onboarding QA work safely
+
+Files: `cmd/aifw-demo/webdemo/onboarding.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and
+`tasks/todo.md`.
+
+- [x] Pin the truthful onboarding draft/pipeline notices and governed policy handoff before changing the abandoned branch.
+- [x] Recover the compact layout, contained tooltips, WebCook branding, and PII preview consistency without importing the stale direct role-scope mutation.
+- [x] Keep the real setup assistant path when the server advertises it, and provide bilingual step-aware local help when that capability is absent or fails.
+- [x] Run focused onboarding browser coverage, all webdemo units, the full presentation suite, Go demo tests, secret scan, and diff checks.
+- [x] Review the exact diff and prepare one logical recovery commit.
+- [ ] Open one PR and merge only after all exact-head required checks pass.
+
+Results: the two new unit contracts failed before the implementation and pass
+after it. The focused local bilingual-help/tooltip and server-assistant browser
+journeys passed `2/2`, all webdemo units passed `160/160`, the full presentation
+browser suite passed `133/133`, and `go test ./cmd/aifw-demo -count=1` passed.
+Both language tables have `321` unique keys with no within-locale duplicates.
+The original direct `PATCH /api/admin/roles/{name}` editor and the removal of
+draft/pipeline truth were deliberately not recovered.
+
 # Task: Correct PR #111 Activity fixture clock stability
 
 Files: `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts` and
