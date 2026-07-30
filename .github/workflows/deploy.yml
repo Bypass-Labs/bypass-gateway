@@ -162,7 +162,11 @@ jobs:
             echo "ERROR: tested revision $TARGET_SHA is no longer on origin/main" >&2
             exit 1
           fi
-          git reset --hard "$TARGET_SHA"
+          # The canonical checkout may have been left on any historical local
+          # branch. Deploy the tested commit without updating that branch ref:
+          # stale refs can be owned by a different service account, and no
+          # deployment needs to mutate them.
+          git checkout --detach --force "$TARGET_SHA"
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
 
       - name: Write .env.demo from secret
