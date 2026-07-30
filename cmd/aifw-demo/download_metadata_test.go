@@ -1508,13 +1508,13 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	if launch.Condition != `(NOT REMOVE~="ALL") AND (WCF_SKIP_LAUNCH <> "1")` {
 		t.Fatalf("LaunchApp condition=%q; installs/upgrades should launch while removals and opted-out smoke runs should not", launch.Condition)
 	}
-	workflow, err := os.ReadFile("../../.github/workflows/release.yml")
+	workflow, err := os.ReadFile("../../.github/workflows/windows-release.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var workflowDocument yaml.Node
 	if err := yaml.Unmarshal(workflow, &workflowDocument); err != nil {
-		t.Fatalf("release workflow is invalid YAML: %v", err)
+		t.Fatalf("Windows release workflow is invalid YAML: %v", err)
 	}
 	workflowText := string(workflow)
 	for _, required := range []string{
@@ -1534,7 +1534,6 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"WaitForExit(120000)",
 		"smoke-expired-app",
 		"smoke-mismatch-app",
-		`"native_validation": "upgrade_smoke_passed"`,
 		"Download v1.0.9 upgrade fixture",
 		"Native Windows v1.0.9 MSI upgrade preserves enrollment",
 		"9474A7B8A6D1114B011528C86AFF10F8DD7C60748225D0553C295CBA8DE1883F",
@@ -1599,6 +1598,13 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		if !strings.Contains(workflowText, required) {
 			t.Fatalf("release workflow is missing %q", required)
 		}
+	}
+	publicationWorkflow, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(publicationWorkflow), `"native_validation": "upgrade_smoke_passed"`) {
+		t.Fatal("release publication workflow is missing the native Windows upgrade validation claim")
 	}
 	if count := strings.Count(workflowText, "[Environment+SpecialFolder]::CommonPrograms"); count < 2 {
 		t.Fatalf("release workflow resolves the per-machine ProgramMenuFolder %d times, want both fresh-install and upgrade smoke coverage", count)

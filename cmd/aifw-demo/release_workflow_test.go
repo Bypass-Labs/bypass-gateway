@@ -51,8 +51,6 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 		`published_by_this_run=true`,
 		`gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=true`,
 		"Authority drift was detected immediately after GitHub publication",
-		"Require Azure release credentials for tags",
-		"Tagged candidates require AZURE_SIGNING_ENABLED=true",
 		"--draft",
 		`--target "$CANDIDATE_SHA"`,
 		`release_notes="$ownership_marker"`,
@@ -153,6 +151,33 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 	}
 	if strings.Contains(workflow[githubRelease:publicize], "--draft=false") {
 		t.Fatal("GitHub release preparation must retain a recoverable draft until fresh authority validation")
+	}
+}
+
+func TestWindowsReleaseUsesReviewedReusableWorkflow(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	jobStart := strings.Index(workflow, "\n  build-windows:\n")
+	nextJob := strings.Index(workflow, "\n  authorize-macos-runner:\n")
+	if jobStart < 0 || nextJob <= jobStart {
+		t.Fatal("release workflow is missing its bounded Windows caller job")
+	}
+	job := workflow[jobStart:nextJob]
+	for _, required := range []string{
+		"if: github.event_name == 'push'",
+		"needs: test",
+		"uses: webcook-ai/walter/.github/workflows/windows-release.yml@main",
+		"secrets: inherit",
+	} {
+		if !strings.Contains(job, required) {
+			t.Errorf("Windows caller job is missing %q", required)
+		}
+	}
+	if strings.Contains(job, "runs-on:") || strings.Contains(job, "steps:") {
+		t.Fatal("Windows caller job must delegate execution to the reviewed reusable workflow")
 	}
 }
 
@@ -308,7 +333,7 @@ func TestWindowsWiXBuildsTreatWarningsAsErrors(t *testing.T) {
 		name string
 		path string
 	}{
-		{name: "release workflow", path: "../../.github/workflows/release.yml"},
+		{name: "Windows release workflow", path: "../../.github/workflows/windows-release.yml"},
 		{name: "local MSI build", path: "../../deployments/msi/build-msi.sh"},
 	} {
 		t.Run(build.name, func(t *testing.T) {
@@ -336,7 +361,7 @@ func TestWindowsWiXBuildsTreatWarningsAsErrors(t *testing.T) {
 }
 
 func TestTaggedCandidatesRequireAzureSigningConfiguration(t *testing.T) {
-	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	workflowBytes, err := os.ReadFile("../../.github/workflows/windows-release.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
