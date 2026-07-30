@@ -78,6 +78,33 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             self.macos_smoke_workflow,
         )
 
+    def test_macos_develop_candidate_is_exact_and_non_publishing(self) -> None:
+        for required in (
+            "develop-release-candidate:",
+            "inputs.mode == 'develop-release-candidate'",
+            "SOURCE_SHA: ${{ inputs.develop_sha }}",
+            "Requested source is not the current develop commit.",
+            "ref: ${{ inputs.develop_sha }}",
+            "persist-credentials: false",
+            "go-version-file: go.mod\n          cache: false",
+            "./scripts/qa/macos-runner-preflight.sh build",
+            "--adhoc",
+            '"purpose": "non_publishing_develop_release_candidate_test"',
+            '"distribution": "internal_test_only"',
+            '"notarized": False',
+            "name: macos-develop-rc-artifacts",
+            "./scripts/qa/scrub-persistent-macos-runner.sh build",
+        ):
+            self.assertIn(required, self.macos_smoke_workflow)
+        for forbidden in (
+            "contents: write",
+            "gh release",
+            "R2_",
+            "APPLE_",
+            "AZURE_",
+        ):
+            self.assertNotIn(forbidden, self.macos_smoke_workflow)
+
     def test_macos_jobs_verify_and_scrub_the_persistent_runner(self) -> None:
         self.assertNotIn("brew install", self.macos_job)
         self.assertIn(
