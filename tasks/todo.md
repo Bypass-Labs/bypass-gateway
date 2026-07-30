@@ -1,3 +1,13 @@
+# Task: Correct PR #111 Activity fixture clock stability
+
+Files: `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts` and
+`tasks/todo.md`.
+
+- [v] Prove the PR review defect by moving the browser clock past the new 30-day Activity cutoff on the unchanged paging fixture.
+- [v] Freeze the scoped Activity-facing fixtures so the exact `#67` range cases and the 1,300-row paging regression stay inside the intended window.
+- [v] Run the focused affected Activity Playwright tests and the applicable local gate from `CLAUDE.md`.
+- [v] Commit and push one logical correction so PR #111 points at the new head.
+
 ## Task: PR #133 final integration and governed onboarding draft handoff
 
 Files: `tasks/todo.md`, `cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`
@@ -102,6 +112,19 @@ Results:
 - After fix: `npx playwright test cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts` passed (`8 passed`), including the real-server same-name onboarding collision flow, tenant-isolation proof, and retry recovery after simulated client-side storage failure.
 
 # Handoff — demo policy data migrated to the 11 group-scoped firewall policies
+
+## GitHub issue #67 — Activity range scoping
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and
+`tasks/todo.md`.
+
+- [v] Reproduce the deterministic Activity mismatch with an exact browser regression covering 24h, 7d, 30d, and a post-reload rerun of the same fixture — the new Playwright assertion failed before the fix with `24h expected 2, received 4`.
+- [v] Apply the smallest Activity-only range fix so the selected 24h / 7d / 30d window scopes Activity the same way as Overview and People.
+- [v] Run the focused Playwright acceptance and the applicable webdemo unit suite, then record results and handoff details.
+
+## Results
+Activity now applies `activityEventsInRange(...)` on the active `wcActivity` fetch and live-refresh paths, while rule-evidence flows remain unchanged. After integrating PRs #134 and #133, the full presentation browser suite passed `131/131`, the webdemo unit suite passed `159/159`, `go test ./cmd/aifw-demo -count=1` passed, and the current-tree secret/diff checks were clean.
 
 ## What changed (this branch, PR #20 → main)
 The demo's policy data was migrated from the 46 fine-grained banking roles to the **11
