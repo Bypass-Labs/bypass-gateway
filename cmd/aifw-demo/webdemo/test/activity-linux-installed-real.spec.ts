@@ -421,9 +421,9 @@ async function registerOrganization(page: Page, email: string, password: string,
     new URL(response.url()).pathname === '/api/auth/register' &&
     response.request().method() === 'POST'
   ));
-  const dashboardResponse = page.waitForResponse(response => (
+  const onboardingResponse = page.waitForResponse(response => (
     new URL(response.url()).origin === demoOrigin &&
-    new URL(response.url()).pathname === '/app' &&
+    new URL(response.url()).pathname === '/onboarding' &&
     response.request().resourceType() === 'document'
   ));
   const createAccount = page.getByRole('button', { name: 'Create account', exact: true });
@@ -431,9 +431,35 @@ async function registerOrganization(page: Page, email: string, password: string,
   await expect(createAccount).toBeEnabled();
   await createAccount.click();
   expect((await registerResponse).status()).toBe(201);
+  expect((await onboardingResponse).status()).toBe(200);
+  await expect(page).toHaveURL(/\/onboarding$/, { timeout: 20_000 });
+  await expect(page.locator('.ob-title')).toBeVisible();
+
+  // Public signup deliberately creates only the account. Exercise the real
+  // pending-workspace onboarding boundary before provisioning the organization.
+  await page.locator('#obNext').click();
+  await expect(page.locator('.ob-uc-card').first()).toBeVisible();
+  await page.locator('.ob-uc-card').first().click();
+  await page.locator('#obNext').click();
+  await downloadExactExtensionFromOnboarding(page);
+  for (let i = 0; i < 3; i++) {
+    await page.locator('#obNext').click();
+  }
+
+  const provisionResponse = page.waitForResponse(response => (
+    new URL(response.url()).origin === demoOrigin &&
+    new URL(response.url()).pathname === '/api/org/provision' &&
+    response.request().method() === 'POST'
+  ));
+  const dashboardResponse = page.waitForResponse(response => (
+    new URL(response.url()).origin === demoOrigin &&
+    new URL(response.url()).pathname === '/app' &&
+    response.request().resourceType() === 'document'
+  ));
+  await page.locator('#obNext').click();
+  expect((await provisionResponse).status()).toBe(200);
   expect((await dashboardResponse).status()).toBe(200);
   await expect(page).toHaveURL(/\/app\?.*\btenant=[^&]+/, { timeout: 20_000 });
-  await downloadExactExtensionFromOnboarding(page);
 }
 
 async function createActiveRule(
