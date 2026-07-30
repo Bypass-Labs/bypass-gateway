@@ -1,0 +1,56 @@
+framework: 243fz
+version: "2026 · в силе с 01.09.2026"
+controls:
+  - id: Риск-подход
+    title: "Риск-ориентированный подход"
+    description: "243-ФЗ «О поддержке развития технологий ИИ» закрепляет риск-ориентированный подход к разработке и эксплуатации систем искусственного интеллекта."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Доступ к ИИ контролируется политиками по ролям и уровню риска"
+      - capability: attack_detection
+        evidence_query: "detection_verdict = 'block'"
+        evidence_label: "Опасные запросы блокируются до отправки модели"
+    status: satisfied
+
+  - id: Большие модели
+    title: "Учёт и ограничение больших базовых моделей"
+    description: "Для больших базовых моделей (от 1 млрд параметров) 243-ФЗ устанавливает особые правила: применение таких моделей подлежит учёту и ограничению."
+    satisfied_by:
+      - capability: model_binding
+        evidence_query: "model IS NOT NULL"
+        evidence_label: "Каждый запрос привязан к конкретной модели — применение поддаётся учёту"
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Доступ к моделям ограничивается политикой (models_allow) по ролям"
+    status: satisfied
+
+  - id: Прозрачность
+    title: "Прозрачность и надзор за работой ИИ"
+    description: "Операторы систем ИИ обеспечивают прозрачность их работы и возможность надзора со стороны уполномоченных лиц."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Каждое решение ИИ записано в неизменяемый журнал и проверяемо"
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Решения воспроизводимы по версии действующих правил"
+    status: satisfied
+
+  - id: Права пользователей
+    title: "Права и информирование пользователей"
+    description: "Пользователи вправе получать информацию о применении ИИ, его возможностях и ограничениях (243-ФЗ)."
+    satisfied_by:
+      - capability: attack_detection
+        evidence_query: "detection_rules_matched != '{}'"
+        evidence_label: "Срабатывания правил фиксируются и доступны пользователям и администраторам"
+    status: partial
+
+  - id: Маркировка контента
+    title: "Маркировка контента, созданного ИИ"
+    description: "С 01.09.2026 контент, созданный искусственным интеллектом, подлежит маркировке (243-ФЗ). Функция маркировки в продукте пока не реализована."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Ответы моделей фиксируются в журнале — техническая основа для последующей маркировки источника"
+    status: planned

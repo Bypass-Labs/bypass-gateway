@@ -527,6 +527,52 @@ describe('presentation control contracts', () => {
     expect(onboarding).not.toContain("state.setupConversationId || 'demo'");
   });
 
+  test('setup help asks the gateway LLM first and falls back to the local KB on any failure', () => {
+    // The api.js wrapper posts the free-text question to the demo help endpoint.
+    expect(api).toContain("export async function helpChat(payload) {");
+    expect(api).toContain("apiFetch('/api/demo/help-chat', {");
+    // The panel imports it and sends message + current step + detected language
+    // + capped history; the Cyrillic detection is shared with the KB fallback.
+    expect(onboarding).toContain('startSetup, sendSetupMessage, helpChat');
+    expect(onboarding).toContain("const L = /[Ѐ-ӿ]/.test(text) ? 'ru' : lang;");
+    expect(onboarding).toContain('const data = await helpChat({');
+    expect(onboarding).toContain('message: text,');
+    expect(onboarding).toContain('step: steps()[currentStep],');
+    expect(onboarding).toContain('lang: L,');
+    expect(onboarding).toContain('history: helpHistory.slice(0, -1),');
+    // History is capped at the last 6 messages.
+    expect(onboarding).toContain('if (helpHistory.length > 6) helpHistory.splice(0, helpHistory.length - 6);');
+    // Send is disabled while a request is in flight (and double-submit guarded).
+    expect(onboarding).toContain('if (send.disabled) return;');
+    expect(onboarding).toContain('send.disabled = true;');
+    // An error field or an empty reply is a failure too — the local matcher
+    // still answers (silently, no error surface in the panel).
+    expect(onboarding).toContain("if (!data || data.error || !reply) throw new Error('help reply unavailable');");
+    expect(onboarding).toContain('const topic = matchHelpTopic(text);');
+    // Chips stay instant-local (no network on the suggested questions).
+    expect(onboarding).toContain('appendAssistantMsg(tL(topic.a, lang));');
+  });
+
+  test('the help panel discloses that free text goes to the configured AI provider (EN+RU)', () => {
+    expect(onboarding).toContain('id="cpPrivacy"');
+    expect(onboarding).toContain('.cp-privacy {');
+    expect(onboarding).toContain("document.getElementById('cpPrivacy').textContent = t('help.privacy');");
+    expect(onboarding).toContain(`'help.privacy':"Free-text questions are sent to this gateway's configured AI provider. Don't paste secrets or personal data.",`);
+    expect(onboarding).toContain("'help.privacy':'Свободные вопросы отправляются настроенному ИИ-провайдеру этого шлюза. Не вставляйте секреты и персональные данные.',");
+  });
+
+  test('the install diagram draws the WebCook shield bare, without the boxed node', () => {
+    // Both variants (demo + real) use the same bare-shield transform and label.
+    expect(onboarding.split('translate(330 85) scale(1.05) translate(-20 -21.5)').length - 1).toBe(2);
+    expect(onboarding.split('<text x="330" y="120" text-anchor="middle" font-size="12" fill="var(--text)" font-weight="500">').length - 1).toBe(2);
+    expect(onboarding).toContain("${t('s2.flow.gw')}");
+    expect(onboarding).toContain("${t('s2r.flow.tenant')}");
+    // The boxed gateway node, its sub-label and the scan animation are gone.
+    expect(onboarding).not.toContain('sg-scan');
+    expect(onboarding).not.toContain('s2.flow.gw.sub');
+    expect(onboarding).not.toContain('s2r.flow.tenant.sub');
+  });
+
   test('recovered onboarding UX keeps draft truth and bounded guidance', () => {
     expect(onboarding).toContain("'draft.notice':'Draft selections are saved in this browser.");
     expect(onboarding).toContain("'sec.pipe.1.title':'Layer 1: Detection rules'");
