@@ -2,7 +2,8 @@
 # deploy-demo.sh — rebuild the Meridian demo binary and restart its service.
 #
 # Assumes HEAD is already at the revision you want to ship (the deploy workflow
-# does `git fetch && git reset --hard origin/main` first). The build itself is
+# checks out the explicitly selected and tested branch head detached first).
+# The build itself is
 # performed from a clean archive of HEAD so untracked files in the self-hosted
 # runner checkout cannot leak into the demo binary.
 # Safe to run by hand from the repo root for a manual redeploy.
@@ -12,7 +13,7 @@
 # systemd --user service, then gate on dependency-aware readiness.
 set -euo pipefail
 
-REPO_DIR="${REPO_DIR:-/home/walter/walter/ai-firewall}"
+REPO_DIR="${REPO_DIR:-/home/walter/walter/ai-firewall-deploy}"
 GO="${GO:-/home/walter/.local/go/bin/go}"
 SERVICE="${SERVICE:-aifw-demo}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:48081/readyz}"

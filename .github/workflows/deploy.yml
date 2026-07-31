@@ -2,11 +2,13 @@ name: Deploy demo
 
 # Rebuilds and restarts the public Meridian demo on the demo server whenever
 # CI succeeds for a main commit. Runs on the self-hosted runner installed on
-# that box; the job operates on the canonical checkout at
-# /home/walter/walter/ai-firewall.
+# that box. Deployment uses an exclusive checkout so developer work in the
+# shared repository can never be overwritten or block a release.
 #
 # Private repo only — a self-hosted runner must never be exposed to fork PRs.
-# Manual dispatch is allowed only from main and runs the same checks first.
+# Main deploys remain automatic. A develop deployment is manual-only, must run
+# from the develop workflow revision, requires an explicit confirmation phrase,
+# and runs the same canonical checks before touching the demo runner.
 
 on:
   workflow_run:
@@ -14,6 +16,19 @@ on:
     branches: [main]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      target:
+        description: Branch to deploy
+        required: true
+        default: main
+        type: choice
+        options:
+          - main
+          - develop
+      confirm_develop:
+        description: Type DEPLOY DEVELOP TO PUBLIC DEMO for a develop test
+        required: false
+        type: string
 
 # Never run two deploys at once; let an in-flight deploy finish.
 concurrency:
@@ -27,7 +42,11 @@ jobs:
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      (github.event_name == 'workflow_dispatch' &&
+       ((github.ref == 'refs/heads/main' && inputs.target == 'main') ||
+        (github.ref == 'refs/heads/develop' &&
+         inputs.target == 'develop' &&
+         inputs.confirm_develop == 'DEPLOY DEVELOP TO PUBLIC DEMO')))
     runs-on:
       group: webcook-ci-linux
       labels: [self-hosted, Linux, X64, hetzner-ci]
@@ -50,24 +69,37 @@ jobs:
       contents: read
     outputs:
       target_sha: ${{ steps.target.outputs.sha }}
+      target_branch: ${{ steps.target.outputs.branch }}
     steps:
       - name: Select tested revision
         id: target
         env:
           WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW_RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
           DISPATCH_SHA: ${{ github.sha }}
+          DISPATCH_TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
             sha="$WORKFLOW_RUN_SHA"
+            branch="$WORKFLOW_RUN_BRANCH"
           else
             sha="$DISPATCH_SHA"
+            branch="$DISPATCH_TARGET"
           fi
           if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "ERROR: invalid deployment revision: $sha" >&2
             exit 1
           fi
+          case "$branch" in
+            main|develop) ;;
+            *)
+              echo "ERROR: invalid deployment branch: $branch" >&2
+              exit 1
+              ;;
+          esac
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
 
       # A workflow_run is already gated by every CI job. Manual dispatches
       # execute the same canonical checks before touching the demo runner.
@@ -81,6 +113,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         with:
           go-version-file: go.mod
+          cache: false
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         if: github.event_name == 'workflow_dispatch'
@@ -136,8 +169,12 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    env:
+      DEPLOY_DIR: /home/walter/walter/ai-firewall-deploy
+      LEGACY_DEPLOY_DIR: /home/walter/walter/ai-firewall
+      TARGET_BRANCH: ${{ needs.test_gate.outputs.target_branch }}
     steps:
-      - name: Sync working tree to origin/main
+      - name: Sync isolated deployment checkout
         env:
           # Ephemeral, per-job token; the runner's own environment has no git
           # credentials for this private repo, so authenticate the fetch with it.
@@ -145,25 +182,59 @@ jobs:
           TARGET_SHA: ${{ needs.test_gate.outputs.target_sha }}
         run: |
           set -euo pipefail
-          cd /home/walter/walter/ai-firewall
-          if ! git diff --quiet || ! git diff --cached --quiet; then
-            echo "ERROR: refusing to overwrite tracked changes in the deployment checkout" >&2
+          case "$TARGET_BRANCH" in
+            main|develop) ;;
+            *)
+              echo "ERROR: invalid deployment branch: $TARGET_BRANCH" >&2
+              exit 1
+              ;;
+          esac
+          expected_origin="https://github.com/webcook-ai/walter.git"
+          if [ -L "$DEPLOY_DIR" ]; then
+            echo "ERROR: deployment checkout must not be a symlink" >&2
             exit 1
           fi
+          if [ -e "$DEPLOY_DIR" ] && [ ! -d "$DEPLOY_DIR/.git" ]; then
+            echo "ERROR: deployment path exists but is not a Git checkout" >&2
+            exit 1
+          fi
+          if [ -L "$DEPLOY_DIR/.git" ]; then
+            echo "ERROR: deployment Git metadata must not be a symlink" >&2
+            exit 1
+          fi
+          if [ ! -e "$DEPLOY_DIR" ]; then
+            install -d -m 0700 "$DEPLOY_DIR"
+            git -C "$DEPLOY_DIR" init
+            git -C "$DEPLOY_DIR" remote add origin "$expected_origin"
+          fi
+          if [ "$(stat -c '%u' "$DEPLOY_DIR")" -ne "$(id -u)" ]; then
+            echo "ERROR: deployment checkout is not owned by the runner account" >&2
+            exit 1
+          fi
+          if [ "$(git -C "$DEPLOY_DIR" remote get-url origin)" != "$expected_origin" ]; then
+            echo "ERROR: deployment checkout has an unexpected origin" >&2
+            exit 1
+          fi
+          chmod 0700 "$DEPLOY_DIR"
           # Credential helper reads the token from the env (kept out of argv and
           # out of the persistent .git/config).
           # Variables expand in the helper subprocess spawned later by Git.
           # shellcheck disable=SC2016
-          GIT_TERMINAL_PROMPT=0 git \
+          GIT_TERMINAL_PROMPT=0 git -C "$DEPLOY_DIR" \
             -c credential.helper= \
             -c 'credential.helper=!f() { [ "$1" = get ] || exit 0; printf "%s\n" "username=x-access-token" "password=$GH_TOKEN"; }; f' \
-            fetch --prune origin "+refs/heads/main:refs/remotes/origin/main"
-          if ! git merge-base --is-ancestor "$TARGET_SHA" refs/remotes/origin/main; then
-            echo "ERROR: tested revision $TARGET_SHA is no longer on origin/main" >&2
+            fetch --prune origin \
+              "+refs/heads/$TARGET_BRANCH:refs/remotes/origin/$TARGET_BRANCH"
+          remote_sha="$(git -C "$DEPLOY_DIR" rev-parse \
+            "refs/remotes/origin/$TARGET_BRANCH")"
+          if [ "$TARGET_SHA" != "$remote_sha" ]; then
+            echo "ERROR: tested revision is no longer the head of origin/$TARGET_BRANCH" >&2
             exit 1
           fi
-          git reset --hard "$TARGET_SHA"
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          # This checkout is reserved for deployment, so force-updating it is
+          # safe. The shared developer checkout is deliberately never touched.
+          git -C "$DEPLOY_DIR" checkout --detach --force "$TARGET_SHA"
+          test "$(git -C "$DEPLOY_DIR" rev-parse HEAD)" = "$TARGET_SHA"
 
       - name: Validate production super-admin secrets
         env:
@@ -171,7 +242,7 @@ jobs:
           AIFW_DEPLOY_SUPER_ADMIN_PASSWORD_BCRYPT: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD_BCRYPT }}
           AIFW_DEPLOY_SUPER_ADMIN_SESSION_SECRET: ${{ secrets.PROD_SUPER_ADMIN_SESSION_SECRET }}
         run: >-
-          /home/walter/walter/ai-firewall/scripts/configure-super-admin-env.py --check-required
+          $DEPLOY_DIR/scripts/configure-super-admin-env.py --check-required
 
       - name: Write .env.demo from secret
         env:
@@ -180,11 +251,21 @@ jobs:
           ENV_DEMO: ${{ secrets.ENV_DEMO }}
         run: |
           set -euo pipefail
-          dest="/home/walter/walter/ai-firewall/.env.demo"
+          dest="$DEPLOY_DIR/.env.demo"
+          legacy="$LEGACY_DEPLOY_DIR/.env.demo"
+          if [ -L "$dest" ]; then
+            echo "ERROR: deployment environment file must not be a symlink" >&2
+            exit 1
+          fi
           if [ -n "${ENV_DEMO:-}" ]; then
             printf '%s\n' "$ENV_DEMO" > "$dest"
             chmod 600 "$dest"
             echo "==> .env.demo written from secret"
+          elif [ -f "$dest" ] && [ ! -L "$dest" ]; then
+            chmod 600 "$dest"
+          elif [ -f "$legacy" ] && [ ! -L "$legacy" ]; then
+            install -m 0600 "$legacy" "$dest"
+            echo "==> migrated existing .env.demo into isolated checkout"
           elif [ ! -f "$dest" ]; then
             echo "ERROR: ENV_DEMO secret not set and $dest does not exist" >&2
             exit 1
@@ -196,8 +277,19 @@ jobs:
           AIFW_DEPLOY_SUPER_ADMIN_PASSWORD_BCRYPT: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD_BCRYPT }}
           AIFW_DEPLOY_SUPER_ADMIN_SESSION_SECRET: ${{ secrets.PROD_SUPER_ADMIN_SESSION_SECRET }}
         run: |
-          /home/walter/walter/ai-firewall/scripts/configure-super-admin-env.py --require \
-            /home/walter/walter/ai-firewall/.env.demo
+          $DEPLOY_DIR/scripts/configure-super-admin-env.py --require \
+            "$DEPLOY_DIR/.env.demo"
+
+      - name: Seed first-deploy rollback binary
+        run: |
+          set -euo pipefail
+          current="$DEPLOY_DIR/bin/aifw-demo"
+          legacy="$LEGACY_DEPLOY_DIR/bin/aifw-demo"
+          if [ ! -e "$current" ] && [ -x "$legacy" ] && [ ! -L "$legacy" ]; then
+            install -D -m 0700 "$legacy" "$current"
+          fi
 
       - name: Build and restart demo
-        run: /home/walter/walter/ai-firewall/scripts/deploy-demo.sh
+        run: |
+          set -euo pipefail
+          "$DEPLOY_DIR/scripts/deploy-demo.sh"

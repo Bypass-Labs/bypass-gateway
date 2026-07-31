@@ -78,7 +78,7 @@ func TestProductionDeploymentEnablesApprovedUnverifiedNativeSignup(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(unit), `ExecStart=/usr/bin/env `+optIn+` /home/walter/walter/ai-firewall/bin/aifw-demo`) {
+	if !strings.Contains(string(unit), `ExecStart=/usr/bin/env `+optIn+` /home/walter/walter/ai-firewall-deploy/bin/aifw-demo`) {
 		t.Fatal("production service does not enable the PM-approved optional-verification signup path")
 	}
 }
