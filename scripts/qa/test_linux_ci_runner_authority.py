@@ -50,6 +50,10 @@ class LinuxCIRunnerAuthorityTests(unittest.TestCase):
             4,
         )
         self.assertEqual(
+            self.engine.count("github.ref == 'refs/heads/develop'"),
+            4,
+        )
+        self.assertEqual(
             self.engine.count(
                 "github.event.pull_request.head.repo.full_name "
                 "== github.repository"
