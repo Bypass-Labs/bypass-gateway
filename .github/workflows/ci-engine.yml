@@ -10,7 +10,9 @@ jobs:
   ci:
     if: >-
       github.repository == 'webcook-ai/walter' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      ((github.event_name == 'push' &&
+        (github.ref == 'refs/heads/main' ||
+         github.ref == 'refs/heads/develop')) ||
        (github.event_name == 'pull_request' &&
         (github.base_ref == 'main' || github.base_ref == 'develop') &&
         github.event.pull_request.head.repo.full_name == github.repository))
@@ -150,7 +152,9 @@ jobs:
   integration:
     if: >-
       github.repository == 'webcook-ai/walter' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      ((github.event_name == 'push' &&
+        (github.ref == 'refs/heads/main' ||
+         github.ref == 'refs/heads/develop')) ||
        (github.event_name == 'pull_request' &&
         (github.base_ref == 'main' || github.base_ref == 'develop') &&
         github.event.pull_request.head.repo.full_name == github.repository))
@@ -196,7 +200,9 @@ jobs:
   webdemo:
     if: >-
       github.repository == 'webcook-ai/walter' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      ((github.event_name == 'push' &&
+        (github.ref == 'refs/heads/main' ||
+         github.ref == 'refs/heads/develop')) ||
        (github.event_name == 'pull_request' &&
         (github.base_ref == 'main' || github.base_ref == 'develop') &&
         github.event.pull_request.head.repo.full_name == github.repository))
@@ -277,7 +283,9 @@ jobs:
   extension:
     if: >-
       github.repository == 'webcook-ai/walter' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      ((github.event_name == 'push' &&
+        (github.ref == 'refs/heads/main' ||
+         github.ref == 'refs/heads/develop')) ||
        (github.event_name == 'pull_request' &&
         (github.base_ref == 'main' || github.base_ref == 'develop') &&
         github.event.pull_request.head.repo.full_name == github.repository))
