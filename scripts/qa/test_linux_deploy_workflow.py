@@ -18,18 +18,46 @@ class LinuxDeployWorkflowTests(unittest.TestCase):
         cls.service = SERVICE.read_text(encoding="utf-8")
         cls.script = SCRIPT.read_text(encoding="utf-8")
 
+    def test_develop_deploy_is_manual_and_explicit(self) -> None:
+        for contract in (
+            "branches: [main]",
+            "github.event.workflow_run.head_branch == 'main'",
+            "github.ref == 'refs/heads/main'",
+            "inputs.target == 'develop'",
+            "inputs.confirm_develop == 'DEPLOY DEVELOP TO PUBLIC DEMO'",
+            "Type DEPLOY DEVELOP TO PUBLIC DEMO for a develop test",
+            "from the allowlisted main workflow revision",
+        ):
+            self.assertIn(contract, self.workflow)
+        self.assertNotIn("branches: [main, develop]", self.workflow)
+        self.assertNotIn("github.ref == 'refs/heads/develop'", self.workflow)
+
+    def test_manual_target_is_pinned_after_branch_checkout(self) -> None:
+        self.assertIn("ref: ${{ steps.target.outputs.branch }}", self.workflow)
+        self.assertIn("- name: Pin manual deployment revision", self.workflow)
+        self.assertIn('sha="$(git rev-parse HEAD)"', self.workflow)
+        self.assertIn(
+            "steps.manual_target.outputs.sha || steps.target.outputs.sha",
+            self.workflow,
+        )
+
+    def test_manual_target_is_bound_to_the_selected_branch_head(self) -> None:
+        for contract in (
+            'case "$TARGET_BRANCH" in',
+            "main|develop)",
+            '"+refs/heads/$TARGET_BRANCH:refs/remotes/origin/$TARGET_BRANCH"',
+            '"refs/remotes/origin/$TARGET_BRANCH"',
+            'if [ "$TARGET_SHA" != "$remote_sha" ]; then',
+            "tested revision is no longer the head of origin/$TARGET_BRANCH",
+        ):
+            self.assertIn(contract, self.workflow)
+
     def test_deploy_uses_an_isolated_checkout(self) -> None:
         self.assertIn(f"DEPLOY_DIR: {DEPLOY_DIR}", self.workflow)
         self.assertIn('git -C "$DEPLOY_DIR" checkout --detach --force', self.workflow)
-        self.assertIn(
-            '"$DEPLOY_DIR/scripts/deploy-demo.sh"',
-            self.workflow,
-        )
+        self.assertIn('"$DEPLOY_DIR/scripts/deploy-demo.sh"', self.workflow)
         self.assertNotIn(f"cd {SHARED_DIR}", self.workflow)
-        self.assertNotIn(
-            "refusing to overwrite tracked changes in the deployment checkout",
-            self.workflow,
-        )
+        self.assertNotIn('git reset --hard "$TARGET_SHA"', self.workflow)
 
     def test_isolated_checkout_fails_closed(self) -> None:
         for contract in (
@@ -39,7 +67,6 @@ class LinuxDeployWorkflowTests(unittest.TestCase):
             "deployment checkout is not owned by the runner account",
             "deployment checkout has an unexpected origin",
             "deployment environment file must not be a symlink",
-            'merge-base --is-ancestor \\\n            "$TARGET_SHA"',
         ):
             self.assertIn(contract, self.workflow)
 
@@ -56,10 +83,26 @@ class LinuxDeployWorkflowTests(unittest.TestCase):
             self.assertIn(directive, self.service)
         self.assertNotIn(f"WorkingDirectory={SHARED_DIR}\n", self.service)
 
-    def test_first_migration_retains_credentials_and_rollback(self) -> None:
+    def test_credentials_and_rollback_migrate_once(self) -> None:
         self.assertIn('install -m 0600 "$legacy" "$dest"', self.workflow)
         self.assertIn('install -D -m 0700 "$legacy" "$current"', self.workflow)
 
+    def test_super_admin_validation_precedes_environment_mutation(self) -> None:
+        validate = self.workflow.index("- name: Validate production super-admin secrets")
+        write_environment = self.workflow.index("- name: Write .env.demo from secret")
+        configure = self.workflow.index("- name: Configure production super-admin")
+        restart = self.workflow.index("- name: Build and restart demo")
+        self.assertLess(validate, write_environment)
+        self.assertLess(write_environment, configure)
+        self.assertLess(configure, restart)
+        self.assertIn(
+            "$DEPLOY_DIR/scripts/configure-super-admin-env.py --check-required",
+            self.workflow[validate:write_environment],
+        )
+        self.assertIn(
+            "$DEPLOY_DIR/scripts/configure-super-admin-env.py --require",
+            self.workflow[configure:restart],
+        )
 
 if __name__ == "__main__":
     unittest.main()

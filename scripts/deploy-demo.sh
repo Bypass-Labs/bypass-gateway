@@ -2,7 +2,8 @@
 # deploy-demo.sh — rebuild the Meridian demo binary and restart its service.
 #
 # Assumes HEAD is already at the revision you want to ship (the deploy workflow
-# fetches and checks out the tested main commit detached first). The build itself is
+# checks out the explicitly selected and tested branch head detached first).
+# The build itself is
 # performed from a clean archive of HEAD so untracked files in the self-hosted
 # runner checkout cannot leak into the demo binary.
 # Safe to run by hand from the repo root for a manual redeploy.
