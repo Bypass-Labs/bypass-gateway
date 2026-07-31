@@ -17,7 +17,7 @@ class LinuxCIRunnerAuthorityTests(unittest.TestCase):
 
     def test_entrypoint_is_the_only_general_event_surface(self) -> None:
         self.assertIn("pull_request:\n    branches: [main, develop]", self.entrypoint)
-        self.assertIn("push:\n    branches: [main]", self.entrypoint)
+        self.assertIn("push:\n    branches: [main, develop]", self.entrypoint)
         self.assertIn(
             "uses: webcook-ai/walter/.github/workflows/ci-engine.yml@main",
             self.entrypoint,

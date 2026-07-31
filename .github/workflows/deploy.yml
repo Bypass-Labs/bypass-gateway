@@ -6,7 +6,9 @@ name: Deploy demo
 # shared repository can never be overwritten or block a release.
 #
 # Private repo only — a self-hosted runner must never be exposed to fork PRs.
-# Manual dispatch is allowed only from main and runs the same checks first.
+# Main deploys remain automatic. A develop deployment is manual-only, must run
+# from the allowlisted main workflow revision, requires an explicit confirmation
+# phrase, and runs the same canonical checks before touching the demo runner.
 
 on:
   workflow_run:
@@ -14,6 +16,19 @@ on:
     branches: [main]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      target:
+        description: Branch to deploy
+        required: true
+        default: main
+        type: choice
+        options:
+          - main
+          - develop
+      confirm_develop:
+        description: Type DEPLOY DEVELOP TO PUBLIC DEMO for a develop test
+        required: false
+        type: string
 
 # Never run two deploys at once; let an in-flight deploy finish.
 concurrency:
@@ -27,7 +42,11 @@ jobs:
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       (inputs.target == 'main' ||
+        (inputs.target == 'develop' &&
+         inputs.confirm_develop == 'DEPLOY DEVELOP TO PUBLIC DEMO')))
     runs-on:
       group: webcook-ci-linux
       labels: [self-hosted, Linux, X64, hetzner-ci]
@@ -49,33 +68,57 @@ jobs:
     permissions:
       contents: read
     outputs:
-      target_sha: ${{ steps.target.outputs.sha }}
+      target_sha: ${{ steps.manual_target.outputs.sha || steps.target.outputs.sha }}
+      target_branch: ${{ steps.target.outputs.branch }}
     steps:
-      - name: Select tested revision
+      - name: Select deployment target
         id: target
         env:
           WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
-          DISPATCH_SHA: ${{ github.sha }}
+          WORKFLOW_RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          DISPATCH_TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
             sha="$WORKFLOW_RUN_SHA"
+            branch="$WORKFLOW_RUN_BRANCH"
           else
-            sha="$DISPATCH_SHA"
+            sha=""
+            branch="$DISPATCH_TARGET"
           fi
-          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+          if [ -n "$sha" ] && [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "ERROR: invalid deployment revision: $sha" >&2
             exit 1
           fi
+          case "$branch" in
+            main|develop) ;;
+            *)
+              echo "ERROR: invalid deployment branch: $branch" >&2
+              exit 1
+              ;;
+          esac
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
 
       # A workflow_run is already gated by every CI job. Manual dispatches
       # execute the same canonical checks before touching the demo runner.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'workflow_dispatch'
         with:
-          ref: ${{ steps.target.outputs.sha }}
+          ref: ${{ steps.target.outputs.branch }}
           persist-credentials: false
+
+      - name: Pin manual deployment revision
+        id: manual_target
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "ERROR: invalid checked-out deployment revision: $sha" >&2
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         if: github.event_name == 'workflow_dispatch'
@@ -140,6 +183,7 @@ jobs:
     env:
       DEPLOY_DIR: /home/walter/walter/ai-firewall-deploy
       LEGACY_DEPLOY_DIR: /home/walter/walter/ai-firewall
+      TARGET_BRANCH: ${{ needs.test_gate.outputs.target_branch }}
     steps:
       - name: Sync isolated deployment checkout
         env:
@@ -149,6 +193,13 @@ jobs:
           TARGET_SHA: ${{ needs.test_gate.outputs.target_sha }}
         run: |
           set -euo pipefail
+          case "$TARGET_BRANCH" in
+            main|develop) ;;
+            *)
+              echo "ERROR: invalid deployment branch: $TARGET_BRANCH" >&2
+              exit 1
+              ;;
+          esac
           expected_origin="https://github.com/webcook-ai/walter.git"
           if [ -L "$DEPLOY_DIR" ]; then
             echo "ERROR: deployment checkout must not be a symlink" >&2
@@ -183,16 +234,26 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C "$DEPLOY_DIR" \
             -c credential.helper= \
             -c 'credential.helper=!f() { [ "$1" = get ] || exit 0; printf "%s\n" "username=x-access-token" "password=$GH_TOKEN"; }; f' \
-            fetch --prune origin "+refs/heads/main:refs/remotes/origin/main"
-          if ! git -C "$DEPLOY_DIR" merge-base --is-ancestor \
-            "$TARGET_SHA" refs/remotes/origin/main; then
-            echo "ERROR: tested revision $TARGET_SHA is no longer on origin/main" >&2
+            fetch --prune origin \
+              "+refs/heads/$TARGET_BRANCH:refs/remotes/origin/$TARGET_BRANCH"
+          remote_sha="$(git -C "$DEPLOY_DIR" rev-parse \
+            "refs/remotes/origin/$TARGET_BRANCH")"
+          if [ "$TARGET_SHA" != "$remote_sha" ]; then
+            echo "ERROR: tested revision is no longer the head of origin/$TARGET_BRANCH" >&2
             exit 1
           fi
           # This checkout is reserved for deployment, so force-updating it is
           # safe. The shared developer checkout is deliberately never touched.
           git -C "$DEPLOY_DIR" checkout --detach --force "$TARGET_SHA"
           test "$(git -C "$DEPLOY_DIR" rev-parse HEAD)" = "$TARGET_SHA"
+
+      - name: Validate production super-admin secrets
+        env:
+          AIFW_DEPLOY_SUPER_ADMIN_EMAIL: ${{ secrets.PROD_SUPER_ADMIN_EMAIL }}
+          AIFW_DEPLOY_SUPER_ADMIN_PASSWORD_BCRYPT: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD_BCRYPT }}
+          AIFW_DEPLOY_SUPER_ADMIN_SESSION_SECRET: ${{ secrets.PROD_SUPER_ADMIN_SESSION_SECRET }}
+        run: >-
+          $DEPLOY_DIR/scripts/configure-super-admin-env.py --check-required
 
       - name: Write .env.demo from secret
         env:
@@ -220,6 +281,15 @@ jobs:
             echo "ERROR: ENV_DEMO secret not set and $dest does not exist" >&2
             exit 1
           fi
+
+      - name: Configure production super-admin
+        env:
+          AIFW_DEPLOY_SUPER_ADMIN_EMAIL: ${{ secrets.PROD_SUPER_ADMIN_EMAIL }}
+          AIFW_DEPLOY_SUPER_ADMIN_PASSWORD_BCRYPT: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD_BCRYPT }}
+          AIFW_DEPLOY_SUPER_ADMIN_SESSION_SECRET: ${{ secrets.PROD_SUPER_ADMIN_SESSION_SECRET }}
+        run: |
+          $DEPLOY_DIR/scripts/configure-super-admin-env.py --require \
+            "$DEPLOY_DIR/.env.demo"
 
       - name: Seed first-deploy rollback binary
         run: |
