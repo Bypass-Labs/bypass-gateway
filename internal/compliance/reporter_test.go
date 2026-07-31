@@ -390,8 +390,8 @@ func TestReporter_AllFrameworks(t *testing.T) {
 		t.Fatalf("Generate: %v", err)
 	}
 
-	if len(report.Frameworks) != 7 {
-		t.Errorf("frameworks = %d, want 7", len(report.Frameworks))
+	if len(report.Frameworks) != 10 {
+		t.Errorf("frameworks = %d, want 10", len(report.Frameworks))
 	}
 }
 

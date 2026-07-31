@@ -555,6 +555,8 @@ export const previewTenantRuleOverride = body => policyJSON('/override/preview',
 export const setTenantRuleOverride = (body, requestKey) => policyJSON('/override', { method: body.action ? 'PUT' : 'DELETE', body, requestKey });
 export const previewTenantAIInstructionRetention = body => policyJSON('/ai-instruction-retention/preview', { method: 'POST', body });
 export const setTenantAIInstructionRetention = (body, requestKey) => policyJSON('/ai-instruction-retention', { method: 'PUT', body, requestKey });
+export const previewTenantRoleScope = body => policyJSON('/role-scope/preview', { method: 'POST', body });
+export const publishTenantRoleScope = (body, requestKey) => policyJSON('/role-scope', { method: 'PUT', body, requestKey });
 export const testTenantRule = body => policyJSON('/test', { method: 'POST', body });
 export const proposeTenantRulesWithAI = (body, requestKey) => policyJSON('/ai-propose', {
   method: 'POST', body, requestKey, timeoutMS: POLICY_AI_AUTHORING_TIMEOUT_MS,
@@ -761,6 +763,15 @@ export async function aiSuggest(prompt) {
   const res = await apiFetch('/api/admin/ai-suggest?tenant_id=' + encodeURIComponent(TENANT), {
     method: 'POST',
     body: JSON.stringify({ message: prompt, lang: 'en' }),
+  });
+  return res.json();
+}
+
+export async function helpChat(payload) {
+  // Onboarding help assistant: {message, step, lang, history} -> {reply} or {error}.
+  const res = await apiFetch('/api/demo/help-chat', {
+    method: 'POST',
+    body: JSON.stringify({ ...payload }),
   });
   return res.json();
 }

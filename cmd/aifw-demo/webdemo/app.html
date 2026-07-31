@@ -1785,6 +1785,7 @@
 .wc .pol-scope{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:9px 13px;margin-bottom:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;font-size:12.5px;}
   .wc .pol-scope .ps-k{color:var(--muted);}
   .wc .pol-scope b{color:var(--ink);font-weight:600;}
+  .wc .pol-scope-edit{padding:10px 13px;margin:-4px 0 8px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;font-size:12.5px;}
   .wc .code-wrap{min-width:0;}
   .wc .code-intro{font-size:12.5px;color:var(--muted);line-height:1.5;margin:2px 0 12px;}
   .wc .code-pane{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--surface);}
@@ -2299,6 +2300,7 @@ import {
   validateTenantRule, previewTenantRuleTransition, transitionTenantRule, setTenantRulePriority,
   previewTenantRuleBulk, mutateTenantRuleBulk, previewTenantRuleOverride, setTenantRuleOverride,
   previewTenantAIInstructionRetention, setTenantAIInstructionRetention,
+  previewTenantRoleScope, publishTenantRoleScope,
   testTenantRule, proposeTenantRulesWithAI,
   getAdminTools, createAdminTool, updateAdminTool, deleteAdminTool,
   getAdminEnrollmentCredentials, getAuthSession, setConfirmedTenant, TENANT, PUBLIC_DEMO, dashboardAvailable
@@ -2591,6 +2593,23 @@ async function migrateTenantHandoffOwner() {
   }
 }
 
+/* ── Demo-mode local writes ─────────────────────────────────────────────────
+   In the demo workspace (signed-in Meridian demo or no-account "View demo")
+   the backend rejects policy mutations (401/403). The flows below still work
+   in the UI, but persist to localStorage under per-tenant `wc-*` keys and
+   merge as overlays over server reads. The gate requires BOTH a demo
+   workspace AND a view-only server role — real read-only roles in
+   provisioned accounts keep the server-backed read-only UX. */
+function wcLocalWrites(canManage){ return !isRealOrg && canManage!==true; }
+function wcLocalRead(key, fallback){ try{ const v=JSON.parse(localStorage.getItem(key)); return v==null?fallback:v; }catch(_){ return fallback; } }
+function wcLocalWrite(key, value){ try{ localStorage.setItem(key, JSON.stringify(value)); }catch(_){} }
+function wcLocalRemove(key){ try{ localStorage.removeItem(key); }catch(_){} }
+const WC_APPS_STAGED_KEY='wc-apps-staged-'+(typeof TENANT!=='undefined'?TENANT:'');
+const WC_POL_ADDED_KEY='wc-pol-added-'+(typeof TENANT!=='undefined'?TENANT:'');
+const WC_POL_OVERRIDES_KEY='wc-pol-overrides-'+(typeof TENANT!=='undefined'?TENANT:'');
+const WC_GUARD_RULES_KEY='wc-guard-rules-'+(typeof TENANT!=='undefined'?TENANT:'');
+const WC_RULES_STAGED_KEY='wc-rules-staged-'+(typeof TENANT!=='undefined'?TENANT:'');
+
 // ── i18n ───────────────────────────────────────────────────────────────────────
 
 const i18n = {
@@ -2617,6 +2636,7 @@ const i18n = {
     'd.rk.title':'Rules','d.rk.sub':'Create and manage reusable detectors used by team policies.','d.rk.used':'Used in Policies →','d.rk.vhist':'Version history','d.rk.cai':'Create with AI','d.rk.cmr':'Create manual rule','d.rk.createrule':'Create rule','d.rk.mode.build':'Build manually','d.rk.mode.ai':'✦ Draft with AI',
     'd.rk.g.pi':'Attempts to override or replace the instructions the model was given.','d.rk.g.pe':'Attempts to reveal the system prompt or hidden instructions.','d.rk.g.rp':'Personas and role-play framings used to unlock restricted behavior.','d.rk.g.om':'Encodings and obfuscation used to smuggle instructions or data past filters.','d.rk.g.rm':'Pressure and manipulation aimed at forcing the model to comply.','d.rk.g.ed':'Instructions that move secrets or bulk sensitive data out of the protected workflow.','d.rk.g.pii':'Regulated identifiers and credentials appearing in prompts or responses.','d.rk.g.ji':'Direct requests for prohibited or unsafe content.','d.rk.g.combo':'Multiple weaker signals that only trigger when they occur together.','d.rk.g.custom':'Detectors your organization defined, including Guardrails topics and sensitive-data definitions.','d.rk.newrule':'New rule','d.rk.m.version':'Version','d.rk.m.revision':'Revision','d.rk.m.updated':'Updated',
     'd.apps.hdr.desc':'Control which AI services are allowed, monitored, or blocked.','d.apps.hdr.rev':'Revision r{r}','d.apps.hdr.allowed':'allowed','d.apps.hdr.monitored':'monitored','d.apps.hdr.blocked':'blocked','d.apps.addsvc':'Add application','d.apps.viewonly':'View-only access — application policy is read-only for your role.',
+    'd.demo.saved':'Saved locally — demo changes stay in this browser','d.demo.local':'Demo workspace — changes are stored locally in this browser.',
     'd.rk.sel.viewonly':'Selection unavailable with view-only access','d.rk.sel.none':'0 selected. Select compatible rules to use a bulk action.','d.rk.sel.avail':'{n} selected. Bulk {ops} is available.','d.rk.sel.incompat':'{n} selected. Choose rules in one compatible lifecycle state; AI and approval-required Drafts need individual review.','d.rk.op.activate':'activate','d.rk.op.disable':'disable','d.rk.op.or':'or',
     'd.rk.sev.high':'High','d.rk.sev.medium':'Medium','d.rk.sev.low':'Low','d.rk.sev.critical':'Critical','d.rk.sev.info':'Info','d.rk.act.block':'Block','d.rk.act.monitor':'Monitor','d.rk.act.redact':'Redact','d.rk.badge.overridden':'overridden','d.rk.badge.pending':'pending',
     'd.rk.d.versionlc':'version','d.rk.d.effective':'Effective','d.rk.d.configured':'Configured','d.rk.d.overridereplaced':' is replaced by the tenant override for runtime evaluation.','d.rk.d.dot':'.','d.rk.d.failclosed':' This rule defaults to fail-closed; administrators can change its action or disable it in a published tenant revision.','d.rk.d.ruleid':'Rule ID','d.rk.d.severity':'Severity','d.rk.d.version':'Version','d.rk.d.lifecycle':'Lifecycle','d.rk.d.source':'Source','d.rk.d.tenantoverride':' (tenant override)','d.rk.d.failclosedlock':' (fail-closed pack default; admin editable)','d.rk.d.owner':'Owner','d.rk.d.sysmanaged':'System managed','d.rk.d.updated':'Updated','d.rk.d.baseline':'Pack-managed baseline','d.rk.d.apps':'Applications','d.rk.d.roles':'Roles','d.rk.d.datatypes':'Data types','d.rk.d.keywords':'Keywords','d.rk.d.exapps':'Except applications','d.rk.d.exroles':'Except roles','d.rk.d.exdata':'Except data types','d.rk.d.exkw':'Except keywords','d.rk.d.desc':'Description','d.rk.d.aiprov':'AI proposal provenance','d.rk.d.observed':'Observed behavior','d.rk.d.close':'Close','d.rk.d.configure':'Configure {act}','d.rk.d.interpna':'Interpretation unavailable.','d.rk.d.generator':'Generator','d.rk.d.proposal':'proposal','d.rk.d.hrcurrent':'Human review is current.','d.rk.d.hrrequired':'Human review is required after the latest edit.','d.rk.d.none':'None','d.rk.d.polrep':'Policy representation','d.rk.d.name':'Name','d.rk.d.confaction':'Configured action','d.rk.d.untitled':'Untitled','d.rk.d.enforce':'Enforcement','d.rk.d.doneedit':'Done','d.rk.d.stagenote':'Changes stage into the review bar below and publish together as one policy revision.','d.rk.d.stagedchip':'Staged','d.rk.d.lastmatch':'Last match','d.rk.d.nomatches':'No matches in this window.','d.rk.d.viewactivity':'View related activity','d.rk.d.triggers':'What triggers it','d.rk.d.tech':'Technical details',
@@ -2646,6 +2666,8 @@ const i18n = {
     'd.pol.stat.policies':'Policies','d.pol.stat.denyall':'Denying all','d.pol.stat.members':'Members covered','d.pol.stat.denied':'Denied /30d','d.pol.stat.revision':'Revision','d.pol.col.team':'Team','d.pol.col.models':'Models','d.pol.col.tools':'Tools','d.pol.col.scopes':'Scopes','d.pol.col.guardrails':'Guardrails','d.pol.col.limits':'Limits','d.pol.col.denied':'Denied /30d','d.pol.nolimits':'no limits set','d.pol.deniesall':'denies all','d.pol.staged':'staged','d.pol.members':'members','d.pol.denied':'denied','d.pol.newpolicy':'＋ Policy','d.pol.teampolicies':'Team policies','d.pol.back':'Policies',
     'd.pol.np.title':'New policy','d.pol.np.cancel':'Cancel','d.pol.np.create':'Create policy','d.pol.np.name':'Policy name','d.pol.np.nameph':'e.g. Sales, EU staff, Finance','d.pol.np.appliesto':'Applies to','d.pol.np.appliesnote':'Membership comes from your directory groups. This policy applies to everyone in any of the selected groups. Leave empty to apply to all employees (a baseline).','d.pol.np.addgroup':'Add a group…','d.pol.np.addcond':'Add condition','d.pol.np.pickattr':'Attribute…','d.pol.np.pickval':'Value…','d.pol.np.valph':'value','d.pol.np.is':'is','d.pol.np.isnot':'is not','d.pol.np.and':', and ','d.pol.np.everyone':'All employees','d.pol.np.summary':'Applies to:','d.pol.np.noattrs':'No identity attributes are declared in the catalog, so this policy applies to everyone. Add identity_attributes to scope by department, region, etc.','d.pol.np.buildson':'Builds on (inherits)','d.pol.np.nobase':'— None (standalone) —','d.pol.np.buildsnote':'Inherit settings from a parent policy; this policy only overrides what you change.','d.pol.np.errname':'A policy name is required.','d.pol.np.errval':'Every condition needs a value.','d.pol.np.errsave':'Could not create the policy.','d.pol.np.created':'Policy “{name}” created',
     'd.pol.appliesto':'Applies to','d.pol.applieseveryone':'Applies to all employees','d.pol.everyoneShort':'All employees','d.pol.inherits':'inherits','d.pol.specific':'scoped','d.pol.baseline':'baseline',
+    'd.pol.scope.edit':'Edit','d.pol.scope.hint':'Choose the directory groups this policy applies to. With no groups selected it applies to all employees.','d.pol.scope.save':'Save','d.pol.scope.cancel':'Cancel','d.pol.scope.saved':'Policy scope updated','d.pol.scope.savefail':'Could not update the policy scope',
+    'd.pol.scope.mode.groups':'By group','d.pol.scope.mode.users':'By user or agent','d.pol.scope.hintu':'Choose the people or AI agents this policy applies to. With none selected it applies to all employees.','d.pol.scope.addperson':'Add a person or agent…','d.pol.scope.except':'except','d.pol.scope.excepthint':'These people or agents are never covered by this policy.','d.pol.scope.agent':'agent','d.pol.scope.people':'{n} people',
     'd.appcfg.open':'Configure access','d.appcfg.title':'Configure {name}','d.appcfg.loading':'Loading service configuration…','d.appcfg.noteams':'No team policies','d.appcfg.noteams.sub':'Create a team policy first to configure application access.','d.appcfg.effective':'Effective access','d.appcfg.eff.teams':'Teams granting','d.appcfg.eff.noteam':'No team grants this application yet','d.appcfg.eff.models':'Enabled models','d.appcfg.eff.nomodels':'None','d.appcfg.eff.tokens':'Token limits','d.appcfg.eff.nolimit':'No limit set','d.appcfg.eff.note':'Access is granted by team policies. Configure a team below; changes publish as a governed policy update.','d.appcfg.viewonly':'View-only access — application configuration is read-only for your role.','d.appcfg.configure':'Configure for a team','d.appcfg.team':'Team policy','d.appcfg.models':'Enabled models','d.appcfg.nocatalog':'No models in catalog','d.appcfg.tokens':'Daily token limit','d.appcfg.tokens.help':'Total tokens/day for this team (0 = no limit).','d.appcfg.endpoints':'Blocked endpoints','d.appcfg.noendpoints':'No blocked endpoints','d.appcfg.endpoints.add':'Add endpoint / tool to block…','d.appcfg.endpoints.help':'Tools/endpoints denied for this team. Press Enter to add.','d.appcfg.unsaved':'Unsaved changes to {team}','d.appcfg.discard':'Discard','d.appcfg.save':'Review & save','d.appcfg.confirm':'Confirm & publish','d.appcfg.review':'Review changes','d.appcfg.saved':'Updated {team} policy.','d.appcfg.savefail':'Save failed —',
     'd.side.guardrails':'Guardrails','d.crumb.guardrails':'Guardrails',
     'd.guard.loading':'Loading guardrails…','d.guard.title':'Guardrails','d.guard.sub':'One place to see and configure every AI safety, privacy, and governance control across your teams.','d.guard.empty':'No team policies yet','d.guard.empty.sub':'Create a team policy to configure guardrails.','d.guard.prec.title':'Precedence:','d.guard.prec.body':'Tenant defaults → Team policy → Application → Rule detectors. The most specific setting wins; conflicts are flagged below.','d.guard.viewonly':'View-only access — guardrails are read-only for your role.','d.guard.configure':'Configure','d.guard.variations':'variations','d.guard.conflict':'Teams differ on this control','d.guard.blocked':'topics blocked','d.guard.restricted':'tools restricted','d.guard.scopesn':'scopes in use','d.guard.modelsn':'models granted','d.guard.teamslimited':'teams limited',
@@ -3046,6 +3068,7 @@ const i18n = {
     'd.rk.title':'Правила','d.rk.sub':'Создавайте и управляйте переиспользуемыми детекторами для политик команд.','d.rk.used':'Используется в политиках →','d.rk.vhist':'История версий','d.rk.cai':'Создать с ИИ','d.rk.cmr':'Создать правило вручную','d.rk.createrule':'Создать правило','d.rk.mode.build':'Вручную','d.rk.mode.ai':'✦ Черновик с ИИ',
     'd.rk.g.pi':'Попытки переопределить или подменить инструкции, данные модели.','d.rk.g.pe':'Попытки раскрыть системный промпт или скрытые инструкции.','d.rk.g.rp':'Персонажи и ролевые сценарии для снятия ограничений.','d.rk.g.om':'Кодировки и обфускация для обхода фильтров.','d.rk.g.rm':'Давление и манипуляции, принуждающие модель подчиниться.','d.rk.g.ed':'Инструкции по выводу секретов или массивов данных за пределы защищённого процесса.','d.rk.g.pii':'Регулируемые идентификаторы и учётные данные в запросах или ответах.','d.rk.g.ji':'Прямые запросы запрещённого или небезопасного контента.','d.rk.g.combo':'Несколько слабых сигналов, срабатывающих только вместе.','d.rk.g.custom':'Детекторы вашей организации, включая темы и определения данных из «Ограничений».','d.rk.newrule':'Новое правило','d.rk.m.version':'Версия','d.rk.m.revision':'Ревизия','d.rk.m.updated':'Обновлено',
     'd.apps.hdr.desc':'Управляйте тем, какие ИИ-сервисы разрешены, отслеживаются или заблокированы.','d.apps.hdr.rev':'Ревизия r{r}','d.apps.hdr.allowed':'разрешено','d.apps.hdr.monitored':'отслеживается','d.apps.hdr.blocked':'заблокировано','d.apps.addsvc':'Добавить приложение','d.apps.viewonly':'Только просмотр — политика приложений доступна для чтения для вашей роли.',
+    'd.demo.saved':'Сохранено локально — изменения демо остаются в этом браузере','d.demo.local':'Демо-режим — изменения сохраняются локально в этом браузере.',
     'd.rk.sel.viewonly':'Выбор недоступен в режиме только для чтения','d.rk.sel.none':'Выбрано 0. Выберите совместимые правила для массового действия.','d.rk.sel.avail':'Выбрано {n}. Доступно массовое действие: {ops}.','d.rk.sel.incompat':'Выбрано {n}. Выберите правила в одном совместимом состоянии; ИИ- и требующие одобрения черновики проверяются по отдельности.','d.rk.op.activate':'включить','d.rk.op.disable':'отключить','d.rk.op.or':'или',
     'd.rk.sev.high':'Высокая','d.rk.sev.medium':'Средняя','d.rk.sev.low':'Низкая','d.rk.sev.critical':'Критическая','d.rk.sev.info':'Инфо','d.rk.act.block':'Блок','d.rk.act.monitor':'Монитор','d.rk.act.redact':'Маскир.','d.rk.badge.overridden':'переопр.','d.rk.badge.pending':'ожидает',
     'd.rk.d.versionlc':'версия','d.rk.d.effective':'Действует','d.rk.d.configured':'Настроено','d.rk.d.overridereplaced':' заменяется переопределением тенанта при оценке в реальном времени.','d.rk.d.dot':'.','d.rk.d.failclosed':' По умолчанию правило работает fail-closed; администратор может изменить действие или отключить его в опубликованной ревизии тенанта.','d.rk.d.ruleid':'ID правила','d.rk.d.severity':'Серьёзность','d.rk.d.version':'Версия','d.rk.d.lifecycle':'Жизненный цикл','d.rk.d.source':'Источник','d.rk.d.tenantoverride':' (переопр. тенанта)','d.rk.d.failclosedlock':' (fail-closed по умолчанию; доступно администратору)','d.rk.d.owner':'Владелец','d.rk.d.sysmanaged':'Управляется системой','d.rk.d.updated':'Обновлено','d.rk.d.baseline':'Базовый набор','d.rk.d.apps':'Приложения','d.rk.d.roles':'Роли','d.rk.d.datatypes':'Типы данных','d.rk.d.keywords':'Ключевые слова','d.rk.d.exapps':'Кроме приложений','d.rk.d.exroles':'Кроме ролей','d.rk.d.exdata':'Кроме типов данных','d.rk.d.exkw':'Кроме ключевых слов','d.rk.d.desc':'Описание','d.rk.d.aiprov':'Происхождение ИИ-предложения','d.rk.d.observed':'Наблюдаемое поведение','d.rk.d.close':'Закрыть','d.rk.d.configure':'Настроить {act}','d.rk.d.interpna':'Интерпретация недоступна.','d.rk.d.generator':'Генератор','d.rk.d.proposal':'предложение','d.rk.d.hrcurrent':'Проверка человеком актуальна.','d.rk.d.hrrequired':'После последнего изменения требуется проверка человеком.','d.rk.d.none':'Нет','d.rk.d.polrep':'Представление политики','d.rk.d.name':'Название','d.rk.d.confaction':'Настроенное действие','d.rk.d.untitled':'Без названия','d.rk.d.enforce':'Применение','d.rk.d.doneedit':'Готово','d.rk.d.stagenote':'Изменения готовятся в панели проверки ниже и публикуются вместе одной ревизией политики.','d.rk.d.stagedchip':'Подготовлено','d.rk.d.lastmatch':'Последнее совпадение','d.rk.d.nomatches':'Нет совпадений за этот период.','d.rk.d.viewactivity':'Связанная активность','d.rk.d.triggers':'Что вызывает срабатывание','d.rk.d.tech':'Технические детали',
@@ -3075,6 +3098,8 @@ const i18n = {
     'd.pol.stat.policies':'Политики','d.pol.stat.denyall':'Запрещают всё','d.pol.stat.members':'Охвачено участников','d.pol.stat.denied':'Отклонено /30д','d.pol.stat.revision':'Ревизия','d.pol.col.team':'Команда','d.pol.col.models':'Модели','d.pol.col.tools':'Инструменты','d.pol.col.scopes':'Области','d.pol.col.guardrails':'Ограничения','d.pol.col.limits':'Лимиты','d.pol.col.denied':'Отклонено /30д','d.pol.nolimits':'лимиты не заданы','d.pol.deniesall':'запрещает всё','d.pol.staged':'подготовлено','d.pol.members':'участников','d.pol.denied':'отклонено','d.pol.newpolicy':'＋ Политика','d.pol.teampolicies':'Политики команд','d.pol.back':'Политики',
     'd.pol.np.title':'Новая политика','d.pol.np.cancel':'Отмена','d.pol.np.create':'Создать политику','d.pol.np.name':'Название политики','d.pol.np.nameph':'напр. Продажи, Сотрудники ЕС, Финансы','d.pol.np.appliesto':'Применяется к','d.pol.np.appliesnote':'Членство берётся из групп каталога. Политика применяется ко всем участникам любой из выбранных групп. Оставьте пустым — применится ко всем сотрудникам (базовая).','d.pol.np.addgroup':'Добавить группу…','d.pol.np.addcond':'Добавить условие','d.pol.np.pickattr':'Атрибут…','d.pol.np.pickval':'Значение…','d.pol.np.valph':'значение','d.pol.np.is':'—','d.pol.np.isnot':'≠','d.pol.np.and':', и ','d.pol.np.everyone':'Все сотрудники','d.pol.np.summary':'Применяется к:','d.pol.np.noattrs':'В каталоге не объявлены атрибуты идентификации, поэтому политика применяется ко всем. Добавьте identity_attributes для ограничения по отделу, региону и т.д.','d.pol.np.buildson':'Наследует от','d.pol.np.nobase':'— Нет (самостоятельная) —','d.pol.np.buildsnote':'Наследовать настройки от родительской политики; эта политика переопределяет только изменённое.','d.pol.np.errname':'Требуется название политики.','d.pol.np.errval':'Каждому условию нужно значение.','d.pol.np.errsave':'Не удалось создать политику.','d.pol.np.created':'Политика «{name}» создана',
     'd.pol.appliesto':'Применяется к','d.pol.applieseveryone':'Применяется ко всем сотрудникам','d.pol.everyoneShort':'Все сотрудники','d.pol.inherits':'наследует','d.pol.specific':'ограничена','d.pol.baseline':'базовая',
+    'd.pol.scope.edit':'Изменить','d.pol.scope.hint':'Выберите группы каталога, к которым применяется политика. Если группы не выбраны, она применяется ко всем сотрудникам.','d.pol.scope.save':'Сохранить','d.pol.scope.cancel':'Отмена','d.pol.scope.saved':'Область действия политики обновлена','d.pol.scope.savefail':'Не удалось обновить область действия политики',
+    'd.pol.scope.mode.groups':'По группам','d.pol.scope.mode.users':'По людям и агентам','d.pol.scope.hintu':'Выберите людей или ИИ-агентов, к которым применяется политика. Если никто не выбран, она применяется ко всем сотрудникам.','d.pol.scope.addperson':'Добавить человека или агента…','d.pol.scope.except':'кроме','d.pol.scope.excepthint':'Политика никогда не применяется к этим людям и агентам.','d.pol.scope.agent':'агент','d.pol.scope.people':'{n} человек',
     'd.appcfg.open':'Настроить доступ','d.appcfg.title':'Настройка «{name}»','d.appcfg.loading':'Загрузка конфигурации сервиса…','d.appcfg.noteams':'Нет политик команд','d.appcfg.noteams.sub':'Сначала создайте политику команды, чтобы настроить доступ приложения.','d.appcfg.effective':'Действующий доступ','d.appcfg.eff.teams':'Команды с доступом','d.appcfg.eff.noteam':'Ни одна команда пока не разрешает это приложение','d.appcfg.eff.models':'Включённые модели','d.appcfg.eff.nomodels':'Нет','d.appcfg.eff.tokens':'Лимиты токенов','d.appcfg.eff.nolimit':'Лимит не задан','d.appcfg.eff.note':'Доступ предоставляется политиками команд. Настройте команду ниже; изменения публикуются как управляемое обновление политики.','d.appcfg.viewonly':'Только просмотр — настройка приложения недоступна для вашей роли.','d.appcfg.configure':'Настроить для команды','d.appcfg.team':'Политика команды','d.appcfg.models':'Включённые модели','d.appcfg.nocatalog':'В каталоге нет моделей','d.appcfg.tokens':'Дневной лимит токенов','d.appcfg.tokens.help':'Всего токенов/день для этой команды (0 = без лимита).','d.appcfg.endpoints':'Заблокированные эндпоинты','d.appcfg.noendpoints':'Нет заблокированных эндпоинтов','d.appcfg.endpoints.add':'Добавить эндпоинт / инструмент…','d.appcfg.endpoints.help':'Инструменты/эндпоинты, запрещённые для этой команды. Enter — добавить.','d.appcfg.unsaved':'Несохранённые изменения: {team}','d.appcfg.discard':'Отменить','d.appcfg.save':'Проверить и сохранить','d.appcfg.confirm':'Подтвердить и опубликовать','d.appcfg.review':'Проверьте изменения','d.appcfg.saved':'Политика «{team}» обновлена.','d.appcfg.savefail':'Ошибка сохранения —',
     'd.side.guardrails':'Ограничения','d.crumb.guardrails':'Ограничения',
     'd.guard.loading':'Загрузка ограничений…','d.guard.title':'Ограничения','d.guard.sub':'Единое место для просмотра и настройки всех средств безопасности, приватности и управления ИИ по всем командам.','d.guard.empty':'Пока нет политик команд','d.guard.empty.sub':'Создайте политику команды, чтобы настроить ограничения.','d.guard.prec.title':'Приоритет:','d.guard.prec.body':'Значения тенанта → политика команды → приложение → детекторы правил. Побеждает наиболее конкретная настройка; конфликты отмечены ниже.','d.guard.viewonly':'Только просмотр — ограничения недоступны для изменения вашей ролью.','d.guard.configure':'Настроить','d.guard.variations':'вариантов','d.guard.conflict':'Команды настроены по-разному','d.guard.blocked':'тем заблокировано','d.guard.restricted':'инстр. ограничено','d.guard.scopesn':'областей','d.guard.modelsn':'моделей выдано','d.guard.teamslimited':'команд с лимитами',
@@ -5092,7 +5117,11 @@ function policyHeadMeta(policy) {
 }
 
 function policyCanManageNote(policy) {
-  return policy.can_manage ? '' : `<div class="policy-band warning" role="note"><h2>View-only policy access</h2><p>Your role can inspect effective policy and immutable history but cannot publish changes. A policy administrator must perform lifecycle actions.</p></div>`;
+  if (policy.can_manage) return '';
+  // Demo workspaces accept local writes (stored in this browser) — a quiet hint
+  // replaces the view-only warning band that real read-only roles keep.
+  if (wcLocalWrites(policy.can_manage===true)) return `<div class="policy-band" role="note"><p>${esc(t('d.demo.local'))}</p></div>`;
+  return `<div class="policy-band warning" role="note"><h2>View-only policy access</h2><p>Your role can inspect effective policy and immutable history but cannot publish changes. A policy administrator must perform lifecycle actions.</p></div>`;
 }
 
 function applicationClientSyncMarkup() {
@@ -5959,6 +5988,9 @@ window.wcRuleSelectMode = (on) => {
 // ruleID -> {operation?:'activate'|'disable', action?:'block'|'monitor'}. Everything
 // stages locally and publishes together as one immutable revision.
 let policyRuleStaged = new Map();
+// Demo workspace: the staged map also persists to `wc-rules-staged-{TENANT}` and
+// is restored on view entry (the backend rejects the publish APIs there).
+function wcRulesLocalPersist(){ if(wcLocalWrites(currentPolicyHead&&currentPolicyHead.can_manage===true)) wcLocalWrite(WC_RULES_STAGED_KEY, Object.fromEntries(policyRuleStaged)); }
 const cssEscId = id => (window.CSS && CSS.escape) ? CSS.escape(id) : String(id);
 function wcRuleBaseline(id){ const r=policyRuleCatalog.get(id)||{}; return {status:r.status||'active', action:r.configured_action||r.effective_action||'monitor'}; }
 function wcRuleEffStatus(id){ const s=policyRuleStaged.get(id); if(s&&s.operation) return s.operation==='disable'?'disabled':'active'; return wcRuleBaseline(id).status; }
@@ -5970,24 +6002,26 @@ function wcRuleStageSet(id, patch){
   if(Object.keys(next).length) policyRuleStaged.set(id,next); else policyRuleStaged.delete(id);
 }
 function wcRuleStageChange(id, patch){
-  if(currentPolicyHead?.can_manage!==true){ showToast(tr('d.rk.sel.viewonly')); return; }
+  if(currentPolicyHead?.can_manage!==true && !wcLocalWrites(currentPolicyHead&&currentPolicyHead.can_manage===true)){ showToast(tr('d.rk.sel.viewonly')); return; }
   wcRuleStageSet(id, patch);
+  wcRulesLocalPersist();
   wcRerenderRuleList(); renderRuleStagingBar();
 }
 window.wcRuleStageBulk=(operation)=>{
-  if(currentPolicyHead?.can_manage!==true||!policyRuleSelection.size) return;
+  if((currentPolicyHead?.can_manage!==true && !wcLocalWrites(currentPolicyHead&&currentPolicyHead.can_manage===true))||!policyRuleSelection.size) return;
   [...policyRuleSelection].forEach(id=>{
     const cur=wcRuleEffStatus(id);
     if(operation==='disable'&&cur==='active') wcRuleStageSet(id,{operation:'disable'});
     else if(operation==='activate'&&cur==='disabled') wcRuleStageSet(id,{operation:'activate'});
   });
   policyRuleSelection.clear();
+  wcRulesLocalPersist();
   wcRerenderRuleList(); renderRuleStagingBar();
 };
 function wcRerenderRuleList(){
   const list=document.getElementById('rlList'); if(!list) return;
   const rules=[...policyRuleCatalog.values()];
-  list.innerHTML = renderGroupedRuleRows(rules, currentPolicyHead?.can_manage===true) || `<div class="rl-empty"><b>${t('d.rk.norules')}</b></div>`;
+  list.innerHTML = renderGroupedRuleRows(rules, currentPolicyHead?.can_manage===true||wcLocalWrites(currentPolicyHead&&currentPolicyHead.can_manage===true)) || `<div class="rl-empty"><b>${t('d.rk.norules')}</b></div>`;
   applyI18n();
   requestAnimationFrame(syncPolicyRuleSelectionControls);
 }
@@ -5999,12 +6033,18 @@ function renderRuleStagingBar(){
   bar.innerHTML=`<span>${esc(t('d.rk.stage.count',{n}))}</span><button class="btn" onclick="wcRuleDiscardStaged()">${esc(t('d.rk.stage.discard'))}</button><button class="btn accent" onclick="wcRulePublishStaged(this)">${esc(t('d.rk.stage.publish'))}</button>`;
   document.body.classList.add('wc-haspend');
 }
-window.wcRuleDiscardStaged=()=>{ policyRuleStaged.clear(); wcRerenderRuleList(); renderRuleStagingBar(); };
+window.wcRuleDiscardStaged=()=>{ policyRuleStaged.clear(); wcRulesLocalPersist(); wcRerenderRuleList(); renderRuleStagingBar(); };
 function ruleBulkChangeListMarkup(changes){
   return `<ul class="policy-preview-list">${changes.map(c=>{const r=policyRuleCatalog.get(c.rule_id)||{};const parts=[];if(c.operation)parts.push(c.operation==='disable'?tr('d.rk.lc.disable'):tr('d.rk.lc.activate'));if(c.action)parts.push('→ '+esc(ruleActionLabel(c.action)));return `<li><span>${esc(r.name||c.rule_id)}</span><span>${parts.join(' · ')}</span></li>`;}).join('')}</ul>`;
 }
 window.wcRulePublishStaged=async(trigger)=>{
-  if(!policyRuleStaged.size||currentPolicyHead?.can_manage!==true) return;
+  if(!policyRuleStaged.size) return;
+  if(currentPolicyHead?.can_manage!==true){
+    // Demo workspace: skip the preview/bulk APIs — the staged overlay already
+    // drives effective status/action rendering and persists as-is.
+    if(wcLocalWrites(currentPolicyHead&&currentPolicyHead.can_manage===true)){ wcRulesLocalPersist(); showToast(t('d.demo.saved')); }
+    return;
+  }
   const changes=[...policyRuleStaged.entries()].map(([rule_id,c])=>({rule_id,...(c.operation?{operation:c.operation}:{}),...(c.action?{action:c.action}:{})}));
   document.getElementById('drawerTitle').textContent=t('d.rk.stage.title');
   document.getElementById('drawerSubtitle').textContent=t('d.rk.stage.sub');
@@ -6169,6 +6209,12 @@ async function renderRulesView() {
       : rule);
     policyRuleCatalog = new Map(rules.map(rule => [rule.id, rule]));
     const validIDs = new Set(rules.map(rule => rule.id));
+    // Demo workspace: restore locally-staged rule edits (publish persists them
+    // to localStorage — the backend rejects rule mutations there).
+    if(wcLocalWrites(policy.can_manage===true)){
+      const saved=wcLocalRead(WC_RULES_STAGED_KEY,{});
+      policyRuleStaged=new Map(Object.entries(saved&&typeof saved==='object'?saved:{}).filter(([id])=>validIDs.has(id)));
+    }
     policyRuleSelection = new Set([...policyRuleSelection].filter(id => validIDs.has(id)));
     if (!policy.can_manage) policyRuleSelection.clear();
     const active = rules.filter(rule=>rule.status==='active').length;
@@ -6206,7 +6252,7 @@ async function renderRulesView() {
           <button type="button" class="btn" data-policy-rule-bulk="disable" aria-describedby="policyRuleSelectionCount" disabled onclick="wcRuleStageBulk('disable')"><span data-i18n="d.rk.disable">Disable</span></button>
         </div>`:''}
       </div>
-      <div class="rsk-rules${(policyRuleSelectMode||policyRuleSelection.size)?' selecting':''}" id="rlList">${renderGroupedRuleRows(rules, policy.can_manage)}${rules.length?'':'<div class="rl-empty"><b>No rules match</b>Try clearing a filter.</div>'}</div>
+      <div class="rsk-rules${(policyRuleSelectMode||policyRuleSelection.size)?' selecting':''}" id="rlList">${renderGroupedRuleRows(rules, policy.can_manage||wcLocalWrites(policy.can_manage===true))}${rules.length?'':'<div class="rl-empty"><b>No rules match</b>Try clearing a filter.</div>'}</div>
       <section class="policy-band ${policy.rule_action_override?'warning':''}" aria-labelledby="ruleOverrideHeading" style="margin-top:20px;">
         <div class="policy-band-head">
           <div><h2 id="ruleOverrideHeading">Tenant action override</h2><p>${policy.rule_action_override?`Active override: every compatible active rule is evaluated as ${esc(policy.rule_action_override)}. Fail-closed is a managed-pack default, not a lock.`:'No override. Each active rule uses its configured Monitor or Block action.'}</p></div>
@@ -6253,11 +6299,14 @@ function renderGroupedRuleRows(rules, canManage){
   const cats=RULE_CAT_ORDER.filter(c=>grouped[c]).concat(Object.keys(grouped).filter(c=>!RULE_CAT_ORDER.includes(c)));
   const collapsed=window.wcRuleGroupsCollapsed=window.wcRuleGroupsCollapsed||new Set();
   const selecting=policyRuleSelectMode||policyRuleSelection.size>0;
+  // Drag-to-set priority stays gated on the SERVER role: demo local writes
+  // cover staging/toggles only, and priority publishes via its own API.
+  const dnd=canManage&&currentPolicyHead?.can_manage===true;
   const oneHead=`<div class="dt-head dt-rl"><span></span><span>${tr('d.rk.col.rule')}</span><span>${tr('d.rk.col.action')}</span><span>${tr('d.rk.col.severity')}</span><span class="r">${tr('d.rk.col.priority')}</span><span class="r">${tr('d.rk.col.matches')}</span><span>${tr('d.rk.col.on')}</span><span></span></div>`;
   return oneHead + cats.map(cat=>{
     const list=grouped[cat], isCol=collapsed.has(cat);
     const blocking=list.filter(r=>r.effective_action==='block'&&r.status==='active').length;
-    const head=`<div class="group-head" data-grp="${cat}"${canManage?` ondragover="event.preventDefault();this.classList.add('gdrop')" ondragleave="this.classList.remove('gdrop')" ondrop="wcRuleDropTop(event,'${cat}')"`:''}>
+    const head=`<div class="group-head" data-grp="${cat}"${dnd?` ondragover="event.preventDefault();this.classList.add('gdrop')" ondragleave="this.classList.remove('gdrop')" ondrop="wcRuleDropTop(event,'${cat}')"`:''}>
       <button type="button" class="gtoggle" onclick="wcToggleRuleGroup('${cat}')"><span class="gchev" id="rgchev-${cat}">${isCol?'▸':'▾'}</span> ${esc(ruleGroupLabel(cat))}</button>
       <span class="gcount">${list.length}</span>${blocking?`<span class="gtag">${blocking} <span data-i18n="d.rk.blocking">blocking</span></span>`:''}
       <span class="gdesc">${esc(ruleGroupDesc(cat))}</span></div>`;
@@ -6266,7 +6315,7 @@ function renderGroupedRuleRows(rules, canManage){
       const staged=policyRuleStaged.get(rule.id);
       const active=(staged&&staged.operation)?staged.operation!=='disable':rule.status==='active';
       const sel=policyRuleSelection.has(rule.id), managed=rule.source==='managed', pending=rule.status==='pending_approval';
-      const canDrag=canManage&&!selecting;
+      const canDrag=dnd&&!selecting;
       const acts=(rule.supported_actions&&rule.supported_actions.length?rule.supported_actions:['monitor','block']);
       const curAction=(staged&&staged.action)||rule.configured_action||rule.effective_action||'monitor';
       const actList=[...new Set([...acts,curAction])];
@@ -6275,7 +6324,7 @@ function renderGroupedRuleRows(rules, canManage){
       const badges=(staged?`<span class="rbadge staged">${tr('d.rk.staged')}</span>`:'')+(rule.override_applied?`<span class="rbadge" title="Below the recommended action">${tr('d.rk.badge.overridden')}</span>`:'')+(pending?`<span class="rbadge">${tr('d.rk.badge.pending')}</span>`:'');
       return `<div class="rlr ${sel?'sel':''} ${staged?'staged':''}" data-rule="${esc(rule.id)}" data-cat="${cat}" data-pri="${rule.priority||0}" role="button" tabindex="0" aria-haspopup="dialog"
         onclick="wcRuleRowClick(event,this.dataset.rule)" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}"
-        ${canManage?`ondragover="event.preventDefault();this.classList.add('rr-drop')" ondragleave="this.classList.remove('rr-drop')" ondrop="wcRuleDrop(event,this.dataset.rule)"`:''}>
+        ${dnd?`ondragover="event.preventDefault();this.classList.add('rr-drop')" ondragleave="this.classList.remove('rr-drop')" ondrop="wcRuleDrop(event,this.dataset.rule)"`:''}>
         <button type="button" class="rchk" data-policy-rule-check="${esc(rule.id)}" onclick="event.stopPropagation();wcRuleSelToggle(this.dataset.policyRuleCheck)" aria-label="Select rule">${sel?'✓':''}</button>
         <span class="rname"><b>${esc(rule.name||rule.id)}${badges}</b>
           <span class="rdesc">${esc(rule.description||rule.detection||'')}</span>
@@ -7901,7 +7950,7 @@ window.handleExportAuditMetadata = async function(idx) {
 
 // ── Existing views: Compliance, Chain, Roles, Employees, Demo, Tasks ──────────
 
-const FW_LABELS={soc2:'SOC 2',hipaa:'HIPAA',gdpr:'GDPR',pcidss:'PCI DSS',iso27001:'ISO 27001'};
+const FW_LABELS={soc2:'SOC 2',hipaa:'HIPAA',gdpr:'GDPR',pcidss:'PCI DSS',iso27001:'ISO 27001','152fz':'152-ФЗ','243fz':'243-ФЗ',aiethics:'Кодекс этики ИИ'};
 const COMP_STATUS={
   satisfied:{label:'Satisfied',cls:'success'},
   partial:{label:'Partial evidence',cls:'warning'},
@@ -10795,6 +10844,12 @@ const WC_STATE_LABEL={allow:'Allow',block:'Block',monitor:'Monitor'};
 function wcAppsDesired(a){ const s=wcState.apps.staged[a.id]; return s||a.effective_state; }
 function wcAppsChangedCount(){ return Object.keys(wcState.apps.staged).length; }
 function wcAppsCounts(apps){ const c={allow:0,monitor:0,block:0}; apps.forEach(a=>{c[wcAppsDesired(a)]=(c[wcAppsDesired(a)]||0)+1;}); return c; }
+/* Demo workspace: persist the staged choices + locally-added services as a
+   local overlay keyed to the server revision (backend writes are rejected). */
+function wcAppsLocalPersist(){
+  const A=wcState.apps; if(!A||!A.policy||!wcLocalWrites(A.policy.can_manage)) return;
+  wcLocalWrite(WC_APPS_STAGED_KEY,{revision:A.policy.revision, staged:A.staged, added:A.localAdded||[]});
+}
 async function wcApps(){
   const target=document.getElementById('content');
   target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
@@ -10804,6 +10859,19 @@ async function wcApps(){
     if(policyR.status!=='fulfilled'||!policyR.value){ target.innerHTML='<div class="wc">'+adminErrorMarkup('apps',policyR.reason,'Could not load Applications')+'</div>'; return; }
     const policy=policyR.value;
     wcState.apps={policy, staged:(wcState.apps&&wcState.apps.policy&&wcState.apps.policy.revision===policy.revision)?wcState.apps.staged:{}, search:(wcState.apps&&wcState.apps.search)||''};
+    // Demo workspace: re-apply the local overlay written against this server
+    // revision (staged choices + locally-added services). A revision change
+    // invalidates the overlay, same as in-memory staged edits.
+    if(wcLocalWrites(policy.can_manage)){
+      const ov=wcLocalRead(WC_APPS_STAGED_KEY,null);
+      if(ov&&ov.revision===policy.revision){
+        wcState.apps.staged=Object.assign({},ov.staged);
+        wcState.apps.localAdded=(Array.isArray(ov.added)?ov.added:[]).filter(a=>a&&a.id);
+        const have=new Set((policy.applications||[]).map(a=>a.id));
+        const extra=wcState.apps.localAdded.filter(a=>!have.has(a.id));
+        if(extra.length) policy.applications=[...(policy.applications||[]),...extra];
+      } else if(ov) wcLocalRemove(WC_APPS_STAGED_KEY);
+    }
     wcState.apps.trafficByHost={};
     ((actR.status==='fulfilled'&&actR.value&&actR.value.events)||[]).forEach(e=>{const h=(e.host||e.provider||'').toLowerCase();wcState.apps.trafficByHost[h]=(wcState.apps.trafficByHost[h]||0)+1;});
     target.innerHTML='<div class="wc" id="wcAppsRoot"></div>';
@@ -10815,6 +10883,8 @@ function wcAppsPaint(){
   const P=wcState.apps.policy; const apps=(P.applications||[]).slice();
   const monitorMode = P.application_mode==='monitor_only';
   const ro = P.can_manage===false; // view-only access
+  const demoLocal = wcLocalWrites(P.can_manage); // demo workspace: writes persist locally
+  const uiRo = ro && !demoLocal;
   const c=wcAppsCounts(apps);
   const q=(wcState.apps.search||'').toLowerCase();
   const visible=apps.filter(a=>!q||((a.name||'')+' '+(a.domain||'')).toLowerCase().includes(q));
@@ -10828,21 +10898,21 @@ function wcAppsPaint(){
         ${changed?'<span class="badge b-neutral">staged</span>':''}
         ${a.reason_code==='review_requested'?'<span class="badge b-Review">needs review</span>':''}</span></button>
       <span class="ameta"><span class="adom">${esc(a.domain||a.id)}${covers?' +'+covers:''}</span><span class="atraf">${tn?tn+' req':'—'}</span></span>
-      <span class="seg mini aseg" data-app="${esc(a.id)}" role="group" aria-label="${esc(a.name||wcAppName(a.domain))} policy choice" aria-disabled="${ro}">
-        <button type="button" data-i="allow" aria-pressed="${d==='allow'}" class="${d==='allow'?'on i-Allow':''}"${ro?' disabled':''}>Allow</button>
-        <button type="button" data-i="monitor" aria-pressed="${d==='monitor'}" class="${d==='monitor'?'on i-Monitor':''}"${(canMonitor&&!ro)?'':' data-nomon="1"'}${ro?' disabled':''}>Monitor</button>
-        <button type="button" data-i="block" aria-pressed="${d==='block'}" class="${d==='block'?'on i-Block':''}"${ro?' disabled':''}>Block</button></span>
+      <span class="seg mini aseg" data-app="${esc(a.id)}" role="group" aria-label="${esc(a.name||wcAppName(a.domain))} policy choice" aria-disabled="${uiRo}">
+        <button type="button" data-i="allow" aria-pressed="${d==='allow'}" class="${d==='allow'?'on i-Allow':''}"${uiRo?' disabled':''}>Allow</button>
+        <button type="button" data-i="monitor" aria-pressed="${d==='monitor'}" class="${d==='monitor'?'on i-Monitor':''}"${(canMonitor&&!uiRo)?'':' data-nomon="1"'}${uiRo?' disabled':''}>Monitor</button>
+        <button type="button" data-i="block" aria-pressed="${d==='block'}" class="${d==='block'?'on i-Block':''}"${uiRo?' disabled':''}>Block</button></span>
     </div>`;
   };
   const pend=wcAppsChangedCount();
   root.innerHTML=`
-    ${pageHead({title:t('d.side.apps'), desc:esc(t('d.apps.hdr.desc')), meta:`${esc(t('d.apps.hdr.rev',{r:P.revision}))} · ${c.allow} ${esc(t('d.apps.hdr.allowed'))} · ${c.monitor} ${esc(t('d.apps.hdr.monitored'))} · ${c.block} ${esc(t('d.apps.hdr.blocked'))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('applications',this)">${esc(t('d.rk.vhist'))}</button>${ro?'':`<button class="btn primary" id="wcAddSvc">＋ ${esc(t('d.apps.addsvc'))}</button>`}`})}
+    ${pageHead({title:t('d.side.apps'), desc:esc(t('d.apps.hdr.desc')), meta:`${esc(t('d.apps.hdr.rev',{r:P.revision}))} · ${c.allow} ${esc(t('d.apps.hdr.allowed'))} · ${c.monitor} ${esc(t('d.apps.hdr.monitored'))} · ${c.block} ${esc(t('d.apps.hdr.blocked'))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('applications',this)">${esc(t('d.rk.vhist'))}</button>${uiRo?'':`<button class="btn primary" id="wcAddSvc">＋ ${esc(t('d.apps.addsvc'))}</button>`}`})}
     ${applicationClientSyncMarkup()}
-    ${ro?`<p class="subtle" id="wcAppsReadOnly" style="margin:-8px 0 12px">${esc(t('d.apps.viewonly'))}</p>`:''}
+    ${ro?`<p class="subtle" id="wcAppsReadOnly" style="margin:-8px 0 12px">${esc(t(demoLocal?'d.demo.local':'d.apps.viewonly'))}</p>`:''}
     <div class="toolbar" style="padding:0 0 8px">
       <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
         <input id="wcAppSearch" type="search" placeholder="Search applications…" aria-label="Search applications" value="${esc(wcState.apps.search||'')}"></div>
-      ${ro?'':`<span style="display:flex;align-items:center;gap:8px"><span class="subtle" style="white-space:nowrap">Set all:</span>
+      ${uiRo?'':`<span style="display:flex;align-items:center;gap:8px"><span class="subtle" style="white-space:nowrap">Set all:</span>
         <span class="seg mini" id="wcBulk"><button data-i="allow">Allow</button><button data-i="monitor">Monitor</button><button data-i="block">Block</button></span></span>`}
     </div>
     <div class="dt-head dt-apps"><span>Application</span><span>Domain</span><span style="text-align:right">Traffic</span><span>Action</span></div>
@@ -10855,24 +10925,26 @@ function wcAppsPaint(){
   root.querySelector('#wcAppSearch').oninput=e=>{wcState.apps.search=e.target.value.trim();wcAppsPaint();};
   root.querySelectorAll('.arow').forEach(row=>{ const b=row.querySelector('[data-open]'); if(!b) return; const id=b.dataset.open; row.style.cursor='pointer'; row.onclick=e=>{ if(e.target.closest('.aseg')) return; wcAppsSheet(id); }; });
   root.querySelectorAll('#wcBulk button').forEach(b=>b.onclick=()=>wcAppsSetAll(b.dataset.i));
-  if(!ro) root.querySelectorAll('.seg.mini.aseg').forEach(seg=>seg.querySelectorAll('button').forEach(b=>b.onclick=()=>wcAppsSet(seg.dataset.app,b.dataset.i,b.hasAttribute('data-nomon'))));
+  if(!uiRo) root.querySelectorAll('.seg.mini.aseg').forEach(seg=>seg.querySelectorAll('button').forEach(b=>b.onclick=()=>wcAppsSet(seg.dataset.app,b.dataset.i,b.hasAttribute('data-nomon'))));
   const dz=root.querySelector('#wcDiscard'); if(dz) dz.onclick=wcAppsDiscard;
   const pb=root.querySelector('#wcPublish'); if(pb) pb.onclick=wcAppsReview;
 }
 function wcAppsSet(id,state,noMonitor){
-  const P=wcState.apps.policy; if(P.can_manage===false) return; const a=(P.applications||[]).find(x=>x.id===id); if(!a) return;
+  const P=wcState.apps.policy; if(P.can_manage===false&&!wcLocalWrites(P.can_manage)) return; const a=(P.applications||[]).find(x=>x.id===id); if(!a) return;
   if(state==='monitor'&&noMonitor){ showToast('Per-app Monitor needs Monitor-only mode — use “Set all → Monitor”'); return; }
   if(state===a.effective_state){ delete wcState.apps.staged[id]; } else { wcState.apps.staged[id]=state; }
+  wcAppsLocalPersist();
   wcState.alerts=wcComputeAlerts(P,wcState.events); wcUpdateAlertsBadge();
   wcAppsPaint();
 }
 function wcAppsSetAll(state){
   const P=wcState.apps.policy;
   (P.applications||[]).forEach(a=>{ if(state===a.effective_state) delete wcState.apps.staged[a.id]; else wcState.apps.staged[a.id]=state; });
+  wcAppsLocalPersist();
   showToast(`All applications staged → ${WC_STATE_LABEL[state]}`);
   wcAppsPaint();
 }
-function wcAppsDiscard(){ wcState.apps.staged={}; document.body.classList.remove('wc-haspend'); showToast('Staged changes discarded'); wcAppsPaint(); }
+function wcAppsDiscard(){ wcState.apps.staged={}; wcAppsLocalPersist(); document.body.classList.remove('wc-haspend'); showToast('Staged changes discarded'); wcAppsPaint(); }
 function wcAppsSheet(id){
   const P=wcState.apps.policy; const a=(P.applications||[]).find(x=>x.id===id); if(!a) return;
   const d=wcAppsDesired(a); const monitorMode=P.application_mode==='monitor_only';
@@ -11057,7 +11129,7 @@ function wcGuardPaint(){
   const pend=changed.length;
   c.innerHTML=`<div class="wc rsk-rules g2">
     ${pageHead({title:t('d.guard.title'), desc:esc(t('d.g2.sub'))})}
-    ${canManage?'':`<p class="subtle" style="margin:-2px 0 12px">${esc(t('d.guard.viewonly'))}</p>`}
+    ${canManage?'':`<p class="subtle" style="margin:-2px 0 12px">${esc(t(wcLocalWrites(canManage)?'d.demo.local':'d.guard.viewonly'))}</p>`}
     ${wcGuardPosture()}
     ${wcGuardSensitive()}
     ${wcGuardTopics()}
@@ -11081,7 +11153,10 @@ function wcGuardSection(icon,title,sub,body,actions,key){
 window.wcGuardSecToggle=(k)=>{ const G=window.wcGuard; if(!G) return; G.secOpen.has(k)?G.secOpen.delete(k):G.secOpen.add(k); wcGuardPaint(); };
 // A custom guardrail (topic or sensitive-data) is a governed keyword Rule.
 // Topics = keyword rule with no data_types; sensitive-data = rule with data_types.
-function wcGuardCustomRules(){ const G=window.wcGuard; return (G.rules||[]).filter(r=>r.source==='manual'||r.source==='ai'); }
+// Demo workspace: `wc-guard-rules-{TENANT}` holds locally-written rules; a local
+// record shadows a server rule with the same id (edits/transitions stay local).
+function wcGuardLocalRules(){ if(!wcLocalWrites(window.wcGuard&&window.wcGuard.canManage)) return []; const v=wcLocalRead(WC_GUARD_RULES_KEY,[]); return Array.isArray(v)?v:[]; }
+function wcGuardCustomRules(){ const G=window.wcGuard; const local=wcGuardLocalRules(); const shadow=new Set(local.map(r=>r.id)); return [...(G.rules||[]).filter(r=>!shadow.has(r.id)), ...local].filter(r=>r.source==='manual'||r.source==='ai'); }
 function wcGuardCustomTopics(){ return wcGuardCustomRules().filter(r=>!((r.conditions&&r.conditions.data_types||[]).length)); }
 function wcGuardCustomSensitive(){ return wcGuardCustomRules().filter(r=>((r.conditions&&r.conditions.data_types||[]).length)); }
 function guardRuleTeams(r){ const roles=(r.conditions&&r.conditions.roles)||[]; return roles.length?roles:null; }
@@ -11124,7 +11199,7 @@ function wcGuardPosture(){
     `<div class="g2-tiles">${tiles.map(x=>`<div class="g2-tile ${x.cls}"><b>${esc(x.n)}</b><span>${esc(x.l)}</span></div>`).join('')}</div>${gapList}${interv}`,'','post');
 }
 function wcGuardSensitive(){
-  const G=window.wcGuard; const {work}=G; const ro=!G.canManage;
+  const G=window.wcGuard; const {work}=G; const ro=!G.canManage; const demoLocal=wcLocalWrites(G.canManage);
   const detectors=GUARD_PII_BUILTIN.map(p=>`<div class="g2-item"><div class="g2-itemmain"><b>${esc(t(p.name))}</b><span class="g2-always">${esc(t('d.g2.always'))}</span></div><div class="g2-itemsub">${esc(t(p.how))}</div></div>`).join('');
   const rows=work.map((w,i)=>`<div class="g-row"><span class="g-team">${esc(wcRolePretty(w))}</span><span class="g-ctrl"><div class="seg mini">${['log','redact','block'].map(m=>`<button type="button" class="${(w.pii_policy||'log')===m?'on i-'+(m==='block'?'Block':'Monitor'):''}" ${ro?'disabled':''} data-gpii="${i}:${m}">${esc(tr('d.pol.pii.'+m))}</button>`).join('')}</div></span></div>`).join('');
   // Custom sensitive-data definitions (governed rules with data_types / keywords).
@@ -11147,10 +11222,10 @@ function wcGuardSensitive(){
         <div class="g2-kv"><span>${esc(t('d.g2.topic.assign'))}</span><b>${teams?teams.map(x=>esc(wcRolePretty({name:x}))).join(', '):esc(t('d.g2.allteams'))}</b></div>
         <div class="g2-kv"><span>${esc(t('d.g2.topic.status'))}</span><b>${esc(guardRuleStatusLabel(r))}</b></div>
         ${wcGuardTesterMarkup('csens:'+r.id, kw, dts)}
-        ${ro?'':wcGuardRuleActions(r,'sens')}
+        ${(ro&&!demoLocal)?'':wcGuardRuleActions(r,'sens')}
       </div>`:''}</div>`;
   }).join('');
-  const newBtn=ro?'':`<button class="btn sm primary" onclick="wcGuardSensEditor('')">＋ ${esc(t('d.g2.sens.new'))}</button>`;
+  const newBtn=(ro&&!demoLocal)?'':`<button class="btn sm primary" onclick="wcGuardSensEditor('')">＋ ${esc(t('d.g2.sens.new'))}</button>`;
   const body=`<div class="g-sub"><b>${esc(t('d.g2.sens.detected'))}</b> <span class="g2-always">${esc(t('d.g2.always'))}</span></div><div class="g2-items">${detectors}</div>
      <div class="g-sub"><b>${esc(t('d.g2.sens.handling'))}</b> <span class="dim">${esc(t('d.g2.sens.handling.note'))}</span></div><div class="g-rows g2-handling">${rows}</div>
      <div class="g2-sublabel">${esc(t('d.g2.sens.customs'))}</div>
@@ -11159,9 +11234,9 @@ function wcGuardSensitive(){
   return wcGuardSection('pii', t('d.g2.sens'), t('d.g2.sens.sub'), body, newBtn, 'sens');
 }
 function wcGuardTopics(){
-  const G=window.wcGuard; const {cat,work}=G; const ro=!G.canManage; const desc=cat.topicDesc||{};
+  const G=window.wcGuard; const {cat,work}=G; const ro=!G.canManage; const demoLocal=wcLocalWrites(G.canManage); const desc=cat.topicDesc||{};
   const cats=cat.topics||[];
-  const newBtn=ro?'':`<button class="btn sm primary" onclick="wcGuardTopicEditor('')">＋ ${esc(t('d.g2.topic.new'))}</button>`;
+  const newBtn=(ro&&!demoLocal)?'':`<button class="btn sm primary" onclick="wcGuardTopicEditor('')">＋ ${esc(t('d.g2.topic.new'))}</button>`;
   // Custom topics (governed keyword rules) — created, inspected, edited here.
   const custom=wcGuardCustomTopics();
   const customItems=custom.map(r=>{
@@ -11182,7 +11257,7 @@ function wcGuardTopics(){
         <div class="g2-kv"><span>${esc(t('d.g2.topic.assign'))}</span><b>${teams?teams.map(x=>esc(wcRolePretty({name:x}))).join(', '):esc(t('d.g2.allteams'))}</b></div>
         <div class="g2-kv"><span>${esc(t('d.g2.topic.status'))}</span><b>${esc(guardRuleStatusLabel(r))}</b></div>
         ${wcGuardTesterMarkup('ctopic:'+r.id, kw)}
-        ${ro?'':wcGuardRuleActions(r,'topic')}
+        ${(ro&&!demoLocal)?'':wcGuardRuleActions(r,'topic')}
       </div>`:''}</div>`;
   }).join('');
   // Managed / catalog topics (semantic) — inspect + assign to teams.
@@ -11269,9 +11344,9 @@ function wcGuardWire(){
 const GUARD_DATA_TYPES=[['api_key','d.g2.dt.api_key'],['ssn','d.g2.dt.ssn'],['credit_card','d.g2.dt.credit_card'],['prompt_injection','d.g2.dt.prompt_injection']];
 window.wcGuardSensEditor=(ruleId)=>wcGuardTopicEditor(ruleId,'sens');
 window.wcGuardTopicEditor=(ruleId,mode)=>{
-  const G=window.wcGuard; if(!G||!G.canManage) return;
+  const G=window.wcGuard; if(!G||(!G.canManage&&!wcLocalWrites(G.canManage))) return;
   mode=mode||'topic';
-  const ex=ruleId?(G.rules||[]).find(r=>r.id===ruleId):null;
+  const ex=ruleId?(G.rules||[]).find(r=>r.id===ruleId)||wcGuardLocalRules().find(r=>r.id===ruleId):null;
   window.wcGuardTE={
     mode, id:ruleId||'', name:ex?ex.name||'':'', description:ex?ex.description||'':'',
     keywords:ex?[...((ex.conditions&&ex.conditions.keywords)||[])]:[],
@@ -11327,7 +11402,7 @@ function wcGuardTopicPaint(body,focusKw){
   if(focusKw) setTimeout(()=>body.querySelector('#gteKw')?.focus(),0);
 }
 window.wcGuardTopicDuplicate=(ruleId)=>{
-  const G=window.wcGuard; const r=(G.rules||[]).find(x=>x.id===ruleId); if(!r) return;
+  const G=window.wcGuard; const r=(G.rules||[]).find(x=>x.id===ruleId)||wcGuardLocalRules().find(x=>x.id===ruleId); if(!r) return;
   const dt=(r.conditions&&r.conditions.data_types||[]);
   wcGuardTopicEditor('', dt.length?'sens':'topic'); const TE=window.wcGuardTE;
   TE.name=(r.name||'')+' '+t('d.g2.copysuffix'); TE.description=r.description||'';
@@ -11350,6 +11425,17 @@ window.wcGuardTopicSave=async(btn)=>{
   const labelKey=isSens?'sens':'topic';
   btn.disabled=true; btn.textContent='…';
   const reset=()=>{btn.disabled=false; btn.textContent=TE.id?t('d.g2.save'):t(isSens?'d.g2.sens.create':'d.g2.create');};
+  if(wcLocalWrites(G.canManage)){
+    // Demo workspace: persist the definition locally — no preview/commit APIs.
+    const list=wcGuardLocalRules();
+    const rec={ id:TE.id||('wc-local-'+Date.now().toString(36)), name, description:base.description, source:'manual', severity:'medium',
+      status:TE.status==='enforce'?'active':'draft', configured_action:TE.action, effective_action:TE.action,
+      conditions:base.conditions, exceptions:base.exceptions };
+    const idx=list.findIndex(r=>r.id===rec.id);
+    if(idx>=0) list[idx]=rec; else list.push(rec);
+    wcLocalWrite(WC_GUARD_RULES_KEY, list);
+    wcCloseSheet(); showToast(t('d.demo.saved')); refreshCurrentView('guardrails'); return;
+  }
   // A block detector with no application scope is "high-impact" and can't be
   // activated directly — it must go draft → submit for approval. Monitor
   // detectors activate directly. Draft always writes a draft.
@@ -11376,7 +11462,17 @@ window.wcGuardTopicSave=async(btn)=>{
   }catch(e){ setErr((e&&(e.status===409?t('d.g2.err.conflict'):e.message))||t('d.g2.err.save')); reset(); }
 };
 window.wcGuardRuleTransition=async(id,operation)=>{
-  const G=window.wcGuard; if(!G||!G.canManage) return;
+  const G=window.wcGuard; if(!G) return;
+  if(!G.canManage){
+    // Demo workspace: lifecycle transitions apply to the local record (a local
+    // copy is written first when the rule came from the server).
+    if(!wcLocalWrites(G.canManage)) return;
+    const rule=(G.rules||[]).find(item=>item.id===id)||wcGuardLocalRules().find(item=>item.id===id); if(!rule) return;
+    const list=wcGuardLocalRules().filter(item=>item.id!==id);
+    list.push({...rule, status:operation==='disable'?'disabled':'archived'});
+    wcLocalWrite(WC_GUARD_RULES_KEY, list);
+    showToast(t('d.demo.saved')); refreshCurrentView('guardrails'); return;
+  }
   try{
     const rule=(G.rules||[]).find(item=>item.id===id);
     const labelKey=((rule&&rule.conditions&&rule.conditions.data_types)||[]).length?'sens':'topic';
@@ -11399,7 +11495,7 @@ window.wcGuardPublish=async(btn)=>{
 };
 async function wcAppsAddService(){
   const P=wcState.apps&&wcState.apps.policy;
-  if(P&&P.can_manage===false) return; // view-only role: no add
+  if(P&&P.can_manage===false&&!wcLocalWrites(P.can_manage)) return; // view-only role: no add
   const monitorMode = P && P.application_mode==='monitor_only';
   const body=document.createElement('div');
   const cancel=wcMkBtn(t('d.apps.cancel'),'',wcCloseSheet);
@@ -11484,6 +11580,21 @@ async function wcAppsAddService(){
     // Category is derived from the Policy choice (the screen defines disposition
     // there) rather than a separate control: Allow→sanctioned, Block→blocked.
     const category=S.intent==='allow'?'sanctioned':(S.intent==='block'?'blocked':'unsanctioned');
+    if(P&&wcLocalWrites(P.can_manage)){
+      // Demo workspace: keep the new service in the local overlay — the admin
+      // API rejects writes there. No fake traffic: rows render '—' until the
+      // gateway sees the domain.
+      const app={id:domain, domain, name, category, intent:'inherit', effective_state:'allow', aliases:[]};
+      const prev=Array.isArray(wcState.apps.localAdded)?wcState.apps.localAdded:[];
+      wcState.apps.localAdded=[...prev.filter(a=>a&&a.id!==app.id), app];
+      wcAppsLocalPersist();
+      showToast(t('d.demo.saved'));
+      wcCloseSheet();
+      await wcApps();
+      // Stage a non-default initial policy so it shows in the review/publish bar.
+      if((S.intent==='block'||(S.intent==='monitor'&&monitorMode)) && ((wcState.apps.policy.applications||[]).some(a=>a.id===app.id))) wcAppsSet(app.id, S.intent, S.intent==='monitor'&&!monitorMode);
+      return;
+    }
     body.dataset.busy='true'; add.disabled=true; cancel.disabled=true; add.textContent='…';
     try{
       const created=await createAdminTool({domain,name,category});
@@ -11532,7 +11643,13 @@ function wcAppsPlan(){
   return {targetMode, modeChanged:targetMode!==P.application_mode, changes, counts:wcAppsCounts(apps)};
 }
 async function wcAppsReview(){
-  const P=wcState.apps.policy; const plan=wcAppsPlan();
+  const P=wcState.apps.policy;
+  if(wcLocalWrites(P.can_manage)){
+    // Demo workspace: no server revision is created — the staged overlay is
+    // the persisted state and keeps driving the rendered effective choices.
+    wcAppsLocalPersist(); showToast(t('d.demo.saved')); return;
+  }
+  const plan=wcAppsPlan();
   const body=document.createElement('div');
   body.innerHTML=`<div class="d-sec"><h3>Preview</h3><p class="subtle">Validating against the policy engine…</p></div>`;
   const cancel=wcMkBtn('Cancel','',wcCloseSheet);
@@ -11574,7 +11691,7 @@ async function wcAppsReview(){
 }
 
 /* ============================== COMPLIANCE ============================== */
-const WC_FRAMEWORKS=['soc2','hipaa','gdpr','pcidss','iso27001'];
+const WC_FRAMEWORKS=['soc2','hipaa','gdpr','pcidss','iso27001',...(currentLang==='ru'?['152fz','243fz','aiethics']:[])];
 function wcCtrlEv(c){ return (c.evidence_items||[]).reduce((s,e)=>s+(Number(e.count)||0),0); }
 function wcCtrlBadge(status){
   if(status==='satisfied') return {cls:'Satisfied',label:'Satisfied'};
@@ -11815,6 +11932,17 @@ function wcNormRole(r){
     tokens_per_day:Number(r.tokens_per_day)||0, requests_per_minute:Number(r.requests_per_minute)||0};
 }
 function wcCloneRole(r){ return JSON.parse(JSON.stringify(r)); }
+/* Demo workspace local policy writes: `wc-pol-added-{TENANT}` holds full
+   normalized roles created locally; `wc-pol-overrides-{TENANT}` maps role name
+   → full normalized role with local edits. Overrides re-apply on every load. */
+function wcPolAddedLoad(){ const v=wcLocalRead(WC_POL_ADDED_KEY,[]); return (Array.isArray(v)?v:[]).filter(r=>r&&r.name).map(wcNormRole); }
+function wcPolLocalPatch(name, patch){
+  const ov=wcLocalRead(WC_POL_OVERRIDES_KEY,{});
+  const store=(ov&&typeof ov==='object')?ov:{};
+  const cur=store[name]||(((wcState.pol&&wcState.pol.roles)||[]).find(r=>r.name===name))||{name};
+  store[name]=wcNormRole({...wcNormRole(cur), ...patch, name});
+  wcLocalWrite(WC_POL_OVERRIDES_KEY, store);
+}
 function wcNormCatalog(c){
   c=c||{};
   const toolDesc={}, topicDesc={};
@@ -11838,11 +11966,19 @@ async function wcPolicies(){
     if(!isActiveRenderTarget(target)) return;
     if(rolesR.status!=='fulfilled'){ target.innerHTML='<div class="wc">'+adminErrorMarkup('policies',rolesR.reason,'Could not load Policies')+'</div>'; return; }
     const raw=rolesR.value; const roles=(Array.isArray(raw)?raw:Object.values(raw||{})).map(wcNormRole);
+    // Demo workspace: merge locally-created policies, then re-apply local edits
+    // on top of the server list (backend writes are rejected there).
+    if(!isRealOrg){
+      wcPolAddedLoad().forEach(a=>{ if(!roles.some(r=>r.name===a.name)) roles.push(a); });
+      const ov=wcLocalRead(WC_POL_OVERRIDES_KEY,{});
+      if(ov&&typeof ov==='object') roles.forEach((r,i)=>{ if(ov[r.name]) roles[i]=wcNormRole(ov[r.name]); });
+    }
     const rules=(rulesR.status==='fulfilled'&&rulesR.value&&Array.isArray(rulesR.value.rules))?rulesR.value.rules:[];
     const cat=wcNormCatalog(catR.status==='fulfilled'?catR.value:{});
     const tel=wcPolBuildTelemetry(evR.status==='fulfilled'?evR.value:[], actR.status==='fulfilled'?actR.value:{events:[]}, devR.status==='fulfilled'?devR.value:{devices:[]});
     const keep=(wcState.pol&&roles.some(r=>r.name===wcState.pol.cur))?wcState.pol.cur:(roles[0]&&roles[0].name);
     const canManage=headR.status==='fulfilled'&&headR.value&&headR.value.can_manage===true;
+    if(headR.status==='fulfilled'&&headR.value) currentPolicyHead=headR.value;
     wcState.pol={roles, rules, cat, tel, canManage, cur:keep, mode:(wcState.pol&&wcState.pol.mode)||'index', view:(wcState.pol&&wcState.pol.view)||'guided', open:(wcState.pol&&wcState.pol.open)||new Set(['access']), work:null, dirty:false};
     const cur=roles.find(r=>r.name===keep); wcState.pol.work=cur?wcCloneRole(cur):null;
     target.innerHTML='<div class="wc" id="wcPolRoot"></div>';
@@ -11850,7 +11986,7 @@ async function wcPolicies(){
   }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('policies',err,'Could not load Policies')+'</div>'; }
 }
 function wcPolSelect(name){
-  const P=wcState.pol; P.cur=name; const cur=P.roles.find(r=>r.name===name); P.work=cur?wcCloneRole(cur):null; P.dirty=false; wcPolPaint();
+  const P=wcState.pol; P.cur=name; const cur=P.roles.find(r=>r.name===name); P.work=cur?wcCloneRole(cur):null; P.dirty=false; P.scopeEdit=false; P.scope=null; wcPolPaint();
 }
 /* Per-policy telemetry: role evidence (audit plane, prod) + fleet activity joined by
    device→role (in-memory demo). Keyed by role name. */
@@ -11990,6 +12126,7 @@ async function wcPolCodeApply(){
   const arr=k=>Array.isArray(d[k])?d[k].map(String):W[k];
   const patch={mode:d.mode||W.mode, pii_policy:d.pii_policy||W.pii_policy, models_allow:arr('models_allow'), tools_allow:arr('tools_allow'), tools_deny:arr('tools_deny'), scopes_allow:arr('scopes_allow'), scopes_deny:arr('scopes_deny'), topics_deny:arr('topics_deny'), tokens_per_day:Number(d.tokens_per_day)||0, requests_per_minute:Number(d.requests_per_minute)||0};
   if(err) err.textContent='';
+  if(wcLocalWrites(wcState.pol.canManage)){ wcPolLocalPatch(W.name, patch); showToast(t('d.demo.saved')); wcState.pol.view='guided'; wcPolicies(); return; }
   try{ await updateAdminRole(W.name,patch); showToast('Policy saved from code'); wcState.pol.view='guided'; wcPolicies(); }
   catch(e){ if(err) err.textContent='Save failed: '+(e&&e.message||'error'); }
 }
@@ -12030,7 +12167,7 @@ function wcPolIndexPaint(root){
     </button>`;
   }).join('');
   root.innerHTML=`<div class="rsk-rules">
-    ${pageHead({title:tr('d.pol.hdr'), desc:esc(tr('d.pol.hdr.sub')), actions:wcState.pol.canManage?`<button class="btn primary" id="wcPolNew">${tr('d.pol.newpolicy')}</button>`:''})}
+    ${pageHead({title:tr('d.pol.hdr'), desc:esc(tr('d.pol.hdr.sub')), actions:(P.canManage||wcLocalWrites(P.canManage))?`<button class="btn primary" id="wcPolNew">${tr('d.pol.newpolicy')}</button>`:''})}
     ${stats}
     ${head}
     <div class="pol-shell">${rows||`<div class="rl-empty"><b>${tr('d.pol.none')}</b>${tr('d.pol.none.sub')}</div>`}</div>
@@ -12132,8 +12269,41 @@ function wcPolPaint(){
     const pl=(nu,k)=>`${nu} ${tr(k)}${currentLang==='en'&&nu!==1?'s':''}`;
     const scopeStrip=`<div class="pol-scope">
       <span class="ps-item"><span class="ps-k">${tr('d.pol.appliesto')}</span> <b>${W.when&&W.when.trim()?esc(wcPolScopeSummary(W.when)):tr('d.pol.everyoneShort')}</b></span>
-      ${W.extends&&W.extends.length?`<span class="ps-item"><span class="ps-k">${tr('d.pol.inherits')}</span> <b>${W.extends.map(x=>esc(wcRolePretty({name:x}))).join(', ')}</b></span>`:''}</div>`;
-    const main=summary+scopeStrip+acts
+      ${W.extends&&W.extends.length?`<span class="ps-item"><span class="ps-k">${tr('d.pol.inherits')}</span> <b>${W.extends.map(x=>esc(wcRolePretty({name:x}))).join(', ')}</b></span>`:''}
+      ${P.scopeEdit?'':`<button type="button" class="btn sm" id="wcPolScopeEdit" style="margin-left:auto">${tr('d.pol.scope.edit')}</button>`}</div>`;
+    // Inline scope editor: the chip + picker pattern from the new-policy sheet,
+    // generalized — directory groups OR individual people / AI agents (mode
+    // toggle; switching modes resets the include selection), plus an "Except"
+    // exclusion row. Preselected by parsing the current `when` predicate; a
+    // legacy predicate the parser rejects opens the editor empty and stays
+    // untouched until Save. Empty include + empty exclude = "All employees"
+    // (an empty `when` — the backend clears the scope).
+    const scope=P.scope||{mode:'groups',groups:[],subs:[],exclude:[]};
+    const scopeChip=(label,del,val,agent)=>`<span class="tag" style="background:var(--purple-bg);color:var(--purple-fg);display:inline-flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;">${label}${agent?`<span class="badge info" style="font-size:9px;padding:1px 5px;">${esc(tr('d.pol.scope.agent'))}</span>`:''}<button type="button" aria-label="Remove" style="background:none;border:0;color:inherit;cursor:pointer;padding:0 4px;font-size:14px;line-height:1;opacity:.75;" ${del}="${esc(val)}">×</button></span>`;
+    const groupChip=sam=>{const g=groupBySam(sam);return scopeChip(esc(g?glabel(g):sam),'data-scopegdel',sam,false);};
+    const subChip=(sub,del)=>scopeChip(esc(wcPolSubLabel(sub)),del,sub,wcPolSubIsAgent(sub));
+    const subOpts=sel=>sampleUsers.filter(u=>!sel.includes(u.email)).map(u=>`<option value="${esc(u.email)}">${esc(u.name)} · ${esc(u.email)}</option>`).join('')
+      +sampleAgents.filter(a=>!sel.includes(wcPolAgentSlug(a.name))).map(a=>`<option value="${esc(wcPolAgentSlug(a.name))}">${esc(a.name)} · ${esc(tr('d.pol.scope.agent'))}</option>`).join('');
+    const scopeRemaining=AD_GROUPS.filter(g=>!scope.groups.includes(g.sam));
+    const incChips=(scope.mode==='users'?scope.subs.map(s=>subChip(s,'data-scopesdel')).join(''):scope.groups.map(groupChip).join(''))
+      ||`<span class="np-everyone" style="font-size:12px;color:var(--text-3);">${esc(tr('d.pol.np.everyone'))}</span>`;
+    const scopeHint='d.pol.scope.'+(scope.mode==='users'?'hintu':'hint');
+    const scopeEditor=!P.scopeEdit?'':`<div class="pol-scope-edit" id="wcPolScopeEditor">
+      <div class="viewtog" id="wcPolScopeMode" style="display:inline-flex;margin:0 0 10px;">
+        <button type="button" class="${scope.mode==='users'?'':'on'}" data-m="groups">${tr('d.pol.scope.mode.groups')}</button>
+        <button type="button" class="${scope.mode==='users'?'on':''}" data-m="users">${tr('d.pol.scope.mode.users')}</button></div>
+      <p class="appcfg-help" style="margin-top:0">${esc(tr(scopeHint))}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${incChips}</div>
+      ${scope.mode==='users'
+        ?`<select id="wcPolScopeSubAdd" class="pick" style="width:100%;"><option value="">${esc(tr('d.pol.scope.addperson'))}</option>${subOpts(scope.subs)}</select>`
+        :`<select id="wcPolScopeGroupAdd" class="pick" style="width:100%;"><option value="">${esc(tr('d.pol.np.addgroup'))}</option>${scopeRemaining.map(g=>`<option value="${esc(g.sam)}">${esc(glabel(g))} · ${fmtNum(g.count)} ${esc(tr('d.ug.members'))}</option>`).join('')}</select>`}
+      <div style="margin-top:12px;"><label class="enf-lab">${esc(tr('d.pol.scope.except'))}</label>
+        <p class="appcfg-help" style="margin-top:0">${esc(tr('d.pol.scope.excepthint'))}</p>
+        ${scope.exclude.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${scope.exclude.map(s=>subChip(s,'data-scopexdel')).join('')}</div>`:''}
+        <select id="wcPolScopeExceptAdd" class="pick" style="width:100%;"><option value="">${esc(tr('d.pol.scope.addperson'))}</option>${subOpts(scope.exclude)}</select></div>
+      <div class="np-preview" style="margin-top:10px;"><b>${esc(tr('d.pol.np.summary'))}</b> ${wcPolScopeSummary(wcPolWhenFromScope(scope))}</div>
+      <div style="display:flex;gap:8px;margin-top:10px;"><button type="button" class="btn sm" id="wcPolScopeCancel">${tr('d.pol.scope.cancel')}</button><button type="button" class="btn accent sm" id="wcPolScopeSave">${tr('d.pol.scope.save')}</button></div></div>`;
+    const main=summary+scopeStrip+scopeEditor+acts
       +acc('access',tr('d.pol.acc.access'),`${pl(W.models_allow.length,'d.pol.u.model')} · ${pl(W.tools_allow.length,'d.pol.u.tool')} · ${pl(W.scopes_allow.length,'d.pol.u.scope')}`,accessInner)
       +acc('guard',tr('d.pol.acc.guard'),`${tr('d.pol.blocks')} ${pl(W.topics_deny.length,'d.pol.u.topic')} · ${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label} · ${tr('d.pol.pii')} ${W.pii_policy||'inherit'}`,guardInner)
       +acc('rules',tr('d.pol.acc.rules'),`${attachedCustom.length} ${tr('d.pol.u.custom')} · ${appliedManaged}/${managedRules.length} ${tr('d.pol.u.managed')}`,detrulesInner)
@@ -12180,13 +12350,69 @@ function wcPolPaint(){
   root.querySelectorAll('[data-unexrule]').forEach(b=>b.onclick=()=>{W.excluded_rules=W.excluded_rules.filter(id=>id!==b.dataset.unexrule);P.dirty=true;wcPolPaint();});
   const dz=root.querySelector('#wcPolDiscard'); if(dz) dz.onclick=()=>{const cur=P.roles.find(r=>r.name===P.cur);P.work=cur?wcCloneRole(cur):null;P.dirty=false;wcPolPaint();};
   const sv=root.querySelector('#wcPolSave'); if(sv) sv.onclick=wcPolSave;
+  const se=root.querySelector('#wcPolScopeEdit'); if(se) se.onclick=()=>{ P.scopeEdit=true; P.scope=wcPolScopeFromWhen(W.when)||{mode:'groups',groups:[],subs:[],exclude:[]}; wcPolPaint(); };
+  const sc=root.querySelector('#wcPolScopeCancel'); if(sc) sc.onclick=()=>{ P.scopeEdit=false; P.scope=null; wcPolPaint(); };
+  const ss=root.querySelector('#wcPolScopeSave'); if(ss) ss.onclick=wcPolScopeSave;
+  root.querySelectorAll('#wcPolScopeMode button').forEach(b=>b.onclick=()=>{ if(!P.scope)return; P.scope={mode:b.dataset.m,groups:[],subs:[],exclude:P.scope.exclude||[]}; wcPolPaint(); });
+  const sga=root.querySelector('#wcPolScopeGroupAdd'); if(sga) sga.onchange=()=>{ if(sga.value){ P.scope.groups=[...P.scope.groups,sga.value]; wcPolPaint(); } };
+  const spa=root.querySelector('#wcPolScopeSubAdd'); if(spa) spa.onchange=()=>{ if(spa.value){ P.scope.subs=[...P.scope.subs,spa.value]; wcPolPaint(); } };
+  const sxa=root.querySelector('#wcPolScopeExceptAdd'); if(sxa) sxa.onchange=()=>{ if(sxa.value){ P.scope.exclude=[...P.scope.exclude,sxa.value]; wcPolPaint(); } };
+  root.querySelectorAll('[data-scopegdel]').forEach(b=>b.onclick=()=>{ P.scope.groups=P.scope.groups.filter(s=>s!==b.dataset.scopegdel); wcPolPaint(); });
+  root.querySelectorAll('[data-scopesdel]').forEach(b=>b.onclick=()=>{ P.scope.subs=P.scope.subs.filter(s=>s!==b.dataset.scopesdel); wcPolPaint(); });
+  root.querySelectorAll('[data-scopexdel]').forEach(b=>b.onclick=()=>{ P.scope.exclude=P.scope.exclude.filter(s=>s!==b.dataset.scopexdel); wcPolPaint(); });
 }
 async function wcPolSave(){
   const W=wcState.pol.work;
   if(!W.models_allow.length){ const go=await wcConfirm('Save policy with no models?','This policy grants no models — every request will be denied. Save anyway?'); if(!go) return; }
+  if(wcLocalWrites(wcState.pol.canManage)){
+    wcPolLocalPatch(W.name, W);
+    document.body.classList.remove('wc-haspend'); showToast(t('d.demo.saved')); wcPolicies(); return;
+  }
   try{ await updateAdminRole(W.name,{mode:W.mode,pii_policy:W.pii_policy,models_allow:W.models_allow,tools_allow:W.tools_allow,tools_deny:W.tools_deny,scopes_allow:W.scopes_allow,scopes_deny:W.scopes_deny,topics_deny:W.topics_deny,excluded_rules:W.excluded_rules,excluded_categories:W.excluded_categories,tokens_per_day:W.tokens_per_day,requests_per_minute:W.requests_per_minute});
     document.body.classList.remove('wc-haspend'); showToast('Policy saved'); wcPolicies();
   }catch(e){ showToast('Save failed — '+(e&&e.message||'try again')); }
+}
+// Scope ("Applies to") saves independently of the staged-changes bar, through
+// the governed role-scope endpoints: the preview binds the change to the
+// current policy revision, a compact review sheet shows the humanized
+// before → after, and the commit carries the preview hash + idempotency key
+// so a retry cannot create a duplicate revision. An empty include AND empty
+// exclude selection encodes as an empty `when` — the policy then applies to
+// everyone.
+async function wcPolScopeSave(){
+  const P=wcState.pol, W=P.work; if(!W) return;
+  const when=wcPolWhenFromScope(P.scope);
+  if(wcLocalWrites(P.canManage)){
+    // Demo workspace: persist the `when`-only patch into the local override.
+    wcPolLocalPatch(W.name, {when});
+    W.when=when;
+    const cur=(P.roles||[]).find(r=>r.name===W.name); if(cur) cur.when=when;
+    P.scopeEdit=false; P.scope=null;
+    showToast(t('d.demo.saved')); wcPolPaint(); return;
+  }
+  const expectedRevision=Number(currentPolicyHead&&currentPolicyHead.revision)||0;
+  let prev;
+  try{ prev=await previewTenantRoleScope({role:W.name, when, expected_revision:expectedRevision}); }
+  catch(e){ showToast(tr('d.pol.scope.savefail')+' — '+(e&&e.message||'try again')); return; }
+  const body=document.createElement('div');
+  body.innerHTML=`<div class="d-sec"><h3>${esc(tr('d.pol.appliesto'))}</h3>
+    <div class="kvline"><span class="k">Current</span><span class="v">${esc(wcPolScopeSummary(prev.before_when??W.when))}</span></div>
+    <div class="kvline"><span class="k">After publish</span><span class="v">${esc(wcPolScopeSummary(prev.after_when??when))}</span></div></div>
+    <p class="subtle">Publishing appends an immutable revision to the audit chain. The preview is bound to revision r${expectedRevision} — a concurrent change requires a new preview.</p>`;
+  const cancel=wcMkBtn('Cancel','',wcCloseSheet);
+  const go=wcMkBtn('Confirm & publish','accent',async()=>{
+    go.disabled=true; go.textContent='Publishing…';
+    const key=createPolicyRequestKey();
+    try{
+      await publishTenantRoleScope({role:W.name, when, expected_revision:expectedRevision, preview_hash:prev.preview_hash, idempotency_key:key}, key);
+      wcCloseSheet(); showToast(tr('d.pol.scope.saved')); wcPolicies();
+    }catch(e){
+      if(e&&e.status===409){ wcCloseSheet(); showToast('Policy changed elsewhere — reload and retry'); wcPolicies(); return; }
+      go.disabled=false; go.textContent='Confirm & publish';
+      showToast(tr('d.pol.scope.savefail')+' — '+(e&&e.message||'try again'));
+    }
+  });
+  wcSheet({title:`Publish scope · r${expectedRevision+1}`,body,foot:[cancel,go]});
 }
 function wcPolRename(){
   const W=wcState.pol.work; if(!W) return;
@@ -12196,6 +12422,7 @@ function wcPolRename(){
   const foot=[wcMkBtn('Cancel','',wcCloseSheet), wcMkBtn('Save name','primary',async()=>{
     const nm=(body.querySelector('#wcRnName').value||'').trim();
     if(!nm){ body.querySelector('#wcRnF').classList.add('invalid'); return; }
+    if(wcLocalWrites(wcState.pol.canManage)){ wcPolLocalPatch(W.name, {display_name:nm}); wcCloseSheet(); showToast(t('d.demo.saved')); wcPolicies(); return; }
     try{ await updateAdminRole(W.name,{display_name:nm}); wcCloseSheet(); showToast('Renamed to '+nm); wcPolicies(); }
     catch(e){ showToast('Rename failed — '+((e&&e.message)||'try again')); }
   })];
@@ -12234,17 +12461,72 @@ function wcPolGroupsFromWhen(when){
   while((m=re.exec(src))!==null){ if(m[1]) out.push(m[1]); }
   return out.length?out:null;
 }
+// Agent subjects in a `when` predicate are slugs derived from the agent name:
+// lowercase, every non-alphanumeric run collapsed to one dash, edges trimmed.
+function wcPolAgentSlug(name){
+  return String(name||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+}
+// A scope subject is a person (email) or an agent (slug). Resolve either back
+// to a display name; unknown subjects render raw.
+function wcPolSubLabel(sub){
+  const u=sampleUsers.find(x=>x.email===sub); if(u) return u.name;
+  const a=sampleAgents.find(x=>wcPolAgentSlug(x.name)===sub); if(a) return a.name;
+  return sub;
+}
+function wcPolSubIsAgent(sub){
+  return !sampleUsers.some(x=>x.email===sub) && sampleAgents.some(x=>wcPolAgentSlug(x.name)===sub);
+}
+// Generalized scope → ABAC `when` predicate. Includes OR-joined (group terms
+// first, then subject terms); exclusions appended as `identity.sub != "…"`
+// terms &&-joined, with the include chain parenthesized whenever exclusions
+// are present. Empty include + empty exclude → "" (clears the scope); empty
+// include + exclusions → just the &&-joined exclusion terms.
+function wcPolWhenFromScope(scope){
+  const s=scope||{};
+  const inc=[...(s.groups||[]).filter(Boolean).map(g=>`identity.attributes.group == "${g}"`),
+    ...(s.subs||[]).filter(Boolean).map(u=>`identity.sub == "${u}"`)];
+  const exc=(s.exclude||[]).filter(Boolean).map(e=>`identity.sub != "${e}"`);
+  if(!inc.length) return exc.join(' && ');
+  if(!exc.length) return inc.join(' || ');
+  return `(${inc.join(' || ')}) && ${exc.join(' && ')}`;
+}
+// Inverse of wcPolWhenFromScope: pulls every group / subject / exclusion term
+// out of the predicate; if anything but connectors, parens and whitespace
+// remains, it is a foreign predicate the editor cannot represent → null.
+function wcPolScopeFromWhen(when){
+  const src=String(when||'').trim();
+  if(!src) return {mode:'groups',groups:[],subs:[],exclude:[]};
+  const groups=[], subs=[], exclude=[];
+  const rest=src.replace(/identity\.attributes\.group\s*==\s*"([^"]*)"|identity\.sub\s*(==|!=)\s*"([^"]*)"/g,
+    (m,g,op,sub)=>{ if(g!==undefined){ if(g) groups.push(g); } else if(op==='=='){ if(sub) subs.push(sub); } else if(sub) exclude.push(sub); return ' '; });
+  if(rest.replace(/[()|&\s]/g,'')) return null;
+  return {mode:subs.length?'users':'groups', groups, subs, exclude};
+}
+// Russian plural for "people" counts in the scope summary: 1 человек,
+// 2–4 человека, 5+ человек (the i18n dict carries the fixed-form fallback).
+const wcRuPeople=n=>{const d=n%10,h=n%100;return d===1&&h!==11?'человек':d>=2&&d<=4&&(h<10||h>=20)?'человека':'человек';};
 function wcPolScopeSummary(when){
   if(!when||!when.trim()) return t('d.pol.np.everyone');
-  const gs=wcPolGroupsFromWhen(when);
-  if(gs){ return gs.map(s=>{const g=groupBySam(s);return esc(g?glabel(g):s);}).join(', '); }
-  // Legacy attribute conditions: department == "sales" → department is sales
-  return when.split('&&').map(seg=>{
-    const m=/identity\.attributes\.([a-z0-9_]+)\s*(==|!=|>=|<=|>|<)\s*"([^"]*)"/i.exec(seg.trim());
-    if(!m) return seg.trim();
-    const opw={'==':t('d.pol.np.is'),'!=':t('d.pol.np.isnot'),'>=':'≥','<=':'≤','>':'>','<':'<'}[m[2]]||m[2];
-    return `${esc(m[1])} ${opw} ${esc(m[3])}`;
-  }).join(t('d.pol.np.and'));
+  const sc=wcPolScopeFromWhen(when);
+  if(!sc){
+    // Legacy attribute conditions: department == "sales" → department is sales
+    return when.split('&&').map(seg=>{
+      const m=/identity\.attributes\.([a-z0-9_]+)\s*(==|!=|>=|<=|>|<)\s*"([^"]*)"/i.exec(seg.trim());
+      if(!m) return seg.trim();
+      const opw={'==':t('d.pol.np.is'),'!=':t('d.pol.np.isnot'),'>=':'≥','<=':'≤','>':'>','<':'<'}[m[2]]||m[2];
+      return `${esc(m[1])} ${opw} ${esc(m[3])}`;
+    }).join(t('d.pol.np.and'));
+  }
+  // People render as "Sarah Chen" or "Sarah Chen +2"; groups by display name;
+  // exclusions trail as "except …". Group-only output is unchanged.
+  const people=list=>list.length===1?esc(wcPolSubLabel(list[0])):`${esc(wcPolSubLabel(list[0]))} +${list.length-1}`;
+  const gp=sc.groups.map(s=>{const g=groupBySam(s);return esc(g?glabel(g):s);}).join(', ');
+  let inc=[gp,sc.subs.length?people(sc.subs):''].filter(Boolean).join(', ');
+  if(!inc) inc=t('d.pol.np.everyone');
+  if(!sc.exclude.length) return inc;
+  const exc=sc.exclude.length===1?esc(wcPolSubLabel(sc.exclude[0]))
+    :currentLang==='ru'?`${sc.exclude.length} ${wcRuPeople(sc.exclude.length)}`:t('d.pol.scope.people',{n:sc.exclude.length});
+  return `${inc} ${t('d.pol.scope.except')} ${exc}`;
 }
 function wcPolNewPaint(body){
   const NP=window.wcNP; const P=wcState.pol; const roles=P.roles||[];
@@ -12276,6 +12558,12 @@ window.wcPolNewSubmit=async(btn)=>{
   const nm=(NP.name||'').trim(); if(!nm){ setErr(t('d.pol.np.errname')); return; }
   const when=wcPolWhenFromGroups(NP.groups);
   btn.disabled=true; btn.textContent='…';
+  if(wcLocalWrites(wcState.pol&&wcState.pol.canManage)){
+    // Demo workspace: keep the new policy locally, normalized like a server DTO.
+    const role=wcNormRole({name:nm, extends:NP.extends, when, mode:'monitor', pii_policy:'redact'});
+    wcLocalWrite(WC_POL_ADDED_KEY, [...wcPolAddedLoad().filter(r=>r.name!==nm), role]);
+    wcCloseSheet(); showToast(t('d.demo.saved')); wcState.pol.cur=nm; wcPolicies(); return;
+  }
   try{
     await createAdminRole({name:nm, extends:NP.extends, when, mode:'monitor', pii_policy:'redact', models_allow:[], tools_allow:[], tools_deny:[], scopes_allow:[], scopes_deny:[], topics_deny:[]});
     wcCloseSheet(); showToast(t('d.pol.np.created',{name:nm})); wcState.pol.cur=nm; wcPolicies();

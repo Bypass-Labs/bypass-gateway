@@ -1,0 +1,62 @@
+framework: aiethics
+version: "2021 · добровольный"
+controls:
+  - id: Прозрачность
+    title: "Прозрачность"
+    description: "Кодекс этики в сфере ИИ (2021): разработчики и операторы обеспечивают прозрачность работы систем искусственного интеллекта."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Все решения ИИ фиксируются в неизменяемом журнале с проверяемой цепочкой"
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Каждое решение можно воспроизвести по версии правил"
+    status: satisfied
+
+  - id: Человеческий контроль
+    title: "Человеческий контроль"
+    description: "Кодекс этики в сфере ИИ: человек сохраняет контроль над решениями систем искусственного интеллекта."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Решения принимаются политиками, заданными человеком, а не самой моделью"
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Правила версионируются и пересматриваются оператором"
+    status: satisfied
+
+  - id: Безопасность
+    title: "Безопасность"
+    description: "Кодекс этики в сфере ИИ: приоритет безопасности людей и общества при разработке и эксплуатации ИИ."
+    satisfied_by:
+      - capability: attack_detection
+        evidence_query: "detection_verdict = 'block'"
+        evidence_label: "Опасные запросы (инъекции, утечки) блокируются на шлюзе"
+      - capability: attack_detection
+        evidence_query: "detection_rules_matched != '{}'"
+        evidence_label: "Угрозы детектируются правилами и фиксируются"
+    status: satisfied
+
+  - id: Недискриминация
+    title: "Недискриминация"
+    description: "Кодекс этики в сфере ИИ: недопустимость дискриминации при разработке и применении систем искусственного интеллекта."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "role IS NOT NULL"
+        evidence_label: "Правила едины для роли и не зависят от личных признаков пользователя"
+      - capability: identity_verification
+        evidence_query: "auth_method != 'anonymous'"
+        evidence_label: "Доступ строится на аутентифицированной роли, а не на персональных атрибутах"
+    status: partial
+
+  - id: Ответственность
+    title: "Ответственность"
+    description: "Кодекс этики в сфере ИИ: разработчики и операторы несут ответственность за последствия работы систем искусственного интеллекта."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Неизменяемый аудит каждого решения — основа ответственности"
+      - capability: catalog_versioning
+        evidence_query: "catalog_version IS NOT NULL"
+        evidence_label: "Решения привязаны к версии каталога возможностей, одобренного оператором"
+    status: satisfied
