@@ -17,10 +17,13 @@ import (
 	"time"
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
+	"github.com/aifw/aifw/internal/catalog"
 	"github.com/aifw/aifw/internal/controlplane"
 	"github.com/aifw/aifw/internal/detection/normalizer"
 	"github.com/aifw/aifw/internal/detection/rules"
 	"github.com/aifw/aifw/internal/detection/rules/builtin"
+	"github.com/aifw/aifw/internal/policy"
+	"github.com/aifw/aifw/internal/policy/abac"
 	"github.com/google/uuid"
 )
 
@@ -912,6 +915,10 @@ func (s *demoServer) handleAdminPolicyManagement(w http.ResponseWriter, r *http.
 		s.handleAIInstructionRetentionPreview(w, r, tenantID)
 	case path == "ai-instruction-retention" && r.Method == http.MethodPut:
 		s.handleAIInstructionRetention(w, r, tenantID)
+	case path == "role-scope/preview" && r.Method == http.MethodPost:
+		s.handleRoleScopePreview(w, r, tenantID)
+	case path == "role-scope" && r.Method == http.MethodPut:
+		s.handleRoleScopeCommit(w, r, tenantID)
 	case path == "rules" && r.Method == http.MethodGet:
 		s.handlePolicyRuleList(w, r, tenantID)
 	case path == "evidence" && r.Method == http.MethodGet:
@@ -1454,6 +1461,219 @@ func (s *demoServer) handleAIInstructionRetention(w http.ResponseWriter, r *http
 	w.Header().Set("X-Correlation-ID", event.CorrelationID)
 	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, next.Revision))
 	writeJSON(w, http.StatusOK, dto)
+}
+
+// --- Governed role scope (ABAC when-predicate) lifecycle ---
+//
+// A role's `when` predicate decides which identities the role applies to. The
+// audit requires this mutation to flow through the same governed
+// preview -> publish lifecycle as every other tenant-policy write: a preview
+// pins the head revision and returns a hash, and the publish must present that
+// hash plus an idempotency key so the lifecycle store records an immutable
+// revision and history entry. The role state change itself is applied through
+// the role manager's existing compile-and-publish path from inside the store
+// mutation, so a failed publication never leaves a half-applied scope.
+
+// errInvalidRoleScope marks client-fixable role-scope request problems (bad
+// body, missing role, unparsable predicate) that map to HTTP 400.
+var errInvalidRoleScope = errors.New("invalid role scope request")
+
+type roleScopeRequest struct {
+	Role             string `json:"role"`
+	When             string `json:"when"`
+	ExpectedRevision int64  `json:"expected_revision"`
+	PreviewHash      string `json:"preview_hash,omitempty"`
+	IdempotencyKey   string `json:"idempotency_key,omitempty"`
+}
+
+type roleScopePreviewResponse struct {
+	PreviewHash string `json:"preview_hash"`
+	Revision    int64  `json:"revision"`
+	Role        string `json:"role"`
+	BeforeWhen  string `json:"before_when"`
+	AfterWhen   string `json:"after_when"`
+}
+
+// roleScopeAttrOracle validates identity attribute references in a scope
+// predicate against the demo catalog, mirroring the policy engine's compile.
+type roleScopeAttrOracle struct{ cat *catalog.Catalog }
+
+func (o roleScopeAttrOracle) HasAttribute(key string) bool {
+	_, ok := o.cat.AttrByKey(key)
+	return ok
+}
+
+func (o roleScopeAttrOracle) IsOrdered(key string) bool {
+	attr, ok := o.cat.AttrByKey(key)
+	return ok && attr.Ordered
+}
+
+func writeRoleScopeError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, errInvalidRoleScope):
+		w.Header().Set("X-Correlation-ID", policyCorrelationID(r))
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	case errors.Is(err, errAdminRoleNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": errAdminRoleNotFound.Error()})
+	default:
+		writePolicyError(w, r, err)
+	}
+}
+
+// roleScopeCatalog returns the role manager and catalog needed for scope
+// validation and publication, or an error the caller can write directly.
+func (s *demoServer) roleScopeCatalog() (*roleManager, *catalog.Catalog, error) {
+	if s.rt == nil || s.rt.roleMgr == nil {
+		return nil, nil, errors.New("role manager unavailable")
+	}
+	cat := s.rt.roleMgr.catalogSnapshot()
+	if cat == nil {
+		return nil, nil, errors.New("catalog unavailable")
+	}
+	return s.rt.roleMgr, cat, nil
+}
+
+func findRoleScopeRole(rm *roleManager, tenantID, name string) *policy.Role {
+	rm.mu.RLock()
+	defer rm.mu.RUnlock()
+	return rm.findTenantRole(tenantID, name)
+}
+
+// prepareRoleScope validates a role-scope change against the current governed
+// head and returns the snapshot plus the preview token that the publish step
+// must echo back. The payload binds the role's current predicate, so a direct
+// role edit between preview and publish invalidates the confirmation hash.
+func (s *demoServer) prepareRoleScope(ctx context.Context, tenantID string, request roleScopeRequest) (tenantPolicySnapshot, string, string, error) {
+	rm, cat, err := s.roleScopeCatalog()
+	if err != nil {
+		return tenantPolicySnapshot{}, "", "", err
+	}
+	roleName := strings.TrimSpace(request.Role)
+	if roleName == "" {
+		return tenantPolicySnapshot{}, "", "", fmt.Errorf("%w: role is required", errInvalidRoleScope)
+	}
+	when := strings.TrimSpace(request.When)
+	if _, err := abac.Parse(when, roleScopeAttrOracle{cat: cat}); err != nil {
+		return tenantPolicySnapshot{}, "", "", fmt.Errorf("%w: when predicate does not parse: %v", errInvalidRoleScope, err)
+	}
+	role := findRoleScopeRole(rm, tenantID, roleName)
+	if role == nil {
+		return tenantPolicySnapshot{}, "", "", errAdminRoleNotFound
+	}
+	snapshot, err := s.rt.policyStore.Snapshot(ctx, tenantID)
+	if err != nil {
+		return tenantPolicySnapshot{}, "", "", err
+	}
+	if request.ExpectedRevision != snapshot.Revision {
+		return tenantPolicySnapshot{}, "", "", &policyRevisionConflictError{Expected: request.ExpectedRevision, Current: snapshot.Revision}
+	}
+	tools, err := s.policyTools(ctx, tenantID)
+	if err != nil {
+		return tenantPolicySnapshot{}, "", "", err
+	}
+	payload := struct {
+		Role       string `json:"role"`
+		BeforeWhen string `json:"before_when"`
+		AfterWhen  string `json:"after_when"`
+	}{Role: roleName, BeforeWhen: role.When, AfterWhen: when}
+	hash, err := policyOperationPreviewHash(snapshot, "policy.role_scope", payload, tools)
+	if err != nil {
+		return tenantPolicySnapshot{}, "", "", err
+	}
+	return snapshot, role.When, hash, nil
+}
+
+func (s *demoServer) handleRoleScopePreview(w http.ResponseWriter, r *http.Request, tenantID string) {
+	var request roleScopeRequest
+	if err := decodeRequestJSON(r, &request); err != nil {
+		writeRoleScopeError(w, r, fmt.Errorf("%w: %v", errInvalidRoleScope, policyDecodeError(err)))
+		return
+	}
+	snapshot, beforeWhen, hash, err := s.prepareRoleScope(r.Context(), tenantID, request)
+	if err != nil {
+		writeRoleScopeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, roleScopePreviewResponse{
+		PreviewHash: hash, Revision: snapshot.Revision,
+		Role: strings.TrimSpace(request.Role), BeforeWhen: beforeWhen, AfterWhen: strings.TrimSpace(request.When),
+	})
+}
+
+func (s *demoServer) handleRoleScopeCommit(w http.ResponseWriter, r *http.Request, tenantID string) {
+	var request roleScopeRequest
+	if err := decodeRequestJSON(r, &request); err != nil {
+		writeRoleScopeError(w, r, fmt.Errorf("%w: %v", errInvalidRoleScope, policyDecodeError(err)))
+		return
+	}
+	roleName := strings.TrimSpace(request.Role)
+	when := strings.TrimSpace(request.When)
+	// The contract carries the idempotency key in the body; the store machinery
+	// reads it from the header, so bridge the body value when no header is set.
+	if strings.TrimSpace(r.Header.Get("Idempotency-Key")) == "" && strings.TrimSpace(request.IdempotencyKey) != "" {
+		r.Header.Set("Idempotency-Key", strings.TrimSpace(request.IdempotencyKey))
+	}
+	if replayed, event, ok, err := s.policyReplayForRequest(r, tenantID, request); err != nil {
+		writeRoleScopeError(w, r, err)
+		return
+	} else if ok {
+		dto := roleScopeRoleDTO(s.rt.roleMgr, tenantID, roleName, when)
+		writePolicyReplayHeaders(w, replayed, event)
+		writeJSON(w, http.StatusOK, map[string]any{"revision": replayed.Revision, "role": dto})
+		return
+	}
+	_, beforeWhen, hash, err := s.prepareRoleScope(r.Context(), tenantID, request)
+	if err != nil {
+		writeRoleScopeError(w, r, err)
+		return
+	}
+	if request.PreviewHash == "" || request.PreviewHash != hash {
+		writeRoleScopeError(w, r, errPolicyRevisionRequired)
+		return
+	}
+	summary := fmt.Sprintf("Set role %q scope predicate to %q.", roleName, when)
+	if when == "" {
+		summary = fmt.Sprintf("Cleared role %q scope predicate; the role now applies to everyone.", roleName)
+	}
+	mutation, err := policyMutationForRequest(r, request.ExpectedRevision, "policy.role_scope", "roles", "role:"+roleName, summary,
+		map[string]any{
+			"role": roleName, "before_when": beforeWhen, "after_when": when, "preview_hash": hash,
+		}, request)
+	if err != nil {
+		writeRoleScopeError(w, r, err)
+		return
+	}
+	var updated adminRoleDTO
+	next, event, err := s.rt.policyStore.Mutate(r.Context(), tenantID, mutation, func(document *tenantPolicyDocument) error {
+		dto, applyErr := s.applyAdminRoleUpdate(r.Context(), tenantID, roleName, func(role policy.Role) policy.Role {
+			role.When = when
+			return role
+		})
+		if applyErr != nil {
+			return applyErr
+		}
+		updated = dto
+		return nil
+	})
+	if err != nil {
+		writeRoleScopeError(w, r, err)
+		return
+	}
+	w.Header().Set("X-Correlation-ID", event.CorrelationID)
+	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, next.Revision))
+	writeJSON(w, http.StatusOK, map[string]any{"revision": next.Revision, "role": updated})
+}
+
+// roleScopeRoleDTO reads the role's current DTO for replay responses; if the
+// role was removed after the original publication, it falls back to the
+// request's values so a retry stays stable.
+func roleScopeRoleDTO(rm *roleManager, tenantID, name, when string) adminRoleDTO {
+	if rm != nil {
+		if role := findRoleScopeRole(rm, tenantID, name); role != nil {
+			return roleToDTO(role)
+		}
+	}
+	return adminRoleDTO{Name: name, When: when}
 }
 
 type policyRuleBulkRequest struct {

@@ -266,7 +266,6 @@
   .ob-flow-leg span { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
   @keyframes flow-req { 0%{offset-distance:0%;opacity:0}5%{opacity:1}40%{offset-distance:42%;opacity:1}45%{offset-distance:42%;opacity:.5}50%{offset-distance:58%;opacity:.5}55%{offset-distance:58%;opacity:1}95%{offset-distance:100%;opacity:1}100%{offset-distance:100%;opacity:0} }
   @keyframes flow-resp { 0%{offset-distance:0%;opacity:0}5%{opacity:1}40%{offset-distance:42%;opacity:1}45%{offset-distance:42%;opacity:.5}50%{offset-distance:58%;opacity:.5}55%{offset-distance:58%;opacity:1}95%{offset-distance:100%;opacity:1}100%{offset-distance:100%;opacity:0} }
-  @keyframes sg-scan { 0%,42%,58%,100%{opacity:0}45%,55%{opacity:.15} }
   @keyframes pulse-ring { 0%,40%,60%,100%{r:14;opacity:0}45%{r:14;opacity:.6}55%{r:26;opacity:0} }
   @keyframes heartbeat { 0%,100%{transform:scale(1);opacity:.35}50%{transform:scale(2);opacity:0} }
 
@@ -487,6 +486,7 @@
   .cp-typing span:nth-child(3) { animation-delay: .28s; }
   @keyframes cp-bounce { 0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-5px)} }
   .cp-input-area { padding: 12px 18px; border-top: 0.5px solid var(--border); flex-shrink: 0; display: flex; gap: 8px; }
+  .cp-privacy { padding: 0 18px 10px; font-size: 11px; color: var(--text-3); line-height: 1.45; flex-shrink: 0; }
   .cp-input { flex: 1; height: 36px; padding: 0 12px; border: 0.5px solid var(--border-2); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font-size: 13px; outline: none; }
   .cp-input:focus { border-color: var(--accent); box-shadow: var(--glow); }
   .cp-send { padding: 8px 14px; background: linear-gradient(180deg, #12e993, #00b56a); color: #0e1420; border: none; border-radius: var(--radius-md); font-size: 13px; cursor: pointer; font-family: inherit; }
@@ -616,6 +616,7 @@
     <input class="cp-input" id="cpInput" type="text" placeholder="Ask about configuration..." />
     <button class="cp-send" id="cpSend">Send</button>
   </div>
+  <div class="cp-privacy" id="cpPrivacy"></div>
 </div>
 
 <script type="module">
@@ -623,7 +624,7 @@ import {
   getHealth, getAdminCatalog, getAdminRoles, onboardingPolicySuggest, onboardingPolicyValidate,
   getOPAPolicy, getUpstreamMode, setUpstreamMode, setUpstreamModeWithKey, validateToken,
   getScenarios, getEmployees, runScenario,
-  startSetup, sendSetupMessage
+  startSetup, sendSetupMessage, helpChat
 } from '/static/api.js?v=2';
 import { redirectAfterUnauthorized } from '/static/auth-session.js?v=1';
 
@@ -707,7 +708,7 @@ const T = {
     's2.wait':'Waiting for gateway to respond…',
     's2.ok':'Gateway is live and healthy',
     's2.fail':'No response — check the host and port',
-    's2.flow.user':'User / App','s2.flow.gw':'WebCook Gateway','s2.flow.gw.sub':'scan & enforce','s2.flow.llm':'LLM Provider',
+    's2.flow.user':'User / App','s2.flow.gw':'WebCook Gateway','s2.flow.llm':'LLM Provider',
     's2.flow.lbl.req':'request','s2.flow.lbl.resp':'response','s2.flow.lbl.scan':'scan',
     's2.flow.leg.req':'Request','s2.flow.leg.resp':'Response','s2.flow.live':'Connected','s2.flow.waiting':'Waiting…',
     'enf.title':'Default action',
@@ -845,7 +846,7 @@ const T = {
     's2r.flow.workstation':'App / browser',
     's2r.flow.client':'WCF Client',
     's2r.flow.client.sub':'local inspect & policy',
-    's2r.flow.tenant':'Tenant service','s2r.flow.tenant.sub':'policy bundles + telemetry',
+    's2r.flow.tenant':'Tenant service',
     's2r.flow.telemetry':'Authenticated telemetry; provider traffic stays endpoint-side','s2r.flow.telemetry.short':'telemetry',
     's2r.step1':'Download a client or extension',
     's2r.download':'Download WCF Client (.msi)',
@@ -940,6 +941,7 @@ const T = {
     'help.global.q3':'What does this wizard save?',
     'help.global.a3':'It provisions only the fields named on the Review step. The other selections remain a tenant-bound browser draft for later governed review.',
     'help.fallback':'I do not have a matching local answer. Choose a suggested topic, or use the server assistant when it is available.',
+    'help.privacy':"Free-text questions are sent to this gateway's configured AI provider. Don't paste secrets or personal data.",
     'prov.title':'Organization provisioned','prov.sub':'The tenant record was created. Setup checklist completion is local progress only; verify enrolled-device health and covered traffic before claiming protection or compliance.',
     'prov.recover':'The organization was created as {tenant}, but this browser did not finish saving the session handoff. Retry to recover the existing organization and continue safely.',
     'prov.tenantUrl':'Tenant URL','prov.appId':'App ID (secret)',
@@ -1030,7 +1032,7 @@ const T = {
     's2.wait':'Ожидание ответа шлюза…',
     's2.ok':'Шлюз активен и работает',
     's2.fail':'Нет ответа — проверьте хост и порт',
-    's2.flow.user':'Пользователь','s2.flow.gw':'WebCook Gateway','s2.flow.gw.sub':'проверка и контроль','s2.flow.llm':'LLM провайдер',
+    's2.flow.user':'Пользователь','s2.flow.gw':'WebCook Gateway','s2.flow.llm':'LLM провайдер',
     's2.flow.lbl.req':'запрос','s2.flow.lbl.resp':'ответ','s2.flow.lbl.scan':'скан',
     's2.flow.leg.req':'Запрос','s2.flow.leg.resp':'Ответ','s2.flow.live':'Подключён','s2.flow.waiting':'Ожидание…',
     'enf.title':'Действие по умолчанию',
@@ -1168,7 +1170,7 @@ const T = {
     's2r.flow.workstation':'Приложение / браузер',
     's2r.flow.client':'WCF Client',
     's2r.flow.client.sub':'локальная инспекция и политика',
-    's2r.flow.tenant':'Сервис тенанта','s2r.flow.tenant.sub':'политики + телеметрия',
+    's2r.flow.tenant':'Сервис тенанта',
     's2r.flow.telemetry':'Аутентифицированная телеметрия; трафик провайдера остаётся на endpoint','s2r.flow.telemetry.short':'телеметрия',
     's2r.step1':'Скачайте клиент или расширение',
     's2r.download':'Скачать WCF-клиент (.msi)',
@@ -1263,6 +1265,7 @@ const T = {
     'help.global.q3':'Что сохраняет этот мастер?',
     'help.global.a3':'Он создаёт только поля, перечисленные на шаге обзора. Остальное остаётся привязанным к тенанту черновиком для управляемой проверки.',
     'help.fallback':'Локального ответа по этому вопросу нет. Выберите предложенную тему или используйте серверного ассистента, когда он доступен.',
+    'help.privacy':'Свободные вопросы отправляются настроенному ИИ-провайдеру этого шлюза. Не вставляйте секреты и персональные данные.',
     'prov.title':'Организация создана','prov.sub':'Запись тенанта создана. Выполнение пунктов списка означает только локальный прогресс настройки; перед заявлениями о защите или соответствии проверьте состояние подключённых устройств и охваченный трафик.',
     'prov.recover':'Организация уже создана как {tenant}, но этот браузер не завершил сохранение сессии. Повторите попытку, чтобы безопасно восстановить существующую организацию и продолжить.',
     'prov.tenantUrl':'URL тенанта','prov.appId':'App ID (секрет)',
@@ -2204,6 +2207,7 @@ window.setLang = l => {
   url.searchParams.set('lang', l);
   history.replaceState(null, '', url);
   document.getElementById('cpInput').placeholder = t('claude.ph');
+  document.getElementById('cpPrivacy').textContent = t('help.privacy');
   document.getElementById('obHelpLabel').textContent = t('claude.fab');
   document.getElementById('cpTitle').textContent = t('claude.title');
   document.getElementById('cpSwitch').textContent = t('claude.switch');
@@ -2383,13 +2387,12 @@ function renderInstallDemo() {
         <text x="75" y="108" text-anchor="middle" font-size="11" fill="var(--text)" font-weight="500">${t('s2.flow.user')}</text>
 
         <!-- Tenant policy and telemetry service; provider traffic stays endpoint-side. -->
-        <rect x="260" y="40" width="140" height="90" rx="12" fill="var(--text)"/>
-        <rect x="260" y="40" width="140" height="90" rx="12" fill="#378ADD" opacity="0" style="animation:sg-scan 3s ease-in-out infinite;"/>
-        <g transform="translate(330 72)" fill="var(--bg)">
-          <path d="M0-14 L-10-10 L-10 0 C-10 8 -5 14 0 16 C5 14 10 8 10 0 L10-10 Z" fill="none" stroke="var(--bg)" stroke-width="1.8" stroke-linejoin="round"/>
+        <g transform="translate(330 85) scale(1.05) translate(-20 -21.5)">
+          <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 C10.4 37.6 3.5 30.2 3.5 19 V7.6 Z" fill="none" stroke="var(--text)" stroke-width="2.2" stroke-linejoin="round"/>
+          <circle cx="13.6" cy="20.2" r="4.6" fill="none" stroke="url(#og2)" stroke-width="2.6"/>
+          <circle cx="26.3" cy="20.2" r="4.6" fill="none" stroke="url(#orr2)" stroke-width="2.6"/>
         </g>
-        <text x="330" y="104" text-anchor="middle" font-size="12" fill="var(--bg)" font-weight="500">${t('s2r.flow.tenant')}</text>
-        <text x="330" y="118" text-anchor="middle" font-size="9" fill="var(--bg)" opacity="0.7">${t('s2r.flow.tenant.sub')}</text>
+        <text x="330" y="120" text-anchor="middle" font-size="12" fill="var(--text)" font-weight="500">${t('s2r.flow.tenant')}</text>
 
         <!-- LLM Provider box -->
         <rect x="520" y="50" width="130" height="70" rx="10" fill="var(--bg-2)" stroke="var(--border)" stroke-width="0.5"/>
@@ -2473,7 +2476,11 @@ function renderInstallReal() {
 
     <div class="ob-flow">
       <svg viewBox="0 0 660 170" preserveAspectRatio="xMidYMid meet" style="width:100%;height:170px;">
-        <defs><filter id="scanPulse"><feGaussianBlur stdDeviation="3"/></filter></defs>
+        <defs>
+          <filter id="scanPulse"><feGaussianBlur stdDeviation="3"/></filter>
+          <linearGradient id="og2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/></linearGradient>
+          <linearGradient id="orr2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/></linearGradient>
+        </defs>
 
         <!-- Workstation box -->
         <rect x="10" y="40" width="130" height="90" rx="10" fill="var(--bg-2)" stroke="var(--border)" stroke-width="0.5"/>
@@ -2485,15 +2492,13 @@ function renderInstallReal() {
         <text x="75" y="100" text-anchor="middle" font-size="10" fill="var(--text)" font-weight="500">${t('s2r.flow.workstation')}</text>
         <text x="75" y="118" text-anchor="middle" font-size="9" fill="var(--text-3)">WCF Client</text>
 
-        <!-- WebCook Gateway box -->
-        <rect x="260" y="40" width="140" height="90" rx="12" fill="var(--text)"/>
-        <g transform="translate(330 72) scale(0.75) translate(-20 -21.5)">
-          <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 C10.4 37.6 3.5 30.2 3.5 19 V7.6 Z" fill="none" stroke="var(--bg)" stroke-width="2.2" stroke-linejoin="round"/>
+        <!-- WebCook Gateway (bare shield on the page background) -->
+        <g transform="translate(330 85) scale(1.05) translate(-20 -21.5)">
+          <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 C10.4 37.6 3.5 30.2 3.5 19 V7.6 Z" fill="none" stroke="var(--text)" stroke-width="2.2" stroke-linejoin="round"/>
           <circle cx="13.6" cy="20.2" r="4.6" fill="none" stroke="url(#og2)" stroke-width="2.6"/>
           <circle cx="26.3" cy="20.2" r="4.6" fill="none" stroke="url(#orr2)" stroke-width="2.6"/>
         </g>
-        <text x="330" y="104" text-anchor="middle" font-size="12" fill="var(--bg)" font-weight="500">${t('s2.flow.gw')}</text>
-        <text x="330" y="118" text-anchor="middle" font-size="9" fill="var(--bg)" opacity="0.7">${t('s2.flow.gw.sub')}</text>
+        <text x="330" y="120" text-anchor="middle" font-size="12" fill="var(--text)" font-weight="500">${t('s2.flow.gw')}</text>
 
         <!-- LLM Provider box -->
         <rect x="520" y="50" width="130" height="70" rx="10" fill="var(--bg-2)" stroke="var(--border)" stroke-width="0.5"/>
@@ -4118,12 +4123,20 @@ window.exitChatMode = () => {
   document.getElementById('claudePanel').classList.remove('open');
 };
 
+// Recent panel messages sent as LLM context (capped at the last 6).
+const helpHistory = [];
+function pushHelpHistory(role, content) {
+  helpHistory.push({ role, content });
+  if (helpHistory.length > 6) helpHistory.splice(0, helpHistory.length - 6);
+}
+
 function appendUserMsg(text) {
   const msgs = document.getElementById('cpMsgs');
   msgs.insertAdjacentHTML('beforeend', `
     <div class="cp-msg user"><div class="cp-msg-bubble">${escHtml(text)}</div></div>
   `);
   msgs.scrollTop = msgs.scrollHeight;
+  pushHelpHistory('user', text);
 }
 
 function appendAssistantMsg(text) {
@@ -4132,6 +4145,7 @@ function appendAssistantMsg(text) {
     <div class="cp-msg assistant"><div class="cp-msg-bubble">${escHtml(text)}</div></div>
   `);
   msgs.scrollTop = msgs.scrollHeight;
+  pushHelpHistory('assistant', text);
 }
 
 function showTyping() {
@@ -4178,15 +4192,39 @@ async function sendChatMessage() {
   const input = document.getElementById('cpInput');
   const text = input.value.trim();
   if (!text) return;
+  const send = document.getElementById('cpSend');
+  if (send.disabled) return;
   input.value = '';
   appendUserMsg(text);
+  const L = /[Ѐ-ӿ]/.test(text) ? 'ru' : lang;
+  // Ask the gateway's configured AI provider first; on any failure fall back
+  // silently to the setup conversation and then the local topic KB, so the
+  // panel always answers.
+  send.disabled = true;
+  showTyping();
+  try {
+    const data = await helpChat({
+      message: text,
+      step: steps()[currentStep],
+      lang: L,
+      history: helpHistory.slice(0, -1),
+    });
+    const reply = String(data?.reply || '').trim();
+    if (!data || data.error || !reply) throw new Error('help reply unavailable');
+    hideTyping();
+    appendAssistantMsg(reply);
+    send.disabled = false;
+    return;
+  } catch (_) {
+    // Offline or scripted deployment: the conversation/KB below still answers.
+  }
   await ensureRemoteSetupAssistant();
   if (!state.setupConversationId) {
+    hideTyping();
     appendLocalHelp(text);
+    send.disabled = false;
     return;
   }
-  showTyping();
-  document.getElementById('cpSend').disabled = true;
   try {
     const r = await sendSetupMessage(state.setupConversationId, text);
     hideTyping();
@@ -4197,7 +4235,7 @@ async function sendChatMessage() {
     hideTyping();
     appendLocalHelp(text);
   } finally {
-    document.getElementById('cpSend').disabled = false;
+    send.disabled = false;
   }
 }
 
@@ -4235,6 +4273,7 @@ document.getElementById('cpTitle').textContent = t('claude.title');
 document.getElementById('cpSwitch').textContent = t('claude.switch');
 document.getElementById('cpBackWizard').textContent = '← ' + t('step.account');
 document.getElementById('cpInput').placeholder = t('claude.ph');
+document.getElementById('cpPrivacy').textContent = t('help.privacy');
 document.getElementById('cpSend').textContent = t('claude.send');
 document.getElementById('obHelpLabel').textContent = t('claude.fab');
 
