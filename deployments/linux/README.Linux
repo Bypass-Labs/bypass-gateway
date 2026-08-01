@@ -10,6 +10,11 @@ supports GNOME and KDE Plasma. Ubuntu 24.04 with GNOME/Wayland and Fedora 44 wit
 KDE Plasma 6/Wayland are the fully qualified desktop configurations; other
 distributions can use the portable binary on a best-effort basis.
 
+XFCE is currently unsupported for automatic operating-system routing and
+automatic CA trust. An XFCE installation may still use the local proxy through
+explicit per-process configuration, but it must not be reported as ready for
+automatic host routing. Use GNOME-family or KDE Plasma for that workflow.
+
 The package installs a static client binary, a systemd user unit, and a desktop
 launcher. It deliberately does not start the client, enable a service, enroll a
 device, change a user's proxy, or modify a user's CA trust during package
