@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sort"
 	"sync"
 	"time"
 )
@@ -185,4 +186,40 @@ func (s *AccountStore) GetByEmail(ctx context.Context, email string) (*Account, 
 	clone.PasswordHash = make([]byte, len(acct.PasswordHash))
 	copy(clone.PasswordHash, acct.PasswordHash)
 	return clone, nil
+}
+
+// ListEmails returns normalized native-account identities for tenant-scoped
+// administration. Callers must still resolve organization membership before
+// exposing an address in an organization user picker.
+func (s *AccountStore) ListEmails(ctx context.Context) ([]string, error) {
+	if s == nil {
+		return nil, errors.New("account store is unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if s.db != nil {
+		rows, err := s.db.QueryContext(ctx, `SELECT email FROM demo.native_accounts ORDER BY email`)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var emails []string
+		for rows.Next() {
+			var email string
+			if err := rows.Scan(&email); err != nil {
+				return nil, err
+			}
+			emails = append(emails, email)
+		}
+		return emails, rows.Err()
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	emails := make([]string, 0, len(s.byEmail))
+	for email := range s.byEmail {
+		emails = append(emails, email)
+	}
+	sort.Strings(emails)
+	return emails, nil
 }
