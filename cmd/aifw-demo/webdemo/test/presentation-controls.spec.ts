@@ -1276,7 +1276,8 @@ test.describe('presentation-safe controls', () => {
         appEvidence: 'Application policy evidence',
         requestTitle: 'Request',
         decision: 'Decision',
-        customerReason: 'This request was monitored because application policy is in monitor-only mode.',
+        decisionValue: 'blocked',
+        customerReason: 'This request was blocked by the active policy.',
         technicalDetails: 'Technical details',
         close: 'Close',
         appPolicyVersion: 'Application policy version',
@@ -1306,7 +1307,8 @@ test.describe('presentation-safe controls', () => {
         appEvidence: 'Сведения о политике приложений',
         requestTitle: 'Запрос',
         decision: 'Решение',
-        customerReason: 'Запрос отслеживался, потому что политика приложений работает в режиме только мониторинга.',
+        decisionValue: 'заблокировано',
+        customerReason: 'Запрос заблокирован действующей политикой.',
         technicalDetails: 'Технические детали',
         close: 'Закрыть',
         appPolicyVersion: 'Версия политики приложений',
@@ -1328,6 +1330,7 @@ test.describe('presentation-safe controls', () => {
       await page.goto(`/app?tenant=acme&view=activity&lang=${locale.lang}`);
       const row = page.locator('#wcRows .card[data-id="audit-provenance-001"]');
       await expect(row).toContainText(locale.source);
+      await expect(row.locator('.badge-wrap')).toHaveText('Blocked');
       await expect(row.locator('.pm .dot')).toHaveCount(0);
       await row.click();
 
@@ -1336,6 +1339,7 @@ test.describe('presentation-safe controls', () => {
       const technical = detail.locator('[data-activity-technical]');
       await expect(page.locator('#wcSheetTitle')).toHaveText(locale.requestTitle);
       await expect(primary).toContainText(locale.decision);
+      await expect(primary.locator('.kv')).toContainText(locale.decisionValue);
       await expect(primary).toContainText(locale.customerReason);
       await expect(detail).toContainText(locale.source);
       await expect(technical).not.toHaveAttribute('open', '');
