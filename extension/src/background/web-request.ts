@@ -4,9 +4,10 @@
 // The listener is registered at module scope so Chrome can wake the SW
 // when matching events occur — this is required for MV3.
 //
-// Usage metadata is captured by the fetch interceptor in bootstrap.ts and sent
-// through REPORT_USAGE. Raw prompt/response capture remains opt-in. This
-// listener logs only the provider and never the request URL or body.
+// Usage data is captured by the fetch interceptor in bootstrap.ts and sent
+// through REPORT_USAGE. Raw prompt/response capture is on by default and can
+// be disabled explicitly. This listener logs only the provider and never the
+// request URL or body.
 
 import { AI_DOMAINS } from '../shared/constants.js';
 

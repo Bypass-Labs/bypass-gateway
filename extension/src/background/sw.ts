@@ -725,7 +725,7 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
         hostname: wcf_hostname || '',
         username: wcf_username || '',
         extensionVersion: chrome.runtime.getManifest().version,
-        captureContent: capture_content === true,
+        captureContent: capture_content !== false,
         policyEvidence: runtimeUsageEvidence(usageTarget.host, msg.user_prompt),
       });
 

@@ -553,7 +553,9 @@ test.describe('real extension Activity qualification', () => {
     technical = detail.locator('[data-activity-technical]');
     await expect(detail.locator('[data-activity-primary]'))
       .toContainText('This request was allowed because the application is not on the denylist.');
-    if (process.env.AIFW_DEMO_CAPTURE_CONTENT === '1') {
+    if (!['0', 'false', 'off', 'disabled'].includes(
+      String(process.env.AIFW_DEMO_CAPTURE_CONTENT || '').trim().toLowerCase(),
+    )) {
       await expect(detail.locator('[data-activity-primary]')).toContainText('GEMINI-SYNTHETIC-OK');
     } else {
       await expect(detail.locator('[data-activity-primary]')).not.toContainText('GEMINI-SYNTHETIC-OK');
