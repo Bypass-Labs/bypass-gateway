@@ -385,6 +385,65 @@ test.describe('presentation-safe controls', () => {
     await mockAPIs(page);
   });
 
+  test('manual groups assign and remove organization users while SSO membership stays read-only', async ({ page }) => {
+    const writes: string[][] = [];
+    const manualGroup: { id:string; name:string; source:string; policy:string; members:number; member_emails:string[]; sync:string } = {
+      id:'grp-0123456789ab', name:'Risk Review', source:'manual', policy:'Monitored users',
+      members:0, member_emails:[], sync:'manual',
+    };
+    const directoryGroup = {
+      id:'entra-finance', name:'Finance', source:'entra', policy:'Finance policy',
+      members:12, sync:'synced',
+    };
+    await page.route(/\/api\/admin\/groups(?:\/members)?(?:\?|$)/, route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/admin/groups/members' && request.method() === 'PUT') {
+        const body = request.postDataJSON() as { members?: string[] };
+        writes.push(body.members || []);
+        manualGroup.member_emails = [...(body.members || [])];
+        manualGroup.members = manualGroup.member_emails.length;
+      }
+      return route.fulfill({
+        status:200,
+        contentType:'application/json',
+        body:JSON.stringify({
+          groups:[manualGroup,directoryGroup], sso_managed:false,
+          available_users:[{email:'admin@acme.test'},{email:'analyst@acme.test'}],
+        }),
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=users');
+    await page.getByRole('button', { name:'Groups', exact:true }).click();
+    await page.locator('[data-group-id="grp-0123456789ab"]').click();
+    await expect(page.getByRole('button', { name:'Manage members', exact:true })).toBeVisible();
+    await page.getByRole('button', { name:'Manage members', exact:true }).click();
+    await page.locator('[data-group-member-choice][value="admin@acme.test"]').check();
+    await page.getByRole('button', { name:'Save members', exact:true }).click();
+    await expect.poll(() => writes).toEqual([['admin@acme.test']]);
+    await expect(page.locator('[data-group-member="admin@acme.test"]')).toBeVisible();
+    await expect(page.locator('#drawerSubtitle')).toContainText('1 members');
+
+    await page.reload();
+    await page.getByRole('button', { name:'Groups', exact:true }).click();
+    await page.locator('[data-group-id="grp-0123456789ab"]').click();
+    await expect(page.locator('[data-group-member="admin@acme.test"]')).toBeVisible();
+    await page.getByRole('button', { name:'Close details', exact:true }).click();
+    await page.getByRole('group', { name:'Dashboard language' })
+      .getByRole('button', { name:'RU', exact:true }).click();
+    await page.getByRole('button', { name:'Группы', exact:true }).click();
+    await page.locator('[data-group-id="grp-0123456789ab"]').click();
+    await expect(page.getByRole('button', { name:'Управлять участниками', exact:true })).toBeVisible();
+    await page.getByRole('button', { name:'Управлять участниками', exact:true }).click();
+    await expect(page.locator('#drawerSubtitle')).toHaveText('Назначьте пользователей организации в эту ручную группу');
+    await expect(page.getByRole('button', { name:'Сохранить участников', exact:true })).toBeVisible();
+
+    await page.getByRole('button', { name:'Close details', exact:true }).click();
+    await page.locator('[data-group-id="entra-finance"]').click();
+    await expect(page.getByRole('button', { name:'Manage members', exact:true })).toHaveCount(0);
+  });
+
   test('sensitive-definition preview matches runtime AND semantics and archived actions are terminal', async ({ page }) => {
     const contextual = policyRuleFixture({
       id:'sensitive-contextual', name:'Contextual SSN', status:'active',
@@ -1276,7 +1335,8 @@ test.describe('presentation-safe controls', () => {
         appEvidence: 'Application policy evidence',
         requestTitle: 'Request',
         decision: 'Decision',
-        customerReason: 'This request was monitored because application policy is in monitor-only mode.',
+        decisionValue: 'blocked',
+        customerReason: 'This request was blocked by the active policy.',
         technicalDetails: 'Technical details',
         close: 'Close',
         appPolicyVersion: 'Application policy version',
@@ -1306,7 +1366,8 @@ test.describe('presentation-safe controls', () => {
         appEvidence: 'Сведения о политике приложений',
         requestTitle: 'Запрос',
         decision: 'Решение',
-        customerReason: 'Запрос отслеживался, потому что политика приложений работает в режиме только мониторинга.',
+        decisionValue: 'заблокировано',
+        customerReason: 'Запрос заблокирован действующей политикой.',
         technicalDetails: 'Технические детали',
         close: 'Закрыть',
         appPolicyVersion: 'Версия политики приложений',
@@ -1328,6 +1389,7 @@ test.describe('presentation-safe controls', () => {
       await page.goto(`/app?tenant=acme&view=activity&lang=${locale.lang}`);
       const row = page.locator('#wcRows .card[data-id="audit-provenance-001"]');
       await expect(row).toContainText(locale.source);
+      await expect(row.locator('.badge-wrap')).toHaveText('Blocked');
       await expect(row.locator('.pm .dot')).toHaveCount(0);
       await row.click();
 
@@ -1336,6 +1398,7 @@ test.describe('presentation-safe controls', () => {
       const technical = detail.locator('[data-activity-technical]');
       await expect(page.locator('#wcSheetTitle')).toHaveText(locale.requestTitle);
       await expect(primary).toContainText(locale.decision);
+      await expect(primary.locator('.kv')).toContainText(locale.decisionValue);
       await expect(primary).toContainText(locale.customerReason);
       await expect(detail).toContainText(locale.source);
       await expect(technical).not.toHaveAttribute('open', '');

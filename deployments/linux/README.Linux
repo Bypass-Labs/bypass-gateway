@@ -10,10 +10,16 @@ supports GNOME and KDE Plasma. Ubuntu 24.04 with GNOME/Wayland and Fedora 44 wit
 KDE Plasma 6/Wayland are the fully qualified desktop configurations; other
 distributions can use the portable binary on a best-effort basis.
 
+XFCE is currently unsupported for automatic operating-system routing and
+automatic CA trust. An XFCE installation may still use the local proxy through
+explicit per-process configuration, but it must not be reported as ready for
+automatic host routing. Use GNOME-family or KDE Plasma for that workflow.
+
 The package installs a static client binary, a systemd user unit, and a desktop
 launcher. It deliberately does not start the client, enable a service, enroll a
-device, change a user's proxy, or modify a user's CA trust during package
-installation. Those operations belong to the signed-in user.
+device, change a user's proxy, or modify a user's CA trust during the privileged
+package transaction. Those operations belong to the signed-in user; successful
+interactive enrollment enables and starts the per-user service automatically.
 
 Install and enroll
 ------------------
@@ -42,16 +48,18 @@ claim or require host-wide desktop routing.
 
        sudo dnf install ./wcf-client-linux-amd64.rpm
 
-3. As the normal desktop user (never with sudo), enroll the client:
+3. As the normal desktop user (never with sudo), launch the client from the
+   application menu or run:
 
-       wcf-client --enroll-only \
-         --tenant-url https://gateway.example.com \
-         --app-id YOUR_ORGANIZATION_APP_ID
+       wcf-client
 
-4. Install and start the per-user service transactionally in that user's login
-   session:
+   Enter the organization gateway and App ID in the local setup page. Once the
+   gateway accepts enrollment, the client saves the identity, closes the setup
+   process, and transactionally installs, enables, starts, and verifies the
+   per-user service. No separate `wcf-client --install` command is required.
 
-       wcf-client --install
+4. Confirm the automatic handoff completed in that user's login session:
+
        systemctl --user status wcf-client.service
 
    The user's home and every existing directory in the

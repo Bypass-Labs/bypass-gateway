@@ -256,7 +256,10 @@ func TestDashboardReenrollmentReplacesPriorTenantEnforcer(t *testing.T) {
 		}
 		return removeTrust(caCertPath)
 	}
-	dashboard := &Dashboard{cfg: cfg, proxy: proxy, routingHooks: routingHooks}
+	dashboard := &Dashboard{
+		cfg: cfg, proxy: proxy, routingHooks: routingHooks,
+		serviceInstall: make(chan struct{}), autoInstallServiceOnEnrollment: true,
+	}
 
 	body := fmt.Sprintf(`{"tenant_url":%q,"app_id":"new-app"}`, gateway.URL)
 	req := httptest.NewRequest(http.MethodPost, "/api/enroll", strings.NewReader(body))
@@ -266,6 +269,14 @@ func TestDashboardReenrollmentReplacesPriorTenantEnforcer(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("enrollment status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	select {
+	case <-dashboard.ServiceInstallCh():
+	default:
+		t.Fatal("successful interactive enrollment did not request the background-service handoff")
+	}
+	if !strings.Contains(rec.Body.String(), `"background_service_installing":true`) {
+		t.Fatalf("enrollment response did not report automatic startup handoff: %s", rec.Body.String())
 	}
 	assertEnforcerStopped(t, oldEnforcer)
 	if proxy.Enforcer() == nil || proxy.Enforcer() == oldEnforcer {

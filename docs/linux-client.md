@@ -47,6 +47,12 @@ pilot against the automatic-routing desktop contract before fleet rollout.
 
 ## Automatic-routing desktop contract
 
+> **XFCE is not currently supported for automatic routing or automatic CA
+> trust.** On XFCE, use the documented local proxy with explicit per-process
+> configuration. Do not interpret a running client process as host-routing
+> readiness. GNOME-family and KDE/Plasma sessions are the currently supported
+> automatic-routing desktop families.
+
 Automatic routing requires all of the following:
 
 - a signed-in, non-root desktop user with a running systemd user manager;
@@ -132,15 +138,20 @@ and downloads the manifest, checksums, and binary only from that immutable tag
 prefix. Set an explicit strict tag such as `WCF_VERSION=v1.2.3` to select that
 immutable release directly; the internal binary version must still match.
 
-Enroll and install the per-user service as the normal desktop user, never with
-`sudo`:
+For the normal desktop journey, launch the client as the signed-in user, never
+with `sudo`:
 
 ```sh
-wcf-client --enroll-only \
-  --tenant-url https://gateway.example.com \
-  --app-id YOUR_ORGANIZATION_APP_ID
-wcf-client --install
+wcf-client
 ```
+
+Enter the organization gateway and App ID in the local setup page. After the
+gateway accepts enrollment, the interactive process shuts down cleanly and the
+client transactionally installs, enables, starts, and verifies the systemd user
+service. Enrollment is the only onboarding action; no separate service command
+is required. The bounded `wcf-client enroll`/`--enroll-only` flow remains
+available for headless and managed automation, where lifecycle is selected
+explicitly as described above.
 
 If another tool created the systemd path with a permissive umask, secure its
 existing user-controlled components before installation:
@@ -150,7 +161,7 @@ chmod go-w "$HOME" "$HOME/.config" "$HOME/.config/systemd" \
   "$HOME/.config/systemd/user"
 ```
 
-The client deliberately refuses a symlinked, foreign-owned, or
+The automatic service handoff deliberately refuses a symlinked, foreign-owned, or
 group/other-writable component because replacing an ancestor could otherwise
 change the command systemd executes. It does not silently change permissions
 on directories shared with other user services. The systemd process is
@@ -318,8 +329,9 @@ be enrolled separately, even when several profiles join the same organization.
 The admin Activity view identifies these records as **Browser extension** and
 always shows the device ID. On rule-match records it also shows the signed policy
 identity and ordered managed/custom outcomes; non-allow application-policy
-evidence appears when applicable. Raw prompt and model response content remain
-empty unless content capture is explicitly enabled by the deployment.
+evidence appears when applicable. Raw prompt and model response content are
+captured by default for AI-visibility workflows. A deployment can set
+`AIFW_DEMO_CAPTURE_CONTENT=0` as an emergency metadata-only opt-out.
 
 The Linux release gate installs the exact release ZIP in two isolated Chromium
 profiles at the same time and repeats both profiles after browser restart. It

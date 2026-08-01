@@ -383,7 +383,11 @@ func main() {
 		return
 	}
 	if instanceRelease != nil {
-		defer instanceRelease()
+		defer func() {
+			if instanceRelease != nil {
+				instanceRelease()
+			}
+		}()
 	}
 
 	// A power loss, MSI rollback, or interrupted restore can leave the durable
@@ -717,11 +721,15 @@ func main() {
 	// Background update check (no-op for dev builds / when opted out).
 	startUpdateChecker(cfg, proxy, ctx.Done())
 
+	installServiceAfterShutdown := false
 	select {
 	case <-ctx.Done():
 		slog.Info("shutting_down")
 	case <-dash.ShutdownCh():
 		slog.Info("shutdown_requested_via_api")
+	case <-dash.ServiceInstallCh():
+		installServiceAfterShutdown = true
+		slog.Info("enrollment_service_handoff_requested")
 	case routingErr := <-routingLifecycleFailures:
 		slog.Error("routing_lifecycle_failed", "err", routingErr)
 	case err := <-errCh:
@@ -746,6 +754,22 @@ func main() {
 		slog.Warn("system_proxy_clear_failed", "err", err)
 	} else {
 		slog.Info("system_proxy_cleared")
+	}
+
+	if installServiceAfterShutdown {
+		// The systemd process uses the same profile lock as this interactive
+		// process. Release it only after listeners and routing are down, then let
+		// the existing transactional installer start and verify the replacement.
+		if instanceRelease != nil {
+			instanceRelease()
+			instanceRelease = nil
+		}
+		if err := InstallService(cfg); err != nil {
+			slog.Error("enrollment_service_handoff_failed", "err", err)
+			showFatalError("Enrollment succeeded, but WebCook Client could not enable automatic login startup: " + err.Error())
+			return
+		}
+		slog.Info("enrollment_service_handoff_complete")
 	}
 }
 

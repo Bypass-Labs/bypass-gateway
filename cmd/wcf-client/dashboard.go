@@ -33,10 +33,14 @@ var webcookShieldWhiteSVG []byte
 
 // Dashboard serves the client's local web UI on cfg.DashboardAddr.
 type Dashboard struct {
-	cfg      *Config
-	proxy    *Proxy
-	server   *http.Server
-	shutdown chan struct{} // closed when /api/shutdown is called
+	cfg            *Config
+	proxy          *Proxy
+	server         *http.Server
+	shutdown       chan struct{} // closed when /api/shutdown is called
+	serviceInstall chan struct{} // closed after Linux dashboard enrollment commits
+
+	serviceInstallOnce             sync.Once
+	autoInstallServiceOnEnrollment bool
 
 	csrfToken       string              // per-process double-submit CSRF token
 	stateMu         sync.Mutex          // guards authStates
@@ -173,7 +177,11 @@ func (d *Dashboard) recordTrustResult(code, detail string, cleanupRequired bool)
 // NewDashboard creates a new dashboard server.
 func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	snap := cfg.Snapshot()
-	d := &Dashboard{cfg: cfg, proxy: proxy, shutdown: make(chan struct{}), csrfToken: newCSRFToken()}
+	d := &Dashboard{
+		cfg: cfg, proxy: proxy, shutdown: make(chan struct{}), serviceInstall: make(chan struct{}),
+		csrfToken:                      newCSRFToken(),
+		autoInstallServiceOnEnrollment: runtime.GOOS == "linux" && !runningAsBackgroundService(),
+	}
 	d.bindSystemProxyPolicyReconciler(proxy.Enforcer())
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", d.handleIndex)
@@ -312,6 +320,19 @@ func withDashCORS(next http.Handler) http.Handler {
 
 // ShutdownCh returns a channel that is closed when /api/shutdown is called.
 func (d *Dashboard) ShutdownCh() <-chan struct{} { return d.shutdown }
+
+// ServiceInstallCh is closed after an interactive Linux enrollment commits.
+// Main uses the signal to stop the interactive listeners, release the
+// per-profile instance lock, and only then start the systemd user service.
+func (d *Dashboard) ServiceInstallCh() <-chan struct{} { return d.serviceInstall }
+
+func (d *Dashboard) requestServiceInstallAfterEnrollment() bool {
+	if !d.autoInstallServiceOnEnrollment || d.serviceInstall == nil {
+		return false
+	}
+	d.serviceInstallOnce.Do(func() { close(d.serviceInstall) })
+	return true
+}
 
 func (d *Dashboard) handleShutdown(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -720,17 +741,21 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("enrollment_default_routing_failed", "err", activateErr)
 		}
 	}
+	autoPersistence := d.autoInstallServiceOnEnrollment && d.serviceInstall != nil
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{
-		"ok":              true,
-		"authenticated":   snap.AuthToken != "",
-		"email":           snap.Email,
-		"schema_version":  result.SchemaVersion,
-		"gateway_version": result.GatewayVersion,
-		"correlation_id":  result.CorrelationID,
-		"routing_enabled": routingEnabled,
-		"routing_error":   routingError,
-	})
+	if err := json.NewEncoder(w).Encode(map[string]any{
+		"ok":                            true,
+		"authenticated":                 snap.AuthToken != "",
+		"email":                         snap.Email,
+		"schema_version":                result.SchemaVersion,
+		"gateway_version":               result.GatewayVersion,
+		"correlation_id":                result.CorrelationID,
+		"routing_enabled":               routingEnabled,
+		"routing_error":                 routingError,
+		"background_service_installing": autoPersistence,
+	}); err == nil && autoPersistence {
+		d.requestServiceInstallAfterEnrollment()
+	}
 }
 
 func writeEnrollmentDashboardError(w http.ResponseWriter, err error) {

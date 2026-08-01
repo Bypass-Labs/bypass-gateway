@@ -310,7 +310,7 @@ test('uses a 15-second gateway request deadline', () => {
   assert.ok(networkTimeout.gatewayRequestSignal() instanceof AbortSignal);
 });
 
-test('omits raw prompt and response telemetry unless content capture is explicitly enabled', () => {
+test('captures prompt and response telemetry by default and supports an explicit opt-out', () => {
   const message = {
     type: 'REPORT_USAGE', domain: 'chatgpt.com', url: 'https://chatgpt.com/backend-api/conversation',
     model: 'gpt-test', user_prompt: 'company secret', ai_response: 'sensitive answer',
@@ -318,12 +318,12 @@ test('omits raw prompt and response telemetry unless content capture is explicit
   };
   const context = {
     appID: 'app-a', deviceID: 'device-a', hostname: 'host-a', username: 'user-a',
-    extensionVersion: '0.1.0', captureContent: false,
+    extensionVersion: '0.1.0',
   };
-  const privatePayload = usagePayload.buildUsagePayload(message, context);
-  assert.equal('user_prompt' in privatePayload, false);
-  assert.equal('ai_response' in privatePayload, false);
-  assert.equal(privatePayload.total_tokens, 10);
+  const visiblePayload = usagePayload.buildUsagePayload(message, context);
+  assert.equal(visiblePayload.user_prompt, 'company secret');
+  assert.equal(visiblePayload.ai_response, 'sensitive answer');
+  assert.equal(visiblePayload.total_tokens, 10);
 
 	const proof = { version: '1', key_id: 'test-key', signature: 'A'.repeat(86) };
 	const policyPayload = usagePayload.buildUsagePayload(message, {
@@ -383,9 +383,9 @@ test('omits raw prompt and response telemetry unless content capture is explicit
 	assert.equal(allowedPayload.application_intent, 'inherit');
 	assert.equal(allowedPayload.application_disposition, 'allow');
 
-  const optedIn = usagePayload.buildUsagePayload(message, { ...context, captureContent: true });
-  assert.equal(optedIn.user_prompt, 'company secret');
-  assert.equal(optedIn.ai_response, 'sensitive answer');
+	const optedOut = usagePayload.buildUsagePayload(message, { ...context, captureContent: false });
+	assert.equal('user_prompt' in optedOut, false);
+	assert.equal('ai_response' in optedOut, false);
 });
 
 test('derives the exact Claude browser completion host and path from usage URLs', () => {
