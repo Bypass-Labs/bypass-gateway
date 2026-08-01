@@ -13,6 +13,12 @@ const rail = readFileSync(new URL('../rail.js', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
 const docs = readFileSync(new URL('../docs.html', import.meta.url), 'utf8');
 const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+
+test('application publication never invents a signed policy version', () => {
+  expect(app).toContain("'d.sync.version_unknown'");
+  expect(app).toContain("typeof next?.version === 'string' ? next.version.trim() : ''");
+  expect(app).not.toContain('next?.version || `policy-v${P.revision+1}`');
+});
 const landingI18nKeys = [...landing.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
 
 describe('presentation control contracts', () => {
@@ -167,7 +173,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain('preview_hash:preview.preview_hash,confirmed:true');
     expect(app).toContain('Retry identical publication');
     expect(app).toContain("event.action === 'policy.ai_instruction_retention'");
-    expect(app).toContain('<div class="drawer-k">AI instruction retention</div>');
+    expect(app).toContain("<div class=\"drawer-k\">${t('d.ph.ai_instruction_retention')}</div>");
   });
 
   test('managed rules expose configured and effective behavior without raw detector patterns', () => {
@@ -241,9 +247,9 @@ describe('presentation control contracts', () => {
     expect(app).toContain('ev.rule_outcomes?.length');
     expect(app).toContain('activityRuleOutcomesMarkup(ev)');
     expect(app).toContain("esc(outcome.rule_id || '—')");
-    expect(app).toContain('policyStateMarkup(outcome.configured_action)');
-    expect(app).toContain('policyStateMarkup(outcome.effective_action)');
-    expect(app).toContain('policyStateMarkup(outcome.outcome)');
+    expect(app).toContain('localizedStateMarkup(outcome.configured_action)');
+    expect(app).toContain('localizedStateMarkup(outcome.effective_action)');
+    expect(app).toContain('localizedStateMarkup(outcome.outcome)');
     expect(app).toContain('outcome.override_applied');
     expect(app).toContain("raw === 'client_reported_policy_verified'");
     expect(app).toContain("value:'server_evaluated'");
@@ -251,6 +257,38 @@ describe('presentation control contracts', () => {
     expect(app).toContain('activityEvidenceTrust(ev).value');
     expect(app).toContain("!ev.rule_outcomes?.length && ev.matched_rules?.length");
     expect(app).toContain("v==='observe'||v==='observed'||v==='would_block'||v==='wouldblock'");
+  });
+
+  test('activity preserves source/provenance details and routes event-based rule authoring through the existing editor', () => {
+    expect(app).toContain("'d.fa.source.extension':'Web Browser'");
+    expect(app).toContain("'d.fa.source.extension':'Веб-браузер'");
+    expect(app).toContain("catalog_version:e.catalog_version||''");
+    expect(app).toContain("bundle_version:e.bundle_version||''");
+    expect(app).toContain("current_policy_version:currentPolicyHead?.version||''");
+    expect(app).toContain('activityPolicyComparisonMarkup(e)');
+    expect(app).toContain("t('d.fa.app_policy_evidence')");
+    expect(app).toContain('localizedStateLabel(intent)');
+    expect(app).toContain('localizedStateLabel(disposition)');
+    expect(app).toContain('policyEventPrefillFromEvent(e)');
+    expect(app).toContain('window.openEventRuleEditor = id =>');
+    expect(app).toContain("'d.fa.createrule.disabled':'Only policy managers can create a rule from this event.'");
+    expect(app).not.toContain('<span class="pm" data-activity-source="${esc(e.source)}"><span class="dot" style="background:${wcProvColor(e.provider)}"></span>');
+  });
+
+  test('policy history and activity evidence route policy-version labels through EN/RU i18n', () => {
+    expect(app).toContain('function localizedStateLabel(state)');
+    expect(app).toContain("openPolicyHistory('applications',this)");
+    expect(app).toContain("t('d.rk.vhist')");
+    expect(app).toContain("'d.rk.vhist':'Version history'");
+    expect(app).toContain("'d.rk.vhist':'История версий'");
+    expect(app).toContain("'d.ph.app_history':'Application policy history'");
+    expect(app).toContain("'d.ph.app_history':'История политики приложений'");
+    expect(app).toContain("'d.ph.version_history':'Policy version history'");
+    expect(app).toContain("'d.ph.version_history':'История версий политики'");
+    expect(app).toContain("'d.fa.app_policy_evidence':'Application policy evidence'");
+    expect(app).toContain("'d.fa.app_policy_evidence':'Сведения о политике приложений'");
+    expect(app).toContain("title.textContent = t(scope === 'applications' ? 'd.ph.app_history' : scope === 'rules' ? 'd.ph.rule_history' : 'd.ph.version_history');");
+    expect(app).toContain("title.textContent = t('d.ph.revision_title',{revision});");
   });
 
   test('interaction evidence cannot start or manufacture model training', () => {
@@ -475,13 +513,76 @@ describe('presentation control contracts', () => {
     expect(onboarding).toContain("sso_provider: connectedSSOProvider");
   });
 
-  test('setup assistant is exposed only when the backend capability exists', () => {
+  test('setup help keeps the backend assistant and has a truthful local fallback', () => {
     expect(onboarding).toContain('config?.setupAssistant === true');
-    expect(onboarding).toContain('id="claudeFab" onclick="openPanel()" style="display:none;"');
-    expect(onboarding).toContain("if (!setupAssistantAvailable || !state.setupConversationId) return");
-    expect(onboarding).toContain("t('claude.unavailable')");
+    expect(onboarding).toContain('startSetup');
+    expect(onboarding).toContain('sendSetupMessage');
+    expect(onboarding).toContain('const helpTopics = {');
+    expect(onboarding).toContain('helpTopics.global');
+    expect(onboarding).toContain('/[Ѐ-ӿ]/.test(text)');
+    expect(onboarding).toContain('id="obHelp"');
+    expect(onboarding).not.toContain('id="claudeFab"');
+    expect(onboarding).not.toContain('claude-fab');
     expect(onboarding).not.toContain("state.setupConversationId = 'demo'");
     expect(onboarding).not.toContain("state.setupConversationId || 'demo'");
+  });
+
+  test('setup help asks the gateway LLM first and falls back to the local KB on any failure', () => {
+    // The api.js wrapper posts the free-text question to the demo help endpoint.
+    expect(api).toContain("export async function helpChat(payload) {");
+    expect(api).toContain("apiFetch('/api/demo/help-chat', {");
+    // The panel imports it and sends message + current step + detected language
+    // + capped history; the Cyrillic detection is shared with the KB fallback.
+    expect(onboarding).toContain('startSetup, sendSetupMessage, helpChat');
+    expect(onboarding).toContain("const L = /[Ѐ-ӿ]/.test(text) ? 'ru' : lang;");
+    expect(onboarding).toContain('const data = await helpChat({');
+    expect(onboarding).toContain('message: text,');
+    expect(onboarding).toContain('step: steps()[currentStep],');
+    expect(onboarding).toContain('lang: L,');
+    expect(onboarding).toContain('history: helpHistory.slice(0, -1),');
+    // History is capped at the last 6 messages.
+    expect(onboarding).toContain('if (helpHistory.length > 6) helpHistory.splice(0, helpHistory.length - 6);');
+    // Send is disabled while a request is in flight (and double-submit guarded).
+    expect(onboarding).toContain('if (send.disabled) return;');
+    expect(onboarding).toContain('send.disabled = true;');
+    // An error field or an empty reply is a failure too — the local matcher
+    // still answers (silently, no error surface in the panel).
+    expect(onboarding).toContain("if (!data || data.error || !reply) throw new Error('help reply unavailable');");
+    expect(onboarding).toContain('const topic = matchHelpTopic(text);');
+    // Chips stay instant-local (no network on the suggested questions).
+    expect(onboarding).toContain('appendAssistantMsg(tL(topic.a, lang));');
+  });
+
+  test('the help panel discloses that free text goes to the configured AI provider (EN+RU)', () => {
+    expect(onboarding).toContain('id="cpPrivacy"');
+    expect(onboarding).toContain('.cp-privacy {');
+    expect(onboarding).toContain("document.getElementById('cpPrivacy').textContent = t('help.privacy');");
+    expect(onboarding).toContain(`'help.privacy':"Free-text questions are sent to this gateway's configured AI provider. Don't paste secrets or personal data.",`);
+    expect(onboarding).toContain("'help.privacy':'Свободные вопросы отправляются настроенному ИИ-провайдеру этого шлюза. Не вставляйте секреты и персональные данные.',");
+  });
+
+  test('the install diagram draws the WebCook shield bare, without the boxed node', () => {
+    // Both variants (demo + real) use the same bare-shield transform and label.
+    expect(onboarding.split('translate(330 85) scale(1.05) translate(-20 -21.5)').length - 1).toBe(2);
+    expect(onboarding.split('<text x="330" y="120" text-anchor="middle" font-size="12" fill="var(--text)" font-weight="500">').length - 1).toBe(2);
+    expect(onboarding).toContain("${t('s2.flow.gw')}");
+    expect(onboarding).toContain("${t('s2r.flow.tenant')}");
+    // The boxed gateway node, its sub-label and the scan animation are gone.
+    expect(onboarding).not.toContain('sg-scan');
+    expect(onboarding).not.toContain('s2.flow.gw.sub');
+    expect(onboarding).not.toContain('s2r.flow.tenant.sub');
+  });
+
+  test('recovered onboarding UX keeps draft truth and bounded guidance', () => {
+    expect(onboarding).toContain("'draft.notice':'Draft selections are saved in this browser.");
+    expect(onboarding).toContain("'sec.pipe.1.title':'Layer 1: Detection rules'");
+    expect(onboarding).toContain('<div class="ob-note">${t(\'draft.notice\')}</div>');
+    expect(onboarding).toContain('--bg-2: #f1f4f3');
+    expect(onboarding).toContain('class="ob-pill-tip" role="tooltip"');
+    expect(onboarding).toContain("'comp.soc2.hint':");
+    expect(onboarding).toContain("'s2.flow.gw':'WebCook Gateway'");
+    expect(onboarding).toContain("'us_ssn:  \\\\d{3}[- ]\\\\d{2}[- ]\\\\d{4}'");
+    expect(onboarding).not.toContain("fetch('/api/admin/roles/");
   });
 
   test('empty Firebase configuration is an optional built-in-login deployment', () => {

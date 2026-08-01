@@ -11,6 +11,9 @@ class AuthorityError(ValueError):
     pass
 
 
+APPROVED_REVIEWER = ("Team", "webcook-ai", "release-maintainers")
+
+
 def require(value: bool, message: str) -> None:
     if not value:
         raise AuthorityError(message)
@@ -18,6 +21,8 @@ def require(value: bool, message: str) -> None:
 
 def validate(evidence: dict) -> None:
     require(evidence.get("schema") == 1, "unsupported authority evidence schema")
+    require(evidence.get("source_commit") == evidence.get("main_commit"),
+            "workflow event source is not the exact protected main commit")
     require(evidence.get("tag_commit") == evidence.get("main_commit"),
             "release tag is not the exact protected main commit")
 
@@ -41,8 +46,26 @@ def validate(evidence: dict) -> None:
     environment = evidence.get("environment", {})
     require(environment.get("name") == "macos-production-qualification",
             "wrong protected environment")
-    require(bool(environment.get("protection_rules")),
-            "macOS environment has no protection rules")
+    reviewer_rules = [
+        rule for rule in environment.get("protection_rules", [])
+        if rule.get("type") == "required_reviewers"
+    ]
+    require(len(reviewer_rules) == 1,
+            "macOS environment must have exactly one required-reviewers rule")
+    reviewers = reviewer_rules[0].get("reviewers")
+    require(isinstance(reviewers, list) and reviewers,
+            "macOS environment required-reviewers rule is empty")
+    approved_reviewers = set()
+    for entry in reviewers:
+        reviewer = entry.get("reviewer") if isinstance(entry, dict) else None
+        if not isinstance(reviewer, dict):
+            continue
+        organization = reviewer.get("organization_url", "").rstrip("/").rsplit("/", 1)[-1]
+        approved_reviewers.add((entry.get("type"), organization, reviewer.get("slug")))
+    require(approved_reviewers == {APPROVED_REVIEWER},
+            "macOS environment reviewers are not the approved release-maintainers team")
+    require(environment.get("can_admins_bypass") is False,
+            "macOS environment allows administrator bypass")
     policy = environment.get("deployment_branch_policy") or {}
     require(policy.get("protected_branches") is True,
             "macOS environment is not limited to protected branches")
@@ -58,8 +81,9 @@ def validate(evidence: dict) -> None:
     workflows = set(evidence.get("runner_group_workflows", []))
     require(workflows == {
         "webcook-ai/walter/.github/workflows/release.yml@refs/heads/main",
+        "webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main",
         "webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main",
-    }, "runner group selected workflows are not the reviewed main workflows")
+    }, "runner group selected workflows are not pinned to protected main")
 
 
 def main() -> int:

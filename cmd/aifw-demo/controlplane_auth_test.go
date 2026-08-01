@@ -380,6 +380,31 @@ func TestControlPlaneAuth_PublicMeridianReadOnlyDemo(t *testing.T) {
 	}
 }
 
+func TestControlPlaneAuth_PendingOnboardingTokensCannotReachAdminRoutes(t *testing.T) {
+	srv, signer := newControlPlaneTestServer(t)
+	pending, err := signer.SignForAuthSource("builder@example.com", unassignedTenant, []string{"admin"}, authSourceNative)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name, method, path, body string
+	}{
+		{name: "roles", method: http.MethodGet, path: "/api/admin/roles?tenant_id=meridian"},
+		{name: "assistant", method: http.MethodPost, path: "/api/admin/ai-suggest?tenant_id=meridian", body: `{"message":"Draft a Rego policy","lang":"en"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Authorization", "Bearer "+pending)
+			res := httptest.NewRecorder()
+			srv.http.Handler.ServeHTTP(res, req)
+			if res.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusForbidden, res.Body.String())
+			}
+		})
+	}
+}
+
 func TestControlPlaneAuth_ValidAdminCanUseCredentialEndpoint(t *testing.T) {
 	srv, signer := newControlPlaneTestServer(t)
 	token := signControlPlaneToken(t, signer, "acme", "admin")
