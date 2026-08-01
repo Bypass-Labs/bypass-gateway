@@ -108,6 +108,18 @@ Assert-Condition ($wixPackage -eq 'wixtoolset|3.14.1.20250415') `
     "The pinned WiX Toolset 3.14 package is required; found '$wixPackage'."
 
 $timeService = Get-Service W32Time -ErrorAction Stop
+if ($timeService.Status -ne [ServiceProcess.ServiceControllerStatus]::Running) {
+    # The isolated runner can be idle long enough for Windows to stop this
+    # trigger-start service. Repair only that trusted host prerequisite, then
+    # retain the source and skew checks below as the release authority gate.
+    Set-Service -Name W32Time -StartupType Automatic -ErrorAction Stop
+    Start-Service -Name W32Time -ErrorAction Stop
+    $timeService.WaitForStatus(
+        [ServiceProcess.ServiceControllerStatus]::Running,
+        [TimeSpan]::FromSeconds(15)
+    )
+    $timeService.Refresh()
+}
 Assert-Condition ($timeService.Status -eq [ServiceProcess.ServiceControllerStatus]::Running) `
     'Windows Time must be running.'
 $timeSource = ((& w32tm.exe /query /source) -join '').Trim()
