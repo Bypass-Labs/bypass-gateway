@@ -1876,8 +1876,8 @@ async function doEnroll() {
   try {
     var data = await postJSON('/api/enroll', { tenant_url: tenantUrl, app_id: appId });
     if (data.ok) {
-      msg.innerHTML = '<div class="msg ok">Connected! Refreshing...</div>';
-      setTimeout(fetchStatus, 500);
+      msg.innerHTML = '<div class="msg ok">' + (data.background_service_installing ? 'Connected! Enabling automatic startup...' : 'Connected! Refreshing...') + '</div>';
+      if (!data.background_service_installing) setTimeout(fetchStatus, 500);
     } else {
       var invalid = data.code === 'invalid_url' ? [tenantField] :
         (data.code === 'invalid_app_id' || data.code === 'unknown_app_id' || data.code === 'expired_invitation') ? [appField] : fields;
@@ -2039,8 +2039,8 @@ async function doOrgEnroll() {
       btn.removeAttribute('aria-busy');
       return;
     }
-    msg.innerHTML = '<div class="msg ok">Connected! Reloading...</div>';
-    setTimeout(function(){ location.reload(); }, 1000);
+    msg.innerHTML = '<div class="msg ok">' + (data.background_service_installing ? 'Connected! Enabling automatic startup...' : 'Connected! Reloading...') + '</div>';
+    if (!data.background_service_installing) setTimeout(function(){ location.reload(); }, 1000);
   } catch(e) {
     showEnrollmentError(msg, fields, [appField], 'Network error');
     btn.disabled = false; btn.textContent = 'Retry connection';
