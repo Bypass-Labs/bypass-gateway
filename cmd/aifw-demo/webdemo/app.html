@@ -9407,10 +9407,17 @@ function activityCurrentStagedCount() {
 function activityCustomerDecision(event) {
   const outcomes = Array.isArray(event?.rule_outcomes) ? event.rule_outcomes : [];
   const ruleOutcome = outcomes.find(outcome => outcome?.outcome && outcome.outcome !== 'allow')?.outcome;
-  return event?.application_disposition || ruleOutcome || event?.verdict || 'unknown';
+  // The Activity row, verdict facet, counters, and drawer badge all describe
+  // the request's final observed verdict. Application disposition and
+  // individual rule outcomes are contributing evidence, not replacements for
+  // that final decision. Keeping the same precedence here prevents one event
+  // from appearing as Blocked in the list while its drawer says Monitored.
+  return event?.verdict || ruleOutcome || event?.application_disposition || 'unknown';
 }
 
 function activityCustomerReason(event) {
+  const finalDecision = String(event?.verdict || '').trim().toLowerCase().replace(/\s+/g, '_');
+  const applicationDecision = String(event?.application_disposition || '').trim().toLowerCase().replace(/\s+/g, '_');
   const applicationReason = String(event?.application_reason || '').trim();
   const applicationReasonKeys = {
     application_monitor_only:'monitor_only',
@@ -9419,9 +9426,18 @@ function activityCustomerReason(event) {
     application_denylisted:'denylisted',
     application_not_denylisted:'not_denylisted',
   };
-  if (applicationReasonKeys[applicationReason]) {
+  const applicationAgreesWithFinal =
+    ((finalDecision === 'allow' || finalDecision === 'allowed') && (applicationDecision === 'allow' || applicationDecision === 'allowed')) ||
+    ((finalDecision === 'block' || finalDecision === 'blocked') && (applicationDecision === 'block' || applicationDecision === 'blocked')) ||
+    ((finalDecision === 'monitor' || finalDecision === 'monitored' || finalDecision === 'observe' || finalDecision === 'observed') &&
+      (applicationDecision === 'monitor' || applicationDecision === 'monitored' || applicationDecision === 'observe' || applicationDecision === 'observed'));
+  if (applicationReasonKeys[applicationReason] && (!finalDecision || applicationAgreesWithFinal)) {
     return t(`d.fa.customer_reason.${applicationReasonKeys[applicationReason]}`);
   }
+  if (finalDecision === 'block' || finalDecision === 'blocked') return t('d.fa.customer_reason.blocked');
+  if (finalDecision === 'would_block' || finalDecision === 'wouldblock') return t('d.fa.customer_reason.would_block');
+  if (finalDecision === 'monitor' || finalDecision === 'monitored' || finalDecision === 'observe' || finalDecision === 'observed') return t('d.fa.customer_reason.monitored');
+  if (finalDecision === 'allow' || finalDecision === 'allowed') return t('d.fa.customer_reason.allowed');
   const decision = String(activityCustomerDecision(event)).trim().toLowerCase().replace(/\s+/g, '_');
   if (decision === 'would_block' || decision === 'wouldblock') return t('d.fa.customer_reason.would_block');
   if (decision === 'block' || decision === 'blocked') return t('d.fa.customer_reason.blocked');
