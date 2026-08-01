@@ -5375,15 +5375,10 @@ test.describe('presentation-safe controls', () => {
         await expect(page.getByText(aiCopy.assumption)).toBeVisible();
         await expect(page.locator('#pm_rego')).toContainText('package onboarding.finance');
         await page.locator('#pm_name').fill(aiCopy.nameV2);
-        await page.getByRole('button', { name: current.save, exact: true }).click();
-
-        await expect(page.locator('[data-policy-edit="1"]')).toContainText(aiCopy.nameV2);
-        await expect(page.locator('[data-policy-edit="1"]')).toContainText(current.localOnly);
-        await expect(page.locator('[data-policy-edit="1"]')).toContainText('Finance');
 
         const containment = await page.evaluate(() => {
           const doc = document.documentElement;
-          const ids = ['polCreateBtn', 'pm_name', 'pm_desc', 'pm_ai_prompt', 'pm_ai_btn', 'pm_rego'];
+          const ids = ['obDrawer', 'pm_name', 'pm_desc', 'pm_ai_prompt', 'pm_ai_btn', 'pm_rego'];
           return {
             client: doc.clientWidth,
             scroll: doc.scrollWidth,
@@ -5401,6 +5396,17 @@ test.describe('presentation-safe controls', () => {
           expect(box.right, `${current.lang} ${viewport.width}px ${box.id} right`).toBeLessThanOrEqual(containment.client + 1);
           expect(box.width, `${current.lang} ${viewport.width}px ${box.id} width`).toBeGreaterThan(0);
         }
+
+        await page.getByRole('button', { name: current.save, exact: true }).click();
+
+        await expect(page.locator('[data-policy-edit="1"]')).toContainText(aiCopy.nameV2);
+        await expect(page.locator('[data-policy-edit="1"]')).toContainText(current.localOnly);
+        await expect(page.locator('[data-policy-edit="1"]')).toContainText('Finance');
+        const closedScroll = await page.evaluate(() => ({
+          client: document.documentElement.clientWidth,
+          scroll: document.documentElement.scrollWidth,
+        }));
+        expect(closedScroll.scroll).toBeLessThanOrEqual(closedScroll.client + 1);
       }
     }
   });
