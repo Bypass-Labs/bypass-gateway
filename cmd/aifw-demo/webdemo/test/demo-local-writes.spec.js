@@ -343,7 +343,15 @@ describe('RU compliance — real evidence-backed frameworks', () => {
   // chips (computed by the compliance Reporter over the real audit chain) —
   // never as an informational list with fabricated readiness.
   test('RU frameworks join the checker list only in the RU locale', () => {
-    expect(app).toContain("WC_FRAMEWORKS=['soc2','hipaa','gdpr','pcidss','iso27001',...(currentLang==='ru'?['152fz','243fz','aiethics']:[])]");
+    const match = app.match(/function wcFrameworksForLanguage\(lang=currentLang\)\{\s*return (\[[^;]+\]);\s*\}/);
+    expect(match).not.toBeNull();
+    const frameworksFor = new Function('lang', `return ${match[1]};`);
+    expect(frameworksFor('en')).toEqual(['soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001']);
+    expect(frameworksFor('ru')).toEqual([
+      'soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001', '152fz', '243fz', 'aiethics',
+    ]);
+    expect(app).toContain('const frameworks=wcFrameworksForLanguage();');
+    expect(app).not.toContain("const WC_FRAMEWORKS=['soc2','hipaa','gdpr','pcidss','iso27001',...(currentLang==='ru'?");
   });
 
   test('FW_LABELS covers the three Russian frameworks (digit-prefixed keys quoted)', () => {

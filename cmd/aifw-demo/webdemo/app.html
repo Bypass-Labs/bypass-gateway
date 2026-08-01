@@ -11691,7 +11691,9 @@ async function wcAppsReview(){
 }
 
 /* ============================== COMPLIANCE ============================== */
-const WC_FRAMEWORKS=['soc2','hipaa','gdpr','pcidss','iso27001',...(currentLang==='ru'?['152fz','243fz','aiethics']:[])];
+function wcFrameworksForLanguage(lang=currentLang){
+  return ['soc2','hipaa','gdpr','pcidss','iso27001',...(lang==='ru'?['152fz','243fz','aiethics']:[])];
+}
 function wcCtrlEv(c){ return (c.evidence_items||[]).reduce((s,e)=>s+(Number(e.count)||0),0); }
 function wcCtrlBadge(status){
   if(status==='satisfied') return {cls:'Satisfied',label:'Satisfied'};
@@ -11702,9 +11704,10 @@ async function wcCompliance(){
   const target=document.getElementById('content');
   target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
   try{
-    const results=await Promise.allSettled(WC_FRAMEWORKS.map(fw=>getDashboardCompliance(fw)));
+    const frameworks=wcFrameworksForLanguage();
+    const results=await Promise.allSettled(frameworks.map(fw=>getDashboardCompliance(fw)));
     if(!isActiveRenderTarget(target)) return;
-    const data={}; WC_FRAMEWORKS.forEach((fw,i)=>{if(results[i].status==='fulfilled'&&results[i].value)data[fw]=results[i].value;});
+    const data={}; frameworks.forEach((fw,i)=>{if(results[i].status==='fulfilled'&&results[i].value)data[fw]=results[i].value;});
     const keys=Object.keys(data);
     if(!keys.length){
       // Every framework read failed. The compliance surface is evidenced from the
