@@ -2624,6 +2624,7 @@ const i18n = {
     'd.ug.roles_h':'Roles','d.ug.groups_tab':'Groups',
     'd.ug.groups_h':'Groups','d.ug.groups_sub':'Directory groups synced from your identity provider or defined manually. Members inherit the applied group policy.','d.ug.gr_group':'Group','d.ug.gr_source':'Source','d.ug.gr_members':'Members','d.ug.gr_policy':'Applied policy','d.ug.gr_sync':'Sync',
     'd.ug.gr_total':'Groups','d.ug.gr_synced':'Synced','d.ug.gr_pending':'Pending sync','d.ug.gr_covered':'Members covered','d.ug.gr_search':'Search groups…','d.ug.gr_membership':'Membership','d.ug.gr_binding':'Policy binding','d.ug.gr_openpolicy':'Open policy →','d.ug.gr_syncedfrom':'Synced from','d.ug.gr_note':'Every member of this group inherits the applied policy. A deny from the policy holds even when application and rule checks allow.',
+    'd.ug.member_org_user':'Organization user','d.ug.member_none':'No members assigned.','d.ug.member_manage':'Manage members','d.ug.member_title':'Members · {name}','d.ug.member_assign':'Assign organization users to this manual group','d.ug.member_unavailable':'No organization users are available to assign.','d.ug.member_save':'Save members','d.ug.member_cancel':'Cancel','d.ug.member_saved':'Group membership updated','d.ug.member_savefail':'Could not update group membership — {error}','d.ug.member_retry':'try again',
     'd.ag.title':'AI agents','d.ag.sub':'Autonomous and assistive agents running on managed hardware, governed by the same rules and roles as people.','d.ag.th_agent':'Agent','d.ag.th_owner':'Owner','d.ag.th_host':'Host','d.ag.th_model':'Model','d.ag.th_status':'Status','d.ag.th_hits':'Flags','d.ag.total':'Agents','d.ag.active':'Active now','d.ag.attention':'Need review','d.ag.search':'Search agents…',
     'd.side.roles': 'Policies', 'd.side.integrations': 'Integrations',
     'd.rk.st.matching':'Matching','d.rk.st.active':'Active','d.rk.st.block':'Effective block','d.rk.st.pending':'Pending','d.rk.st.revision':'Revision',
@@ -3136,6 +3137,7 @@ const i18n = {
     'd.ug.roles_h':'Роли','d.ug.groups_tab':'Группы',
     'd.ug.groups_h':'Группы','d.ug.groups_sub':'Группы каталога из вашего поставщика идентификации или заданные вручную. Участники наследуют применённую политику группы.','d.ug.gr_group':'Группа','d.ug.gr_source':'Источник','d.ug.gr_members':'Участники','d.ug.gr_policy':'Политика','d.ug.gr_sync':'Синхр.',
     'd.ug.gr_total':'Группы','d.ug.gr_synced':'Синхронизировано','d.ug.gr_pending':'Ожидает синхр.','d.ug.gr_covered':'Охвачено участников','d.ug.gr_search':'Поиск групп…','d.ug.gr_membership':'Состав','d.ug.gr_binding':'Привязка политики','d.ug.gr_openpolicy':'Открыть политику →','d.ug.gr_syncedfrom':'Синхронизировано из','d.ug.gr_note':'Каждый участник группы наследует применённую политику. Запрет политики действует, даже если проверки приложений и правил разрешают.',
+    'd.ug.member_org_user':'Пользователь организации','d.ug.member_none':'Участники не назначены.','d.ug.member_manage':'Управлять участниками','d.ug.member_title':'Участники · {name}','d.ug.member_assign':'Назначьте пользователей организации в эту ручную группу','d.ug.member_unavailable':'Нет доступных пользователей организации для назначения.','d.ug.member_save':'Сохранить участников','d.ug.member_cancel':'Отмена','d.ug.member_saved':'Состав группы обновлён','d.ug.member_savefail':'Не удалось обновить состав группы — {error}','d.ug.member_retry':'повторите попытку',
     'd.ag.title':'ИИ-агенты','d.ag.sub':'Автономные и вспомогательные агенты на управляемых устройствах, подчиняются тем же правилам и ролям, что и люди.','d.ag.th_agent':'Агент','d.ag.th_owner':'Владелец','d.ag.th_host':'Устройство','d.ag.th_model':'Модель','d.ag.th_status':'Статус','d.ag.th_hits':'Флаги','d.ag.total':'Агенты','d.ag.active':'Активны','d.ag.attention':'На проверке','d.ag.search':'Поиск агентов…',
     'd.side.roles': 'Политики', 'd.side.integrations': 'Интеграции',
     'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
@@ -7760,16 +7762,16 @@ window.openGroupDrawer = id => {
     <div class="drawer-section"><h4>${t('d.ug.gr_membership')} · ${fmtNum(Number(g.members)||0)}</h4>
       ${manualMembers.length?`<div style="display:flex;flex-direction:column;gap:2px;">${manualMembers.map(email=>`<div data-group-member="${esc(email)}" style="display:flex;align-items:center;gap:10px;padding:8px 6px;">
         <span class="user-av" style="background:var(--info-bg);color:var(--info-fg);width:28px;height:28px;font-size:10px;">${esc(email.slice(0,2).toUpperCase())}</span>
-        <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;">${esc(email)}</div><div style="font-size:11px;color:var(--text-3);">Organization user</div></div>
+        <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;">${esc(email)}</div><div style="font-size:11px;color:var(--text-3);">${t('d.ug.member_org_user')}</div></div>
       </div>`).join('')}</div>`:shown.length?`<div style="display:flex;flex-direction:column;gap:2px;">${shown.map(u=>`<button type="button" style="display:flex;align-items:center;gap:10px;padding:8px 6px;background:none;border:0;border-radius:var(--radius-md);width:100%;text-align:left;cursor:pointer;font:inherit;" onmouseover="this.style.background='var(--surface-2)'" onmouseout="this.style.background='none'" onclick="openUserDrawer('${esc(u.name)}')">
         <span class="user-av" style="background:${u.bg};color:${u.fg};width:28px;height:28px;font-size:10px;">${esc(u.initials)}</span>
         <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:500;">${esc(u.name)}</div><div style="font-size:11px;color:var(--text-3);">${esc(u.email)}</div></div>
         <span style="font-size:11px;color:var(--text-3);">${esc(u.dept)}</span></button>`).join('')}</div>
         ${members.length>shown.length||Number(g.members)>members.length?`<p style="font-size:11.5px;color:var(--text-3);margin:8px 0 0;">Showing ${shown.length} of ${fmtNum(Number(g.members)||members.length)} members · the rest sync from the directory.</p>`:''}`
-        :`<p style="font-size:12px;color:var(--text-3);margin:0;">No members assigned.</p>`}
+        :`<p style="font-size:12px;color:var(--text-3);margin:0;">${t('d.ug.member_none')}</p>`}
     </div>
     ${isManual?`<div class="drawer-section"><div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <button type="button" class="btn primary" style="font-size:12px;" onclick="openGroupMembers('${esc(g.id)}')">Manage members</button>
+      <button type="button" class="btn primary" style="font-size:12px;" onclick="openGroupMembers('${esc(g.id)}')">${t('d.ug.member_manage')}</button>
       <button type="button" class="btn" style="font-size:12px;" onclick="openEditGroup('${esc(g.id)}')">Edit group</button>
       <button type="button" class="btn" style="font-size:12px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="deleteGroupConfirm('${esc(g.id)}')">Delete group</button>
     </div></div>`:''}`;
@@ -7796,14 +7798,14 @@ window.openGroupMembers = id => {
   if(!g)return;
   const users=Array.isArray(window.ugAvailableUsers)?window.ugAvailableUsers:[];
   const selected=new Set(Array.isArray(g.member_emails)?g.member_emails:[]);
-  document.getElementById('drawerTitle').textContent=`Members · ${g.name}`;
-  document.getElementById('drawerSubtitle').textContent='Assign organization users to this manual group';
+  document.getElementById('drawerTitle').textContent=t('d.ug.member_title',{name:g.name});
+  document.getElementById('drawerSubtitle').textContent=t('d.ug.member_assign');
   document.getElementById('drawerBody').innerHTML=`<div class="drawer-section">
     ${users.length?`<div style="display:flex;flex-direction:column;gap:6px;">${users.map(user=>{const email=String(user.email||'');return `<label style="display:flex;align-items:center;gap:10px;padding:10px;border:.5px solid var(--border);border-radius:var(--radius-md);cursor:pointer;">
       <input type="checkbox" data-group-member-choice value="${esc(email)}" ${selected.has(email)?'checked':''}>
       <span style="font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;">${esc(email)}</span>
-    </label>`;}).join('')}</div>`:`<div class="empty-state" style="padding:24px;text-align:center;color:var(--text-2);border:1px dashed var(--border-2);border-radius:var(--radius-lg);">No organization users are available to assign.</div>`}
-    <div style="display:flex;gap:8px;margin-top:16px;"><button class="btn primary" id="saveGroupMembersButton" ${users.length?'':'disabled'} onclick="saveGroupMembers('${esc(g.id)}')">Save members</button><button class="btn" onclick="openGroupDrawer('${esc(g.id)}')">Cancel</button></div>
+    </label>`;}).join('')}</div>`:`<div class="empty-state" style="padding:24px;text-align:center;color:var(--text-2);border:1px dashed var(--border-2);border-radius:var(--radius-lg);">${t('d.ug.member_unavailable')}</div>`}
+    <div style="display:flex;gap:8px;margin-top:16px;"><button class="btn primary" id="saveGroupMembersButton" ${users.length?'':'disabled'} onclick="saveGroupMembers('${esc(g.id)}')">${t('d.ug.member_save')}</button><button class="btn" onclick="openGroupDrawer('${esc(g.id)}')">${t('d.ug.member_cancel')}</button></div>
   </div>`;
   openDrawerShell();
   requestAnimationFrame(()=>document.querySelector('[data-group-member-choice]')?.focus());
@@ -7815,10 +7817,10 @@ window.saveGroupMembers = async id => {
     const result=await updateOrgGroupMembers(id,members);
     window.ugGroups=Array.isArray(result.groups)?result.groups:window.ugGroups;
     window.ugAvailableUsers=Array.isArray(result.available_users)?result.available_users:window.ugAvailableUsers;
-    showToast('Group membership updated');
+    showToast(t('d.ug.member_saved'));
     openGroupDrawer(id);
     refreshCurrentView('users');
-  }catch(e){ showToast('Could not update group membership — '+(e&&e.message||'try again'),'error');if(button)button.disabled=false; }
+  }catch(e){ showToast(t('d.ug.member_savefail',{error:e&&e.message||t('d.ug.member_retry')}),'error');if(button)button.disabled=false; }
 };
 window.saveGroup = async id => {
   const name=(document.getElementById('grName')?.value||'').trim();
