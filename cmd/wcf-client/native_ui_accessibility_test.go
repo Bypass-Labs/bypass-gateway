@@ -152,6 +152,18 @@ func TestNativeEnrollmentFeedbackUsesLiveRegionsAndBusyState(t *testing.T) {
 	}
 }
 
+func TestLinuxEnrollmentUIExplainsAutomaticStartupHandoff(t *testing.T) {
+	dashboard := string(dashboardHTML)
+	for _, required := range []string{
+		"background_service_installing",
+		"Connected! Enabling automatic startup...",
+	} {
+		if !strings.Contains(dashboard, required) {
+			t.Errorf("dashboard enrollment handoff feedback is missing %q", required)
+		}
+	}
+}
+
 func TestNativeRecentRequestsDefaultsToAllCapturedActivityAndKeepsAIFiltersAvailable(t *testing.T) {
 	dashboard := string(dashboardHTML)
 	aiTraffic := `<option value="ai">AI requests</option>`
