@@ -425,6 +425,20 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('[data-group-member="admin@acme.test"]')).toBeVisible();
     await expect(page.locator('#drawerSubtitle')).toContainText('1 members');
 
+    await page.reload();
+    await page.getByRole('button', { name:'Groups', exact:true }).click();
+    await page.locator('[data-group-id="grp-0123456789ab"]').click();
+    await expect(page.locator('[data-group-member="admin@acme.test"]')).toBeVisible();
+    await page.getByRole('button', { name:'Close details', exact:true }).click();
+    await page.getByRole('group', { name:'Dashboard language' })
+      .getByRole('button', { name:'RU', exact:true }).click();
+    await page.getByRole('button', { name:'Группы', exact:true }).click();
+    await page.locator('[data-group-id="grp-0123456789ab"]').click();
+    await expect(page.getByRole('button', { name:'Управлять участниками', exact:true })).toBeVisible();
+    await page.getByRole('button', { name:'Управлять участниками', exact:true }).click();
+    await expect(page.locator('#drawerSubtitle')).toHaveText('Назначьте пользователей организации в эту ручную группу');
+    await expect(page.getByRole('button', { name:'Сохранить участников', exact:true })).toBeVisible();
+
     await page.getByRole('button', { name:'Close details', exact:true }).click();
     await page.locator('[data-group-id="entra-finance"]').click();
     await expect(page.getByRole('button', { name:'Manage members', exact:true })).toHaveCount(0);
