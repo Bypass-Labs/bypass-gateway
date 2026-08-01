@@ -138,15 +138,20 @@ and downloads the manifest, checksums, and binary only from that immutable tag
 prefix. Set an explicit strict tag such as `WCF_VERSION=v1.2.3` to select that
 immutable release directly; the internal binary version must still match.
 
-Enroll and install the per-user service as the normal desktop user, never with
-`sudo`:
+For the normal desktop journey, launch the client as the signed-in user, never
+with `sudo`:
 
 ```sh
-wcf-client --enroll-only \
-  --tenant-url https://gateway.example.com \
-  --app-id YOUR_ORGANIZATION_APP_ID
-wcf-client --install
+wcf-client
 ```
+
+Enter the organization gateway and App ID in the local setup page. After the
+gateway accepts enrollment, the interactive process shuts down cleanly and the
+client transactionally installs, enables, starts, and verifies the systemd user
+service. Enrollment is the only onboarding action; no separate service command
+is required. The bounded `wcf-client enroll`/`--enroll-only` flow remains
+available for headless and managed automation, where lifecycle is selected
+explicitly as described above.
 
 If another tool created the systemd path with a permissive umask, secure its
 existing user-controlled components before installation:
@@ -156,7 +161,7 @@ chmod go-w "$HOME" "$HOME/.config" "$HOME/.config/systemd" \
   "$HOME/.config/systemd/user"
 ```
 
-The client deliberately refuses a symlinked, foreign-owned, or
+The automatic service handoff deliberately refuses a symlinked, foreign-owned, or
 group/other-writable component because replacing an ancestor could otherwise
 change the command systemd executes. It does not silently change permissions
 on directories shared with other user services. The systemd process is
