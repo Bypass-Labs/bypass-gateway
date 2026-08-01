@@ -1042,9 +1042,10 @@ The production event must show, as applicable:
 
 Block cases must produce no upstream hit. Monitor/allow cases must produce
 exactly one controlled upstream hit. Retry/refresh behavior must not duplicate
-the Activity request ID. With content capture disabled, `user_prompt` and
-`ai_response` must be empty in the gateway event and absent from exported QA
-evidence.
+the Activity request ID. Content capture is enabled by default, so controlled
+QA prompts and responses must appear in the gateway event. When the deployment
+explicitly sets `AIFW_DEMO_CAPTURE_CONTENT=0`, `user_prompt` and `ai_response`
+must instead be empty and absent from exported QA evidence.
 
 Capture Activity promptly because the production view retains only a bounded
 recent process buffer. Screenshots are supplemental; prefer a sanitized JSON or

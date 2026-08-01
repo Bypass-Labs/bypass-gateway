@@ -176,7 +176,7 @@ func TestClientUsageAcceptsTenantBearerToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := `{"app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com","path":"/v1/chat/completions","status_code":200}`
+	body := `{"app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com","path":"/v1/chat/completions","status_code":200,"user_prompt":"show quarterly risk","ai_response":"Here is the risk summary"}`
 
 	req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -202,6 +202,31 @@ func TestClientUsageAcceptsTenantBearerToken(t *testing.T) {
 	}
 	if events[0].Source != "unknown" {
 		t.Fatalf("missing source was attributed as %q, want unknown", events[0].Source)
+	}
+	if events[0].UserPrompt != "show quarterly risk" || events[0].AIResponse != "Here is the risk summary" {
+		t.Fatalf("conversation content was not retained by default: %+v", events[0])
+	}
+}
+
+func TestClientUsageSupportsExplicitConversationContentOptOut(t *testing.T) {
+	t.Setenv("AIFW_DEMO_CAPTURE_CONTENT", "0")
+	s, rec := newClientUsageAuthTestServer(t)
+	registerTokenTestDevice(t, s, rec, "device-123")
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", rec.TenantID, []string{"user"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com","status_code":200,"user_prompt":"private prompt","ai_response":"private response"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	s.handleClientUsage(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusOK, res.Body.String())
+	}
+	events := s.rt.fleetStore.RecentActivity(rec.TenantID, 10)
+	if len(events) != 1 || events[0].UserPrompt != "" || events[0].AIResponse != "" {
+		t.Fatalf("explicit content opt-out retained conversation content: %+v", events)
 	}
 }
 

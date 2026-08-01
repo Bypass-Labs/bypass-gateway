@@ -172,14 +172,14 @@ sudo apt install ./wcf-client-linux-amd64.deb
 sudo dnf install ./wcf-client-linux-arm64.rpm
 ```
 
-As the signed-in desktop user, never with `sudo`, enroll and install the user
-service:
+As the signed-in desktop user, never with `sudo`, launch `wcf-client`, choose
+organization setup, and submit the QA gateway plus App ID in the local page.
+Enrollment must automatically hand off to the systemd user service; do not run
+the legacy manual install command. Prove the service is enabled and active:
 
 ```sh
-wcf-client --enroll-only \
-  --tenant-url https://gateway.example.com \
-  --app-id YOUR_QA_APP_ID
-wcf-client --install
+systemctl --user is-enabled wcf-client.service
+systemctl --user is-active wcf-client.service
 ```
 
 Open <http://127.0.0.1:8401>, wait for the signed organization policy, and
@@ -430,8 +430,9 @@ the local dashboard. For every accepted event, verify in the UI:
 - for events with rule outcomes, policy/trust evidence plus every matched
   managed/custom rule once, in precedence order, with rule version, configured
   action, effective action, outcome, and override state; and
-- raw prompt and model-response fields absent or empty unless the deployment
-  deliberately enables content capture.
+- raw prompt and model-response fields populated for controlled requests by
+  default; when the deployment explicitly sets `AIFW_DEMO_CAPTURE_CONTENT=0`,
+  those fields must instead be absent or empty.
 
 The Activity table/detail does not render every producer field on every event.
 Capture sanitized JSON from the authenticated `/api/admin/activity` response and

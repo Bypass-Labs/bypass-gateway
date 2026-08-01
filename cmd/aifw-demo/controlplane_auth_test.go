@@ -369,6 +369,7 @@ func TestControlPlaneAuth_PublicMeridianReadOnlyDemo(t *testing.T) {
 		{http.MethodPost, "/api/admin/roles?tenant_id=meridian", `{"name":"x"}`},
 		{http.MethodPut, "/api/admin/device-config?tenant_id=meridian", `{"fail_open":false}`},
 		{http.MethodDelete, "/api/admin/groups?tenant_id=meridian&id=g1", ""},
+		{http.MethodPut, "/api/admin/groups/members?tenant_id=meridian&id=g1", `{"members":[]}`},
 	}
 	for _, tt := range protected {
 		req := httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body))
