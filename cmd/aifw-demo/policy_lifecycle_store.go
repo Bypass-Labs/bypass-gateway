@@ -628,6 +628,7 @@ func validatePolicyMutation(mutation policyMutation) error {
 		"policy.rule_bulk_activate": true, "policy.rule_bulk_disable": true, "policy.rule_bulk_publish": true,
 		"policy.rule_override": true, "policy.rollback": true, "policy.ai_propose": true,
 		"policy.ai_instruction_retention": true,
+		"policy.role_scope":               true,
 	}
 	if !allowedAction[mutation.Action] || !validPolicyIdentifier(mutation.SourceScreen, 32) ||
 		!validPolicyIdentifier(mutation.Target, 256) || len(mutation.ActorHMAC) != sha256.Size ||

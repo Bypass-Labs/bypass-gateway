@@ -421,9 +421,9 @@ async function registerOrganization(page: Page, email: string, password: string,
     new URL(response.url()).pathname === '/api/auth/register' &&
     response.request().method() === 'POST'
   ));
-  const dashboardResponse = page.waitForResponse(response => (
+  const onboardingResponse = page.waitForResponse(response => (
     new URL(response.url()).origin === demoOrigin &&
-    new URL(response.url()).pathname === '/app' &&
+    new URL(response.url()).pathname === '/onboarding' &&
     response.request().resourceType() === 'document'
   ));
   const createAccount = page.getByRole('button', { name: 'Create account', exact: true });
@@ -431,9 +431,35 @@ async function registerOrganization(page: Page, email: string, password: string,
   await expect(createAccount).toBeEnabled();
   await createAccount.click();
   expect((await registerResponse).status()).toBe(201);
+  expect((await onboardingResponse).status()).toBe(200);
+  await expect(page).toHaveURL(/\/onboarding$/, { timeout: 20_000 });
+  await expect(page.locator('.ob-title')).toBeVisible();
+
+  // Public signup deliberately creates only the account. Exercise the real
+  // pending-workspace onboarding boundary before provisioning the organization.
+  await page.locator('#obNext').click();
+  await expect(page.locator('.ob-uc-card').first()).toBeVisible();
+  await page.locator('.ob-uc-card').first().click();
+  await page.locator('#obNext').click();
+  await downloadExactExtensionFromOnboarding(page);
+  for (let i = 0; i < 3; i++) {
+    await page.locator('#obNext').click();
+  }
+
+  const provisionResponse = page.waitForResponse(response => (
+    new URL(response.url()).origin === demoOrigin &&
+    new URL(response.url()).pathname === '/api/org/provision' &&
+    response.request().method() === 'POST'
+  ));
+  const dashboardResponse = page.waitForResponse(response => (
+    new URL(response.url()).origin === demoOrigin &&
+    new URL(response.url()).pathname === '/app' &&
+    response.request().resourceType() === 'document'
+  ));
+  await page.locator('#obNext').click();
+  expect((await provisionResponse).status()).toBe(200);
   expect((await dashboardResponse).status()).toBe(200);
   await expect(page).toHaveURL(/\/app\?.*\btenant=[^&]+/, { timeout: 20_000 });
-  await downloadExactExtensionFromOnboarding(page);
 }
 
 async function createActiveRule(
@@ -545,6 +571,7 @@ function classifyDeviceEvents(
       status_code: 403,
       verdict: 'block',
       version: expectedExtensionVersion,
+      bundle_version: expect.any(String),
     });
     expect(applicationBlocked.matched_rules).toEqual(['application-policy']);
     expect(applicationBlocked.rule_outcomes || []).toEqual([]);
@@ -883,7 +910,7 @@ test.describe('installed Linux product journey', () => {
     for (const item of extensionCases) {
       for (const event of Object.values(item.cases)) {
         const row = page.locator(`[data-id="${event.request_id}"]`);
-        await expect(row).toContainText('Browser extension');
+        await expect(row).toContainText('Web Browser');
       }
       await expect(page.locator(`[data-id="${item.cases.baseline.request_id}"]`))
         .toContainText('Monitored');
@@ -927,7 +954,7 @@ test.describe('installed Linux product journey', () => {
     await expect(page.locator('#wcSheet')).toHaveClass(/open/);
     await expect(page.locator('[data-activity-device-id]'))
       .toHaveText(extensionCases[0].profile.device_id);
-    await expect(page.locator('#wcSheetBody')).toContainText('Browser extension');
+    await expect(page.locator('#wcSheetBody')).toContainText('Web Browser');
     await expect(page.locator('#wcSheetBody')).toContainText(secret.block_rule_id);
     await expect(page.locator('#wcSheetBody')).toContainText(
       `${secret.application_domain}${extensionBlock.path}`,
@@ -950,7 +977,7 @@ test.describe('installed Linux product journey', () => {
     await expect(page.locator('#wcSheet')).toHaveClass(/open/);
     await expect(page.locator('[data-activity-device-id]'))
       .toHaveText(extensionCases[0].profile.device_id);
-    await expect(page.locator('#wcSheetBody')).toContainText('Browser extension');
+    await expect(page.locator('#wcSheetBody')).toContainText('Web Browser');
     await expect(page.locator('#wcSheetBody')).toContainText('application-policy');
     await expect(page.locator('#wcSheetBody')).toContainText(
       `${secret.application_domain}${applicationBlock.path}`,
@@ -958,10 +985,24 @@ test.describe('installed Linux product journey', () => {
     await expect(page.locator('#wcSheetBody')).toContainText('HTTP status');
     await expect(page.locator('#wcSheetBody')).toContainText('403');
     await expect(page.locator('#wcSheetBody')).toContainText('extension_pre_request_block');
+    const primary = page.locator('#wcSheetBody [data-activity-primary]');
+    const technical = page.locator('#wcSheetBody [data-activity-technical]');
     const applicationEvidence = page.locator('#wcSheetBody [data-activity-application-evidence]');
+    await expect(primary)
+      .toContainText('This request was blocked because the application is on the denylist.');
+    await expect(technical).not.toHaveAttribute('open', '');
+    await expect(applicationEvidence).not.toBeVisible();
+    await technical.locator('summary').click();
+    await expect(applicationEvidence).toBeVisible();
     await expect(applicationEvidence).toContainText(secret.application_id);
     await expect(applicationEvidence).toContainText('block');
     await expect(applicationEvidence).toContainText('application_denylisted');
+    await expect(applicationEvidence).toContainText(applicationBlock.application_policy_version!);
+    const policyComparison = technical.locator('[data-activity-policy-comparison]');
+    await expect(policyComparison.locator('[data-activity-observed-policy-version]'))
+      .toHaveText(applicationBlock.policy_version!);
+    await expect(policyComparison.locator('[data-activity-bundle-version]'))
+      .toHaveText(applicationBlock.bundle_version!);
     await expect(page.locator('#wcSheetBody .act-rule-outcome')).toHaveCount(0);
     await page.locator('#wcSheet').screenshot({ path: applicationBlockDetailScreenshot });
 
