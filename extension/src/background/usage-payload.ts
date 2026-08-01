@@ -24,7 +24,9 @@ interface UsageContext {
   };
 }
 
-export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext): Record<string, unknown> {
+export function usageRequestTarget(
+  msg: Pick<ReportUsageRequest, 'domain' | 'url'>,
+): { host: string; path: string } {
   let host = msg.domain;
   let path = '';
   try {
@@ -34,6 +36,11 @@ export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext
   } catch {
     // Keep the reported domain and an empty path for malformed URLs.
   }
+  return { host, path };
+}
+
+export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext): Record<string, unknown> {
+  const { host, path } = usageRequestTarget(msg);
 
   return {
     usage_schema_version: 2,
@@ -67,8 +74,7 @@ export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext
       rule_outcomes: context.policyEvidence.ruleOutcomes,
       evidence_proof: context.policyEvidence.evidenceProof,
     } : {}),
-    ...(context.policyEvidence &&
-      context.policyEvidence.applicationDecision.disposition !== 'allow' ? {
+    ...(context.policyEvidence ? {
       application_policy_version:
         context.policyEvidence.applicationDecision.policy_version,
       application_id: context.policyEvidence.applicationDecision.service_id,

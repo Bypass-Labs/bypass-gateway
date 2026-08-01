@@ -1,0 +1,59 @@
+framework: 152fz
+version: "ред. 2025"
+controls:
+  - id: Ст. 19
+    title: "Меры по защите персональных данных"
+    description: "Оператор обязан принимать необходимые правовые, организационные и технические меры для защиты персональных данных от неправомерного доступа и обработки (ст. 19 152-ФЗ)."
+    satisfied_by:
+      - capability: data_protection
+        evidence_query: "identity_hmac IS NOT NULL"
+        evidence_label: "Идентификаторы пользователей заменены HMAC-псевдонимизацией при записи — защита на уровне архитектуры"
+      - capability: attack_detection
+        evidence_query: "detection_verdict = 'block'"
+        evidence_label: "Активная блокировка угроз (утечки ПДн, инъекции) на шлюзе"
+    status: satisfied
+
+  - id: Ст. 16
+    title: "Решения на основе исключительно автоматизированной обработки"
+    description: "Ст. 16 152-ФЗ ограничивает решения с юридическими последствиями, принимаемые исключительно на основе автоматизированной обработки персональных данных."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Решения принимаются политиками, заданными оператором, а не только моделью — человек определяет правила"
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Каждое решение связано с конкретной версией политики — основание для пересмотра и обжалования"
+    status: satisfied
+
+  - id: Ст. 18(5)
+    title: "Локализация баз данных граждан РФ"
+    description: "Запись и систематизация персональных данных граждан РФ ведутся в базах данных на территории России; с 01.07.2025 — полный цикл обработки (ст. 18(5) 152-ФЗ, ред. 23-ФЗ 2025 г.)."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Записи обработки хранятся в локальном хранилище тенанта (PostgreSQL в периметре оператора), а не во внешнем SaaS"
+    status: partial
+
+  - id: Ст. 21
+    title: "Уведомление Роскомнадзора об инцидентах за 24 часа"
+    description: "О неправомерной передаче (предоставлении, распространении) персональных данных оператор обязан уведомить Роскомнадзор в течение 24 часов (ст. 21 152-ФЗ, ред. 266-ФЗ 2022 г.)."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Неизменяемый хеш-связанный журнал инцидентов — основание для расследования и уведомления"
+      - capability: attack_detection
+        evidence_query: "detection_rules_matched != '{}'"
+        evidence_label: "Инциденты детектируются и фиксируются автоматически с указанием правила"
+    status: partial
+
+  - id: Ст. 22
+    title: "Учёт операций обработки"
+    description: "Оператор ведёт учёт выполняемых операций обработки персональных данных (ст. 22 152-ФЗ)."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Хеш-цепочка аудита образует неизменяемый реестр операций обработки"
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Каждая операция связана с действующей версией правил обработки"
+    status: satisfied

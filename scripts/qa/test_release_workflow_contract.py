@@ -5,6 +5,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+from typing import Optional
 
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -12,6 +13,10 @@ WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "release.yml"
 MACOS_SMOKE_WORKFLOW_PATH = (
     REPO_ROOT / ".github" / "workflows" / "macos-runner-smoke.yml"
 )
+MACOS_PRIVILEGED_WORKFLOW_PATH = (
+    REPO_ROOT / ".github" / "workflows" / "macos-release-privileged.yml"
+)
+MACOS_RUNNER_DOC_PATH = REPO_ROOT / "docs" / "macos-self-hosted-runner.md"
 MACOS_PREFLIGHT_PATH = REPO_ROOT / "scripts" / "qa" / "macos-runner-preflight.sh"
 MACOS_CLEANUP_PATH = (
     REPO_ROOT / "scripts" / "qa" / "scrub-persistent-macos-runner.sh"
@@ -38,7 +43,13 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "build-windows", "authorize-macos-runner"
         )
         cls.windows_job = WINDOWS_RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
-        cls.macos_job = cls._job("build-macos", "build-linux")
+        cls.macos_call_job = cls._job("build-macos", "build-linux")
+        cls.macos_privileged_workflow = MACOS_PRIVILEGED_WORKFLOW_PATH.read_text(
+            encoding="utf-8"
+        )
+        cls.macos_job = cls._workflow_job(
+            cls.macos_privileged_workflow, "build-macos", None
+        )
         cls.candidate_job = cls._job(
             "qualify-release-candidate", "qualify-macos-release"
         )
@@ -53,6 +64,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         )
         cls.macos_preflight = MACOS_PREFLIGHT_PATH.read_text(encoding="utf-8")
         cls.macos_cleanup = MACOS_CLEANUP_PATH.read_text(encoding="utf-8")
+        cls.macos_runner_doc = MACOS_RUNNER_DOC_PATH.read_text(encoding="utf-8")
         cls.windows_smoke_workflow = WINDOWS_SMOKE_WORKFLOW_PATH.read_text(
             encoding="utf-8"
         )
@@ -61,9 +73,15 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
 
     @classmethod
     def _job(cls, name: str, next_name: str) -> str:
-        start = cls.workflow.index(f"\n  {name}:\n")
-        end = cls.workflow.index(f"\n  {next_name}:\n", start)
-        return cls.workflow[start:end]
+        return cls._workflow_job(cls.workflow, name, next_name)
+
+    @staticmethod
+    def _workflow_job(workflow: str, name: str, next_name: Optional[str]) -> str:
+        start = workflow.index(f"\n  {name}:\n")
+        if next_name is None:
+            return workflow[start:]
+        end = workflow.index(f"\n  {next_name}:\n", start)
+        return workflow[start:end]
 
     def test_adhoc_macos_alpha_cannot_fail_the_candidate_run(self) -> None:
         self.assertIn(
@@ -259,7 +277,11 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             self.assertIn(required, self.macos_preflight)
 
     def test_macos_authority_gate_precedes_privileged_jobs(self) -> None:
-        authority = self._job("authorize-macos-runner", "build-macos")
+        authority = self._workflow_job(
+            self.macos_privileged_workflow,
+            "authorize-macos-runner",
+            "build-macos",
+        )
         for required in (
             "environment: macos-production-qualification",
             "/branches/main/protection",
@@ -269,14 +291,41 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "Retain organization-owner authority evidence",
         ):
             self.assertIn(required, authority)
+        self.assertIn("needs: [authorize-macos-runner]", self.macos_job)
+        self.assertIn("needs: [test, build-extension]", self.macos_call_job)
         self.assertIn(
-            "needs: [test, build-extension, authorize-macos-runner]",
-            self.macos_job,
+            "uses: webcook-ai/walter/.github/workflows/"
+            "macos-release-privileged.yml@main",
+            self.macos_call_job,
         )
+        self.assertNotIn("workflow_ref", authority + self.macos_job)
+        self.assertNotIn("workflow_sha", authority + self.macos_job)
+        self.assertIn("ref: refs/heads/main", authority)
+        self.assertIn(
+            'trusted_workflow_commit="$(git rev-parse \'HEAD^{commit}\')"',
+            authority,
+        )
+        self.assertIn(
+            '[[ "$trusted_workflow_commit" == "$main_commit" ]]',
+            authority,
+        )
+        self.assertIn("SOURCE_COMMIT: ${{ github.sha }}", authority)
+        self.assertIn("--arg source_commit", authority)
+        self.assertIn("ref: ${{ github.sha }}", self.macos_job)
         self.assertIn(
             "needs: [qualify-release-candidate, authorize-macos-runner]",
             self.macos_qualification_job,
         )
+
+    def test_macos_runner_runbook_describes_the_enforced_trust_boundary(self) -> None:
+        normalized = " ".join(self.macos_runner_doc.split())
+        self.assertNotIn("github.workflow_ref", normalized)
+        self.assertNotIn("job.workflow_ref", normalized)
+        self.assertNotIn("job.workflow_sha", normalized)
+        self.assertIn("selected-workflow allowlist", normalized)
+        self.assertIn("protected `refs/heads/main` checkout", normalized)
+        self.assertIn("exact live main API commit", normalized)
+        self.assertIn("caller event commit", normalized)
 
     def test_cleanup_failure_cannot_be_masked_by_later_success(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -329,7 +378,10 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             '"candidate_run_attempt": candidate_run_attempt',
             "failed publication summary must not claim a native attestation",
         ):
-            self.assertIn(required, self.workflow)
+            self.assertIn(
+                required,
+                self.workflow + self.macos_privileged_workflow,
+            )
         for forbidden in (
             "> [!WARNING]",
             "macOS is an alpha artifact",

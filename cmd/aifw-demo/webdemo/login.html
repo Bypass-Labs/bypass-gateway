@@ -605,6 +605,7 @@ async function redirectAfterAuth(email) {
     return;
   }
 	if (data?.workspace_type === 'pending' && data?.needs_onboarding === true) {
+    if (typeof data.token === 'string' && data.token.trim()) localStorage.setItem('wcf-auth-token', data.token.trim());
     localStorage.removeItem('wcf-tenant');
 	location.replace(pendingWorkspaceTarget());
     return;

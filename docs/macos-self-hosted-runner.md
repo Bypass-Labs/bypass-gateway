@@ -42,24 +42,34 @@ a mutable repository variable. A missing or offline runner queues the job and
 cannot silently route work to `macos-latest`.
 
 Keep the organization runner group limited to `webcook-ai/walter` and exactly
-these selected workflows at `refs/heads/main`:
+these selected workflows pinned to the protected `main` ref:
 
 - `webcook-ai/walter/.github/workflows/release.yml@refs/heads/main`
+- `webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main`
 - `webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main`
 
 Before registration, an organization owner must retain the runner-group API
 evidence showing `visibility=selected`, `restricted_to_workflows=true`, the
-single selected repository, and those two selected workflow refs. Repository
+single selected repository, and those three selected workflow refs. Repository
 tokens returning HTTP 403 are not evidence that this boundary exists. Store a
 least-privilege organization-owner GitHub App or fine-grained token able to
 read runner-group policy as the protected environment secret
 `MACOS_RUNNER_AUTHORITY_TOKEN`; do not use a general personal token.
+The tag-triggered workflow calls `macos-release-privileged.yml@main`; only jobs
+directly defined in that protected-main reusable workflow receive runner-group
+access. The exact selected-workflow allowlist is the platform identity
+boundary. The hosted authority job runs validator code from a protected
+`refs/heads/main` checkout, proves that checkout is the exact live main API
+commit, and separately proves that the caller event commit and release tag
+both resolve to that commit before the self-hosted job can start. The
+self-hosted job then checks out that authorized caller commit explicitly.
 
 Protect `main` with required pull-request reviews, required status checks, and
 administrator enforcement. Create the active `macos-release-tags` tag ruleset
 covering `refs/tags/v*` and restricting creation, update, and deletion. Protect
-the `macos-production-qualification` environment with required reviewers and
-protected-branch/tag deployment policy. The hosted
+the `macos-production-qualification` environment with the nonempty
+`webcook-ai/release-maintainers` team as its required reviewers, administrator
+bypass disabled, and protected-branch/tag deployment policy. The hosted
 `authorize-macos-runner` job verifies and retains all of this primary API
 evidence and requires the release tag to resolve to exact protected `main`
 before any tagged code can queue a privileged macOS job.
