@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // Test binaries do not execute the package's application main. Dispatch the
@@ -165,6 +166,7 @@ func TestNativeWindowsMachineTrustHelperRoundTrip(t *testing.T) {
 				t.Errorf("clean native machine trust ownership record: %v", err)
 			}
 		}
+		removeEmptyWindowsWCFRegistryKeyForTest(t)
 		if err := os.RemoveAll(stateDir); err != nil {
 			t.Errorf("clean native trust-test state: %v", err)
 		}
@@ -360,6 +362,50 @@ func TestNativeWindowsMachineTrustHelperRoundTrip(t *testing.T) {
 			}
 			t.Fatalf("trust cleanup evidence remained after idempotent removal: %s", path)
 		}
+	}
+}
+
+// The production helper owns only the CATrust child. On an installed client,
+// Windows Installer also owns values beneath the WCF parent, so production code
+// must not remove that parent. This native test runs without the MSI and must
+// remove the empty parent that its own registry fixture created.
+func removeEmptyWindowsWCFRegistryKeyForTest(t *testing.T) {
+	t.Helper()
+	key, err := registry.OpenKey(
+		registry.LOCAL_MACHINE,
+		windowsWCFRegistryKey,
+		registry.QUERY_VALUE|registry.ENUMERATE_SUB_KEYS|registry.WOW64_64KEY,
+	)
+	if errors.Is(err, registry.ErrNotExist) {
+		return
+	}
+	if err != nil {
+		t.Errorf("open native trust-test registry parent for cleanup: %v", err)
+		return
+	}
+	valueNames, valuesErr := key.ReadValueNames(-1)
+	subKeyNames, subKeysErr := key.ReadSubKeyNames(-1)
+	closeErr := key.Close()
+	if valuesErr != nil || subKeysErr != nil || closeErr != nil {
+		t.Errorf(
+			"inspect native trust-test registry parent for cleanup: values=%v subkeys=%v close=%v",
+			valuesErr,
+			subKeysErr,
+			closeErr,
+		)
+		return
+	}
+	if len(valueNames) != 0 || len(subKeyNames) != 0 {
+		t.Errorf(
+			"native trust test left non-empty WCF registry state: values=%v subkeys=%v",
+			valueNames,
+			subKeyNames,
+		)
+		return
+	}
+	if err := registry.DeleteKey(registry.LOCAL_MACHINE, windowsWCFRegistryKey); err != nil &&
+		!errors.Is(err, registry.ErrNotExist) {
+		t.Errorf("remove empty native trust-test registry parent: %v", err)
 	}
 }
 

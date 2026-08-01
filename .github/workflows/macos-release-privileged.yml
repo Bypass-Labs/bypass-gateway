@@ -26,7 +26,49 @@ jobs:
           ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
-      - name: Retain and validate privileged-runner authority
+      - name: Bind ad-hoc alpha authority to exact current main
+        if: vars.APPLE_SIGNING_ENABLED != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == 'push' ]] || {
+            echo 'Ad-hoc alpha authority requires a tag-push caller.' >&2
+            exit 1
+          }
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo 'Ad-hoc alpha authority requires an exact release tag.' >&2
+            exit 1
+          }
+          [[ "$GITHUB_REF" == "refs/tags/${RELEASE_TAG}" ]] || {
+            echo 'Ad-hoc alpha authority tag does not match the caller ref.' >&2
+            exit 1
+          }
+          evidence="$RUNNER_TEMP/macos-runner-authority.json"
+          tag_commit="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
+          main_commit="$(gh api "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          trusted_workflow_commit="$(git rev-parse 'HEAD^{commit}')"
+          [[ "$SOURCE_COMMIT" == "$tag_commit" &&
+             "$SOURCE_COMMIT" == "$main_commit" &&
+             "$SOURCE_COMMIT" == "$trusted_workflow_commit" ]] || {
+            echo 'Ad-hoc alpha source, release tag, and trusted current main differ.' >&2
+            exit 1
+          }
+          jq -n \
+            --arg source_commit "$SOURCE_COMMIT" \
+            --arg tag_commit "$tag_commit" \
+            --arg main_commit "$main_commit" \
+            --arg trusted_workflow_commit "$trusted_workflow_commit" \
+            '{schema: 1, authority_mode: "adhoc_alpha_current_main",
+              source_commit: $source_commit, tag_commit: $tag_commit,
+              main_commit: $main_commit,
+              trusted_workflow_commit: $trusted_workflow_commit}' \
+            > "$evidence"
+
+      - name: Retain and validate production runner authority
+        if: vars.APPLE_SIGNING_ENABLED == 'true'
         env:
           GH_TOKEN: ${{ secrets.MACOS_RUNNER_AUTHORITY_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag }}

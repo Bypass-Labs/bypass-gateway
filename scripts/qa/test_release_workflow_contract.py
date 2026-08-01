@@ -183,6 +183,12 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
 
     def test_windows_jobs_verify_and_scrub_the_persistent_runner(self) -> None:
         self.assertNotIn("choco install wixtoolset", self.windows_job)
+        dotnet_setup = (
+            "actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68"
+        )
+        for workflow in (self.windows_job, self.windows_smoke_workflow):
+            self.assertIn(dotnet_setup, workflow)
+            self.assertIn("dotnet-version: '8.0.423'\n          cache: false", workflow)
         for required in (
             "go-version-file: go.mod\n          cache: false",
             "./scripts/qa/windows-runner-preflight.ps1 -Mode build",
@@ -196,6 +202,8 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "mutationRights",
             "minimumFreeBytes = 50GB",
             "wixtoolset|3.14.1.20250415",
+            "'dotnet.exe'",
+            "$dotnetVersion -eq '8.0.423'",
             "Set-Service -Name W32Time -StartupType Automatic",
             "Start-Service -Name W32Time",
             "$timeService.WaitForStatus(",
@@ -210,6 +218,8 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "WebCook Firewall CA",
         ):
             self.assertIn(required, self.windows_preflight)
+        self.assertNotIn("trusted-signing-account-name:", self.windows_job)
+        self.assertEqual(self.windows_job.count("signing-account-name:"), 2)
         for required in (
             "Stop-Process -Force",
             "WCF_SKIP_LAUNCH=1",
@@ -325,6 +335,48 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         )
         self.assertIn("SOURCE_COMMIT: ${{ github.sha }}", authority)
         self.assertIn("--arg source_commit", authority)
+        self.assertIn(
+            "- name: Bind ad-hoc alpha authority to exact current main",
+            authority,
+        )
+        self.assertIn(
+            "if: vars.APPLE_SIGNING_ENABLED != 'true'",
+            authority,
+        )
+        self.assertIn("GH_TOKEN: ${{ github.token }}", authority)
+        self.assertIn(
+            '[[ "$GITHUB_EVENT_NAME" == \'push\' ]]',
+            authority,
+        )
+        self.assertIn(
+            '[[ "$GITHUB_REF" == "refs/tags/${RELEASE_TAG}" ]]',
+            authority,
+        )
+        self.assertIn(
+            '"$SOURCE_COMMIT" == "$tag_commit" &&',
+            authority,
+        )
+        self.assertIn(
+            '"$SOURCE_COMMIT" == "$main_commit" &&',
+            authority,
+        )
+        self.assertIn(
+            '"$SOURCE_COMMIT" == "$trusted_workflow_commit"',
+            authority,
+        )
+        self.assertIn('authority_mode: "adhoc_alpha_current_main"', authority)
+        self.assertIn(
+            "- name: Retain and validate production runner authority",
+            authority,
+        )
+        self.assertIn(
+            "if: vars.APPLE_SIGNING_ENABLED == 'true'",
+            authority,
+        )
+        self.assertIn(
+            "GH_TOKEN: ${{ secrets.MACOS_RUNNER_AUTHORITY_TOKEN }}",
+            authority,
+        )
         self.assertIn("ref: ${{ github.sha }}", self.macos_job)
         self.assertIn(
             "needs: [qualify-release-candidate, authorize-macos-runner]",
