@@ -339,6 +339,18 @@ test.describe('presentation readiness', () => {
     await page.goto('/app?tenant=meridian&demo=1&view=overview');
     await expect(page.locator('#content .loading')).toHaveCount(0, { timeout: 10_000 });
 
+    const overviewAlertExpander = page.locator('#wcAlertWidget > button.alert-row');
+    await expect(overviewAlertExpander).toBeVisible();
+    expect(await overviewAlertExpander.evaluate(element => {
+      const style = getComputedStyle(element);
+      return { top: style.borderTopWidth, right: style.borderRightWidth };
+    })).toEqual({ top: '0px', right: '0px' });
+    const overviewAlertRow = page.locator('#wcAlertWidget > div.alert-row').first();
+    expect(await overviewAlertRow.evaluate(element => {
+      const style = getComputedStyle(element);
+      return { bottom: style.borderBottomWidth, left: style.borderLeftWidth };
+    })).toEqual({ bottom: '1px', left: '3px' });
+
     const visibleViews = [
       'overview', 'alerts', 'activity', 'apps', 'compliance', 'chain',
       'rules', 'users', 'roles', 'guardrails', 'integrations',
