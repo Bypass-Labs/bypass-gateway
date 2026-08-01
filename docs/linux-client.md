@@ -47,6 +47,12 @@ pilot against the automatic-routing desktop contract before fleet rollout.
 
 ## Automatic-routing desktop contract
 
+> **XFCE is not currently supported for automatic routing or automatic CA
+> trust.** On XFCE, use the documented local proxy with explicit per-process
+> configuration. Do not interpret a running client process as host-routing
+> readiness. GNOME-family and KDE/Plasma sessions are the currently supported
+> automatic-routing desktop families.
+
 Automatic routing requires all of the following:
 
 - a signed-in, non-root desktop user with a running systemd user manager;
