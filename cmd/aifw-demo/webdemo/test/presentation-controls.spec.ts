@@ -53,6 +53,12 @@ async function seedSession(page: Page) {
   });
 }
 
+const FIXED_ACTIVITY_FIXTURE_TIME = '2026-07-20T12:00:00Z';
+
+async function freezeActivityFixtureClock(page: Page, time: number | string | Date = FIXED_ACTIVITY_FIXTURE_TIME) {
+  await page.clock.setFixedTime(time);
+}
+
 async function startSignedOutBrowser(page: Page) {
   // Establish the test origin once so the shared dashboard seed cannot race a
   // direct login navigation, then remove every credential before opening it.
@@ -601,6 +607,14 @@ test.describe('presentation-safe controls', () => {
     }
   });
 
+  test('application history entry uses Russian i18n and opens the localized history sheet', async ({ page }) => {
+    await page.goto('/app?tenant=acme&view=apps&lang=ru');
+    const history = page.getByRole('button', { name: 'История версий', exact: true });
+    await expect(history).toBeVisible();
+    await history.click();
+    await expect(page.getByRole('heading', { name: 'История политики приложений', exact: true })).toBeVisible();
+  });
+
   test('rules compose complete touch cards on phone viewports', async ({ page }) => {
     const viewports = [
       { width: 320, height: 568 },
@@ -837,6 +851,7 @@ test.describe('presentation-safe controls', () => {
 
   test('Overview, Alerts, Activity, and People share range, verdict, and human identity semantics', async ({ page }) => {
     const now = Date.now();
+    await freezeActivityFixtureClock(page, now);
     const isoAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
     const events = [{
       request_id: 'range-person-block-now', timestamp: isoAgo(0.1), verdict: 'block', source: 'windows',
@@ -862,6 +877,20 @@ test.describe('presentation-safe controls', () => {
       body: JSON.stringify({ events, matched_total: events.length, all_total: events.length, buffer_limit: 1000, history_scope: 'current_gateway_process' }),
     }));
 
+    const assertActivityRange = async (range: '24h' | '7d' | '30d', expectedCount: number, visibleIDs: string[], hiddenIDs: string[] = []) => {
+      await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('overview'));
+      await page.getByRole('button', { name: range, exact: true }).click();
+      await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('activity'));
+      const cards = page.locator('#wcRows .card');
+      await expect(cards).toHaveCount(expectedCount);
+      for (const requestID of visibleIDs) {
+        await expect(page.locator(`#wcRows .card[data-id="${requestID}"]`)).toBeVisible();
+      }
+      for (const requestID of hiddenIDs) {
+        await expect(page.locator(`#wcRows .card[data-id="${requestID}"]`)).toHaveCount(0);
+      }
+    };
+
     await page.goto('/app?tenant=acme&view=overview');
     const blocked = page.locator('[data-overview-metric="blocked"] .v');
     const people = page.locator('[data-overview-metric="people"] .v');
@@ -886,9 +915,44 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('[data-user-summary="requests"] .stv')).toHaveText('1');
     await expect(page.locator('tbody')).not.toContainText('agent-without-person');
 
-    await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('activity'));
+    await assertActivityRange(
+      '24h',
+      2,
+      ['range-person-block-now', 'range-device-agent-now'],
+      ['range-person-block-week', 'range-person-allow-month'],
+    );
     await expect(page.locator('#wcRows .card[data-id="range-person-block-now"]')).toContainText('Blocked');
     await expect(page.locator('#wcRows .card[data-id="range-device-agent-now"]')).toContainText('Allowed');
+    await assertActivityRange(
+      '7d',
+      3,
+      ['range-person-block-now', 'range-device-agent-now', 'range-person-block-week'],
+      ['range-person-allow-month'],
+    );
+    await assertActivityRange(
+      '30d',
+      4,
+      ['range-person-block-now', 'range-device-agent-now', 'range-person-block-week', 'range-person-allow-month'],
+    );
+
+    await page.reload();
+    await assertActivityRange(
+      '24h',
+      2,
+      ['range-person-block-now', 'range-device-agent-now'],
+      ['range-person-block-week', 'range-person-allow-month'],
+    );
+    await assertActivityRange(
+      '7d',
+      3,
+      ['range-person-block-now', 'range-device-agent-now', 'range-person-block-week'],
+      ['range-person-allow-month'],
+    );
+    await assertActivityRange(
+      '30d',
+      4,
+      ['range-person-block-now', 'range-device-agent-now', 'range-person-block-week', 'range-person-allow-month'],
+    );
   });
 
   test('users directory composes complete risk and identity cards on phones', async ({ page }) => {
@@ -1126,6 +1190,453 @@ test.describe('presentation-safe controls', () => {
       expect(sheetWidth.scrollWidth).toBeLessThanOrEqual(sheetWidth.clientWidth + 1);
       await page.keyboard.press('Escape');
     }
+  });
+
+  test('activity localizes Web Browser and preserves observed versus current policy provenance on 390px mobile', async ({ page }) => {
+    await page.route('**/api/admin/policy*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy') return route.fallback();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          revision: 9,
+          version: 'policy-v9',
+          application_mode: 'denylist',
+          application_counts: { allowed: 1, blocked: 0, monitored: 0, prepared_allow: 0, prepared_block: 0 },
+          applications: [{
+            id: 'chatgpt',
+            name: 'ChatGPT',
+            domain: 'chatgpt.com',
+            intent: 'inherit',
+            effective_state: 'allow',
+            aliases: [],
+          }],
+          rules: [],
+          rule_action_override: '',
+          ai_instruction_retention: 'redacted',
+          can_manage: true,
+          updated_at: '2026-07-13T10:00:00Z',
+        }),
+      });
+    });
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events: [{
+          request_id: 'audit-provenance-001',
+          timestamp: '2026-07-13T10:00:00Z',
+          username: 'analyst@acme.test',
+          source: 'extension',
+          provider: 'openai',
+          model: 'gpt-test',
+          host: 'chatgpt.com',
+          path: '/v1/responses',
+          verdict: 'block',
+          verdict_source: 'extension_pre_request_block',
+          policy_version: 'policy-v7',
+          bundle_version: 'bundle-v7',
+          catalog_version: 'catalog-v7',
+          evidence_trust: 'client_reported_policy_verified',
+          application_id: 'chatgpt',
+          application_policy_version: 'application-policy-v7',
+          application_intent: 'inherit',
+          application_disposition: 'monitor',
+          application_reason: 'application_monitor_only',
+          matched_rules: ['rule-secret'],
+          rule_outcomes: [{
+            rule_id: 'rule-secret',
+            rule_version: 3,
+            configured_action: 'block',
+            effective_action: 'monitor',
+            outcome: 'would_block',
+            override_applied: false,
+          }],
+        }],
+        all_total: 1,
+        matched_total: 1,
+        buffer_limit: 1000,
+        history_scope: 'current_gateway_process',
+      }),
+    }));
+
+    for (const locale of [
+      {
+        lang: 'en',
+        source: 'Web Browser',
+        observedPolicy: 'Observed policy',
+        currentPolicy: 'Current published policy',
+        stagedPolicy: 'Current staged changes',
+        stagedState: 'No staged policy changes',
+        comparison: 'Current-policy comparison',
+        changed: 'Current policy changed since this request.',
+        techProvenance: 'Technical provenance',
+        appEvidence: 'Application policy evidence',
+        requestTitle: 'Request',
+        decision: 'Decision',
+        customerReason: 'This request was monitored because application policy is in monitor-only mode.',
+        technicalDetails: 'Technical details',
+        close: 'Close',
+        appPolicyVersion: 'Application policy version',
+        applicationID: 'Application ID',
+        configuredIntent: 'Configured intent',
+        intentValue: 'inherit',
+        disposition: 'Disposition',
+        dispositionValue: 'monitor',
+        reason: 'Reason',
+        configuredAction: 'Configured',
+        configuredValue: 'block',
+        effectiveAction: 'Effective',
+        effectiveValue: 'monitor',
+        outcome: 'Outcome',
+        outcomeValue: 'would block',
+      },
+      {
+        lang: 'ru',
+        source: 'Веб-браузер',
+        observedPolicy: 'Наблюдаемая политика',
+        currentPolicy: 'Текущая опубликованная политика',
+        stagedPolicy: 'Текущие подготовленные изменения',
+        stagedState: 'Нет подготовленных изменений политики',
+        comparison: 'Сравнение с текущей политикой',
+        changed: 'С момента этого запроса текущая политика изменилась.',
+        techProvenance: 'Техническое происхождение',
+        appEvidence: 'Сведения о политике приложений',
+        requestTitle: 'Запрос',
+        decision: 'Решение',
+        customerReason: 'Запрос отслеживался, потому что политика приложений работает в режиме только мониторинга.',
+        technicalDetails: 'Технические детали',
+        close: 'Закрыть',
+        appPolicyVersion: 'Версия политики приложений',
+        applicationID: 'ID приложения',
+        configuredIntent: 'Настроенное намерение',
+        intentValue: 'наследовать',
+        disposition: 'Итоговое состояние',
+        dispositionValue: 'монитор',
+        reason: 'Причина',
+        configuredAction: 'Настроено',
+        configuredValue: 'блок',
+        effectiveAction: 'Эффективно',
+        effectiveValue: 'монитор',
+        outcome: 'Результат',
+        outcomeValue: 'заблокировал бы',
+      },
+    ]) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`/app?tenant=acme&view=activity&lang=${locale.lang}`);
+      const row = page.locator('#wcRows .card[data-id="audit-provenance-001"]');
+      await expect(row).toContainText(locale.source);
+      await expect(row.locator('.pm .dot')).toHaveCount(0);
+      await row.click();
+
+      const detail = page.locator('#wcSheetBody');
+      const primary = detail.locator('[data-activity-primary]');
+      const technical = detail.locator('[data-activity-technical]');
+      await expect(page.locator('#wcSheetTitle')).toHaveText(locale.requestTitle);
+      await expect(primary).toContainText(locale.decision);
+      await expect(primary).toContainText(locale.customerReason);
+      await expect(detail).toContainText(locale.source);
+      await expect(technical).not.toHaveAttribute('open', '');
+      await expect(technical.locator('summary')).toHaveText(locale.technicalDetails);
+      await expect(detail.locator('[data-audit-request-id]')).not.toBeVisible();
+      await expect(detail.locator('[data-activity-device-id]')).not.toBeVisible();
+      await expect(detail.locator('[data-activity-bundle-version]')).not.toBeVisible();
+      await expect(primary).not.toContainText('audit-provenance-001');
+      await expect(primary).not.toContainText('application_monitor_only');
+      await expect(primary).not.toContainText('rule-secret');
+      await expect(primary).not.toContainText('client_reported_policy_verified');
+      await expect(page.locator('#wcSheetFoot').getByRole('button', { name: locale.close, exact: true })).toBeVisible();
+      await technical.locator('summary').click();
+      await expect(detail.locator('[data-audit-request-id]')).toBeVisible();
+      await expect(detail.locator('[data-activity-observed-policy-version]')).toHaveText('policy-v7');
+      await expect(detail.locator('[data-activity-current-policy-version]')).toHaveText('policy-v9');
+      await expect(detail.locator('[data-activity-bundle-version]')).toHaveText('bundle-v7');
+      await expect(detail.locator('[data-activity-catalog-version]')).toHaveText('catalog-v7');
+      await expect(detail.locator('[data-activity-staged-state]')).toHaveAttribute('data-staged-count', '0');
+      await expect(detail.locator('[data-activity-policy-comparison]')).toHaveAttribute('data-current-policy-changed', 'true');
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.observedPolicy);
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.currentPolicy);
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.stagedPolicy);
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.stagedState);
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.comparison);
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.changed);
+      await expect(detail.locator('[data-activity-policy-comparison]')).toContainText(locale.techProvenance);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.appEvidence);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.appPolicyVersion);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.applicationID);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.configuredIntent);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.intentValue);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.disposition);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.dispositionValue);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText(locale.reason);
+      await expect(detail.locator('[data-activity-application-evidence]')).toContainText('application_monitor_only');
+      await expect(detail.locator('.act-rule-outcomes')).toContainText(locale.configuredAction);
+      await expect(detail.locator('.act-rule-outcomes')).toContainText(locale.configuredValue);
+      await expect(detail.locator('.act-rule-outcomes')).toContainText(locale.effectiveAction);
+      await expect(detail.locator('.act-rule-outcomes')).toContainText(locale.effectiveValue);
+      await expect(detail.locator('.act-rule-outcomes')).toContainText(locale.outcome);
+      await expect(detail.locator('.act-rule-outcomes')).toContainText(locale.outcomeValue);
+      await expect(detail.locator('.act-rule-outcome')).toContainText('rule-secret');
+      await expect(detail).toContainText('client_reported_policy_verified');
+      await page.keyboard.press('Escape');
+    }
+  });
+
+  test('Create rule from event reuses the governed editor with bounded prefill and can return to the request', async ({ page }) => {
+    const previews: Array<Record<string, any>> = [];
+    const writes: Array<Record<string, any>> = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/admin/policy/rules/preview' && request.method() === 'POST') {
+        previews.push(request.postDataJSON() as Record<string, any>);
+      }
+      if (path === '/api/admin/policy/rules' && request.method() === 'POST') {
+        writes.push(request.postDataJSON() as Record<string, any>);
+      }
+    });
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events: [{
+          request_id: 'event-prefill-001',
+          timestamp: '2026-07-13T10:00:00Z',
+          username: 'operator@acme.test',
+          source: 'extension',
+          provider: 'openai',
+          model: 'gpt-test',
+          host: 'chatgpt.com',
+          path: '/v1/responses',
+          verdict: 'monitor',
+          status_code: 200,
+          application_id: 'unrecognized-client-catalog-id',
+          user_prompt: 'Атлас reimbursement anomaly',
+          conversation_id: 'conv-raw-001',
+        }],
+        all_total: 1,
+        matched_total: 1,
+      }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=activity');
+    await page.locator('#wcRows .card[data-id="event-prefill-001"]').click();
+    await page.getByRole('button', { name: 'Create rule from event', exact: true }).click();
+
+    await expect(page.locator('#drawerTitle')).toHaveText('Create rule');
+    await expect(page.locator('#policyRuleName')).toBeFocused();
+    await expect(page.locator('#policyRuleApps')).toHaveValue('chatgpt');
+    await expect(page.locator('#policyRuleKeywords')).toHaveValue('атлас, reimbursement, anomaly');
+    await expect(page.locator('[data-activity-return-to-event]')).toBeVisible();
+
+    await page.locator('[data-activity-return-to-event]').click();
+    await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+    await expect(page.locator('[data-audit-request-id]')).toHaveText('event-prefill-001');
+
+    await page.getByRole('button', { name: 'Create rule from event', exact: true }).click();
+    await page.locator('#policyRuleName').fill('Atlas reimbursement anomaly');
+    await page.getByRole('button', { name: 'Review activation' }).click();
+    await expect(page.getByRole('heading', { name: 'Review rule publication' })).toBeVisible();
+    await expect(page.locator('#drawerBody')).toContainText('chatgpt');
+    await expect(page.locator('#drawerBody')).toContainText('атлас');
+    await page.getByRole('button', { name: 'Activate rule' }).click();
+
+    await expect.poll(() => previews.length).toBe(1);
+    expect(previews[0]).toMatchObject({
+      save_as: 'active',
+      conditions: { applications: ['chatgpt'], keywords: ['атлас', 'reimbursement', 'anomaly'] },
+    });
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0]).toMatchObject({
+      save_as: 'active',
+      conditions: { applications: ['chatgpt'], keywords: ['атлас', 'reimbursement', 'anomaly'] },
+      confirmed: true,
+    });
+    expect(JSON.stringify(writes[0])).not.toContain('event-prefill-001');
+    expect(JSON.stringify(writes[0])).not.toContain('conv-raw-001');
+  });
+
+  test('Create rule from event rejects empty-safe prefill and retains focus when the editor cannot open', async ({ page }) => {
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events: [
+          {
+            request_id: 'event-empty-prefill',
+            timestamp: '2026-07-13T10:00:00Z',
+            username: 'operator@acme.test',
+            source: 'extension',
+            provider: 'unknown-provider',
+            model: 'gpt-test',
+            host: 'unknown.example',
+            verdict: 'monitor',
+            application_id: 'unknown-application',
+            user_prompt: 'a и x',
+          },
+          {
+            request_id: 'event-editor-unavailable',
+            timestamp: '2026-07-13T10:01:00Z',
+            username: 'operator@acme.test',
+            source: 'extension',
+            provider: 'openai',
+            model: 'gpt-test',
+            host: 'chatgpt.com',
+            verdict: 'monitor',
+            application_id: 'chatgpt',
+            user_prompt: 'review reimbursement',
+          },
+        ],
+        all_total: 2,
+        matched_total: 2,
+      }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=activity');
+    await page.locator('#wcRows .card[data-id="event-empty-prefill"]').click();
+    const emptyCreate = page.getByRole('button', { name: 'Create rule from event', exact: true });
+    await emptyCreate.click();
+    await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+    await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+    await expect(page.locator('.sg-toast')).toContainText('This event has no safe application or keyword condition to prefill.');
+
+    await page.keyboard.press('Escape');
+    await page.locator('#wcRows .card[data-id="event-editor-unavailable"]').click();
+    await page.evaluate(() => {
+      (window as typeof window & { openPolicyRuleEditor: () => boolean }).openPolicyRuleEditor = () => false;
+    });
+    const unavailableCreate = page.getByRole('button', { name: 'Create rule from event', exact: true });
+    await unavailableCreate.click();
+    await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+    await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+    await expect(unavailableCreate).toBeFocused();
+    await expect(page.locator('.sg-toast')).toContainText('The rule editor could not be opened. The request remains available.');
+  });
+
+  test('Activity reports governed server drafts and marks their count unavailable on read failure', async ({ page }) => {
+    let policyAvailable = true;
+    await page.route('**/api/admin/policy*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy') return route.fallback();
+      if (!policyAvailable) {
+        return route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'policy state unavailable' }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          revision: 7,
+          version: 'policy-v7',
+          application_mode: 'denylist',
+          application_counts: { allowed: 1, blocked: 0, monitored: 0, prepared_allow: 0, prepared_block: 0 },
+          applications: [{
+            id: 'chatgpt',
+            name: 'ChatGPT',
+            domain: 'chatgpt.com',
+            intent: 'inherit',
+            effective_state: 'allow',
+            aliases: [],
+          }],
+          rules: [
+            policyRuleFixture({ id: 'server-draft', status: 'draft' }),
+            policyRuleFixture({ id: 'server-active', status: 'active' }),
+          ],
+          rule_action_override: '',
+          ai_instruction_retention: 'redacted',
+          can_manage: true,
+          updated_at: '2026-07-13T10:00:00Z',
+        }),
+      });
+    });
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events: [{
+          request_id: 'event-governed-draft-count',
+          timestamp: '2026-07-13T10:00:00Z',
+          username: 'operator@acme.test',
+          provider: 'openai',
+          model: 'gpt-test',
+          verdict: 'allow',
+        }],
+        all_total: 1,
+        matched_total: 1,
+      }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=activity');
+    await page.locator('#wcRows .card[data-id="event-governed-draft-count"]').click();
+    let staged = page.locator('[data-activity-staged-state]');
+    await expect(staged).toHaveAttribute('data-staged-count', '1');
+    await expect(staged).toContainText('0 local and 1 governed staged change(s) not published');
+
+    policyAvailable = false;
+    await page.reload();
+    await page.locator('#wcRows .card[data-id="event-governed-draft-count"]').click();
+    staged = page.locator('[data-activity-staged-state]');
+    await expect(staged).toHaveAttribute('data-staged-count', '');
+    await expect(staged).toContainText('Unavailable');
+  });
+
+  test('view-only policies keep Create rule from event disabled with an explicit explanation', async ({ page }) => {
+    await page.route('**/api/admin/policy*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy') return route.fallback();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          revision: 7,
+          version: 'policy-v7',
+          application_mode: 'denylist',
+          application_counts: { allowed: 1, blocked: 0, monitored: 0, prepared_allow: 0, prepared_block: 0 },
+          applications: [{
+            id: 'chatgpt',
+            name: 'ChatGPT',
+            domain: 'chatgpt.com',
+            intent: 'inherit',
+            effective_state: 'allow',
+            aliases: [],
+          }],
+          rules: [],
+          rule_action_override: '',
+          ai_instruction_retention: 'redacted',
+          can_manage: false,
+          updated_at: '2026-07-13T10:00:00Z',
+        }),
+      });
+    });
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events: [{
+          request_id: 'event-view-only-001',
+          timestamp: '2026-07-13T10:00:00Z',
+          username: 'viewer@acme.test',
+          provider: 'openai',
+          model: 'gpt-test',
+          verdict: 'allow',
+          status_code: 200,
+        }],
+        all_total: 1,
+        matched_total: 1,
+      }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=activity');
+    await page.locator('#wcRows .card[data-id="event-view-only-001"]').click();
+    const disabledHint = page.locator('[data-activity-create-rule-disabled]');
+    await expect(disabledHint).toContainText('Only policy managers can create a rule from this event.');
+    const disabledButton = page.getByRole('button', { name: 'Create rule from event', exact: true });
+    await expect(disabledButton).toBeDisabled();
+    await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+    await expect(page.locator('#drawer')).not.toHaveClass(/open/);
   });
 
   test('compliance and audit evidence recompose into complete phone cards', async ({ page }) => {
@@ -1645,6 +2156,49 @@ test.describe('presentation-safe controls', () => {
     await expect(page.getByRole('heading', { name:'Policy revision 7' })).toBeVisible();
     await expect(page.locator('#drawerBody')).toContainText('Actor audit ID');
     await expect(page.locator('#drawerBody')).toContainText('This is the currently active policy');
+    await expect(page.locator('#drawerBody [data-policy-version-current]')).toHaveText('policy-v7');
+    await expect(page.locator('#drawerBody details.drawer-more')).toHaveCount(1);
+
+    for (const locale of [
+      {
+        lang: 'en',
+        historyTitle: 'Policy version history',
+        inspect: 'Inspect',
+        revisionTitle: 'Policy revision 7',
+        status: 'Status',
+        currentVersion: 'Current published version',
+        currentRevision: 'current published revision',
+        changeEvidence: 'Change evidence',
+        actorAuditID: 'Actor audit ID',
+        techDetail: 'Technical detail',
+      },
+      {
+        lang: 'ru',
+        historyTitle: 'История версий политики',
+        inspect: 'Проверить',
+        revisionTitle: 'Ревизия политики 7',
+        status: 'Статус',
+        currentVersion: 'Текущая опубликованная версия',
+        currentRevision: 'текущая опубликованная ревизия',
+        changeEvidence: 'Подтверждение изменений',
+        actorAuditID: 'Audit ID актора',
+        techDetail: 'Технические детали',
+      },
+    ]) {
+      await page.goto(`/app?tenant=acme&view=policies&lang=${locale.lang}`);
+      await page.locator('.ph-actions .btn').first().click();
+      await expect(page.getByRole('heading', { name: locale.historyTitle })).toBeVisible();
+      await page.locator('#drawerBody').getByRole('button', { name: locale.inspect }).click();
+      await expect(page.getByRole('heading', { name: locale.revisionTitle })).toBeVisible();
+      await expect(page.locator('#drawerBody')).toContainText(locale.status);
+      await expect(page.locator('#drawerBody')).toContainText(locale.currentVersion);
+      await expect(page.locator('#drawerBody')).toContainText(locale.currentRevision);
+      await expect(page.locator('#drawerBody')).toContainText(locale.changeEvidence);
+      await expect(page.locator('#drawerBody')).toContainText(locale.actorAuditID);
+      await expect(page.locator('#drawerBody details.drawer-more summary')).toHaveText(locale.techDetail);
+      await expect(page.locator('#drawerBody [data-policy-version-current]')).toHaveText('policy-v7');
+      await page.keyboard.press('Escape');
+    }
   });
 
   test('view-only policy access disables application and rule selection controls', async ({ page }) => {
@@ -2038,10 +2592,27 @@ test.describe('presentation-safe controls', () => {
     await expect(page.getByRole('link', { name: /Linux client/i })).toContainText('Recommended package');
   });
 
-  test('onboarding install step keeps macOS availability explicit and sends Linux to the recommended package flow', async ({ page }) => {
+  test('onboarding install step downloads the metadata-bound recommended Linux package in place', async ({ page }) => {
     await seedSession(page);
     await serveCurrentDashboard(page);
     await mockAPIs(page);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'platform', {
+        configurable: true,
+        get: () => 'Linux x86_64',
+      });
+      Object.defineProperty(navigator, 'userAgent', {
+        configurable: true,
+        get: () => 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/537.36 Chrome/150.0.0.0 Safari/537.36',
+      });
+      Object.defineProperty(navigator, 'userAgentData', {
+        configurable: true,
+        get: () => ({
+          platform: 'Linux',
+          getHighEntropyValues: async () => ({ architecture: 'x86', bitness: '64' }),
+        }),
+      });
+    });
     await page.route('**/api/org/lookup*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -2068,6 +2639,12 @@ test.describe('presentation-safe controls', () => {
         ],
       }),
     }));
+    await page.route('**/downloads/wcf-client-linux-amd64.deb?version=2.4.1', route => route.fulfill({
+      status: 200,
+      contentType: 'application/octet-stream',
+      headers: { 'Content-Disposition': 'attachment; filename="wcf-client-linux-amd64.deb"' },
+      body: 'linux package fixture',
+    }));
 
     await page.goto('/onboarding');
     await page.getByRole('button', { name: 'Continue' }).click();
@@ -2077,9 +2654,17 @@ test.describe('presentation-safe controls', () => {
     await expect(page.getByRole('link', { name: /macOS/i })).toHaveAttribute('href', '/get-started#downloads');
     await expect(page.getByText('Open the Downloads page for package status and verification details')).toBeVisible();
     await expect(page.getByText('View downloads')).toBeVisible();
-    await expect(page.getByRole('link', { name: /Linux/i })).toHaveAttribute('href', '/get-started#downloads');
+    const linuxDownload = page.getByRole('link', { name: /Linux/i });
+    await expect(linuxDownload).toHaveAttribute('href', '/downloads/wcf-client-linux-amd64.deb?version=2.4.1');
+    await expect(linuxDownload).toHaveAttribute('data-release-bound', 'true');
     await expect(page.getByText('Recommended .deb / .rpm package')).toBeVisible();
     await expect(page.getByText('Recommended package')).toBeVisible();
+    const download = await Promise.all([
+      page.waitForEvent('download'),
+      linuxDownload.click(),
+    ]).then(([event]) => event);
+    expect(download.suggestedFilename()).toBe('wcf-client-linux-amd64.deb');
+    await expect(page).toHaveURL(/\/onboarding$/);
   });
 
   test('production tenants never paint demo chrome while tenant code is delayed', async ({ page }) => {
@@ -2540,6 +3125,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('dashboard dialogs preserve focus in rule drawers and close current sheets with Escape', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?view=rules');
     const newRule = page.getByRole('button', { name: 'Create rule' });
     await newRule.click();
@@ -2640,6 +3226,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('384px dashboard header and activity cards remain usable without overlap', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     await page.setViewportSize({ width: 384, height: 824 });
     await page.route('**/api/admin/activity*', route => route.fulfill({
       status: 200,
@@ -2801,6 +3388,7 @@ test.describe('presentation-safe controls', () => {
       }),
     }));
 
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?tenant=acme&view=apps');
     await expect(page.locator('.arow')).toHaveCount(13);
     const applicationSearch = page.getByRole('searchbox', { name:'Search applications' });
@@ -2946,6 +3534,7 @@ test.describe('presentation-safe controls', () => {
         }),
       });
     });
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?tenant=acme&view=activity');
     const cards = page.locator('#wcRows .card');
     await expect(cards).toHaveCount(25);
@@ -2975,6 +3564,7 @@ test.describe('presentation-safe controls', () => {
         filters:{providers:['openai'],models:['gpt-test'],users:['analyst@acme.test'],verdicts:['block'],rule_outcomes:['block']},
       }),
     }));
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?tenant=acme&view=activity');
     await page.locator('#wcRows .card').click();
     const detail=page.locator('#wcSheetBody');
@@ -2985,6 +3575,57 @@ test.describe('presentation-safe controls', () => {
     await expect(detail).toContainText('client_reported_policy_verified');
     await expect(detail).toContainText('not whether the request content actually matched');
     await expect(detail).toContainText('rule-secret');
+  });
+
+  test('verified allowed application evidence is customer-readable in EN and RU', async ({ page }) => {
+    const event={
+      request_id:'allow-inherit-001', timestamp:'2026-07-13T10:00:00Z',
+      username:'analyst@acme.test', provider:'Gemini', model:'gemini-test',
+      source:'extension', verdict:'allow', status_code:200,
+      policy_version:'pv_7_0123456789abcdef',
+      bundle_version:'sb_0123456789abcdef0123456789abcdef',
+      evidence_trust:'client_reported_policy_verified',
+      matched_rules:[], rule_outcomes:[],
+      application_policy_version:'pv_7_0123456789abcdef.apps_0123456789ab',
+      application_id:'gemini', application_intent:'inherit',
+      application_disposition:'allow', application_reason:'application_not_denylisted',
+    };
+    await page.route('**/api/admin/activity*',route=>route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({
+        events:[event], all_total:1, matched_total:1, buffer_limit:1000,
+        history_scope:'current_gateway_process',
+        filters:{providers:['Gemini'],models:['gemini-test'],users:['analyst@acme.test'],verdicts:['allow']},
+      }),
+    }));
+    await page.goto('/app?tenant=acme&view=activity');
+    await page.locator('#wcRows .card[data-id="allow-inherit-001"]').click();
+    const detail=page.locator('#wcSheetBody');
+    const primary=detail.locator('[data-activity-primary]');
+    const technical=detail.locator('[data-activity-technical]');
+    const evidence=detail.locator('[data-activity-application-evidence]');
+    await expect(primary)
+      .toContainText('This request was allowed because the application is not on the denylist.');
+    await expect(technical).not.toHaveAttribute('open', '');
+    await expect(evidence).not.toBeVisible();
+    await technical.locator('summary').click();
+    await expect(evidence).toBeVisible();
+    await expect(evidence).toContainText('gemini');
+    await expect(evidence).toContainText('inherit');
+    await expect(evidence).toContainText('application_not_denylisted');
+
+    await page.locator('#wcSheetFoot').getByRole('button',{name:'Close',exact:true}).click();
+    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang','ru');
+    await page.locator('#wcRows .card[data-id="allow-inherit-001"]').click();
+    const detailRU=page.locator('#wcSheetBody');
+    const technicalRU=detailRU.locator('[data-activity-technical]');
+    await expect(detailRU.locator('[data-activity-primary]'))
+      .toContainText('Запрос разрешён, потому что приложения нет в списке запрещённых.');
+    await expect(technicalRU).not.toHaveAttribute('open', '');
+    await technicalRU.locator('summary').click();
+    await expect(detailRU.locator('[data-activity-application-evidence]')).toContainText('наследовать');
+    await expect(detailRU.locator('[data-activity-application-evidence]'))
+      .toContainText('application_not_denylisted');
   });
 
   test('manual rules are saved as server-backed Draft versions', async ({ page }) => {
@@ -3524,6 +4165,11 @@ test.describe('presentation-safe controls', () => {
     expect(writes[0].key).toMatch(/^policy-/);
     await expect(page.locator('#wcSheet')).not.toHaveClass(/open/);
     await expect(page.getByText('Revision r8 published')).toBeVisible();
+    const notice = page.locator('#applicationClientSyncNotice');
+    await expect(notice).toContainText('policy-v8');
+    await expect(notice).toContainText('shows this publication as active');
+    await expect(notice).toContainText('Policy active');
+    await expect(notice).toContainText('Published update pending');
   });
 
   test('a staged block decision previews an atomic denylist mode change', async ({ page }) => {
@@ -4219,6 +4865,7 @@ test.describe('presentation-safe controls', () => {
       });
     });
 
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?tenant=acme&view=activity');
     await expect.poll(() => activityQueries).toEqual([
       { limit:500, offset:0 }, { limit:500, offset:500 }, { limit:500, offset:1000 },
@@ -4302,6 +4949,7 @@ test.describe('presentation-safe controls', () => {
         all_total:1, matched_total:1,
       }),
     }));
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?view=activity');
     await page.locator('#wcRows .card').click();
     await expect(page.locator('[data-audit-request-id]')).toHaveText('event-audit-001');
@@ -4400,6 +5048,77 @@ test.describe('presentation-safe controls', () => {
     expect(width.scroll).toBeLessThanOrEqual(width.client + 1);
   });
 
+  test('onboarding keeps help available locally and contains guidance inside the frame', async ({ page }) => {
+    await page.goto('/onboarding');
+
+    const help = page.getByRole('button', { name:'Need Help?' });
+    await expect(help).toBeVisible();
+    await help.click();
+    await expect(page.locator('#claudePanel')).toHaveClass(/open/);
+    await expect(page.locator('#cpChips .cp-chip')).toHaveCount(4);
+    await expect(page.locator('#cpMsgs')).toContainText('Ask about account types');
+
+    await page.locator('#cpInput').fill('Что делает комплаенс?');
+    await page.locator('#cpSend').click();
+    await expect(page.locator('#cpMsgs')).toContainText('Он не включает контроли');
+    await page.locator('.cp-close').click();
+
+    await page.getByText('Organization', { exact:true }).click();
+    const soc2 = page.getByRole('button', { name:/^SOC 2/ });
+    await soc2.hover();
+    const tooltip = soc2.getByRole('tooltip');
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText('Independent audit');
+    const bounds = await tooltip.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return { left:box.left, right:box.right, viewport:document.documentElement.clientWidth };
+    });
+    expect(bounds.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.right).toBeLessThanOrEqual(bounds.viewport + 1);
+
+    await page.getByRole('button', { name:/Русский/ }).click();
+    const russianSOC2 = page.getByRole('button', { name:/^SOC 2/ });
+    await russianSOC2.hover();
+    await expect(russianSOC2.getByRole('tooltip')).toContainText('Независимый аудит');
+  });
+
+  test('onboarding uses the server setup assistant when that capability is available', async ({ page }) => {
+    const starts: Array<Record<string, unknown>> = [];
+    const messages: Array<Record<string, unknown>> = [];
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status:200, contentType:'application/json',
+      body:JSON.stringify({ setupAssistant:true }),
+    }));
+    await page.route('**/api/setup/start', route => {
+      starts.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({
+        status:200, contentType:'application/json',
+        body:JSON.stringify({ conversation_id:'setup-browser-proof', greeting:'Server setup assistant is ready.' }),
+      });
+    });
+    await page.route('**/api/setup/message', route => {
+      messages.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({
+        status:200, contentType:'application/json',
+        body:JSON.stringify({ response:'Server-reviewed setup answer.' }),
+      });
+    });
+
+    await page.goto('/onboarding');
+    await page.getByRole('button', { name:'Need Help?' }).click();
+    await expect(page.locator('#cpMsgs')).toContainText('Server setup assistant is ready.');
+
+    await page.locator('#cpInput').fill('Which setup path should I use?');
+    await page.locator('#cpSend').click();
+    await expect(page.locator('#cpMsgs')).toContainText('Server-reviewed setup answer.');
+    await expect.poll(() => starts).toHaveLength(1);
+    expect(starts[0].tenant).toMatch(/^onboarding-\d+$/);
+    expect(messages).toEqual([{
+      conversation_id:'setup-browser-proof',
+      message:'Which setup path should I use?',
+    }]);
+  });
+
   test('onboarding disables unsupported SSO and saves a non-enforced draft', async ({ page }) => {
     await page.goto('/onboarding');
     await page.getByText('Organization', { exact: true }).click();
@@ -4444,6 +5163,412 @@ test.describe('presentation-safe controls', () => {
     expect(draft.rules.length).toBeGreaterThan(0);
     expect(draft.rules.some((rule: { method?: string }) => rule.method === 'semantic')).toBe(false);
     expect(draft.rules).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Project Atlas', method: 'keyword' })]));
+  });
+
+  test('onboarding keeps AI and manual policy drafting inside one localized draft editor', async ({ page }) => {
+    const localizedResponses = {
+      en: {
+        notice: 'This is a local draft only. Nothing is published or enforced by this setup flow.',
+        bindingNotice: 'Without a connected IdP, these bindings stay local draft labels and do not prove real group membership.',
+        assumption: 'Selected bindings stay local until directory sync or manual group creation.',
+        name: 'Finance secrets guard',
+        nameV2: 'Finance secrets guard v2',
+        description: 'Review before enabling.',
+      },
+      ru: {
+        notice: 'Это локальный черновик. Он не публикуется и не включается этим мастером.',
+        bindingNotice: 'Без подключённого IdP эти привязки остаются локальными ярлыками черновика и не подтверждают реальные группы.',
+        assumption: 'Выбранные привязки остаются локальными до синхронизации каталога или ручного создания групп.',
+        name: 'Черновик защиты финансовых секретов',
+        nameV2: 'Черновик защиты финансовых секретов v2',
+        description: 'Проверьте перед включением.',
+      },
+    } as const;
+    await page.route('**/api/onboarding/policy-validate', async route => {
+      const body = route.request().postDataJSON() as { rego?: string };
+      const rego = String(body?.rego || '');
+      const valid = /^package\s+[A-Za-z0-9_.]+\b/m.test(rego) &&
+        !rego.includes('this is not valid rego');
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'validated',
+          validation: {
+            valid,
+            errors: valid ? [] : ['Rego parser rejected this draft.'],
+          },
+        }),
+      });
+    });
+    await page.route('**/api/onboarding/policy-suggest', route => {
+      const body = route.request().postDataJSON() as { lang?: 'en' | 'ru' };
+      const language = body?.lang === 'ru' ? 'ru' : 'en';
+      const copy = localizedResponses[language];
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'draft_only',
+          notice: copy.notice,
+          binding_notice: copy.bindingNotice,
+          assumptions: [copy.assumption],
+          clarifications: [],
+          draft: {
+            name: copy.name,
+            description: copy.description,
+            bindings: ['finance'],
+            rego: 'package onboarding.finance\n\ndefault allow = false\n\nallow if input.group == "finance"',
+            method: 'ai',
+            validation: { valid: true, errors: [] },
+          },
+        }),
+      });
+    });
+
+    const cases = [
+      {
+        lang: 'en' as const,
+        organization: 'Organization',
+        heading: 'Policies',
+        syncLocal: 'No identity provider is connected yet.',
+        createButton: 'New policy draft',
+        draftNotice: 'Draft only. Saving here updates the browser draft and does not publish or enforce anything.',
+        localOnly: 'Saved in this browser only. Not enforced or published.',
+        details: 'Technical policy (Rego)',
+        detailsHint: 'Open to inspect or edit Rego, assumptions, and validation details.',
+        scopeAll: 'Draft scope: everyone.',
+        scopeOne: 'Draft scope: 1 selected group(s).',
+        save: 'Save draft',
+        regoError: 'Add a package declaration',
+        aiButton: 'Use AI to draft',
+      },
+      {
+        lang: 'ru' as const,
+        organization: 'Организация',
+        heading: 'Политики',
+        syncLocal: 'Поставщик удостоверений ещё не подключён.',
+        createButton: 'Новый черновик политики',
+        draftNotice: 'Только черновик. Сохранение здесь обновляет локальный черновик в браузере и ничего не публикует и не включает.',
+        localOnly: 'Сохранено только в этом браузере. Не публикуется и не применяется.',
+        details: 'Техническая политика (Rego)',
+        detailsHint: 'Откройте, чтобы проверить или изменить Rego, предпосылки и детали проверки.',
+        scopeAll: 'Черновик действует для всех.',
+        scopeOne: 'Черновик действует для 1 выбранных групп.',
+        save: 'Сохранить черновик',
+        regoError: 'Добавьте объявление package',
+        aiButton: 'Заполнить через AI',
+      },
+    ];
+    const viewports = [
+      { width: 1440, height: 1000 },
+      { width: 390, height: 844 },
+    ];
+
+    for (const current of cases) {
+      for (const viewport of viewports) {
+        const aiCopy = localizedResponses[current.lang];
+        await page.setViewportSize(viewport);
+        await page.goto('/');
+        await page.evaluate(() => {
+          localStorage.clear();
+          sessionStorage.clear();
+          localStorage.setItem('wcf-auth-token', 'presentation-test-token');
+          localStorage.setItem('wcf-auth-email', 'admin@example.com');
+          localStorage.setItem('wcf-visited', '1');
+        });
+
+        await page.goto(`/onboarding?lang=${current.lang}`);
+        await page.getByText(current.organization, { exact: true }).click();
+        await page.locator('#orgName').fill('Presentation Org');
+        await page.locator('#orgEmail').fill('admin@example.com');
+        await page.locator('#obNext').click();
+        await page.locator('.ob-uc-card').first().click();
+        await page.locator('#obNext').click();
+        await page.locator('#obNext').click();
+        await page.locator('#obNext').click();
+        await expect(page.getByRole('heading', { name: current.heading })).toBeVisible();
+        await expect(page.getByText(current.syncLocal)).toBeVisible();
+        await expect(page.locator('#polCreateBtn')).toHaveText(current.createButton);
+
+        await page.getByRole('button', { name: current.createButton }).click();
+        await expect(page.locator('#pm_name')).toBeVisible();
+        await expect(page.locator('#pm_desc')).toBeVisible();
+        await expect(page.locator('#pm_bindings .ob-group-chip')).toHaveCount(9);
+        await expect(page.locator('#pm_rego')).not.toBeVisible();
+        await expect(page.getByText(current.draftNotice)).toBeVisible();
+        await expect(page.locator('#pm_bind_summary')).toHaveText(current.scopeAll);
+        await expect(page.getByText(current.details)).toBeVisible();
+        await expect(page.getByText(current.detailsHint)).toBeVisible();
+
+        const manualSave = page.getByRole('button', { name: current.save, exact: true });
+        await page.locator('#pm_name').fill('Contractor guard');
+        await page.locator('#pm_desc').fill(current.lang === 'ru' ? 'Проверьте перед включением.' : 'Review before enabling.');
+        await page.locator('#pm_bindings .ob-group-chip[data-grp="legal"]').click();
+        await expect(page.locator('#pm_bind_summary')).toHaveText(current.scopeOne);
+        await page.getByText(current.details, { exact: true }).click();
+        await page.locator('#pm_rego').fill('default allow = false');
+        await expect(page.locator('#pm_status')).toContainText(current.regoError);
+        await expect(manualSave).toBeDisabled();
+        const regoHeight = await page.locator('#pm_rego').evaluate(element => Math.round(element.getBoundingClientRect().height));
+        expect(regoHeight).toBeGreaterThan(250);
+        await page.locator('#pm_rego').fill('package onboarding.manual\n\nthis is not valid rego ???');
+        await expect(manualSave).toBeEnabled();
+        await manualSave.click();
+        await expect(page.locator('#pm_status')).toContainText('Rego parser rejected this draft.');
+        await expect(page.locator('#pm_name')).toBeVisible();
+        await page.locator('#pm_rego').fill('package onboarding.manual\n\ndefault allow = false');
+        await expect(manualSave).toBeEnabled();
+        await manualSave.click();
+        await expect(page.locator('[data-policy-edit="0"]')).toContainText('Contractor guard');
+        await expect(page.locator('[data-policy-edit="0"]')).toContainText(current.localOnly);
+        await expect(page.locator('[data-policy-edit="0"]')).toContainText('Legal');
+
+        await page.getByRole('button', { name: current.createButton }).click();
+        await page.locator('#pm_bindings .ob-group-chip[data-grp="finance"]').click();
+        await expect(page.locator('#pm_bind_summary')).toHaveText(current.scopeOne);
+        await page.locator('#pm_ai_prompt').fill(current.lang === 'ru' ? 'Блокировать секреты для Finance' : 'Block secrets for Finance');
+        await page.getByRole('button', { name: current.aiButton, exact: true }).click();
+
+        await expect(page.getByText(aiCopy.notice)).toBeVisible();
+        await expect(page.getByText(aiCopy.bindingNotice)).toBeVisible();
+        await expect(page.locator('#pm_name')).toHaveValue(aiCopy.name);
+        await expect(page.locator('#pm_bindings .ob-group-chip[data-grp="finance"]')).toHaveClass(/on/);
+        await page.getByText(current.details, { exact: true }).click();
+        await expect(page.getByText(aiCopy.assumption)).toBeVisible();
+        await expect(page.locator('#pm_rego')).toContainText('package onboarding.finance');
+        await page.locator('#pm_name').fill(aiCopy.nameV2);
+        await page.getByRole('button', { name: current.save, exact: true }).click();
+
+        await expect(page.locator('[data-policy-edit="1"]')).toContainText(aiCopy.nameV2);
+        await expect(page.locator('[data-policy-edit="1"]')).toContainText(current.localOnly);
+        await expect(page.locator('[data-policy-edit="1"]')).toContainText('Finance');
+
+        const containment = await page.evaluate(() => {
+          const doc = document.documentElement;
+          const ids = ['polCreateBtn', 'pm_name', 'pm_desc', 'pm_ai_prompt', 'pm_ai_btn', 'pm_rego'];
+          return {
+            client: doc.clientWidth,
+            scroll: doc.scrollWidth,
+            boxes: ids.flatMap(id => {
+              const el = document.getElementById(id);
+              if (!el) return [];
+              const box = el.getBoundingClientRect();
+              return [{ id, left: Math.round(box.left), right: Math.round(box.right), width: Math.round(box.width) }];
+            }),
+          };
+        });
+        expect(containment.scroll).toBeLessThanOrEqual(containment.client + 1);
+        for (const box of containment.boxes) {
+          expect(box.left, `${current.lang} ${viewport.width}px ${box.id} left`).toBeGreaterThanOrEqual(0);
+          expect(box.right, `${current.lang} ${viewport.width}px ${box.id} right`).toBeLessThanOrEqual(containment.client + 1);
+          expect(box.width, `${current.lang} ${viewport.width}px ${box.id} width`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  test('onboarding never saves Rego changed while server validation is in flight', async ({ page }) => {
+    let validatedRego = '';
+    await page.route('**/api/onboarding/policy-validate', async route => {
+      validatedRego = String((route.request().postDataJSON() as { rego?: string })?.rego || '');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ status:'validated', validation:{ valid:true, errors:[] } }),
+      });
+    });
+
+    await page.goto('/onboarding');
+    await page.getByText('Organization', { exact:true }).click();
+    await page.locator('#orgName').fill('Delayed Validation Org');
+    await page.locator('#orgEmail').fill('admin@example.com');
+    await page.locator('#obNext').click();
+    await page.locator('.ob-uc-card').first().click();
+    await page.locator('#obNext').click();
+    await page.locator('#obNext').click();
+    await page.locator('#obNext').click();
+    await page.getByRole('button', { name:'New policy draft' }).click();
+    await page.locator('#pm_name').fill('Validated snapshot guard');
+    await page.getByText('Technical policy (Rego)', { exact:true }).click();
+    const submittedRego = 'package onboarding.snapshot\n\ndefault allow = false';
+    await page.locator('#pm_rego').fill(submittedRego);
+    await page.getByRole('button', { name:'Save draft', exact:true }).click();
+    await expect.poll(() => validatedRego).toBe(submittedRego);
+    await page.locator('#pm_rego').fill('package onboarding.snapshot\n\nthis is not valid rego ???');
+
+    await expect(page.locator('#pm_status')).toContainText(
+      'The server could not validate this Rego draft. Try again before saving.',
+    );
+    await expect(page.locator('[data-policy-edit]')).toHaveCount(0);
+    await expect(page.locator('#pm_rego')).toHaveValue('package onboarding.snapshot\n\nthis is not valid rego ???');
+  });
+
+  test('provisioned onboarding policy drafts enter the existing governed rule review in EN and RU', async ({ page }) => {
+    const created: Array<Record<string, any>> = [];
+    let tenantID = 'handoff-en';
+    await page.route('**/api/org/lookup*', route => route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({ found:false }),
+    }));
+    await page.route('**/api/onboarding/policy-validate', route => route.fulfill({
+      status:200, contentType:'application/json',
+      body:JSON.stringify({ status:'validated', validation:{ valid:true, errors:[] } }),
+    }));
+    await page.route('**/api/org/provision', route => route.fulfill({
+      status:200, contentType:'application/json',
+      body:JSON.stringify({
+        ok:true, tenant_id:tenantID, tenant_url:`https://${tenantID}.example.test`,
+        app_id:`wcf_${tenantID}_secret`, token:'provisioned-token',
+        email:'admin@example.com', auth_method:'none',
+      }),
+    }));
+    page.on('request', request => {
+      if (new URL(request.url()).pathname === '/api/admin/policy/rules' && request.method() === 'POST') {
+        created.push(request.postDataJSON() as Record<string, any>);
+      }
+    });
+
+    for (const current of [
+      {
+        lang:'en', organization:'Organization', policies:'Policies',
+        create:'New policy draft', technical:'Technical policy (Rego)', save:'Save draft',
+        sourceTitle:'Onboarding draft — not enforced', sourceSummary:'Review setup source',
+        reviewTitle:'Review rule publication', reviewSave:'Save as draft',
+        name:'Finance onboarding guard', description:'Review this requirement in the governed editor.',
+      },
+      {
+        lang:'ru', organization:'Организация', policies:'Политики',
+        create:'Новый черновик политики', technical:'Техническая политика (Rego)', save:'Сохранить черновик',
+        sourceTitle:'Черновик из мастера — не применяется', sourceSummary:'Проверить исходный черновик',
+        reviewTitle:'Проверка публикации правила', reviewSave:'Сохранить как черновик',
+        name:'Черновик защиты Finance', description:'Проверьте требование в управляемом редакторе.',
+      },
+    ]) {
+      tenantID = `handoff-${current.lang}`;
+      await page.goto('/');
+      await page.evaluate(() => {
+        localStorage.clear();
+        sessionStorage.clear();
+        localStorage.setItem('wcf-auth-token', 'presentation-test-token');
+        localStorage.setItem('wcf-auth-email', 'admin@example.com');
+        localStorage.setItem('wcf-visited', '1');
+      });
+      await page.goto(`/onboarding?lang=${current.lang}`);
+      await page.getByText(current.organization, { exact:true }).click();
+      await page.locator('#orgName').fill(`Handoff ${current.lang}`);
+      await page.locator('#orgEmail').fill('admin@example.com');
+      await page.locator('#obNext').click();
+      await page.locator('.ob-uc-card').first().click();
+      await page.locator('#obNext').click();
+      await page.locator('#obNext').click();
+      await page.locator('#obNext').click();
+      await expect(page.getByRole('heading', { name:current.policies })).toBeVisible();
+      await page.getByRole('button', { name:current.create }).click();
+      await page.locator('#pm_name').fill(current.name);
+      await page.locator('#pm_desc').fill(current.description);
+      await page.locator('#pm_bindings .ob-group-chip[data-grp="finance"]').click();
+      await page.getByText(current.technical, { exact:true }).click();
+      await page.locator('#pm_rego').fill(
+        'package onboarding.finance\n\ndefault allow = false\n\nallow if input.group == "finance"',
+      );
+      await page.getByRole('button', { name:current.save, exact:true }).click();
+      if (current.lang === 'en') {
+        await page.getByRole('button', { name:current.create }).click();
+        await page.locator('#pm_name').fill('Second onboarding guard');
+        await page.locator('#pm_desc').fill('Review the second setup requirement.');
+        await page.getByText(current.technical, { exact:true }).click();
+        await page.locator('#pm_rego').fill('package onboarding.second\n\ndefault allow = false');
+        await page.getByRole('button', { name:current.save, exact:true }).click();
+      }
+      await page.locator('#obNext').click();
+      const dashboard = page.waitForURL(url => (
+        url.pathname === '/app' &&
+        url.searchParams.get('tenant') === tenantID &&
+        url.searchParams.get('view') === 'rules'
+      ));
+      await page.locator('#obNext').click();
+      await dashboard;
+
+      await expect(page.locator('#policyRuleName')).toHaveValue(current.name);
+      await expect(page.locator('#policyRuleDescription')).toHaveValue(current.description);
+      await expect(page.locator('[data-onboarding-policy-source]')).toContainText(current.sourceTitle);
+      await expect(page.locator('[data-onboarding-policy-source] summary')).toHaveText(current.sourceSummary);
+      await expect(page.locator('[data-onboarding-policy-rego]')).not.toBeVisible();
+      await page.locator('[data-onboarding-policy-source] summary').click();
+      await expect(page.locator('[data-onboarding-policy-source]')).toContainText('finance');
+      await expect(page.locator('[data-onboarding-policy-rego]')).toContainText('package onboarding.finance');
+      await expect(page.locator('#policyRuleRoles')).toHaveValue('');
+      await expect(page.locator('#policyReviewActivation')).toBeDisabled();
+
+      await page.locator('#policyRuleKeywords').fill('credential');
+      await page.locator('#policyReviewDraft').click();
+      await expect(page.locator('#drawerTitle')).toHaveText(current.reviewTitle);
+      await page.getByRole('button', { name:current.reviewSave, exact:true }).click();
+      if (current.lang === 'en') {
+        await expect(page.locator('#policyRuleName')).toHaveValue('Second onboarding guard');
+        await page.locator('#policyRuleKeywords').fill('second');
+        await page.locator('#policyReviewDraft').click();
+        await page.getByRole('button', { name:current.reviewSave, exact:true }).click();
+      }
+      await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+    }
+
+    expect(created).toHaveLength(3);
+    const expectedNames = [
+      'Finance onboarding guard',
+      'Second onboarding guard',
+      'Черновик защиты Finance',
+    ];
+    for (const [index, request] of created.entries()) {
+      expect(request).toMatchObject({
+        name:expectedNames[index],
+        save_as:'draft',
+        conditions:{
+          applications:[], roles:[], data_types:[],
+          keywords:[index === 1 ? 'second' : 'credential'],
+        },
+      });
+    }
+  });
+
+  test('onboarding draft handoff rejects foreign and malformed browser state', async ({ page }) => {
+    for (const fixture of [
+      {
+        owner:'other@example.com',
+        draft:{
+          version:1, status:'draft-not-enforced', tenant_id:'acme', email:'admin@example.com',
+          policies:[{ name:'Foreign draft', desc:'Must not open', bindings:[], rego:'package foreign' }],
+        },
+      },
+      {
+        owner:'admin@example.com',
+        draft:{
+          version:1, status:'draft-not-enforced', tenant_id:'other', email:'admin@example.com',
+          policies:[{ name:'Wrong tenant', desc:'Must not open', bindings:[], rego:'package wrong_tenant' }],
+        },
+      },
+    ]) {
+      await page.goto('/');
+      await page.evaluate(current => {
+        localStorage.setItem('wcf-ob-owner:acme', current.owner);
+        localStorage.setItem('wcf-configuration-draft:acme', JSON.stringify(current.draft));
+      }, fixture);
+      await page.goto('/app?tenant=acme&new=1&view=rules&onboarding_policy=0');
+      await expect(page.getByRole('heading', { name:'Rules', exact:true })).toBeVisible();
+      await expect(page.locator('#policyRuleForm')).toHaveCount(0);
+      await expect.poll(() => new URL(page.url()).searchParams.get('onboarding_policy')).toBeNull();
+    }
+
+    await page.goto('/');
+    await page.evaluate(() => {
+      localStorage.setItem('wcf-ob-owner:acme', 'admin@example.com');
+      localStorage.setItem('wcf-configuration-draft:acme', '{"version":1,not-json');
+    });
+    await page.goto('/app?tenant=acme&new=1&view=rules&onboarding_policy=0');
+    await expect(page.getByRole('heading', { name:'Rules', exact:true })).toBeVisible();
+    await expect(page.locator('#policyRuleForm')).toHaveCount(0);
+    await expect.poll(() => new URL(page.url()).searchParams.get('onboarding_policy')).toBeNull();
   });
 
   test('onboarding uses the wider dashboard layout and responsive single-column controls', async ({ page }) => {
@@ -4545,6 +5670,7 @@ test.describe('presentation-safe controls', () => {
       });
     });
 
+    await freezeActivityFixtureClock(page);
     await page.goto('/app?tenant=acme&view=activity');
     const event = page.locator('#wcRows .card[data-id="audit-real-001"]');
     await expect(event).toHaveCount(1);

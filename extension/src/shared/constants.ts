@@ -22,6 +22,8 @@ export const PACKAGED_APPLICATION_DOMAINS = [
   ...AI_DOMAINS,
   'api.openai.com',
   'api.anthropic.com',
+  'bridge.claudeusercontent.com',
+  'platform.claude.com',
   'generativelanguage.googleapis.com',
   'api.perplexity.ai',
   'api.x.ai',

@@ -8,6 +8,7 @@ import (
 
 var expectedFrameworks = []string{
 	"soc2", "iso27001", "hipaa", "gdpr", "pcidss", "euaiact", "uae_ia",
+	"152fz", "243fz", "aiethics",
 }
 
 func TestLoadAllMappings(t *testing.T) {
