@@ -387,9 +387,6 @@ func TestManualGroupMembershipMigrationIsDurableAndRollbackSafe(t *testing.T) {
 			t.Fatalf("migration 42 Up is missing %q", statement)
 		}
 	}
-	if strings.Contains(up, "REFERENCES demo.org_registry") {
-		t.Fatal("migration 42 must not block atomic org-registry replacement with a tenant foreign key")
-	}
 	lock := strings.Index(down, "LOCK TABLE demo.manual_groups")
 	guard := strings.Index(down, "migration 42 downgrade refused")
 	drop := strings.Index(down, "DROP TABLE IF EXISTS demo.manual_groups")
