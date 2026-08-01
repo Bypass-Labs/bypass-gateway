@@ -289,6 +289,12 @@ jobs:
     # It calls the reviewed reusable workflow from protected main instead.
     if: ${{ github.event_name == 'push' && vars.MACOS_RELEASE_ENABLED == 'true' }}
     needs: [test, build-extension]
+    # Reusable workflow permissions can only be retained or reduced. The
+    # protected authority job reads Actions metadata, so the caller must grant
+    # that scope before GitHub expands the called workflow.
+    permissions:
+      actions: read
+      contents: read
     uses: webcook-ai/walter/.github/workflows/macos-release-privileged.yml@main
     with:
       release_tag: ${{ github.ref_name }}
