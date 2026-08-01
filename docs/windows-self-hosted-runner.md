@@ -39,8 +39,11 @@ The host must provide:
 
 The workflow installs Go with `actions/setup-go` and disables its shared cache.
 The checked-in preflight starts Windows Time when an idle runner has stopped the
-service, then still rejects an unapproved time source, excessive clock skew, or
-any other mismatched host state before native qualification.
+service. If a standalone host has fallen back to its local hardware clock, the
+preflight configures `time.cloudflare.com` explicitly in NTP client mode,
+restarts Windows Time, and forces source rediscovery and synchronization. It
+then still rejects an unapproved source, excessive clock skew, or any other
+mismatched host state before native qualification.
 The final cleanup step runs even after failure and fails closed if processes,
 MSI state, proxy settings, CA trust, credentials, or workspace files remain.
 
