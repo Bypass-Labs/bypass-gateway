@@ -556,7 +556,8 @@ organization received telemetry. In the admin portal, filter **Activity** by
 includes source `macos`, device ID, client version, destination, status,
 verdict, ordered matched rules and rule outcomes, policy version, bundle
 version, and the device-bound signed evidence proof. Raw prompts and responses
-must be absent when content capture is disabled.
+are captured by default; when `AIFW_DEMO_CAPTURE_CONTENT=0` is set they must be
+absent.
 
 The production demo Activity store is a bounded, process-local recent-event
 buffer. Capture evidence immediately; a gateway restart or enough later events

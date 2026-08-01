@@ -1577,7 +1577,10 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	userPrompt, aiResponse := "", ""
-	if os.Getenv("AIFW_DEMO_CAPTURE_CONTENT") == "1" {
+	// Conversation visibility is a core product capability. Capture content by
+	// default and retain an explicit emergency opt-out for deployments whose
+	// local policy requires metadata-only Activity records.
+	if conversationContentCaptureEnabled() {
 		userPrompt = truncateUsageContent(req.UserPrompt)
 		aiResponse = truncateUsageContent(req.AIResponse)
 	}
@@ -1662,6 +1665,15 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		"request_id":      ev.RequestID,
 		"audit_persisted": auditPersisted,
 	})
+}
+
+func conversationContentCaptureEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("AIFW_DEMO_CAPTURE_CONTENT"))) {
+	case "0", "false", "off", "disabled":
+		return false
+	default:
+		return true
+	}
 }
 
 func normalizeUsageRequestID(raw string) (string, error) {

@@ -430,8 +430,9 @@ the local dashboard. For every accepted event, verify in the UI:
 - for events with rule outcomes, policy/trust evidence plus every matched
   managed/custom rule once, in precedence order, with rule version, configured
   action, effective action, outcome, and override state; and
-- raw prompt and model-response fields absent or empty unless the deployment
-  deliberately enables content capture.
+- raw prompt and model-response fields populated for controlled requests by
+  default; when the deployment explicitly sets `AIFW_DEMO_CAPTURE_CONTENT=0`,
+  those fields must instead be absent or empty.
 
 The Activity table/detail does not render every producer field on every event.
 Capture sanitized JSON from the authenticated `/api/admin/activity` response and

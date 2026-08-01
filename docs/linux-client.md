@@ -318,8 +318,9 @@ be enrolled separately, even when several profiles join the same organization.
 The admin Activity view identifies these records as **Browser extension** and
 always shows the device ID. On rule-match records it also shows the signed policy
 identity and ordered managed/custom outcomes; non-allow application-policy
-evidence appears when applicable. Raw prompt and model response content remain
-empty unless content capture is explicitly enabled by the deployment.
+evidence appears when applicable. Raw prompt and model response content are
+captured by default for AI-visibility workflows. A deployment can set
+`AIFW_DEMO_CAPTURE_CONTENT=0` as an emergency metadata-only opt-out.
 
 The Linux release gate installs the exact release ZIP in two isolated Chromium
 profiles at the same time and repeats both profiles after browser restart. It

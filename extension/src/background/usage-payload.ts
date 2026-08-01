@@ -11,7 +11,7 @@ interface UsageContext {
   hostname: string;
   username: string;
   extensionVersion: string;
-  captureContent: boolean;
+  captureContent?: boolean;
   policyEvidence?: {
     policyVersion: string;
     bundleVersion: string;
@@ -60,7 +60,7 @@ export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext
     input_tokens: msg.input_tokens,
     output_tokens: msg.output_tokens,
     total_tokens: (msg.input_tokens || 0) + (msg.output_tokens || 0),
-    ...(context.captureContent ? {
+    ...(context.captureContent !== false ? {
       user_prompt: msg.user_prompt,
       ai_response: msg.ai_response,
     } : {}),
