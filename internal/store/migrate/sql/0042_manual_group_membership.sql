@@ -2,11 +2,7 @@
 -- Manual groups and their explicit user assignments are production state.
 -- Keep them tenant-scoped and durable across gateway replicas and restarts.
 CREATE TABLE IF NOT EXISTS demo.manual_groups (
-    -- Tenant existence is enforced by the authenticated organization-admin
-    -- request path. Do not add an org_registry foreign key here: several
-    -- replica/provisioning paths atomically replace the registry with TRUNCATE,
-    -- and PostgreSQL blocks that operation even when this table is empty.
-    tenant_id  TEXT NOT NULL,
+    tenant_id  TEXT NOT NULL REFERENCES demo.org_registry (tenant_id) ON DELETE RESTRICT,
     id         TEXT NOT NULL CHECK (id ~ '^grp-[0-9a-f]{12}$'),
     name       TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 80),
     policy     TEXT NOT NULL DEFAULT '' CHECK (length(policy) <= 256),
