@@ -124,6 +124,27 @@ Assert-Condition ($timeService.Status -eq [ServiceProcess.ServiceControllerStatu
     'Windows Time must be running.'
 $timeSource = ((& w32tm.exe /query /source) -join '').Trim()
 Assert-Condition ($LASTEXITCODE -eq 0) 'Windows Time did not report a source.'
+if ($timeSource -notmatch '^(time\.cloudflare\.com|time\.windows\.com)') {
+    # A standalone runner can fall back to its hardware clock after Windows
+    # maintenance. Configure the approved Cloudflare peer explicitly in NTP
+    # client mode, restart W32Time so the update is active, and force source
+    # rediscovery before accepting this host for release work.
+    & w32tm.exe /config /manualpeerlist:time.cloudflare.com,0x8 `
+        /syncfromflags:manual /update
+    Assert-Condition ($LASTEXITCODE -eq 0) `
+        'Windows Time could not configure the approved network source.'
+    Restart-Service -Name W32Time -Force -ErrorAction Stop
+    $timeService.WaitForStatus(
+        [ServiceProcess.ServiceControllerStatus]::Running,
+        [TimeSpan]::FromSeconds(15)
+    )
+    & w32tm.exe /resync /rediscover
+    Assert-Condition ($LASTEXITCODE -eq 0) `
+        'Windows Time could not synchronize with the approved network source.'
+    $timeSource = ((& w32tm.exe /query /source) -join '').Trim()
+    Assert-Condition ($LASTEXITCODE -eq 0) `
+        'Windows Time did not report a source after synchronization.'
+}
 Assert-Condition (
     $timeSource -match '^(time\.cloudflare\.com|time\.windows\.com)'
 ) "Windows Time is not using an approved network source: $timeSource"
