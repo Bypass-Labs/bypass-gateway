@@ -232,6 +232,22 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         ):
             self.assertIn(required, self.windows_cleanup)
 
+    def test_windows_native_smokes_allow_missing_local_system_user_menu(self) -> None:
+        self.assertEqual(
+            self.windows_job.count(
+                "[string]::IsNullOrWhiteSpace($userProgramMenuRoot)"
+            ),
+            2,
+        )
+        for required in (
+            "$userCurrentShortcutPath = if (",
+            "$userLegacyShortcutPath = $null",
+            "$userCurrentShortcutPath = $null",
+            "$null -ne $userCurrentShortcutPath -and",
+            "$null -ne $path -and $userProgramMenuRoot -ine $programMenuRoot -and",
+        ):
+            self.assertIn(required, self.windows_job)
+
     def test_macos_develop_candidate_is_exact_and_non_publishing(self) -> None:
         for required in (
             "develop-release-candidate:",

@@ -297,8 +297,13 @@ jobs:
           )
           $startMenuFolder = Join-Path $programMenuRoot 'WebCook Client'
           $currentShortcutPath = Join-Path $startMenuFolder 'WebCook Client.lnk'
-          $userCurrentShortcutPath = Join-Path $userProgramMenuRoot `
-            'WebCook Client\WebCook Client.lnk'
+          $userCurrentShortcutPath = if (
+            [string]::IsNullOrWhiteSpace($userProgramMenuRoot)
+          ) {
+            $null
+          } else {
+            Join-Path $userProgramMenuRoot 'WebCook Client\WebCook Client.lnk'
+          }
           $startMenuFolderPreexisted = Test-Path $startMenuFolder -PathType Container
           $installLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-install.log'
           $uninstallLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-uninstall.log'
@@ -394,7 +399,8 @@ jobs:
 
           function Assert-CurrentStartMenuInstalled([string] $Phase) {
             Assert-ShortcutTarget $currentShortcutPath $Phase
-            if ($userProgramMenuRoot -ine $programMenuRoot -and
+            if ($null -ne $userCurrentShortcutPath -and
+                $userProgramMenuRoot -ine $programMenuRoot -and
                 (Test-Path $userCurrentShortcutPath -PathType Leaf)) {
               throw "$Phase created a per-user duplicate instead of using ProgramMenuFolder: $userCurrentShortcutPath"
             }
@@ -1627,9 +1633,15 @@ jobs:
           $currentStartMenuFolder = Join-Path $programMenuRoot 'WebCook Client'
           $legacyShortcutPath = Join-Path $legacyStartMenuFolder 'WCF Dashboard.lnk'
           $currentShortcutPath = Join-Path $currentStartMenuFolder 'WebCook Client.lnk'
-          $userLegacyShortcutPath = Join-Path $userProgramMenuRoot 'WCF Client\WCF Dashboard.lnk'
-          $userCurrentShortcutPath = Join-Path $userProgramMenuRoot `
-            'WebCook Client\WebCook Client.lnk'
+          if ([string]::IsNullOrWhiteSpace($userProgramMenuRoot)) {
+            $userLegacyShortcutPath = $null
+            $userCurrentShortcutPath = $null
+          } else {
+            $userLegacyShortcutPath = Join-Path $userProgramMenuRoot `
+              'WCF Client\WCF Dashboard.lnk'
+            $userCurrentShortcutPath = Join-Path $userProgramMenuRoot `
+              'WebCook Client\WebCook Client.lnk'
+          }
           $legacyStartMenuFolderPreexisted = Test-Path $legacyStartMenuFolder -PathType Container
           $currentStartMenuFolderPreexisted = Test-Path $currentStartMenuFolder -PathType Container
           # Use the actual roaming profile so the native test observes the same
@@ -1718,7 +1730,8 @@ jobs:
 
           function Assert-NoPerUserShortcutDuplicates([string] $Phase) {
             foreach ($path in @($userLegacyShortcutPath, $userCurrentShortcutPath)) {
-              if ($userProgramMenuRoot -ine $programMenuRoot -and (Test-Path $path)) {
+              if ($null -ne $path -and $userProgramMenuRoot -ine $programMenuRoot -and
+                  (Test-Path $path)) {
                 throw "$Phase created a per-user duplicate instead of using ProgramMenuFolder: $path"
               }
             }
