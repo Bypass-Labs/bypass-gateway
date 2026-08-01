@@ -367,6 +367,34 @@ func TestSuperAdminTenantLifecycleMigrationIsReversibleAndAudited(t *testing.T) 
 	}
 }
 
+func TestManualGroupMembershipMigrationIsDurableAndRollbackSafe(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0042_manual_group_membership.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 42 has no Down section")
+	}
+	for _, statement := range []string{
+		"CREATE TABLE IF NOT EXISTS demo.manual_groups",
+		"CREATE TABLE IF NOT EXISTS demo.manual_group_members",
+		"PRIMARY KEY (tenant_id, group_id, member_email)",
+		"REFERENCES demo.manual_groups (tenant_id, id) ON DELETE CASCADE",
+		"GRANT SELECT, INSERT, UPDATE, DELETE ON demo.manual_groups",
+	} {
+		if !strings.Contains(up, statement) {
+			t.Fatalf("migration 42 Up is missing %q", statement)
+		}
+	}
+	lock := strings.Index(down, "LOCK TABLE demo.manual_groups")
+	guard := strings.Index(down, "migration 42 downgrade refused")
+	drop := strings.Index(down, "DROP TABLE IF EXISTS demo.manual_groups")
+	if lock < 0 || guard < 0 || drop < 0 || lock > guard || guard > drop {
+		t.Fatal("migration 42 Down must lock writes, protect group state, then drop tables")
+	}
+}
+
 func TestShippedFleetRevocationMigrationRemainsImmutable(t *testing.T) {
 	migration, err := fs.ReadFile(FS(), "sql/0025_fleet_device_revocation.sql")
 	if err != nil {

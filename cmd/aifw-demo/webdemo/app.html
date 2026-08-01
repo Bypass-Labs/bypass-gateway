@@ -2290,7 +2290,7 @@ import {
   getAdminCatalog, getAdminRoles, getRole, getEmployees, getScenarios, getManagedRules,
   runScenario, resetDemo, getUpstreamMode, setUpstreamMode, getEnforcementMode,
   getDeviceConfig, setDeviceConfig, setDeviceTrafficMode, setDeviceTrafficExclusions,
-  getOrgGroups, createOrgGroup, updateOrgGroup, deleteOrgGroup,
+  getOrgGroups, createOrgGroup, updateOrgGroup, deleteOrgGroup, updateOrgGroupMembers,
   updateAdminRole, createAdminRole, deleteAdminRole, resetAdminRoles,
   aiSuggest, getOPAPolicy,
   createPolicyRequestKey, getTenantPolicy, previewTenantApplicationPolicy,
@@ -7674,17 +7674,17 @@ function grSourceTag(s){const lbl=GR_SOURCE_LABEL[s]||'Directory';const manual=s
 function grSyncTag(s){if(s==='manual')return `<span class="tag" style="background:var(--surface-3);color:var(--text-2);font-size:10px;">Manual</span>`;if(s==='pending')return `<span class="tag" style="background:var(--warning-bg);color:var(--warning-fg);font-size:10px;">Pending</span>`;return `<span class="tag" style="background:var(--success-bg);color:var(--success-fg);font-size:10px;">Synced</span>`;}
 async function renderGroupsView() {
   const c=document.getElementById('content');
-  let groups=[], ssoManaged=false, loadError=null;
+  let groups=[], availableUsers=[], ssoManaged=false, loadError=null;
   if(isRealOrg){
     c.innerHTML=`${pageHead({title:t('d.ug.groups_h'),desc:esc(t('d.ug.groups_sub'))})}${ugTabs('groups')}${wcSkeleton({ tiles: 4, rows: 6 })}`;
-    try{ const d=await getOrgGroups(); groups=Array.isArray(d.groups)?d.groups:[]; ssoManaged=!!d.sso_managed; }
+    try{ const d=await getOrgGroups(); groups=Array.isArray(d.groups)?d.groups:[]; availableUsers=Array.isArray(d.available_users)?d.available_users:[]; ssoManaged=!!d.sso_managed; }
     catch(e){ loadError=e; }
     if(!isActiveRenderTarget(c)) return;
   } else {
     groups=sampleGroups.map(g=>({id:g.sam,sam:g.sam,guid:g.guid,name:g.name,source:g.source,policy:g.policy,policies:g.policies,dru:g.dru,den:g.den,members:Number(g.members)||0,sync:g.sync}));
     ssoManaged=true;
   }
-  window.ugGroups=groups; window.ugSsoManaged=ssoManaged;
+  window.ugGroups=groups; window.ugAvailableUsers=availableUsers; window.ugSsoManaged=ssoManaged;
   const canManual=isRealOrg && !ssoManaged;
   const total=groups.length;
   const synced=groups.filter(g=>g.sync==='synced').length;
@@ -7735,10 +7735,11 @@ window.openGroupDrawer = id => {
   const g = (window.ugGroups||[]).find(x => x.id === id);
   if (!g) return;
   const srcLabel = GR_SOURCE_LABEL[g.source]||'Directory';
-  const isManual = g.source==='manual';
+  const isManual = g.source==='manual'&&g.sync==='manual';
   const desc = g.dru||g.den ? (currentLang==='ru'?g.dru:g.den) : '';
   const pols = Array.isArray(g.policies)?g.policies:[];
   const members = g.sam ? groupMembers(g.sam) : [];
+  const manualMembers = isManual && Array.isArray(g.member_emails) ? g.member_emails : [];
   const shown = members.slice(0,12);
   document.getElementById('drawerTitle').textContent = g.name;
   document.getElementById('drawerSubtitle').textContent = `${srcLabel} · ${fmtNum(Number(g.members)||0)} ${t('d.ug.members')}`;
@@ -7757,14 +7758,18 @@ window.openGroupDrawer = id => {
       <p style="font-size:11.5px;color:var(--text-3);line-height:1.5;margin:0;">${t('d.ug.gr_note')}</p>
     </div>
     <div class="drawer-section"><h4>${t('d.ug.gr_membership')} · ${fmtNum(Number(g.members)||0)}</h4>
-      ${shown.length?`<div style="display:flex;flex-direction:column;gap:2px;">${shown.map(u=>`<button type="button" style="display:flex;align-items:center;gap:10px;padding:8px 6px;background:none;border:0;border-radius:var(--radius-md);width:100%;text-align:left;cursor:pointer;font:inherit;" onmouseover="this.style.background='var(--surface-2)'" onmouseout="this.style.background='none'" onclick="openUserDrawer('${esc(u.name)}')">
+      ${manualMembers.length?`<div style="display:flex;flex-direction:column;gap:2px;">${manualMembers.map(email=>`<div data-group-member="${esc(email)}" style="display:flex;align-items:center;gap:10px;padding:8px 6px;">
+        <span class="user-av" style="background:var(--info-bg);color:var(--info-fg);width:28px;height:28px;font-size:10px;">${esc(email.slice(0,2).toUpperCase())}</span>
+        <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;">${esc(email)}</div><div style="font-size:11px;color:var(--text-3);">Organization user</div></div>
+      </div>`).join('')}</div>`:shown.length?`<div style="display:flex;flex-direction:column;gap:2px;">${shown.map(u=>`<button type="button" style="display:flex;align-items:center;gap:10px;padding:8px 6px;background:none;border:0;border-radius:var(--radius-md);width:100%;text-align:left;cursor:pointer;font:inherit;" onmouseover="this.style.background='var(--surface-2)'" onmouseout="this.style.background='none'" onclick="openUserDrawer('${esc(u.name)}')">
         <span class="user-av" style="background:${u.bg};color:${u.fg};width:28px;height:28px;font-size:10px;">${esc(u.initials)}</span>
         <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:500;">${esc(u.name)}</div><div style="font-size:11px;color:var(--text-3);">${esc(u.email)}</div></div>
         <span style="font-size:11px;color:var(--text-3);">${esc(u.dept)}</span></button>`).join('')}</div>
         ${members.length>shown.length||Number(g.members)>members.length?`<p style="font-size:11.5px;color:var(--text-3);margin:8px 0 0;">Showing ${shown.length} of ${fmtNum(Number(g.members)||members.length)} members · the rest sync from the directory.</p>`:''}`
-        :`<p style="font-size:12px;color:var(--text-3);margin:0;">No named members in this sample.</p>`}
+        :`<p style="font-size:12px;color:var(--text-3);margin:0;">No members assigned.</p>`}
     </div>
     ${isManual?`<div class="drawer-section"><div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="btn primary" style="font-size:12px;" onclick="openGroupMembers('${esc(g.id)}')">Manage members</button>
       <button type="button" class="btn" style="font-size:12px;" onclick="openEditGroup('${esc(g.id)}')">Edit group</button>
       <button type="button" class="btn" style="font-size:12px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="deleteGroupConfirm('${esc(g.id)}')">Delete group</button>
     </div></div>`:''}`;
@@ -7785,7 +7790,36 @@ function groupFormDrawer(title, sub, g){
   requestAnimationFrame(()=>document.getElementById('grName')?.focus());
 }
 window.openNewGroup = () => groupFormDrawer('New group','Create a directory group manually',null);
-window.openEditGroup = id => { const g=(window.ugGroups||[]).find(x=>x.id===id); if(g) groupFormDrawer('Edit group','Rename or re-bind this group',g); };
+window.openEditGroup = id => { const g=(window.ugGroups||[]).find(x=>x.id===id&&x.source==='manual'&&x.sync==='manual'); if(g) groupFormDrawer('Edit group','Rename or re-bind this group',g); };
+window.openGroupMembers = id => {
+  const g=(window.ugGroups||[]).find(x=>x.id===id&&x.source==='manual'&&x.sync==='manual');
+  if(!g)return;
+  const users=Array.isArray(window.ugAvailableUsers)?window.ugAvailableUsers:[];
+  const selected=new Set(Array.isArray(g.member_emails)?g.member_emails:[]);
+  document.getElementById('drawerTitle').textContent=`Members · ${g.name}`;
+  document.getElementById('drawerSubtitle').textContent='Assign organization users to this manual group';
+  document.getElementById('drawerBody').innerHTML=`<div class="drawer-section">
+    ${users.length?`<div style="display:flex;flex-direction:column;gap:6px;">${users.map(user=>{const email=String(user.email||'');return `<label style="display:flex;align-items:center;gap:10px;padding:10px;border:.5px solid var(--border);border-radius:var(--radius-md);cursor:pointer;">
+      <input type="checkbox" data-group-member-choice value="${esc(email)}" ${selected.has(email)?'checked':''}>
+      <span style="font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;">${esc(email)}</span>
+    </label>`;}).join('')}</div>`:`<div class="empty-state" style="padding:24px;text-align:center;color:var(--text-2);border:1px dashed var(--border-2);border-radius:var(--radius-lg);">No organization users are available to assign.</div>`}
+    <div style="display:flex;gap:8px;margin-top:16px;"><button class="btn primary" id="saveGroupMembersButton" ${users.length?'':'disabled'} onclick="saveGroupMembers('${esc(g.id)}')">Save members</button><button class="btn" onclick="openGroupDrawer('${esc(g.id)}')">Cancel</button></div>
+  </div>`;
+  openDrawerShell();
+  requestAnimationFrame(()=>document.querySelector('[data-group-member-choice]')?.focus());
+};
+window.saveGroupMembers = async id => {
+  const members=[...document.querySelectorAll('[data-group-member-choice]:checked')].map(input=>input.value);
+  const button=document.getElementById('saveGroupMembersButton');if(button)button.disabled=true;
+  try{
+    const result=await updateOrgGroupMembers(id,members);
+    window.ugGroups=Array.isArray(result.groups)?result.groups:window.ugGroups;
+    window.ugAvailableUsers=Array.isArray(result.available_users)?result.available_users:window.ugAvailableUsers;
+    showToast('Group membership updated');
+    openGroupDrawer(id);
+    refreshCurrentView('users');
+  }catch(e){ showToast('Could not update group membership — '+(e&&e.message||'try again'),'error');if(button)button.disabled=false; }
+};
 window.saveGroup = async id => {
   const name=(document.getElementById('grName')?.value||'').trim();
   if(!name){ showToast('Enter a group name'); return; }

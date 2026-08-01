@@ -385,6 +385,51 @@ test.describe('presentation-safe controls', () => {
     await mockAPIs(page);
   });
 
+  test('manual groups assign and remove organization users while SSO membership stays read-only', async ({ page }) => {
+    const writes: string[][] = [];
+    const manualGroup: { id:string; name:string; source:string; policy:string; members:number; member_emails:string[]; sync:string } = {
+      id:'grp-0123456789ab', name:'Risk Review', source:'manual', policy:'Monitored users',
+      members:0, member_emails:[], sync:'manual',
+    };
+    const directoryGroup = {
+      id:'entra-finance', name:'Finance', source:'entra', policy:'Finance policy',
+      members:12, sync:'synced',
+    };
+    await page.route(/\/api\/admin\/groups(?:\/members)?(?:\?|$)/, route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/admin/groups/members' && request.method() === 'PUT') {
+        const body = request.postDataJSON() as { members?: string[] };
+        writes.push(body.members || []);
+        manualGroup.member_emails = [...(body.members || [])];
+        manualGroup.members = manualGroup.member_emails.length;
+      }
+      return route.fulfill({
+        status:200,
+        contentType:'application/json',
+        body:JSON.stringify({
+          groups:[manualGroup,directoryGroup], sso_managed:false,
+          available_users:[{email:'admin@acme.test'},{email:'analyst@acme.test'}],
+        }),
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=users');
+    await page.getByRole('button', { name:'Groups', exact:true }).click();
+    await page.locator('[data-group-id="grp-0123456789ab"]').click();
+    await expect(page.getByRole('button', { name:'Manage members', exact:true })).toBeVisible();
+    await page.getByRole('button', { name:'Manage members', exact:true }).click();
+    await page.locator('[data-group-member-choice][value="admin@acme.test"]').check();
+    await page.getByRole('button', { name:'Save members', exact:true }).click();
+    await expect.poll(() => writes).toEqual([['admin@acme.test']]);
+    await expect(page.locator('[data-group-member="admin@acme.test"]')).toBeVisible();
+    await expect(page.locator('#drawerSubtitle')).toContainText('1 members');
+
+    await page.getByRole('button', { name:'Close details', exact:true }).click();
+    await page.locator('[data-group-id="entra-finance"]').click();
+    await expect(page.getByRole('button', { name:'Manage members', exact:true })).toHaveCount(0);
+  });
+
   test('sensitive-definition preview matches runtime AND semantics and archived actions are terminal', async ({ page }) => {
     const contextual = policyRuleFixture({
       id:'sensitive-contextual', name:'Contextual SSN', status:'active',
