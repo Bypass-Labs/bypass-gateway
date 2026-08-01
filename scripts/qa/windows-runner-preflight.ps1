@@ -84,6 +84,7 @@ $requiredCommands = @(
     'bash',
     'candle.exe',
     'choco.exe',
+    'dotnet.exe',
     'git.exe',
     'go.exe',
     'light.exe',
@@ -99,6 +100,12 @@ $powerShellVersion = [version] (
 )
 Assert-Condition ($powerShellVersion -ge [version] '7.4.0') `
     "PowerShell 7.4 or newer is required; found $powerShellVersion."
+
+$dotnetVersion = (& dotnet.exe --version).Trim()
+Assert-Condition ($LASTEXITCODE -eq 0) `
+    'The .NET SDK did not report its version.'
+Assert-Condition ($dotnetVersion -eq '8.0.423') `
+    "The pinned .NET 8 SDK is required for Artifact Signing; found $dotnetVersion."
 
 $wixPackage = (& choco.exe list --local-only --exact wixtoolset --limit-output |
     Select-Object -First 1).Trim()
@@ -223,8 +230,9 @@ Write-Host (
     $env:RUNNER_NAME, $env:RUNNER_OS, $env:RUNNER_ARCH, $identity.Name
 )
 Write-Host (
-    'powershell={0} wix={1} time_source={2} free_gib={3:N1}' -f
+    'powershell={0} dotnet={1} wix={2} time_source={3} free_gib={4:N1}' -f
     $powerShellVersion,
+    $dotnetVersion,
     $wixPackage,
     $timeSource,
     ($systemDrive.FreeSpace / 1GB)
