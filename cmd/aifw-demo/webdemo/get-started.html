@@ -1184,6 +1184,12 @@ function setMacOSDownloadAvailability(copy, available, href) {
   link.setAttribute('aria-disabled', 'true');
 }
 
+function macOSArtifactIsDownloadable(artifact) {
+  if (!artifact || artifact.filename !== 'wcf-client-macos-universal.pkg') return false;
+  return (artifact.signing_state === 'adhoc' && artifact.native_validation_state === 'native_alpha_smoke_passed') ||
+    (artifact.signing_state === 'apple_notarized' && artifact.native_validation_state === 'production_e2e_upgrade_passed');
+}
+
 function linuxArchLabel(lang, arch) {
   return arch === 'arm64' ? i18n[lang]['dl.linux.arm64'] : i18n[lang]['dl.linux.amd64'];
 }
@@ -1463,11 +1469,12 @@ async function loadReleaseMetadata() {
       option.querySelector('[data-release-signing]').textContent = copy.signing[artifact.signing_state];
       option.querySelector('[data-release-validation]').textContent = copy.validation[artifact.native_validation_state];
       if (macCard) {
-        if (artifact.filename === 'wcf-client-macos-universal.pkg') {
+        if (macOSArtifactIsDownloadable(artifact)) {
           setMacOSDownloadAvailability(copy, true, artifact.download_url);
           setPlatformState('macos', copy.macOSPackageAvailable, 'ok');
         } else {
-          setPlatformState('macos', copy.macOSLegacyBlocked, 'warning');
+          setMacOSDownloadAvailability(copy, false);
+          setPlatformState('macos', copy.validation[artifact.native_validation_state] || copy.macOSLegacyBlocked, 'warning');
           return;
         }
       }
