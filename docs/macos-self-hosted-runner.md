@@ -48,13 +48,18 @@ these selected workflows pinned to the protected `main` ref:
 - `webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main`
 - `webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main`
 
-Before registration, an organization owner must retain the runner-group API
-evidence showing `visibility=selected`, `restricted_to_workflows=true`, the
-single selected repository, and those three selected workflow refs. Repository
-tokens returning HTTP 403 are not evidence that this boundary exists. Store a
-least-privilege organization-owner GitHub App or fine-grained token able to
-read runner-group policy as the protected environment secret
-`MACOS_RUNNER_AUTHORITY_TOKEN`; do not use a general personal token.
+Before a Developer ID signed/notarized production run, an organization owner
+must retain the runner-group API evidence showing `visibility=selected`,
+`restricted_to_workflows=true`, the single selected repository, and those three
+selected workflow refs. Repository tokens returning HTTP 403 are not evidence
+that this production boundary exists. Store a least-privilege
+organization-owner GitHub App or fine-grained token able to read runner-group
+policy as the protected environment secret `MACOS_RUNNER_AUTHORITY_TOKEN`; do
+not use a general personal token. Ad-hoc alpha runs do not consume that owner
+credential or claim that production authority: their hosted gate uses the
+read-only workflow token to prove that the caller source, exact release tag,
+trusted reusable workflow checkout, and current `main` all name one commit,
+then retains that narrower alpha authority evidence.
 The tag-triggered workflow calls `macos-release-privileged.yml@main`; only jobs
 directly defined in that protected-main reusable workflow receive runner-group
 access. The exact selected-workflow allowlist is the platform identity
@@ -71,8 +76,10 @@ the `macos-production-qualification` environment with the nonempty
 `webcook-ai/release-maintainers` team as its required reviewers, administrator
 bypass disabled, and protected-branch/tag deployment policy. The hosted
 `authorize-macos-runner` job verifies and retains all of this primary API
-evidence and requires the release tag to resolve to exact protected `main`
-before any tagged code can queue a privileged macOS job.
+evidence for production signing. In ad-hoc alpha mode it instead retains the
+narrow current-main/tag binding described above. Both modes require the release
+tag to resolve to exact current `main` before any tagged code can queue a
+privileged macOS job.
 
 ## VM provisioning
 
