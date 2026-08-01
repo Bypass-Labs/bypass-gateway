@@ -1639,6 +1639,43 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#drawer')).not.toHaveClass(/open/);
   });
 
+  test('switching from EN to RU refreshes the compliance framework tabs and requests', async ({ page }) => {
+    const requestedFrameworks: string[] = [];
+    await page.route('**/api/dashboard/compliance/**', route => {
+      const framework = new URL(route.request().url()).pathname.split('/').pop() || 'soc2';
+      requestedFrameworks.push(framework);
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          framework,
+          controls: [{
+            id: `${framework}-control`, title: `${framework} control`, description: 'Verified evidence',
+            status: 'satisfied', evidence_items: [{ count: 1 }],
+          }],
+        }),
+      });
+    });
+
+    const renderedFrameworks = () => page.locator('#wcCompRoot [data-fw]').evaluateAll(
+      buttons => buttons.map(button => button.getAttribute('data-fw')),
+    );
+    await page.goto('/app?tenant=meridian&demo=1&view=compliance');
+    await expect.poll(renderedFrameworks).toEqual(['soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001']);
+
+    await page.getByRole('group', { name: 'Dashboard language' })
+      .getByRole('button', { name: 'RU', exact: true }).click();
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(page.getByRole('heading', { name: 'Соответствие', exact: true })).toBeVisible();
+    await expect.poll(renderedFrameworks).toEqual([
+      'soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001', '152fz', '243fz', 'aiethics',
+    ]);
+    await expect.poll(() => requestedFrameworks.filter(framework =>
+      ['152fz', '243fz', 'aiethics'].includes(framework),
+    )).toEqual(['152fz', '243fz', 'aiethics']);
+  });
+
   test('compliance and audit evidence recompose into complete phone cards', async ({ page }) => {
     const controlDescription = 'Access evidence includes gateway requests, enrolled clients, immutable audit records, and the complete verification state for this control.';
     await page.route('**/api/dashboard/compliance/**', route => {
