@@ -38,7 +38,9 @@ The host must provide:
 - Windows Time synchronized to an approved network source.
 
 The workflow installs Go with `actions/setup-go` and disables its shared cache.
-The checked-in preflight rejects a mismatched host before native qualification.
+The checked-in preflight starts Windows Time when an idle runner has stopped the
+service, then still rejects an unapproved time source, excessive clock skew, or
+any other mismatched host state before native qualification.
 The final cleanup step runs even after failure and fails closed if processes,
 MSI state, proxy settings, CA trust, credentials, or workspace files remain.
 
