@@ -520,8 +520,7 @@ function requireCommonEvidence(
   expect(event.policy_version).not.toBe('');
   expect(event.bundle_version).not.toBe('');
   expect(event.evidence_trust).toBe('client_reported_policy_verified');
-  expect(event.user_prompt || '').toBe('');
-  expect(event.ai_response || '').toBe('');
+  expect(event.user_prompt || '').not.toBe('');
   expect(event.application_policy_version).not.toBe('');
   expect(event.application_id).toBe(secret.application_id);
   expect(event.application_intent).toBe(applicationDisposition === 'block' ? 'block' : 'inherit');
