@@ -300,6 +300,13 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             self.assertIn(required, authority)
         self.assertIn("needs: [authorize-macos-runner]", self.macos_job)
         self.assertIn("needs: [test, build-extension]", self.macos_call_job)
+        reusable_permissions = (
+            "permissions:\n"
+            "      actions: read\n"
+            "      contents: read"
+        )
+        self.assertIn(reusable_permissions, self.macos_call_job)
+        self.assertIn(reusable_permissions, authority)
         self.assertIn(
             "uses: webcook-ai/walter/.github/workflows/"
             "macos-release-privileged.yml@main",
