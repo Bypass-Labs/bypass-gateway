@@ -89,6 +89,18 @@ function stablePublishedMetadataWithoutMacOS() {
   return metadata;
 }
 
+function adhocMacOSPublishedMetadata(nativeValidationState: 'native_alpha_smoke_passed' | 'native_alpha_smoke_failed') {
+  const metadata = packagedMacOSPublishedMetadata();
+  metadata.artifacts = metadata.artifacts.map(artifact => artifact.filename === 'wcf-client-macos-universal.pkg'
+    ? {
+      ...artifact,
+      signing_state: 'adhoc',
+      native_validation_state: nativeValidationState,
+    }
+    : artifact);
+  return metadata;
+}
+
 async function mockLinuxClient(
   page: Page,
   {
@@ -166,6 +178,29 @@ async function closeAuxiliaryPages(context: BrowserContext, primary: Page) {
 }
 
 test.describe('download-to-organization handoff', () => {
+  test('ad-hoc macOS alpha download requires a passing native qualification', async ({ page }) => {
+    for (const current of [
+      { state: 'native_alpha_smoke_passed' as const, enabled: true },
+      { state: 'native_alpha_smoke_failed' as const, enabled: false },
+    ]) {
+      await serveDownloadPage(page, adhocMacOSPublishedMetadata(current.state));
+      await page.goto('/get-started');
+      const macOSLink = page.locator('[data-download-artifact="wcf-client-macos-universal.pkg"]');
+      if (current.enabled) {
+        await expect(macOSLink).toHaveText('Download for macOS');
+        await expect(macOSLink).toHaveAttribute('data-release-bound', 'true');
+        await expect(macOSLink).toHaveAttribute('href', '/downloads/wcf-client-macos?version=1.2.3');
+        await expect(macOSLink).not.toHaveAttribute('aria-disabled', 'true');
+      } else {
+        await expect(macOSLink).toHaveText('Unavailable in this release');
+        await expect(macOSLink).not.toHaveAttribute('data-release-bound', 'true');
+        await expect(macOSLink).not.toHaveAttribute('href', /.+/);
+        await expect(macOSLink).toHaveAttribute('aria-disabled', 'true');
+        await expect(page.locator('[data-platform-state="macos"]')).toContainText('did not complete local macOS qualification');
+      }
+    }
+  });
+
   test('schema-v4 binds the macOS package and renders the dashboard-first lifecycle in both languages', async ({ page }) => {
     await serveDownloadPage(page, packagedMacOSPublishedMetadata());
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {

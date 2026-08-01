@@ -878,6 +878,7 @@ test.describe('presentation-safe controls', () => {
     }));
 
     const assertActivityRange = async (range: '24h' | '7d' | '30d', expectedCount: number, visibleIDs: string[], hiddenIDs: string[] = []) => {
+      await page.waitForFunction(() => typeof (window as typeof window & { nav?: unknown }).nav === 'function');
       await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('overview'));
       await page.getByRole('button', { name: range, exact: true }).click();
       await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('activity'));
