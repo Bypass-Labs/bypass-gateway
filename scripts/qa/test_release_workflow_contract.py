@@ -325,6 +325,48 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         )
         self.assertIn("SOURCE_COMMIT: ${{ github.sha }}", authority)
         self.assertIn("--arg source_commit", authority)
+        self.assertIn(
+            "- name: Bind ad-hoc alpha authority to exact current main",
+            authority,
+        )
+        self.assertIn(
+            "if: vars.APPLE_SIGNING_ENABLED != 'true'",
+            authority,
+        )
+        self.assertIn("GH_TOKEN: ${{ github.token }}", authority)
+        self.assertIn(
+            '[[ "$GITHUB_EVENT_NAME" == \'push\' ]]',
+            authority,
+        )
+        self.assertIn(
+            '[[ "$GITHUB_REF" == "refs/tags/${RELEASE_TAG}" ]]',
+            authority,
+        )
+        self.assertIn(
+            '"$SOURCE_COMMIT" == "$tag_commit" &&',
+            authority,
+        )
+        self.assertIn(
+            '"$SOURCE_COMMIT" == "$main_commit" &&',
+            authority,
+        )
+        self.assertIn(
+            '"$SOURCE_COMMIT" == "$trusted_workflow_commit"',
+            authority,
+        )
+        self.assertIn('authority_mode: "adhoc_alpha_current_main"', authority)
+        self.assertIn(
+            "- name: Retain and validate production runner authority",
+            authority,
+        )
+        self.assertIn(
+            "if: vars.APPLE_SIGNING_ENABLED == 'true'",
+            authority,
+        )
+        self.assertIn(
+            "GH_TOKEN: ${{ secrets.MACOS_RUNNER_AUTHORITY_TOKEN }}",
+            authority,
+        )
         self.assertIn("ref: ${{ github.sha }}", self.macos_job)
         self.assertIn(
             "needs: [qualify-release-candidate, authorize-macos-runner]",
