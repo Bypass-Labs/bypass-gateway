@@ -160,6 +160,7 @@
 
   /* Main */
   .main{display:flex;flex-direction:column;min-width:0;}
+  #demoBanner .demo-banner-link{min-height:36px;display:inline-flex;align-items:center;justify-content:center;}
   .topbar{height:54px;border-bottom:0.5px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:12px;background:var(--surface);position:sticky;top:0;z-index:5;}
   .crumbs{font-size:13px;color:var(--text-2);flex:1;}
   #crumbsMeta,#crumbsTitle{display:none!important;}
@@ -1068,10 +1069,11 @@
   .rsk-rules .pol-back{display:flex;align-items:center;gap:10px;margin:2px 0 12px;flex-wrap:wrap;}
   .rsk-rules .pol-back .lnk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);min-height:36px;padding:0 12px;cursor:pointer;font-weight:600;font-size:13px;}
   .rsk-rules .pol-back select{border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);min-height:36px;padding:0 8px;font-weight:600;font-size:13px;}
-  @media(min-width:900px){
-    .rsk-rules .dt-head.dt-pol{display:grid;grid-template-columns:minmax(170px,1.2fr) 64px 56px 64px minmax(175px,1fr) 150px 96px;gap:12px;border-bottom:1.5px solid var(--line);margin:10px 0 0;padding:0 14px 8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
+  @media(min-width:1240px){
+    .rsk-rules .dt-head.dt-pol{display:grid;grid-template-columns:minmax(220px,1.4fr) minmax(58px,.42fr) minmax(90px,.62fr) minmax(70px,.5fr) minmax(150px,1fr) 180px minmax(90px,.58fr);gap:12px;border-bottom:1.5px solid var(--line);margin:10px 0 0;padding:0 14px 8px;font-size:10px;font-weight:600;line-height:1.25;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
+    .rsk-rules .dt-head.dt-pol>span{min-width:0;white-space:normal;overflow-wrap:break-word;}
     .rsk-rules .dt-head.dt-pol .r{text-align:right;}
-    .rsk-rules .prow{grid-template-columns:minmax(170px,1.2fr) 64px 56px 64px minmax(175px,1fr) 150px 96px;grid-template-areas:none;gap:12px;}
+    .rsk-rules .prow{grid-template-columns:minmax(220px,1.4fr) minmax(58px,.42fr) minmax(90px,.62fr) minmax(70px,.5fr) minmax(150px,1fr) 180px minmax(90px,.58fr);grid-template-areas:none;gap:12px;}
     .rsk-rules .prow .pteam,.rsk-rules .prow .pden{grid-area:auto;}
     .rsk-rules .prow .pden{align-self:center;}
     .rsk-rules .prow .psumm{display:contents;}
@@ -1079,6 +1081,27 @@
     .rsk-rules .prow .psumm .pc-limits{display:flex;flex-direction:column;align-items:flex-start;gap:2px;white-space:normal;overflow:visible;text-overflow:clip;}
     .rsk-rules .prow .psumm .pc-limits .limit-rate{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .rsk-rules .prow .psumm .ml{display:none;}
+  }
+  @media(max-width:1239px){
+    .rsk-rules .dt-head.dt-pol{display:none;}
+    .rsk-rules .pol-shell{display:flex;flex-direction:column;gap:10px;margin-bottom:14px;}
+    .rsk-rules .prow{min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"team team" "models tools" "scopes guard" "limits denied" "action action";gap:12px;padding:14px;border:1px solid var(--line);border-radius:12px;overflow:visible;}
+    .rsk-rules .prow>*{min-width:0;}
+    .rsk-rules .prow .pteam{grid-area:team;overflow-wrap:anywhere;word-break:break-word;}
+    .rsk-rules .prow .pteam>b{display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .rsk-rules .prow .pteam .pbadge{margin:5px 5px 0 0;white-space:normal;overflow-wrap:anywhere;}
+    .rsk-rules .prow .pteam .sub{margin-top:7px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .rsk-rules .prow .psumm{display:contents;}
+    .rsk-rules .prow .psumm .pc,.rsk-rules .prow .pden{min-width:0;justify-self:stretch;display:flex;flex-direction:column;align-items:flex-start;gap:4px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .rsk-rules .prow .psumm .pc::before,.rsk-rules .prow .pden::before{content:attr(data-mobile-label);font-family:var(--sans);font-size:10px;font-weight:600;line-height:1.2;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);}
+    .rsk-rules .prow .psumm .pc-models{grid-area:models;}
+    .rsk-rules .prow .psumm .pc-tools{grid-area:tools;}
+    .rsk-rules .prow .psumm .pc-scopes{grid-area:scopes;}
+    .rsk-rules .prow .psumm .pc-guard{grid-area:guard;}
+    .rsk-rules .prow .psumm .pc-limits{grid-area:limits;}
+    .rsk-rules .prow .pden{grid-area:denied;color:var(--muted);}
+    .rsk-rules .prow .psumm .ml{display:none;}
+    .rsk-rules .prow .pgo{grid-area:action;min-height:44px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--accent);display:flex;align-items:center;justify-content:center;font-family:var(--sans);font-size:12px;font-weight:600;}
   }
   .rsk-rules .an-stats{display:flex;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow-x:auto;scrollbar-width:none;margin:2px 0 12px;}
   .rsk-rules .an-stats::-webkit-scrollbar{display:none;}
@@ -1281,6 +1304,9 @@
 
   /* 600px: tighter layout, stacked panels */
   @media (max-width:600px){
+    #demoBanner{gap:6px!important;padding:6px 8px!important;}
+    #demoBanner .demo-banner-label{display:none;}
+    #demoBanner .demo-banner-link{min-height:44px;padding:0 10px!important;}
     .topbar{height:60px;padding:0 12px;gap:6px;}
     .search{display:none;}
     .crumbs{font-size:12px;}
@@ -1514,6 +1540,12 @@
   .wc .seg.mini button.on.i-Allow,.wc-sheet .seg.mini button.on.i-Allow{color:var(--allowed);}
   .wc .seg.mini button.on.i-Block,.wc-sheet .seg.mini button.on.i-Block{color:var(--blocked);}
   .wc .seg.mini button.on.i-Monitor,.wc-sheet .seg.mini button.on.i-Monitor{color:var(--monitored);}
+  @media(max-width:600px){
+    .wc .seg button,.wc-sheet .seg button,.drawer .seg button{min-height:44px;}
+    .wc .seg.mini button,.wc-sheet .seg.mini button{min-height:44px;flex:1;}
+    .wc .arow .aname{min-height:44px;justify-content:center;}
+    .wc .g2-secact .btn.sm{min-height:44px;white-space:normal;}
+  }
 
   .wc .progress,.wc-sheet .progress{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0;}
   .wc .progress i,.wc-sheet .progress i{display:block;height:100%;background:var(--accent);border-radius:3px;}
@@ -1539,7 +1571,7 @@
   .wc .alert-row .t b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .wc .alert-row .t p{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px;}
   .wc .alert-row .go{color:var(--faint);font-size:15px;}
-  .wc .alert-row .dis{min-width:38px;min-height:38px;display:grid;place-items:center;border-radius:8px;color:var(--faint);font-size:14px;flex:none;background:none;border:0;cursor:pointer;}
+  .wc .alert-row .dis{min-width:44px;min-height:44px;display:grid;place-items:center;border-radius:8px;color:var(--faint);font-size:14px;flex:none;background:none;border:0;cursor:pointer;}
   .wc .alert-row .dis:hover{background:var(--surface-2);color:var(--ink);}
   .wc .alert-full{align-items:flex-start;padding:13px 14px;}
   .wc .alert-full .t b{white-space:normal;}
@@ -1664,7 +1696,7 @@
   .outcome-guide-head-main{display:flex;align-items:baseline;gap:10px;min-width:0;}
   .outcome-guide-head strong{font-family:var(--display);font-size:13px;}
   .outcome-guide-head span{color:var(--muted);font-size:11.5px;}
-  .outcome-guide-close{width:36px;height:36px;display:grid;place-items:center;flex:none;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer;}
+  .outcome-guide-close{width:44px;height:44px;display:grid;place-items:center;flex:none;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer;}
   .outcome-guide-close:hover{border-color:var(--line);background:var(--surface-2);color:var(--ink);}
   .outcome-guide-close:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
   .outcome-guide-close svg{width:16px;height:16px;}
@@ -2111,9 +2143,9 @@
   <main class="main">
     <div id="demoBanner" data-demo-only hidden style="display:flex;align-items:center;gap:12px;padding:10px 24px;background:var(--info-bg);color:var(--info-fg);font-size:13px;border-bottom:1px solid var(--border);">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:16px;height:16px;flex-shrink:0;"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
-      <span style="flex:1;font-weight:500;">Demo workspace</span>
-      <a href="/" style="font-size:12px;color:var(--info-fg);text-decoration:underline;">Exit demo</a>
-      <a href="/get-started" style="font-size:12px;background:var(--accent);color:#fff;padding:4px 12px;border-radius:6px;text-decoration:none;font-weight:500;">Setup guide</a>
+      <span class="demo-banner-label" data-i18n="d.demo.workspace" style="flex:1;font-weight:500;">Demo workspace</span>
+      <a class="demo-banner-link" href="/" data-i18n="d.demo.exit" style="font-size:12px;color:var(--info-fg);text-decoration:underline;">Exit demo</a>
+      <a class="demo-banner-link" href="/get-started" data-i18n="d.demo.setup" style="font-size:12px;background:var(--accent);color:#fff;padding:4px 12px;border-radius:6px;text-decoration:none;font-weight:500;">Setup guide</a>
     </div>
     <div class="topbar">
       <button class="mob-menu-btn" id="mobileMenuButton" onclick="toggleMobileMenu()" aria-label="Open navigation" aria-controls="sideNav" aria-expanded="false">
@@ -2684,7 +2716,14 @@ const i18n = {
     'd.rk.g.pi':'Attempts to override or replace the instructions the model was given.','d.rk.g.pe':'Attempts to reveal the system prompt or hidden instructions.','d.rk.g.rp':'Personas and role-play framings used to unlock restricted behavior.','d.rk.g.om':'Encodings and obfuscation used to smuggle instructions or data past filters.','d.rk.g.rm':'Pressure and manipulation aimed at forcing the model to comply.','d.rk.g.ed':'Instructions that move secrets or bulk sensitive data out of the protected workflow.','d.rk.g.pii':'Regulated identifiers and credentials appearing in prompts or responses.','d.rk.g.ji':'Direct requests for prohibited or unsafe content.','d.rk.g.combo':'Multiple weaker signals that only trigger when they occur together.','d.rk.g.custom':'Detectors your organization defined, including Guardrails topics and sensitive-data definitions.','d.rk.newrule':'New rule','d.rk.m.version':'Version','d.rk.m.revision':'Revision','d.rk.m.updated':'Updated',
     'd.apps.hdr.desc':'Control which AI services are allowed, monitored, or blocked.','d.apps.hdr.rev':'Revision r{r}','d.apps.hdr.allowed':'allowed','d.apps.hdr.monitored':'monitored','d.apps.hdr.blocked':'blocked','d.apps.addsvc':'Add application','d.apps.viewonly':'View-only access — application policy is read-only for your role.',
     'd.apps.add_intro':'Add the service identity and choose its initial application policy. Team access and model limits are configured after the application exists.','d.apps.identity':'Application identity','d.apps.display_name_optional':'Display name (optional)','d.apps.initial_policy':'Initial policy','d.apps.initial_policy_help':'Block is staged for review and publication. Monitor is available only when the tenant uses monitor-only mode.','d.apps.intent.allow':'Allow','d.apps.intent.allow.desc':'Add to the approved inventory and allow under the current policy.','d.apps.intent.monitor':'Monitor','d.apps.intent.monitor.desc':'Let requests continue and record them for review; nothing is blocked.','d.apps.intent.monitor.unavailable':'Available only in monitor-only mode.','d.apps.intent.block':'Block','d.apps.intent.block.desc':'Deny requests after the staged policy is reviewed and published.','d.apps.after_add':'Next: open the application to grant team access, choose models, and set limits.','d.apps.add_confirm':'Add application',
-    'd.demo.saved':'Saved locally — demo changes stay in this browser','d.demo.local':'Demo workspace — changes are stored locally in this browser.',
+    'd.demo.saved':'Saved locally — demo changes stay in this browser','d.demo.local':'Demo workspace — changes are stored locally in this browser.','d.demo.workspace':'Demo workspace','d.demo.exit':'Exit demo','d.demo.setup':'Setup guide',
+    'd.common.retry':'Retry','d.common.retrying':'Retrying…','d.common.try_again':'try again',
+    'd.dev.title':'Device configuration','d.dev.desc':'How managed clients route traffic, handle incomplete inspection and offline policy, and receive update notices. Persistence and delivery vary by control.','d.dev.version':'Version','d.dev.revision':'Revision','d.dev.updated':'Updated','d.dev.full_history':'Full history',
+    'd.dev.failsafe.title':'Device fail-safe behavior','d.dev.failsafe.desc':'What enrolled clients do when a request cannot be completely inspected. <strong>{mode}</strong> — {result} This runtime setting is delivered in policy but resets to fail open when the demo server restarts; authenticated last-known-good client policy remains enforceable during an outage.','d.dev.fail_open':'Fail open','d.dev.fail_closed':'Fail closed','d.dev.fail_open.result':'the request continues with incomplete-inspection evidence (default).','d.dev.fail_closed.result':'the request is blocked locally when complete inspection is unavailable.',
+    'd.dev.traffic.title':'Traffic routing','d.dev.traffic.desc':'What each managed client OS sends to the WebCook Gateway. <strong>AI traffic only</strong> inspects known AI destinations; <strong>All traffic</strong> routes eligible HTTP/HTTPS web traffic except required WCF and control-plane infrastructure; <strong>All traffic + exclusions</strong> also bypasses configured host, path, full-URL substring, and regex matches.','d.dev.traffic.all':'All traffic','d.dev.traffic.ai_only':'AI traffic only','d.dev.traffic.exclusions':'All traffic + exclusions',
+    'd.dev.excl.host':'Host','d.dev.excl.path':'Path contains','d.dev.excl.contains':'URL contains','d.dev.excl.regex':'URL regex','d.dev.excl.remove':'Remove exclusion {value}','d.dev.excl.empty':'No configured exclusions — eligible traffic follows the selected routing mode, while required WCF and control-plane infrastructure stays direct. Add a host, path, full-URL substring, or regex to send matching traffic direct from the {os} client.','d.dev.excl.match_type':'{os} exclusion match type','d.dev.excl.value':'{os} exclusion value','d.dev.excl.add':'Add exclusion',
+    'd.dev.updates.title':'Client updates','d.dev.updates.desc':'Clients check signed release metadata and show a download notice when a newer installer is available. <strong>Manual installation</strong> — automatic fleet installation is not currently supported.','d.dev.updates.notify':'Notify only','d.dev.active.title':'Active immutable version','d.dev.active.desc':'Every successful application, rule, override, or rollback publication creates a new policy version. Historical versions remain inspectable.','d.dev.summary.apps':'Applications','d.dev.summary.rules':'Active rules','d.dev.unavailable':'Unavailable',
+    'd.dev.excl.added':'Exclusion added','d.dev.excl.add_fail':'Could not add exclusion — {error}','d.dev.excl.removed':'Exclusion removed','d.dev.excl.remove_fail':'Could not remove exclusion — {error}','d.dev.set_open':'Devices set to fail open','d.dev.set_closed':'Devices set to fail closed','d.dev.update_fail':'Could not update device behavior — {error}','d.dev.traffic.updated':'Traffic routing updated','d.dev.traffic.update_fail':'Could not update traffic routing — {error}','d.dev.load_fail':'Could not load the active policy',
     'd.rk.sel.viewonly':'Selection unavailable with view-only access','d.rk.sel.none':'0 selected. Select compatible rules to use a bulk action.','d.rk.sel.avail':'{n} selected. Bulk {ops} is available.','d.rk.sel.incompat':'{n} selected. Choose rules in one compatible lifecycle state; AI and approval-required Drafts need individual review.','d.rk.op.activate':'activate','d.rk.op.disable':'disable','d.rk.op.or':'or',
     'd.rk.sev.high':'High','d.rk.sev.medium':'Medium','d.rk.sev.low':'Low','d.rk.sev.critical':'Critical','d.rk.sev.info':'Info','d.rk.act.block':'Block','d.rk.act.monitor':'Monitor','d.rk.act.redact':'Redact','d.rk.badge.overridden':'overridden','d.rk.badge.pending':'pending',
     'd.rk.d.versionlc':'version','d.rk.d.effective':'Effective','d.rk.d.configured':'Configured','d.rk.d.overridereplaced':' is replaced by the tenant override for runtime evaluation.','d.rk.d.dot':'.','d.rk.d.failclosed':' This rule defaults to fail-closed; administrators can change its action or disable it in a published tenant revision.','d.rk.d.ruleid':'Rule ID','d.rk.d.severity':'Severity','d.rk.d.version':'Version','d.rk.d.lifecycle':'Lifecycle','d.rk.d.source':'Source','d.rk.d.tenantoverride':' (tenant override)','d.rk.d.failclosedlock':' (fail-closed pack default; admin editable)','d.rk.d.owner':'Owner','d.rk.d.sysmanaged':'System managed','d.rk.d.updated':'Updated','d.rk.d.baseline':'Pack-managed baseline','d.rk.d.apps':'Applications','d.rk.d.roles':'Roles','d.rk.d.datatypes':'Data types','d.rk.d.keywords':'Keywords','d.rk.d.exapps':'Except applications','d.rk.d.exroles':'Except roles','d.rk.d.exdata':'Except data types','d.rk.d.exkw':'Except keywords','d.rk.d.desc':'Description','d.rk.d.aiprov':'AI proposal provenance','d.rk.d.observed':'Observed behavior','d.rk.d.close':'Close','d.rk.d.configure':'Configure {act}','d.rk.d.interpna':'Interpretation unavailable.','d.rk.d.generator':'Generator','d.rk.d.proposal':'proposal','d.rk.d.hrcurrent':'Human review is current.','d.rk.d.hrrequired':'Human review is required after the latest edit.','d.rk.d.none':'None','d.rk.d.polrep':'Policy representation','d.rk.d.name':'Name','d.rk.d.confaction':'Configured action','d.rk.d.untitled':'Untitled','d.rk.d.enforce':'Enforcement','d.rk.d.doneedit':'Done','d.rk.d.stagenote':'Changes stage into the review bar below and publish together as one policy revision.','d.rk.d.stagedchip':'Staged','d.rk.d.lastmatch':'Last match','d.rk.d.nomatches':'No matches in this window.','d.rk.d.viewactivity':'View related activity','d.rk.d.triggers':'What triggers it','d.rk.d.tech':'Technical details',
@@ -2696,7 +2735,7 @@ const i18n = {
     'd.rk.review.title':'Review rule publication','d.rk.review.sub':'Preview bound to the current immutable policy revision','d.rk.review.proposed':'Proposed policy representation','d.rk.review.nochange':'No rule changes until publication. A conflict requires a fresh preview.','d.rk.review.save':'Save as draft','d.rk.review.replace':'Publish active replacement','d.rk.review.activate':'Activate rule','d.rk.review.invalid':'Activation is unavailable until every validation error is resolved.',
     'd.rk.dt.api_key':'API key or secret','d.rk.dt.ssn':'Social Security number','d.rk.dt.credit_card':'Credit card','d.rk.dt.prompt_injection':'Prompt injection',
     'd.rk.ai.title':'Create rules with AI','d.rk.ai.sub':'Natural-language intent becomes server-side Draft proposals only','d.rk.ai.human':'Human review is mandatory','d.rk.ai.humanbody':'AI proposes structured conditions, exceptions, and Monitor or Block actions. It cannot activate, approve, or silently publish an enforcing rule.','d.rk.ai.instruction':'Policy instruction','d.rk.ai.placeholder':'Monitor API keys in ChatGPT for developers, but block them for contractors.','d.rk.ai.help':'Name the action, applications or roles, sensitive data, and any exceptions. Ambiguous requests return clarification questions.','d.rk.ai.create':'Create proposals for review','d.rk.ai.interpreting':'Interpreting…','d.rk.ai.clarify':'Clarification required','d.rk.ai.curassume':'Current assumptions: ','d.rk.ai.tryrevised':'Try revised instruction','d.rk.ai.created':'Proposals created','d.rk.ai.reviewbeforeact':'Review every generated Draft before activation.','d.rk.ai.assumptions':'Assumptions','d.rk.ai.reviewcreated':'Review created drafts','d.rk.ai.retry':'Retry identical proposal','d.rk.ai.reload':'Reload and review','d.rk.ai.createmanually':'Create manually','d.rk.ai.rule':'Rule',
-    'd.pol.hdr':'Policies','d.pol.hdr.sub':'what each subject can access + which rules protect it, compiled to OPA','d.pol.guided':'Guided','d.pol.code':'Code',
+    'd.pol.hdr':'Policies','d.pol.hdr.sub':'What each subject can access, which rules protect it, and the resulting OPA policy.','d.pol.guided':'Guided','d.pol.code':'Code',
     'd.pol.new':'＋ New policy','d.pol.idle':'idle','d.pol.req':'requests','d.pol.none':'No policies','d.pol.none.sub':'Create a policy to shape enforcement for a group of users.',
     'd.pol.code.intro':'Edit the policy as data. The <span class="mono">aifw.authz</span> Rego is fixed &amp; audited — only <span class="mono">data.roles["{name}"]</span> changes.','d.pol.code.editable':'Editable · data.roles["{name}"]','d.pol.code.apply':'Apply &amp; save','d.pol.code.fixed':'🔒 opa.rego · fixed','d.pol.code.yourdata':'Your policy data','d.pol.code.logic':'Policy logic (Rego)','d.pol.code.readonly':'read-only','d.pol.code.copy':'Copy','d.pol.code.copied':'Copied to clipboard','d.pol.code.logicnote':'The authorization logic is fixed and audited — only your data above changes what is allowed.',
     'd.pol.h.nomodels':'No models granted — every request is denied.','d.pol.h.notools':'No tools granted.','d.pol.h.conflict':'{n} allowed & blocked (block wins).','d.pol.h.unused':'{n} granted models unused recently — tighten to least privilege.',
@@ -3127,7 +3166,14 @@ const i18n = {
     'd.rk.g.pi':'Попытки переопределить или подменить инструкции, данные модели.','d.rk.g.pe':'Попытки раскрыть системный промпт или скрытые инструкции.','d.rk.g.rp':'Персонажи и ролевые сценарии для снятия ограничений.','d.rk.g.om':'Кодировки и обфускация для обхода фильтров.','d.rk.g.rm':'Давление и манипуляции, принуждающие модель подчиниться.','d.rk.g.ed':'Инструкции по выводу секретов или массивов данных за пределы защищённого процесса.','d.rk.g.pii':'Регулируемые идентификаторы и учётные данные в запросах или ответах.','d.rk.g.ji':'Прямые запросы запрещённого или небезопасного контента.','d.rk.g.combo':'Несколько слабых сигналов, срабатывающих только вместе.','d.rk.g.custom':'Детекторы вашей организации, включая темы и определения данных из «Ограничений».','d.rk.newrule':'Новое правило','d.rk.m.version':'Версия','d.rk.m.revision':'Ревизия','d.rk.m.updated':'Обновлено',
     'd.apps.hdr.desc':'Управляйте тем, какие ИИ-сервисы разрешены, отслеживаются или заблокированы.','d.apps.hdr.rev':'Ревизия r{r}','d.apps.hdr.allowed':'разрешено','d.apps.hdr.monitored':'отслеживается','d.apps.hdr.blocked':'заблокировано','d.apps.addsvc':'Добавить приложение','d.apps.viewonly':'Только просмотр — политика приложений доступна для чтения для вашей роли.',
     'd.apps.add_intro':'Укажите приложение и выберите его начальную политику. Доступ команд и лимиты моделей настраиваются после создания приложения.','d.apps.identity':'Данные приложения','d.apps.display_name_optional':'Название (необязательно)','d.apps.initial_policy':'Начальная политика','d.apps.initial_policy_help':'Блокировка готовится к проверке и публикации. Мониторинг доступен только в режиме «только мониторинг».','d.apps.intent.allow':'Разрешить','d.apps.intent.allow.desc':'Добавить в одобренный каталог и разрешить по текущей политике.','d.apps.intent.monitor':'Мониторинг','d.apps.intent.monitor.desc':'Продолжать запросы и записывать их для проверки; ничего не блокируется.','d.apps.intent.monitor.unavailable':'Доступно только в режиме «только мониторинг».','d.apps.intent.block':'Блокировать','d.apps.intent.block.desc':'Отклонять запросы после проверки и публикации подготовленной политики.','d.apps.after_add':'Далее: откройте приложение, чтобы дать доступ командам, выбрать модели и задать лимиты.','d.apps.add_confirm':'Добавить приложение',
-    'd.demo.saved':'Сохранено локально — изменения демо остаются в этом браузере','d.demo.local':'Демо-режим — изменения сохраняются локально в этом браузере.',
+    'd.demo.saved':'Сохранено локально — изменения демо остаются в этом браузере','d.demo.local':'Демо-режим — изменения сохраняются локально в этом браузере.','d.demo.workspace':'Демо-пространство','d.demo.exit':'Выйти из демо','d.demo.setup':'Настройка',
+    'd.common.retry':'Повторить','d.common.retrying':'Повторная попытка…','d.common.try_again':'повторите попытку',
+    'd.dev.title':'Конфигурация устройств','d.dev.desc':'Как управляемые клиенты направляют трафик, обрабатывают неполную проверку и автономную политику и получают уведомления об обновлениях. Хранение и доставка зависят от параметра.','d.dev.version':'Версия','d.dev.revision':'Ревизия','d.dev.updated':'Обновлено','d.dev.full_history':'Вся история',
+    'd.dev.failsafe.title':'Отказоустойчивость устройств','d.dev.failsafe.desc':'Что делают подключённые клиенты, когда запрос нельзя проверить полностью. <strong>{mode}</strong> — {result} Этот параметр доставляется с политикой, но после перезапуска демо-сервера возвращается к пропуску запроса; во время сбоя продолжает действовать последняя достоверная политика аутентифицированного клиента.','d.dev.fail_open':'Пропустить','d.dev.fail_closed':'Заблокировать','d.dev.fail_open.result':'запрос продолжается с отметкой о неполной проверке (по умолчанию).','d.dev.fail_closed.result':'клиент локально блокирует запрос, если полная проверка недоступна.',
+    'd.dev.traffic.title':'Маршрутизация трафика','d.dev.traffic.desc':'Что каждая клиентская ОС отправляет в WebCook Gateway. <strong>Только ИИ-трафик</strong> проверяет известные ИИ-сервисы; <strong>весь трафик</strong> направляет подходящий веб-трафик HTTP/HTTPS, кроме обязательной инфраструктуры WCF и плоскости управления; <strong>весь трафик с исключениями</strong> также обходит заданные совпадения хостов, путей, подстрок полного URL и регулярных выражений.','d.dev.traffic.all':'Весь трафик','d.dev.traffic.ai_only':'Только ИИ-трафик','d.dev.traffic.exclusions':'Весь трафик с исключениями',
+    'd.dev.excl.host':'Хост','d.dev.excl.path':'Путь содержит','d.dev.excl.contains':'URL содержит','d.dev.excl.regex':'Регулярное выражение URL','d.dev.excl.remove':'Удалить исключение {value}','d.dev.excl.empty':'Исключения не заданы — подходящий трафик следует выбранному режиму, а обязательная инфраструктура WCF и плоскости управления идёт напрямую. Добавьте хост, путь, подстроку полного URL или регулярное выражение, чтобы совпавший трафик клиента {os} шёл напрямую.','d.dev.excl.match_type':'Тип совпадения исключения для {os}','d.dev.excl.value':'Значение исключения для {os}','d.dev.excl.add':'Добавить исключение',
+    'd.dev.updates.title':'Обновления клиентов','d.dev.updates.desc':'Клиенты проверяют подписанные метаданные выпусков и показывают уведомление, когда доступен новый установщик. <strong>Ручная установка</strong> — автоматическая установка по всему парку пока не поддерживается.','d.dev.updates.notify':'Только уведомлять','d.dev.active.title':'Активная неизменяемая версия','d.dev.active.desc':'Каждая успешная публикация приложения, правила, переопределения или отката создаёт новую версию политики. Исторические версии остаются доступными для проверки.','d.dev.summary.apps':'Приложения','d.dev.summary.rules':'Активные правила','d.dev.unavailable':'Недоступно',
+    'd.dev.excl.added':'Исключение добавлено','d.dev.excl.add_fail':'Не удалось добавить исключение — {error}','d.dev.excl.removed':'Исключение удалено','d.dev.excl.remove_fail':'Не удалось удалить исключение — {error}','d.dev.set_open':'Устройства пропускают запрос при неполной проверке','d.dev.set_closed':'Устройства блокируют запрос при неполной проверке','d.dev.update_fail':'Не удалось обновить поведение устройств — {error}','d.dev.traffic.updated':'Маршрутизация трафика обновлена','d.dev.traffic.update_fail':'Не удалось обновить маршрутизацию — {error}','d.dev.load_fail':'Не удалось загрузить активную политику',
     'd.rk.sel.viewonly':'Выбор недоступен в режиме только для чтения','d.rk.sel.none':'Выбрано 0. Выберите совместимые правила для массового действия.','d.rk.sel.avail':'Выбрано {n}. Доступно массовое действие: {ops}.','d.rk.sel.incompat':'Выбрано {n}. Выберите правила в одном совместимом состоянии; ИИ- и требующие одобрения черновики проверяются по отдельности.','d.rk.op.activate':'включить','d.rk.op.disable':'отключить','d.rk.op.or':'или',
     'd.rk.sev.high':'Высокая','d.rk.sev.medium':'Средняя','d.rk.sev.low':'Низкая','d.rk.sev.critical':'Критическая','d.rk.sev.info':'Инфо','d.rk.act.block':'Блок','d.rk.act.monitor':'Монитор','d.rk.act.redact':'Маскир.','d.rk.badge.overridden':'переопр.','d.rk.badge.pending':'ожидает',
     'd.rk.d.versionlc':'версия','d.rk.d.effective':'Действует','d.rk.d.configured':'Настроено','d.rk.d.overridereplaced':' заменяется переопределением тенанта при оценке в реальном времени.','d.rk.d.dot':'.','d.rk.d.failclosed':' По умолчанию правило работает fail-closed; администратор может изменить действие или отключить его в опубликованной ревизии тенанта.','d.rk.d.ruleid':'ID правила','d.rk.d.severity':'Серьёзность','d.rk.d.version':'Версия','d.rk.d.lifecycle':'Жизненный цикл','d.rk.d.source':'Источник','d.rk.d.tenantoverride':' (переопр. тенанта)','d.rk.d.failclosedlock':' (fail-closed по умолчанию; доступно администратору)','d.rk.d.owner':'Владелец','d.rk.d.sysmanaged':'Управляется системой','d.rk.d.updated':'Обновлено','d.rk.d.baseline':'Базовый набор','d.rk.d.apps':'Приложения','d.rk.d.roles':'Роли','d.rk.d.datatypes':'Типы данных','d.rk.d.keywords':'Ключевые слова','d.rk.d.exapps':'Кроме приложений','d.rk.d.exroles':'Кроме ролей','d.rk.d.exdata':'Кроме типов данных','d.rk.d.exkw':'Кроме ключевых слов','d.rk.d.desc':'Описание','d.rk.d.aiprov':'Происхождение ИИ-предложения','d.rk.d.observed':'Наблюдаемое поведение','d.rk.d.close':'Закрыть','d.rk.d.configure':'Настроить {act}','d.rk.d.interpna':'Интерпретация недоступна.','d.rk.d.generator':'Генератор','d.rk.d.proposal':'предложение','d.rk.d.hrcurrent':'Проверка человеком актуальна.','d.rk.d.hrrequired':'После последнего изменения требуется проверка человеком.','d.rk.d.none':'Нет','d.rk.d.polrep':'Представление политики','d.rk.d.name':'Название','d.rk.d.confaction':'Настроенное действие','d.rk.d.untitled':'Без названия','d.rk.d.enforce':'Применение','d.rk.d.doneedit':'Готово','d.rk.d.stagenote':'Изменения готовятся в панели проверки ниже и публикуются вместе одной ревизией политики.','d.rk.d.stagedchip':'Подготовлено','d.rk.d.lastmatch':'Последнее совпадение','d.rk.d.nomatches':'Нет совпадений за этот период.','d.rk.d.viewactivity':'Связанная активность','d.rk.d.triggers':'Что вызывает срабатывание','d.rk.d.tech':'Технические детали',
@@ -3139,7 +3185,7 @@ const i18n = {
     'd.rk.review.title':'Проверка публикации правила','d.rk.review.sub':'Предпросмотр привязан к текущей неизменяемой ревизии политики','d.rk.review.proposed':'Предлагаемое представление политики','d.rk.review.nochange':'Правило не изменится до публикации. При конфликте нужен новый предпросмотр.','d.rk.review.save':'Сохранить как черновик','d.rk.review.replace':'Опубликовать активную замену','d.rk.review.activate':'Активировать правило','d.rk.review.invalid':'Активация недоступна, пока не исправлены все ошибки проверки.',
     'd.rk.dt.api_key':'API-ключ или секрет','d.rk.dt.ssn':'Номер соц. страхования','d.rk.dt.credit_card':'Кредитная карта','d.rk.dt.prompt_injection':'Инъекция промпта',
     'd.rk.ai.title':'Создать правила с ИИ','d.rk.ai.sub':'Запрос на естественном языке становится только черновыми предложениями на сервере','d.rk.ai.human':'Проверка человеком обязательна','d.rk.ai.humanbody':'ИИ предлагает структурированные условия, исключения и действия Монитор или Блок. Он не может включить, одобрить или незаметно опубликовать применяемое правило.','d.rk.ai.instruction':'Инструкция политики','d.rk.ai.placeholder':'Мониторить API-ключи в ChatGPT для разработчиков, но блокировать для подрядчиков.','d.rk.ai.help':'Укажите действие, приложения или роли, чувствительные данные и исключения. Неоднозначные запросы вернут уточняющие вопросы.','d.rk.ai.create':'Создать предложения на проверку','d.rk.ai.interpreting':'Интерпретация…','d.rk.ai.clarify':'Требуется уточнение','d.rk.ai.curassume':'Текущие допущения: ','d.rk.ai.tryrevised':'Попробовать уточнённую инструкцию','d.rk.ai.created':'Предложения созданы','d.rk.ai.reviewbeforeact':'Проверьте каждый созданный черновик перед активацией.','d.rk.ai.assumptions':'Допущения','d.rk.ai.reviewcreated':'Проверить созданные черновики','d.rk.ai.retry':'Повторить идентичное предложение','d.rk.ai.reload':'Перезагрузить и проверить','d.rk.ai.createmanually':'Создать вручную','d.rk.ai.rule':'Правило',
-    'd.pol.hdr':'Политики','d.pol.hdr.sub':'к чему имеет доступ каждый субъект + какие правила его защищают, компилируется в OPA','d.pol.guided':'Пошагово','d.pol.code':'Код',
+    'd.pol.hdr':'Политики','d.pol.hdr.sub':'Доступ каждого субъекта, защищающие его правила и итоговая политика OPA.','d.pol.guided':'Пошагово','d.pol.code':'Код',
     'd.pol.new':'＋ Новая политика','d.pol.idle':'нет активности','d.pol.req':'запросов','d.pol.none':'Нет политик','d.pol.none.sub':'Создайте политику, чтобы задать применение для группы пользователей.',
     'd.pol.code.intro':'Редактируйте политику как данные. Rego <span class="mono">aifw.authz</span> зафиксирован и проверен — меняется только <span class="mono">data.roles["{name}"]</span>.','d.pol.code.editable':'Редактируется · data.roles["{name}"]','d.pol.code.apply':'Применить и сохранить','d.pol.code.fixed':'🔒 opa.rego · зафиксирован','d.pol.code.yourdata':'Данные вашей политики','d.pol.code.logic':'Логика политики (Rego)','d.pol.code.readonly':'только чтение','d.pol.code.copy':'Копировать','d.pol.code.copied':'Скопировано','d.pol.code.logicnote':'Логика авторизации зафиксирована и проверена — что разрешено, меняют только ваши данные выше.',
     'd.pol.h.nomodels':'Модели не выданы — все запросы запрещены.','d.pol.h.notools':'Инструменты не выданы.','d.pol.h.conflict':'{n} разрешено и заблокировано (блок побеждает).','d.pol.h.unused':'{n} выданных моделей давно не используются — ограничьте по минимуму привилегий.',
@@ -3809,7 +3855,7 @@ window.setDashboardRange = range => {
 };
 
 function esc(s) { return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
-function fmtNum(n) { return Number(n).toLocaleString(); }
+function fmtNum(n) { return Number(n).toLocaleString(currentLang==='ru'?'ru-RU':'en-US'); }
 const METRIC_UNIT_FORMS = Object.freeze({
   en: {
     request:{one:'request',other:'requests'}, token:{one:'token',other:'tokens'}, error:{one:'error',other:'errors'},
@@ -3850,7 +3896,7 @@ function formatCompactMetricRate(value, unit, period) {
 }
 function fmtTime(iso) {
   if (!iso) return '—';
-  try { return new Date(iso).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}); }
+  try { return new Date(iso).toLocaleString(currentLang==='ru'?'ru-RU':'en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}); }
   catch(_) { return iso; }
 }
 
@@ -4025,14 +4071,14 @@ function adminErrorText(error, fallback) {
 }
 
 function adminErrorMarkup(scope, error, fallback) {
-  return `<div class="empty-state" role="alert" data-admin-error="${esc(scope)}" style="padding:24px;text-align:center;color:var(--danger-fg);"><p>${esc(adminErrorText(error, fallback))}</p><button type="button" class="btn" data-admin-retry style="margin-top:12px" onclick="retryCurrentAdminView(this)">Retry</button></div>`;
+  return `<div class="empty-state" role="alert" data-admin-error="${esc(scope)}" style="padding:24px;text-align:center;color:var(--danger-fg);"><p>${esc(adminErrorText(error, fallback))}</p><button type="button" class="btn" data-admin-retry style="margin-top:12px" onclick="retryCurrentAdminView(this)">${esc(t('d.common.retry'))}</button></div>`;
 }
 
 window.retryCurrentAdminView = button => {
   if (button) {
     button.disabled = true;
     button.setAttribute('aria-busy','true');
-    button.textContent = 'Retrying…';
+    button.textContent = t('d.common.retrying');
   }
   nav(currentView, { history:'none' });
 };
@@ -5161,7 +5207,10 @@ function policyReasonLabel(code) {
 
 function policyStateMarkup(state) {
   const value = String(state || 'unknown');
-  return `<span class="policy-state ${esc(value)}">${esc(value.replace(/_/g,' '))}</span>`;
+  const key = 'd.state.' + value;
+  const localized = t(key);
+  const label = localized === key ? value.replace(/_/g,' ') : localized;
+  return `<span class="policy-state ${esc(value)}">${esc(label)}</span>`;
 }
 
 function policyLive(message) {
@@ -9993,10 +10042,10 @@ window.addDeviceExclusion = async (os) => {
   list.push({ type, value });
   try {
     await setDeviceTrafficExclusions(os, list);
-    showToast('Exclusion added');
+    showToast(t('d.dev.excl.added'));
     refreshCurrentView('policies');
   } catch (e) {
-    showToast('Could not add exclusion — ' + (e && e.message || 'try again'));
+    showToast(t('d.dev.excl.add_fail',{error:e&&e.message||t('d.common.try_again')}));
   }
 };
 
@@ -10006,10 +10055,10 @@ window.removeDeviceExclusion = async (os, index) => {
   list.splice(index, 1);
   try {
     await setDeviceTrafficExclusions(os, list);
-    showToast('Exclusion removed');
+    showToast(t('d.dev.excl.removed'));
     refreshCurrentView('policies');
   } catch (e) {
-    showToast('Could not remove exclusion — ' + (e && e.message || 'try again'));
+    showToast(t('d.dev.excl.remove_fail',{error:e&&e.message||t('d.common.try_again')}));
   }
 };
 
@@ -10017,11 +10066,11 @@ window.setDeviceFailSafe = async (failOpen, trigger) => {
   if (trigger) trigger.disabled = true;
   try {
     await setDeviceConfig(failOpen);
-    showToast(failOpen ? 'Devices set to fail open' : 'Devices set to fail closed');
+    showToast(t(failOpen?'d.dev.set_open':'d.dev.set_closed'));
     refreshCurrentView('policies');
   } catch (e) {
     if (trigger) trigger.disabled = false;
-    showToast('Could not update device behavior — ' + (e && e.message || 'try again'));
+    showToast(t('d.dev.update_fail',{error:e&&e.message||t('d.common.try_again')}));
   }
 };
 
@@ -10029,11 +10078,11 @@ window.setDeviceTraffic = async (os, mode, trigger) => {
   if (trigger) trigger.disabled = true;
   try {
     await setDeviceTrafficMode(os, mode);
-    showToast('Traffic routing updated');
+    showToast(t('d.dev.traffic.updated'));
     refreshCurrentView('policies');
   } catch (e) {
     if (trigger) trigger.disabled = false;
-    showToast('Could not update traffic routing — ' + (e && e.message || 'try again'));
+    showToast(t('d.dev.traffic.update_fail',{error:e&&e.message||t('d.common.try_again')}));
   }
 };
 
@@ -10046,7 +10095,7 @@ async function renderPolicies() {
   ]);
   if (!isActiveRenderTarget(c)) return;
   if (policyResult.status === 'rejected') {
-    c.innerHTML = adminErrorMarkup('policy-lifecycle', policyResult.reason, 'Could not load the active policy');
+    c.innerHTML = adminErrorMarkup('policy-lifecycle', policyResult.reason, t('d.dev.load_fail'));
     return;
   }
 
@@ -10071,14 +10120,14 @@ async function renderPolicies() {
     macos:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.9c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.8-3.5.8s-1.8-.8-3-.8c-1.5 0-2.9.9-3.7 2.3-1.6 2.7-.4 6.7 1.1 8.9.7 1.1 1.6 2.3 2.8 2.2 1.1 0 1.5-.7 2.9-.7s1.7.7 2.9.7 2-1 2.7-2.1c.9-1.2 1.2-2.4 1.2-2.5 0 0-2.3-.9-2.3-3.5zM14.2 5.5c.6-.8 1-1.8.9-2.9-.9 0-2 .6-2.6 1.3-.6.7-1.1 1.7-.9 2.7 1 .1 2-.4 2.6-1.1z"/></svg>',
     linux:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-2 0-3 1.7-3 3.6 0 1.2.1 2-.5 3-.7 1-2.3 2.6-2.3 5.3 0 .8.1 1.4.2 2-.6.5-1.1 1.2-1.1 1.9 0 .9.9 1.2 2 1.5 1 .3 1.9.9 2.6 1.3.5.3 1.1.5 2.1.5s1.6-.2 2.1-.5c.7-.4 1.6-1 2.6-1.3 1.1-.3 2-.6 2-1.5 0-.7-.5-1.4-1.1-1.9.1-.6.2-1.2.2-2 0-2.7-1.6-4.3-2.3-5.3-.6-1-.5-1.8-.5-3C15 3.7 14 2 12 2zm-1.3 4.1c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zm2.6 0c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9z"/></svg>',
   };
-  const TRAFFIC_MODE_LABELS = {all:'All traffic', ai_only:'AI traffic only', all_plus_exclusions:'All traffic + exclusions'};
+  const TRAFFIC_MODE_LABELS = {all:t('d.dev.traffic.all'), ai_only:t('d.dev.traffic.ai_only'), all_plus_exclusions:t('d.dev.traffic.exclusions')};
   const trafficExclusions = (deviceCfgResult.status==='fulfilled' && deviceCfgResult.value && deviceCfgResult.value.traffic_exclusions) || {windows:[],macos:[],linux:[]};
   deviceTrafficExclusionsState = {
     windows: Array.isArray(trafficExclusions.windows) ? trafficExclusions.windows : [],
     macos: Array.isArray(trafficExclusions.macos) ? trafficExclusions.macos : [],
     linux: Array.isArray(trafficExclusions.linux) ? trafficExclusions.linux : [],
   };
-  const EXCL_TYPE_LABELS = {host:'Host', path:'Path contains', contains:'URL contains', regex:'URL regex'};
+  const EXCL_TYPE_LABELS = {host:t('d.dev.excl.host'), path:t('d.dev.excl.path'), contains:t('d.dev.excl.contains'), regex:t('d.dev.excl.regex')};
   const EXCL_TYPE_PH = {host:'chatgpt.com', path:'/internal', contains:'corp.example', regex:'.*\\.corp\\.example\\.com'};
   function trafficExclusionsEditor(os){
     const list = deviceTrafficExclusionsState[os] || [];
@@ -10087,38 +10136,38 @@ async function renderPolicies() {
       <div class="dev-excl-item">
         <span class="dev-excl-type">${esc(EXCL_TYPE_LABELS[e.type]||e.type)}</span>
         <code>${esc(e.value)}</code>
-        ${canManage?`<button type="button" class="dev-excl-rm" aria-label="Remove exclusion ${esc(e.value)}" onclick="removeDeviceExclusion('${os}',${i})">&times;</button>`:''}
+        ${canManage?`<button type="button" class="dev-excl-rm" aria-label="${esc(t('d.dev.excl.remove',{value:e.value}))}" onclick="removeDeviceExclusion('${os}',${i})">&times;</button>`:''}
       </div>`).join('');
     const typeOpts = Object.keys(EXCL_TYPE_LABELS).map(k=>`<option value="${k}">${esc(EXCL_TYPE_LABELS[k])}</option>`).join('');
     return `<div class="dev-excl">
-      <div class="dev-excl-list">${items || `<div class="dev-excl-empty">No configured exclusions — eligible traffic follows the selected routing mode, while required WCF and control-plane infrastructure stays direct. Add a host, path, full-URL substring, or regex to send matching traffic direct from the ${esc(OS_LABELS[os])} client.</div>`}</div>
+      <div class="dev-excl-list">${items || `<div class="dev-excl-empty">${esc(t('d.dev.excl.empty',{os:OS_LABELS[os]}))}</div>`}</div>
       ${canManage?`<div class="dev-excl-add">
-        <select id="exclType-${os}" aria-label="${esc(OS_LABELS[os])} exclusion match type" onchange="const i=document.getElementById('exclVal-${os}');if(i)i.placeholder=({host:'${esc(EXCL_TYPE_PH.host)}',path:'${esc(EXCL_TYPE_PH.path)}',contains:'${esc(EXCL_TYPE_PH.contains)}',regex:'${esc(EXCL_TYPE_PH.regex)}'})[this.value]||'';">${typeOpts}</select>
-        <input id="exclVal-${os}" type="text" placeholder="${esc(EXCL_TYPE_PH.host)}" aria-label="${esc(OS_LABELS[os])} exclusion value" onkeydown="if(event.key==='Enter'){event.preventDefault();addDeviceExclusion('${os}');}" />
-        <button type="button" class="btn" onclick="addDeviceExclusion('${os}')">Add exclusion</button>
+        <select id="exclType-${os}" aria-label="${esc(t('d.dev.excl.match_type',{os:OS_LABELS[os]}))}" onchange="const i=document.getElementById('exclVal-${os}');if(i)i.placeholder=({host:'${esc(EXCL_TYPE_PH.host)}',path:'${esc(EXCL_TYPE_PH.path)}',contains:'${esc(EXCL_TYPE_PH.contains)}',regex:'${esc(EXCL_TYPE_PH.regex)}'})[this.value]||'';">${typeOpts}</select>
+        <input id="exclVal-${os}" type="text" placeholder="${esc(EXCL_TYPE_PH.host)}" aria-label="${esc(t('d.dev.excl.value',{os:OS_LABELS[os]}))}" onkeydown="if(event.key==='Enter'){event.preventDefault();addDeviceExclusion('${os}');}" />
+        <button type="button" class="btn" onclick="addDeviceExclusion('${os}')">${esc(t('d.dev.excl.add'))}</button>
       </div>`:''}
     </div>`;
   }
 
   c.innerHTML = `
     <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
-    ${pageHead({title:'Device configuration', desc:'How managed clients route traffic, handle incomplete inspection and offline policy, and receive update notices. Persistence and delivery vary by control.', meta:`Version ${esc(policy.version)} · Revision ${Number(policy.revision)||0} · Updated ${esc(fmtTime(policy.updated_at))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('all',this)">Full history</button>`})}
+    ${pageHead({title:t('d.dev.title'), desc:esc(t('d.dev.desc')), meta:`${esc(t('d.dev.version'))} ${esc(policy.version)} · ${esc(t('d.dev.revision'))} ${Number(policy.revision)||0} · ${esc(t('d.dev.updated'))} ${esc(fmtTime(policy.updated_at))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('all',this)">${esc(t('d.dev.full_history'))}</button>`})}
     ${policyCanManageNote(policy)}
     <section class="policy-band ${failOpen?'warning':''}" aria-labelledby="deviceFailSafeHeading">
-      <div class="policy-band-head"><div><h2 id="deviceFailSafeHeading">Device fail-safe behavior</h2><p>What enrolled clients do when a request cannot be completely inspected. <strong>${failOpen?'Fail open':'Fail closed'}</strong> — ${failOpen?'the request continues with incomplete-inspection evidence (default).':'the request is blocked locally when complete inspection is unavailable.'} This runtime setting is delivered in policy but resets to fail open when the demo server restarts; authenticated last-known-good client policy remains enforceable during an outage.</p></div>
-        ${policy.can_manage?`<div class="rule-modebar dev-seg" role="group" aria-label="Device fail-safe behavior">
-          <button type="button" class="rule-modebar-btn${failOpen?' on':''}" aria-pressed="${failOpen}" ${failOpen?'':`onclick="setDeviceFailSafe(true,this)"`}>Fail open</button>
-          <button type="button" class="rule-modebar-btn${!failOpen?' on':''}" aria-pressed="${!failOpen}" ${!failOpen?'':`onclick="setDeviceFailSafe(false,this)"`}>Fail closed</button>
-        </div>`:`<span class="policy-state ${failOpen?'active':'disabled'}">${failOpen?'Fail open':'Fail closed'}</span>`}
+      <div class="policy-band-head"><div><h2 id="deviceFailSafeHeading">${esc(t('d.dev.failsafe.title'))}</h2><p>${t('d.dev.failsafe.desc',{mode:esc(t(failOpen?'d.dev.fail_open':'d.dev.fail_closed')),result:esc(t(failOpen?'d.dev.fail_open.result':'d.dev.fail_closed.result'))})}</p></div>
+        ${policy.can_manage?`<div class="rule-modebar dev-seg" role="group" aria-label="${esc(t('d.dev.failsafe.title'))}">
+          <button type="button" class="rule-modebar-btn${failOpen?' on':''}" aria-pressed="${failOpen}" ${failOpen?'':`onclick="setDeviceFailSafe(true,this)"`}>${esc(t('d.dev.fail_open'))}</button>
+          <button type="button" class="rule-modebar-btn${!failOpen?' on':''}" aria-pressed="${!failOpen}" ${!failOpen?'':`onclick="setDeviceFailSafe(false,this)"`}>${esc(t('d.dev.fail_closed'))}</button>
+        </div>`:`<span class="policy-state ${failOpen?'active':'disabled'}">${esc(t(failOpen?'d.dev.fail_open':'d.dev.fail_closed'))}</span>`}
       </div>
     </section>
     <section class="policy-band" aria-labelledby="trafficRoutingHeading">
-      <div class="policy-band-head"><div><h2 id="trafficRoutingHeading">Traffic routing</h2><p>What each managed client OS sends to the WebCook Gateway. <strong>AI traffic only</strong> inspects known AI destinations; <strong>All traffic</strong> routes eligible HTTP/HTTPS web traffic except required WCF and control-plane infrastructure; <strong>All traffic + exclusions</strong> also bypasses configured host, path, full-URL substring, and regex matches.</p></div></div>
+      <div class="policy-band-head"><div><h2 id="trafficRoutingHeading">${esc(t('d.dev.traffic.title'))}</h2><p>${t('d.dev.traffic.desc')}</p></div></div>
       <div class="dev-traffic">
         ${['windows','macos','linux'].map(os=>`
           <div class="dev-traffic-row">
             <div class="dev-traffic-os">${OS_ICON[os]}<span>${OS_LABELS[os]}</span></div>
-            <div class="rule-modebar dev-seg dev-traffic-opts" role="group" aria-label="${OS_LABELS[os]} traffic routing">
+            <div class="rule-modebar dev-seg dev-traffic-opts" role="group" aria-label="${esc(OS_LABELS[os]+' '+t('d.dev.traffic.title'))}">
               ${['all','ai_only','all_plus_exclusions'].map(m=>`<button type="button" class="rule-modebar-btn${trafficModes[os]===m?' on':''}" aria-pressed="${trafficModes[os]===m}" ${policy.can_manage?'':'disabled'} ${trafficModes[os]===m?'':`onclick="setDeviceTraffic('${os}','${m}',this)"`}>${TRAFFIC_MODE_LABELS[m]}</button>`).join('')}
             </div>
             ${trafficModes[os]==='all_plus_exclusions'?trafficExclusionsEditor(os):''}
@@ -10126,17 +10175,17 @@ async function renderPolicies() {
       </div>
     </section>
     <section class="policy-band" aria-labelledby="clientUpdatesHeading">
-      <div class="policy-band-head"><div><h2 id="clientUpdatesHeading">Client updates</h2><p>Clients check signed release metadata and show a download notice when a newer installer is available. <strong>Manual installation</strong> — automatic fleet installation is not currently supported.</p></div>
-        <span class="policy-state disabled">Notify only</span>
+      <div class="policy-band-head"><div><h2 id="clientUpdatesHeading">${esc(t('d.dev.updates.title'))}</h2><p>${t('d.dev.updates.desc')}</p></div>
+        <span class="policy-state disabled">${esc(t('d.dev.updates.notify'))}</span>
       </div>
     </section>
     <section class="policy-band" aria-labelledby="activePolicyHeading">
-      <div class="policy-band-head"><div><h2 id="activePolicyHeading">Active immutable version</h2><p>Every successful application, rule, override, or rollback publication creates a new policy version. Historical versions remain inspectable.</p></div>${policyStateMarkup('active')}</div>
+      <div class="policy-band-head"><div><h2 id="activePolicyHeading">${esc(t('d.dev.active.title'))}</h2><p>${esc(t('d.dev.active.desc'))}</p></div>${policyStateMarkup('active')}</div>
       <div class="policy-summary">
-        <div><span>Version</span><strong>${esc(policy.version||'Unavailable')}</strong></div>
-        <div><span>Revision</span><strong>${Number(policy.revision)||0}</strong></div>
-        <div><span>Applications</span><strong>${Array.isArray(policy.applications)?policy.applications.length:0}</strong></div>
-        <div><span>Active rules</span><strong>${activeRules}</strong></div>
+        <div><span>${esc(t('d.dev.version'))}</span><strong>${esc(policy.version||t('d.dev.unavailable'))}</strong></div>
+        <div><span>${esc(t('d.dev.revision'))}</span><strong>${Number(policy.revision)||0}</strong></div>
+        <div><span>${esc(t('d.dev.summary.apps'))}</span><strong>${Array.isArray(policy.applications)?policy.applications.length:0}</strong></div>
+        <div><span>${esc(t('d.dev.summary.rules'))}</span><strong>${activeRules}</strong></div>
       </div>
     </section>`;
 }
@@ -10346,7 +10395,7 @@ function wcFmtAgo(ts){
   const m=Math.max(0,Math.floor((Date.now()-then)/60000));
   return m<1?'now':m<60?m+'m ago':m<1440?Math.floor(m/60)+'h ago':Math.floor(m/1440)+'d ago';
 }
-function wcNum(n){return Number(n||0).toLocaleString('en-US');}
+function wcNum(n){return Number(n||0).toLocaleString(currentLang==='ru'?'ru-RU':'en-US');}
 function wcNormEvent(e,i){
   const v=wcVerdict(e.verdict);
   const outcomes=Array.isArray(e.rule_outcomes)?e.rule_outcomes:[];
@@ -11899,8 +11948,18 @@ function wcCtrlBadge(status){
   if(status==='partial'||status==='unverified') return {cls:'Partial',label:t(status==='partial'?'d.comp.status.partial':'d.comp.status.unverified')};
   return {cls:'None',label:t('d.comp.status.none')};
 }
+function wcComplianceUnavailableMarkup(){
+  return `<div class="wc wc-compliance">${pageHead({title:t('d.crumb.compliance'),desc:esc(t('d.hd.compliance.sub'))})}<div class="empty-state" data-compliance-unavailable style="padding:44px 24px;text-align:center;color:var(--text-2);border:1px dashed var(--border-2);border-radius:var(--radius-lg);max-width:560px;margin:24px auto;">
+    <p style="font-weight:600;color:var(--text);margin:0 0 6px;">${esc(t('d.comp.needs_db'))}</p>
+    <p style="font-size:13px;line-height:1.6;margin:0;">${esc(t('d.comp.needs_db_body'))}</p>
+  </div></div>`;
+}
 async function wcCompliance(){
   const target=document.getElementById('content');
+  if(!dashboardAvailable()){
+    target.innerHTML=wcComplianceUnavailableMarkup();
+    return;
+  }
   target.innerHTML=`<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">${esc(t('d.comp.loading'))}</div></div>`;
   try{
     const frameworks=wcFrameworksForLanguage();
@@ -11914,10 +11973,7 @@ async function wcCompliance(){
       // database. A 404 means the dashboard routes were never registered (no DB).
       const anyNotFound=results.some(r=>r.status==='rejected'&&Number(r.reason&&r.reason.status)===404);
       if(anyNotFound){
-        target.innerHTML=`<div class="wc"><div class="empty-state" style="padding:44px 24px;text-align:center;color:var(--text-2);border:1px dashed var(--border-2);border-radius:var(--radius-lg);max-width:560px;margin:24px auto;">
-          <p style="font-weight:600;color:var(--text);margin:0 0 6px;">${esc(t('d.comp.needs_db'))}</p>
-          <p style="font-size:13px;line-height:1.6;margin:0;">${esc(t('d.comp.needs_db_body'))}</p>
-        </div></div>`;
+        target.innerHTML=wcComplianceUnavailableMarkup();
         return;
       }
       target.innerHTML='<div class="wc">'+adminErrorMarkup('compliance',new Error('No compliance framework data was returned'),t('d.comp.load_error'))+'</div>'; return;

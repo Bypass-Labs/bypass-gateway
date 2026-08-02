@@ -641,6 +641,10 @@ test.describe('presentation-safe controls', () => {
       const measure = async () => page.evaluate(() => ({
         viewportWidth: document.documentElement.clientWidth,
         documentWidth: document.documentElement.scrollWidth,
+        application: (() => {
+          const rect = document.querySelector<HTMLElement>('.arow [data-open="chatgpt"]')!.getBoundingClientRect();
+          return { label:'ChatGPT', left:rect.left, right:rect.right, height:rect.height };
+        })(),
         choices: [...document.querySelectorAll<HTMLElement>('.aseg[data-app="chatgpt"] button')].map(button => {
           const rect = button.getBoundingClientRect();
           return { label: button.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height };
@@ -649,6 +653,7 @@ test.describe('presentation-safe controls', () => {
 
       let measurement = await measure();
       expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      expect(measurement.application.height, `${viewport.width}px application name touch target`).toBeGreaterThanOrEqual(44);
       expect(measurement.choices).toHaveLength(3);
       for (const choice of measurement.choices) {
         expect(choice.left, `${viewport.width}px ${choice.label} left edge`).toBeGreaterThanOrEqual(0);
@@ -2212,7 +2217,7 @@ test.describe('presentation-safe controls', () => {
           return { label: element.className || element.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
         };
         const root = document.querySelector<HTMLElement>('.wc.g2')!;
-        const targets = [...root.querySelectorAll<HTMLElement>('.g2-sech.clickable,.g2-morelink')];
+        const targets = [...root.querySelectorAll<HTMLElement>('.g2-sech.clickable,.g2-morelink,.g2-secact .btn')];
         return {
           viewportWidth: document.documentElement.clientWidth,
           documentWidth: document.documentElement.scrollWidth,
@@ -2237,12 +2242,45 @@ test.describe('presentation-safe controls', () => {
       await expect(page.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible();
     }
 
+    await page.setViewportSize({ width:1024, height:900 });
+    await page.goto('/app?tenant=acme&view=roles&lang=ru');
+    await expect(page.getByRole('heading', { name:'Политики', exact:true })).toBeVisible();
+    await expect(page.locator('.dt-head.dt-pol')).toBeHidden();
+    await expect(page.locator(`[data-team="${roles[0].name}"] .pgo`)).toBeVisible();
+    const tabletPolicyLayout = await page.evaluate(() => ({
+      clientWidth: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    expect(tabletPolicyLayout.scrollWidth).toBeLessThanOrEqual(tabletPolicyLayout.clientWidth + 1);
+
     await page.setViewportSize({ width:1440, height:900 });
     await page.goto('/app?tenant=acme&view=roles&lang=ru');
     await expect(page.getByRole('heading', { name:'Политики', exact:true })).toBeVisible();
     const localizedRates = page.locator(`[data-team="${roles[0].name}"] .pc-limits .limit-rate`);
     await expect(localizedRates).toHaveText(['100K токенов/день', '60 запросов/минуту']);
     expect(await localizedRates.evaluateAll(elements => elements.some(element => element.scrollWidth > element.clientWidth + 1))).toBe(false);
+    const policyHeaderLayout = await page.locator('.dt-head.dt-pol').evaluate(header => {
+      const cells = [...header.children].map(element => {
+        const cell = element.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const text = range.getBoundingClientRect();
+        return { label: element.textContent?.trim(), cell: { left:cell.left, right:cell.right }, text: { left:text.left, right:text.right } };
+      });
+      return {
+        cells,
+        overlaps: cells.slice(0,-1).map((cell,index) => Math.min(cell.text.right,cells[index+1].text.right)-Math.max(cell.text.left,cells[index+1].text.left)),
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: document.documentElement.clientWidth,
+      };
+    });
+    expect(policyHeaderLayout.cells.map(cell => cell.label)).toEqual(['Команда','Модели','Инструменты','Области','Ограничения','Лимиты','Отклонено /30д']);
+    for (const cell of policyHeaderLayout.cells) {
+      expect(cell.text.left, `${cell.label} text left edge`).toBeGreaterThanOrEqual(cell.cell.left - 1);
+      expect(cell.text.right, `${cell.label} text right edge`).toBeLessThanOrEqual(cell.cell.right + 1);
+    }
+    expect(policyHeaderLayout.overlaps.every(overlap => overlap <= 1)).toBe(true);
+    expect(policyHeaderLayout.documentWidth).toBeLessThanOrEqual(policyHeaderLayout.viewportWidth + 1);
   });
 
   test('integration setup cards keep complete provider context on phones', async ({ page }) => {
@@ -2929,6 +2967,13 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#demoBanner')).toBeVisible();
     await expect(page.locator('[data-demo-only][data-view="playground"]')).toBeVisible();
     await expect(page.locator('#sideOrgName')).toHaveText('Meridian Bank');
+
+    await page.setViewportSize({ width:390, height:844 });
+    await page.goto('/app?tenant=meridian&demo=1&view=overview&lang=ru');
+    await expect(page.locator('#demoBanner')).toBeVisible();
+    const demoLinks = page.locator('#demoBanner .demo-banner-link');
+    await expect(demoLinks).toHaveText(['Выйти из демо','Настройка']);
+    expect(await demoLinks.evaluateAll(elements => elements.every(element => element.getBoundingClientRect().height >= 44))).toBe(true);
   });
 
   test('URL and stored tenant hints cannot unlock another workspace', async ({ page }) => {
@@ -5605,6 +5650,7 @@ test.describe('presentation-safe controls', () => {
         expect(closedScroll.scroll).toBeLessThanOrEqual(closedScroll.client + 1);
       }
     }
+
   });
 
   test('onboarding never saves Rego changed while server validation is in flight', async ({ page }) => {
@@ -5885,6 +5931,24 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('[data-overview-stats-unavailable]')).toHaveCount(0);
     await expect(page.locator('.wc-overview .an-stat .v')).toHaveText(['2', '1', '2', '0.8 seconds']);
     await expect(page.locator('#wcChart svg')).toBeVisible();
+    expect(dashboardRequests).toBe(0);
+  });
+
+  test('demo Compliance explains missing durable storage without rendering or requesting an error state', async ({ page }) => {
+    await page.addInitScript(() => {
+      (globalThis as typeof globalThis & { __AIFW_DEMO_CAPABILITIES__?: { dashboard:boolean } }).__AIFW_DEMO_CAPABILITIES__ = Object.freeze({ dashboard:false });
+    });
+    let dashboardRequests = 0;
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.startsWith('/api/dashboard/')) dashboardRequests++;
+    });
+
+    await page.goto('/app?tenant=meridian&demo=1&view=compliance&lang=ru');
+
+    await expect(page.getByRole('heading', { name:'Соответствие', exact:true })).toBeVisible();
+    await expect(page.locator('[data-compliance-unavailable]')).toContainText('Для доказательств соответствия нужна база данных демо');
+    await expect(page.locator('[data-admin-error="compliance"]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name:'Повторить', exact:true })).toHaveCount(0);
     expect(dashboardRequests).toBe(0);
   });
 
@@ -6998,6 +7062,18 @@ test.describe('presentation-safe controls', () => {
         expect(block.scrollWidth, `${viewport.width}px ${block.text} wrapping`).toBeLessThanOrEqual(block.clientWidth + 1);
       }
     }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/app?tenant=acme&view=policies&lang=ru');
+    await expect(page.getByRole('heading', { name: 'Конфигурация устройств' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Отказоустойчивость устройств' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Маршрутизация трафика' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Обновления клиентов' })).toBeVisible();
+    await expect(page.getByText('Только уведомлять', { exact: true })).toBeVisible();
+    await expect(page.locator('.policy-band').last().locator('.policy-state')).toHaveText('активно');
+    await expect(page.locator('.ph-meta')).toContainText('июл');
+    await expect(page.locator('.ph-meta')).not.toContainText('Jul');
+    await expect(page.locator('.dev-traffic-opts').first().getByRole('button')).toHaveText(['Весь трафик','Только ИИ-трафик','Весь трафик с исключениями']);
   });
 
 });
