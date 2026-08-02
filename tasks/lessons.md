@@ -1,5 +1,15 @@
 # Lessons Log
 
+## Do not classify missing production Activity from one provider or one tenant
+When a real provider request is absent from Activity, trace the complete boundary
+before filing or fixing: confirm the provider request and current request shape,
+the page capture hook, content-script handoff, service-worker decision and POST,
+backend logs, and the durable database row. Compare a second supported provider
+and a clean test account/tenant to separate provider drift from enrollment,
+policy, ingestion, persistence, and dashboard defects. Preserve unique synthetic
+markers at every layer and do not bypass the real extension path with direct API
+posts.
+
 ## Authority-plane contracts must stay literal from schema through UI and runbook
 For privileged lifecycle features, do not let a name imply behavior that does not
 exist: a restore deadline is `recovery_expires_at`, never `purge_after`, when no
