@@ -43,6 +43,12 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "build-windows", "authorize-macos-runner"
         )
         cls.windows_job = WINDOWS_RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
+        cls.windows_build_job = cls._workflow_job(
+            cls.windows_job, "build-windows", "qualify-windows"
+        )
+        cls.windows_qualification_job = cls._workflow_job(
+            cls.windows_job, "qualify-windows", None
+        )
         cls.macos_call_job = cls._job("build-macos", "build-linux")
         cls.macos_privileged_workflow = MACOS_PRIVILEGED_WORKFLOW_PATH.read_text(
             encoding="utf-8"
@@ -123,11 +129,60 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "      group: webcook-windows-release\n"
             "      labels: [self-hosted, Windows, X64, webcook-windows-release]"
         )
-        for workflow in (self.windows_job, self.windows_smoke_workflow):
+        for workflow in (self.windows_build_job, self.windows_smoke_workflow):
             self.assertIn(runner_contract, workflow)
             self.assertIn("group: windows-release-host", workflow)
             self.assertIn("cancel-in-progress: false", workflow)
             self.assertNotIn("windows-latest", workflow)
+
+    def test_windows_native_qualification_uses_clean_interactive_hosted_vm(
+        self,
+    ) -> None:
+        for required in (
+            "needs: build-windows",
+            "runs-on: windows-2025",
+            "ref: ${{ needs.build-windows.outputs.source_sha }}",
+            "name: windows-signed-candidate-stage",
+            "$groups -notcontains 'S-1-5-4'",
+            "$groups -contains 'S-1-5-6'",
+            "$sessionID -eq 0",
+            "Signed Windows handoff hash mismatch",
+            "Get-AuthenticodeSignature",
+            "Native Windows MSI enrollment smoke with signed policy sync",
+            "Native Windows v1.0.9 MSI upgrade preserves enrollment",
+            "name: windows-artifacts",
+        ):
+            self.assertIn(required, self.windows_qualification_job)
+        for forbidden in (
+            "group: webcook-windows-release",
+            "labels: [self-hosted, Windows, X64, webcook-windows-release]",
+            "signing-account-name:",
+        ):
+            self.assertNotIn(forbidden, self.windows_qualification_job)
+
+    def test_windows_signer_hands_off_exact_candidate_before_scrub(self) -> None:
+        for required in (
+            "version: ${{ steps.ver.outputs.VER }}",
+            "source_sha: ${{ steps.authority.outputs.source_sha }}",
+            "Bind signed Windows handoff to exact source",
+            "windows-candidate-manifest.json",
+            "name: windows-signed-candidate-stage",
+            "retention-days: 1",
+            "Scrub persistent Windows signing runner state",
+        ):
+            self.assertIn(required, self.windows_build_job)
+        self.assertNotIn(
+            "Native Windows MSI enrollment smoke with signed policy sync",
+            self.windows_build_job,
+        )
+        self.assertNotIn("name: windows-artifacts", self.windows_build_job)
+        upload = self.windows_build_job.index(
+            "name: Upload immutable signed Windows handoff"
+        )
+        scrub = self.windows_build_job.index(
+            "name: Scrub persistent Windows signing runner state"
+        )
+        self.assertLess(upload, scrub)
 
     def test_windows_release_job_is_main_pinned_reusable_compute(self) -> None:
         for required in (
@@ -140,7 +195,10 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn("on:\n  workflow_call:\n", self.windows_job)
         for forbidden in ("workflow_dispatch:", "pull_request:", "\n  push:"):
             self.assertNotIn(forbidden, self.windows_job)
-        self.assertIn("permissions:\n  contents: read", self.windows_job)
+        self.assertIn(
+            "permissions:\n  actions: read\n  contents: read",
+            self.windows_job,
+        )
 
     def test_windows_reusable_workflow_authorizes_source_before_checkout(self) -> None:
         authority = self.windows_job.index(
