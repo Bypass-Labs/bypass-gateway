@@ -97,6 +97,10 @@ func TestMSIUserContextGuardPrecedesPerUserMaintenance(t *testing.T) {
 		`WIX_UPGRADE_DETECTED AND (NOT WCFOWNERSID)`,
 		`Name="CurrentMSIInstalled"`,
 		`Name="OwnerSID"`,
+		`CustomAction Id="FinalizeMachineInstallRoot"`,
+		`ExeCommand="--msi-machine-install-root-finalize"`,
+		`Custom Action="CommitMachineTrustCleanup" Before="FinalizeMachineInstallRoot"`,
+		`Custom Action="FinalizeMachineInstallRoot" Before="FinalizeClientUninstall"`,
 		`(NOT (REMOVE~="ALL")) OR UPGRADINGPRODUCTCODE OR (NOT RollbackDisabled)`,
 		`Execute="deferred"`,
 		`Execute="rollback"`,
@@ -113,9 +117,13 @@ func TestMSIUserContextGuardPrecedesPerUserMaintenance(t *testing.T) {
 	}
 	mainText := string(mainSource)
 	guard := strings.Index(mainText, "if *validateMSIContext")
+	profileFinalizer := strings.Index(mainText, "if *finalizeUninstall")
 	logging := strings.Index(mainText, "logWriter := setupLogFile()")
 	if guard < 0 || logging < 0 || guard > logging {
 		t.Fatal("MSI context validation does not run before profile-based logging")
+	}
+	if profileFinalizer < 0 || profileFinalizer > logging {
+		t.Fatal("MSI uninstall finalizer reopens profile-based logging before deleting the log")
 	}
 
 	windowsSource, err := os.ReadFile("msi_context_windows.go")

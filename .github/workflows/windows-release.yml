@@ -101,7 +101,7 @@ jobs:
         run: |
           go vet ./cmd/wcf-client
           go test -count=1 -timeout 120s ./cmd/wcf-client `
-            -run '^(TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent|TestNativeWindowsMachineTrustHelperRoundTrip|TestCAStartupLockSerializesAndReleases|TestClientInstanceLockIsExclusiveAndReleased|TestWindowsStartupMayInstallCATrust)$'
+            -run '^(TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent|TestNativeWindowsMachineTrustHelperRoundTrip|TestNativeWindowsMSIInstallRootFinalizerRemovesEmptyViews|TestCAStartupLockSerializesAndReleases|TestClientInstanceLockIsExclusiveAndReleased|TestWindowsStartupMayInstallCATrust)$'
 
       - name: Windows 32-bit trust-helper compile check
         shell: pwsh
@@ -1583,6 +1583,7 @@ jobs:
             foreach ($action in @(
                 'CommitClientUninstall',
                 'CommitMachineTrustCleanup',
+                'FinalizeMachineInstallRoot',
                 'FinalizeClientUninstall'
               )) {
               $pattern = [regex]::new(
@@ -1638,12 +1639,21 @@ jobs:
             if (Test-Path $uninstallBackupPath) {
               throw "Active-routing uninstall left transaction state behind: $uninstallBackupPath"
             }
+            $activeProfileState = Join-Path $activeProfileRoot 'WCF'
+            if (Test-Path $activeProfileState) {
+              throw "Active-routing uninstall left its profile container behind: $activeProfileState"
+            }
             $machineState = Get-ItemProperty 'HKLM:\Software\WCF' -ErrorAction SilentlyContinue
             if ($machineState.OwnerSID -or $null -ne $machineState.CurrentMSIInstalled) {
               throw 'Active-routing uninstall left MSI ownership state behind'
             }
             if (Test-Path 'HKLM:\Software\WCF\CATrust') {
               throw 'Active-routing uninstall left protected machine CA ownership residue behind'
+            }
+            foreach ($machineRoot in @('HKLM:\Software\WCF', 'HKLM:\Software\WOW6432Node\WCF')) {
+              if (Test-Path $machineRoot) {
+                throw "Active-routing uninstall left an empty MSI registry container behind: $machineRoot"
+              }
             }
             $routingEnabled = $false
             $routingAttempted = $false
@@ -2218,9 +2228,18 @@ jobs:
                 throw "Direct uninstall left client security state behind: $removedPath"
               }
             }
+            $profileState = Join-Path $profileRoot 'WCF'
+            if (Test-Path $profileState) {
+              throw "Direct uninstall left its profile container behind: $profileState"
+            }
             $machineState = Get-ItemProperty 'HKLM:\Software\WCF' -ErrorAction SilentlyContinue
             if ($machineState.OwnerSID -or $null -ne $machineState.CurrentMSIInstalled) {
               throw 'Direct uninstall left MSI ownership state behind'
+            }
+            foreach ($machineRoot in @('HKLM:\Software\WCF', 'HKLM:\Software\WOW6432Node\WCF')) {
+              if (Test-Path $machineRoot) {
+                throw "Direct uninstall left an empty MSI registry container behind: $machineRoot"
+              }
             }
           } finally {
             try {

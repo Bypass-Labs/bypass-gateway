@@ -10,6 +10,16 @@ policy, ingestion, persistence, and dashboard defects. Preserve unique synthetic
 markers at every layer and do not bypass the real extension path with direct API
 posts.
 
+## Treat declared stream encodings as state machines
+When a provider declares a delta encoding, do not parse each JSON frame as a
+self-contained event. Confirm whether omitted path/operator fields inherit from
+the previous frame, retain the response-specific frames after any general body
+cap, and keep the decoder bounded. A one-chunk synthetic SSE fixture can look
+green while production silently captures only the first token group; use a large
+leading context frame and at least two inherited response deltas in the
+regression, then verify the exact final text through the real client and durable
+Activity record.
+
 ## Authority-plane contracts must stay literal from schema through UI and runbook
 For privileged lifecycle features, do not let a name imply behavior that does not
 exist: a restore deadline is `recovery_expires_at`, never `purge_after`, when no
