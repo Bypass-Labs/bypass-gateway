@@ -61,3 +61,35 @@ test('main-frame observer rejects credential-bearing URLs', () => {
   });
   assert.deepEqual(requests, []);
 });
+
+test('AI diagnostics recognize only current completion routes', () => {
+  const apiListener = listeners.find(item => !item.filter.types);
+  const originalLog = console.log;
+  const logs = [];
+  console.log = (...args) => logs.push(args);
+  try {
+    apiListener.listener({
+      method: 'POST',
+      url: 'https://chatgpt.com/backend-api/f/conversation',
+    });
+    apiListener.listener({
+      method: 'POST',
+      url: 'https://chatgpt.com/backend-api/f/conversation/prepare',
+    });
+    apiListener.listener({
+      method: 'POST',
+      url: 'https://claude.ai/api/organizations/o/chat_conversations/c/title',
+    });
+    apiListener.listener({
+      method: 'POST',
+      url: 'https://claude.ai/api/organizations/o/chat_conversations/c/completion',
+    });
+  } finally {
+    console.log = originalLog;
+  }
+
+  assert.deepEqual(logs, [
+    ['[wcf-sensor] AI request detected:', 'chatgpt'],
+    ['[wcf-sensor] AI request detected:', 'claude'],
+  ]);
+});

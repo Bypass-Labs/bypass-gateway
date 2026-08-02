@@ -7,8 +7,8 @@
   var nonce = currentScript && currentScript.dataset ? currentScript.dataset.wcfNonce || '' : '';
   var targetOrigin = window.location.origin;
   const AI_RE = [
-    /\/backend-api\/conversation/i,          // ChatGPT web
-    /\/api\/.*\/(completion|chat|message)/i, // Claude, generic
+    /\/backend-api\/(?:f\/)?conversation(?:[?#]|$)/i, // ChatGPT web
+    /\/api\/.*\/(?:completion|chat|message)(?:[?#]|$)/i, // Claude, generic
     /\/v1\/messages(?:\?|$|\/(?!(count_tokens|batches)(?:\/|$)))/i, // Claude Messages API
     /\/v1\/chat\/completions/i,             // OpenAI API, Groq, Mistral
     /\/v1beta.*:generate/i,                  // Gemini public API
@@ -49,7 +49,24 @@
     return '';
   }
 
+  function getGeminiWebPrompt(body) {
+    if (typeof body !== 'string' || body.length > 1048576 || body.indexOf('f.req=') === -1)
+      return '';
+    try {
+      var form = new URLSearchParams(body);
+      var encodedRequest = form.get('f.req');
+      if (!encodedRequest) return '';
+      var envelope = JSON.parse(encodedRequest);
+      if (!Array.isArray(envelope) || typeof envelope[1] !== 'string') return '';
+      var request = JSON.parse(envelope[1]);
+      var prompt = request && request[0] && request[0][0];
+      return typeof prompt === 'string' ? prompt.slice(0, 500) : '';
+    } catch(e) { return ''; }
+  }
+
   function getPrompt(b) {
+    var geminiWebPrompt = getGeminiWebPrompt(b);
+    if (geminiWebPrompt) return geminiWebPrompt;
     try {
       var j = JSON.parse(b);
       if (j.messages) {
@@ -77,6 +94,28 @@
       }
       return '';
     } catch(e) { return ''; }
+  }
+
+  function getGeminiWebResponse(text) {
+    var result = '';
+    var lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (line.indexOf('[[') !== 0) continue;
+      try {
+        var frames = JSON.parse(line);
+        for (var j = 0; j < frames.length; j++) {
+          var frame = frames[j];
+          if (!Array.isArray(frame) || frame[0] !== 'wrb.fr' || typeof frame[2] !== 'string')
+            continue;
+          var payload = JSON.parse(frame[2]);
+          var candidate = payload && payload[4] && payload[4][0] &&
+            payload[4][0][1] && payload[4][0][1][0];
+          if (typeof candidate === 'string' && candidate) result = candidate;
+        }
+      } catch(e) {}
+    }
+    return result.slice(0, 500);
   }
 
   function getResponse(t) {
@@ -107,6 +146,8 @@
       var streaming = parts.join('');
       return (streaming || lastChatGPTMsg).slice(0, 500);
     }
+    var geminiWebResponse = getGeminiWebResponse(t);
+    if (geminiWebResponse) return geminiWebResponse;
     try {
       var j = JSON.parse(t);
       if (j.choices && j.choices[0] && j.choices[0].message)
@@ -320,4 +361,65 @@
       return resp;
     });
   };
+
+  // Gemini's browser client currently sends StreamGenerate through XHR rather
+  // than fetch. Observe completed text responses without changing page-owned
+  // request bodies or response handling.
+  var XMLHttpRequestImpl = window.XMLHttpRequest;
+  if (XMLHttpRequestImpl && XMLHttpRequestImpl.prototype) {
+    var _xhrOpen = XMLHttpRequestImpl.prototype.open;
+    var _xhrSend = XMLHttpRequestImpl.prototype.send;
+
+    XMLHttpRequestImpl.prototype.open = function(method, url) {
+      this.__wcfAIRequest = {
+        method: String(method || 'GET').toUpperCase(),
+        url: String(url || ''),
+      };
+      return _xhrOpen.apply(this, arguments);
+    };
+
+    XMLHttpRequestImpl.prototype.send = function(body) {
+      var context = this.__wcfAIRequest;
+      if (!context || context.method !== 'POST' || !isAI(context.url))
+        return _xhrSend.apply(this, arguments);
+
+      var xhr = this;
+      var args = arguments;
+      var startedAt = Date.now();
+      var bodyPromise = bodyValueToText(body);
+      xhr.addEventListener('loadend', function() {
+        var responseText = '';
+        try {
+          if (!xhr.responseType || xhr.responseType === 'text') responseText = xhr.responseText || '';
+          else if (xhr.responseType === 'json') responseText = JSON.stringify(xhr.response || '');
+        } catch(e) {}
+
+        bodyPromise.then(function(bodyText) {
+          postTelemetry({
+            url: context.url,
+            status: xhr.status || 0,
+            duration: Date.now() - startedAt,
+            model: getModel(bodyText),
+            prompt: getPrompt(bodyText),
+            response: getResponse(responseText),
+            streaming: false,
+            tokens: getTokens(responseText),
+          });
+        }).catch(function() {
+          postTelemetry({
+            url: context.url,
+            status: xhr.status || 0,
+            duration: Date.now() - startedAt,
+            model: '',
+            prompt: '',
+            response: getResponse(responseText),
+            streaming: false,
+            tokens: getTokens(responseText),
+          });
+        });
+      }, { once: true });
+
+      return _xhrSend.apply(this, args);
+    };
+  }
 })();
