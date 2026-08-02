@@ -574,6 +574,56 @@ func finalizeClientUninstallStateWithRemove(stateDir string, remove func(string)
 	return nil
 }
 
+// finalizeClientUninstallProfile removes only the non-durable runtime shell
+// that can remain after a committed uninstall. It deliberately preflights the
+// whole directory before deleting anything: unknown files are retained as
+// retryable evidence instead of being mistaken for WCF-owned residue.
+func finalizeClientUninstallProfile(stateDir string) error {
+	entries, err := os.ReadDir(stateDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect finalized client profile: %w", err)
+	}
+	allowedFiles := map[string]bool{
+		".ca-startup.lock":      true,
+		".client-instance.lock": true,
+		"wcf-client.log":        true,
+	}
+	for _, entry := range entries {
+		info, err := entry.Info()
+		if err != nil {
+			return fmt.Errorf("inspect finalized client profile entry %s: %w", entry.Name(), err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("finalized client profile contains a symlink: %s", entry.Name())
+		}
+		switch {
+		case info.Mode().IsRegular() && allowedFiles[entry.Name()]:
+		case info.IsDir() && entry.Name() == "ca":
+			children, err := os.ReadDir(filepath.Join(stateDir, entry.Name()))
+			if err != nil {
+				return fmt.Errorf("inspect finalized client CA directory: %w", err)
+			}
+			if len(children) != 0 {
+				return fmt.Errorf("finalized client CA directory is not empty")
+			}
+		default:
+			return fmt.Errorf("finalized client profile contains unexpected entry: %s", entry.Name())
+		}
+	}
+	for _, entry := range entries {
+		if err := os.Remove(filepath.Join(stateDir, entry.Name())); err != nil {
+			return fmt.Errorf("remove finalized client profile entry %s: %w", entry.Name(), err)
+		}
+	}
+	if err := os.Remove(stateDir); err != nil {
+		return fmt.Errorf("remove finalized client profile: %w", err)
+	}
+	return nil
+}
+
 func markClientUninstallCleaned(stateDir string) error {
 	return updateClientUninstallPhase(clientUninstallBackupDir(stateDir), uninstallPhaseCleaned)
 }

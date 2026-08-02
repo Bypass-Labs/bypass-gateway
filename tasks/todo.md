@@ -4,9 +4,9 @@ Files: `extension/src/content/fetch-hook.js`,
 `extension/src/background/web-request.ts`, `extension/test/fetch-hook.test.mjs`,
 `extension/test/web-request.test.mjs`, `tasks/lessons.md`, and `tasks/todo.md`.
 
-- [v] Establish the unchanged extension test/typecheck/build baseline: 134/134
+- [v] Establish the unchanged extension test/typecheck/build baseline: 138/138
   tests, TypeScript, and the production bundle passed before source changes.
-- [ ] Trace uniquely tagged ChatGPT, Gemini, and Claude requests across the page
+- [v] Trace uniquely tagged ChatGPT, Gemini, and Claude requests across the page
   hook, content-script handoff, worker, backend logs, and durable PostgreSQL rows.
 - [v] Repeat enrollment and provider traffic with a fresh disposable test
   account/tenant to rule out tenant policy and stale identity state.
@@ -15,10 +15,48 @@ Files: `extension/src/content/fetch-hook.js`,
 - [v] Apply the smallest capture fixes and run focused plus full extension gates.
 - [ ] Push one reviewed PR, wait for exact-head CI, merge/deploy, promote the
   exact extension artifact, and repeat the real production provider matrix.
-- [ ] Publish, verify, and restore a uniquely scoped monitor/block policy; then
-  verify Activity evidence, alerts, audit chain, users/groups, and cleanup.
+- [v] Publish, verify, and restore a uniquely scoped block policy through the
+  real extension, including signed-bundle activation, pre-request enforcement,
+  Activity evidence, rollback, and post-rollback allow behavior.
+- [ ] Verify alerts, audit chain, users/groups, and final disposable-tenant cleanup.
 - [ ] Update each related issue with exact evidence and leave no temporary rule,
   account, tenant, enrollment, or broad browser permission behind.
+
+Results:
+
+- The installed `v1.0.258` unpacked candidate used an obsolete ChatGPT route
+  matcher and captured helper calls while missing the current
+  `/backend-api/f/conversation` completion. Current `main` already carried the
+  exact route correction; this was an artifact/source mismatch, not a gateway,
+  tenant, or ChatGPT outage.
+- The current ChatGPT request body scopes the role under `message.author.role`.
+  A failing regression pinned that production payload before the prompt parser
+  was changed.
+- ChatGPT now declares `delta_encoding: v1`, creates a `channel: final` assistant
+  message, and appends response text at `/message/content/parts/0`. The final
+  frame can arrive after the hook's 32 KiB general response cap, and later
+  chunks inherit omitted path/operator fields. Two failing regressions pinned
+  both boundaries before the bounded stateful decoder was added.
+- Focused fetch-hook coverage passes `15/15`; the complete extension suite passes
+  `140/140`, TypeScript passes, and the production extension bundle builds.
+- A patched real ChatGPT request on the fresh production tenant recorded the
+  exact multi-chunk prompt and `ALPHA-BRAVO-CHARLIE-DELTA` response with HTTP
+  `200`, model `gpt-5-6-thinking`, streaming enabled, application-monitor-only
+  disposition, and verified signed-policy evidence.
+- A real Gemini browser request recorded the exact prompt and
+  `GEMINI-PROVIDER-OK` response from the production `StreamGenerate` XHR with
+  HTTP `200` and the same verified application-policy evidence. Claude had
+  already passed the equivalent fresh-tenant correlation.
+- A temporary keyword Block rule was previewed and published as active revision
+  `4`; the extension explicitly synced and verified the matching signed bundle.
+  ChatGPT was blocked before provider submission, the prompt stayed in the
+  composer, no completion usage row was created, and Activity recorded one
+  `extension_pre_request_block` with the exact custom rule outcome, policy and
+  bundle versions, and verified evidence trust.
+- The temporary rule was removed by a governed rollback to a new revision `5`.
+  After the exact signed bundle activated, the same marker was allowed and the
+  full `POLICY-ROLLBACK-OK` response reached Activity with only the expected
+  application-monitor evidence. No temporary rule remains active.
 
 # Task: Make headless Linux acceptance propagate parser failures
 
@@ -916,3 +954,22 @@ Files:
 - [v] Review the complete moved macOS job for semantic parity and prepare the actionlint-compatible protected-main correction.
 - [ ] Commit and push the correction, retarget the sole follow-up PR to `develop`, and require terminal exact-head CI before merge.
 - [ ] Provision the isolated macOS VM, organization runner group, protected environment/rules, and runner only when the required organization-owner authority is available; keep both release flags false until the smoke gate passes.
+
+## Production ChatGPT capture deep dive
+
+Files:
+- `extension/src/content/bootstrap.ts`
+- `extension/src/content/fetch-hook.js`
+- `extension/test/fetch-hook.test.mjs`
+- `extension/test/monitor-capture.test.mjs`
+- `tasks/todo.md`
+- `tasks/lessons.md`
+
+- [x] Prove Claude capture, ingestion, durable persistence, current-policy attribution, rule outcome, and UI presentation on a fresh production organization with an exact request UUID and sanitized diagnostics.
+- [x] Separate the legacy audit-decision `view=events` surface from canonical durable `view=activity`; confirm the apparent two-row audit evidence is not duplicate Activity ingestion.
+- [x] Reproduce ChatGPT responding normally while canonical Activity and its authenticated API receive no matching usage row.
+- [x] Identify and retest the stale content-script context caused by reloading the unpacked extension; do not misclassify that stale-tab error as the complete product cause.
+- [x] Capture the fresh-page interception boundary, add failing regressions for the real prompt and stateful response shapes, and implement the smallest safe fix.
+- [x] Run extension unit/type/build checks, relevant production-path QA, secret scan, and diff checks.
+- [x] Commit `d6ffd35`, push the focused branch, and open PR #201 against `main`.
+- [ ] Merge only after all protected checks pass; then cut and publish the next immutable release from exact green main and hand the exact artifacts/evidence to QA.

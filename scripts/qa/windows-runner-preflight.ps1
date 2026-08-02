@@ -179,8 +179,13 @@ Assert-Condition (
 Assert-Condition (
     -not (Test-Path -LiteralPath "$env:ProgramFiles\WCF\wcf-client.exe")
 ) 'A WCF client installation remains on the isolated release host.'
-Assert-Condition (-not (Test-Path 'HKLM:\Software\WCF')) `
-    'Residual WCF machine state remains on the isolated release host.'
+foreach ($machineRoot in @(
+    'HKLM:\Software\WCF',
+    'HKLM:\Software\WOW6432Node\WCF'
+)) {
+    Assert-Condition (-not (Test-Path $machineRoot)) `
+        "Residual WCF machine state remains on the isolated release host: $machineRoot"
+}
 
 $profileAppData = [Environment]::GetFolderPath(
     [Environment+SpecialFolder]::ApplicationData
