@@ -4230,6 +4230,23 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#wcSheetBody')).toContainText('Policy');
   });
 
+  test('application drawer distinguishes the current policy from a staged change in EN and RU', async ({ page }) => {
+    await page.goto('/app?tenant=acme&view=apps');
+    await page.locator('.arow [data-open="chatgpt"]').click();
+    const state = page.locator('[data-application-policy-state]');
+    await expect(state).toHaveText('Active from the current published policy. Choose a different action to stage a change.');
+    await page.locator('#wcIntentSeg').getByRole('button', { name:'Block' }).click();
+    await expect(state).toHaveText('Staged — applies when the revision is published.');
+    await page.locator('#wcIntentSeg').getByRole('button', { name:'Allow' }).click();
+    await expect(state).toHaveText('Active from the current published policy. Choose a different action to stage a change.');
+    await page.locator('#wcIntentSeg').getByRole('button', { name:'Block' }).click();
+
+    await page.getByRole('button', { name:'Done', exact:true }).click();
+    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await page.locator('.arow [data-open="chatgpt"]').click();
+    await expect(page.locator('[data-application-policy-state]')).toHaveText('Изменение подготовлено — оно вступит в силу после публикации ревизии.');
+  });
+
   test('existing application intent is previewed and published through the policy engine', async ({ page }) => {
     const writes:Array<{body:Record<string,any>;key:string}>=[];
     const previews:Record<string,any>[]=[];
