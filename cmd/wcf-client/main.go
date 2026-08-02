@@ -78,6 +78,7 @@ func main() {
 	msiMachineTrustBegin := flag.Bool("msi-machine-trust-begin", false, "MSI internal machine CA trust cleanup mode")
 	msiMachineTrustRollback := flag.Bool("msi-machine-trust-rollback", false, "MSI internal machine CA trust rollback mode")
 	msiMachineTrustCommit := flag.Bool("msi-machine-trust-commit", false, "MSI internal machine CA trust commit mode")
+	msiMachineInstallRootFinalize := flag.Bool("msi-machine-install-root-finalize", false, "MSI internal empty machine install registry cleanup mode")
 	enrollOnly := flag.Bool("enroll-only", false, "Enroll this installation with --tenant-url and --app-id, persist the result, then exit")
 	windowsCATrustHelper := flag.String("windows-ca-trust-helper", "", "Internal Windows CA trust mutation mode")
 	windowsCATrustLauncher := flag.String("windows-ca-trust-launcher", "", "Internal Windows CA trust elevation launcher")
@@ -89,6 +90,7 @@ func main() {
 	for action, selected := range map[string]bool{
 		"recover": *msiMachineTrustRecover, "begin": *msiMachineTrustBegin,
 		"rollback": *msiMachineTrustRollback, "commit": *msiMachineTrustCommit,
+		"finalize-install-root": *msiMachineInstallRootFinalize,
 	} {
 		if selected {
 			machineTrustModes++
@@ -169,6 +171,23 @@ func main() {
 		}
 		return
 	}
+	// The MSI commit finalizer must not reopen the profile log it is deleting.
+	// All rollback-capable cleanup has already committed at this point, so an
+	// inconclusive final pass retains residue for a later retry and exits without
+	// trying to make the completed MSI transaction fail retroactively.
+	if *finalizeUninstall {
+		stateDir := configDir()
+		if err := finalizeClientUninstallState(stateDir); err != nil {
+			fmt.Fprintln(os.Stderr, "uninstall state finalized with residue:", err)
+			return
+		}
+		if err := finalizeClientUninstallProfile(stateDir); err != nil {
+			fmt.Fprintln(os.Stderr, "uninstall profile finalized with residue:", err)
+			return
+		}
+		fmt.Fprintln(os.Stderr, "uninstall state finalized")
+		return
+	}
 
 	// Set up logging: stderr + log file in config directory.
 	logWriter := setupLogFile()
@@ -247,20 +266,6 @@ func main() {
 		slog.Info("uninstall_state_committed")
 		return
 	}
-	if *finalizeUninstall {
-		if err := finalizeClientUninstallState(configDir()); err != nil {
-			var residue *committedUninstallCleanupError
-			if errors.As(err, &residue) {
-				slog.Warn("uninstall_state_finalized_with_residue", "err", err)
-				return
-			}
-			slog.Error("uninstall_state_finalize_failed", "err", err)
-			os.Exit(1)
-		}
-		slog.Info("uninstall_state_finalized")
-		return
-	}
-
 	// --clear-proxy: revert any system proxy this client configured, then exit.
 	// The MSI uninstaller runs this (impersonated, as the logged-in user) before
 	// removing the binary — otherwise uninstalling leaves the OS pointed at a
