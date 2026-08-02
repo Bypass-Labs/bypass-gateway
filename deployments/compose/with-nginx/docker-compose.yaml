@@ -12,8 +12,10 @@
 #
 # Quick start:
 #
+#   # Run these commands from deployments/compose/with-nginx.
 #   cp .env.example .env
-#   # set POSTGRES_PASSWORD in .env (openssl rand -hex 24)
+#   # set POSTGRES_PASSWORD and AIFW_OPERATOR_TOKEN in .env. Generate the
+#   # operator token with `openssl rand -hex 32` (at least 32 bytes).
 #   mkdir -p config config/tenants certs
 #
 #   # Drop daemon.yaml / catalog.yaml / roles.yaml / tenants/*.yaml into
@@ -68,6 +70,9 @@ services:
         condition: service_healthy
     environment:
       AIFW_DEV: "1"
+      # Database + audit mount protected dashboard/GDPR routes. Keep the
+      # bearer secret in .env; do not put it in daemon.yaml.
+      AIFW_OPERATOR_TOKEN: ${AIFW_OPERATOR_TOKEN:?Set AIFW_OPERATOR_TOKEN in .env (at least 32 bytes)}
     volumes:
       - ./config:/etc/aifw:ro
     networks:
@@ -89,7 +94,9 @@ services:
       aifw:
         condition: service_started
     volumes:
-      # Canonical aifw.conf lives in the repo; mounted read-only here.
+      # Canonical aifw.conf lives in the repo; mounted read-only here. Its
+      # default upstream is `aifw:8080`, the Compose service DNS name on the
+      # backend network (not the nginx container's 127.0.0.1).
       - ../../nginx/aifw.conf:/etc/nginx/conf.d/aifw.conf:ro
       # Silence the upstream image's /etc/nginx/conf.d/default.conf so
       # it doesn't fight our server_name _; redirect on :80. Mounting

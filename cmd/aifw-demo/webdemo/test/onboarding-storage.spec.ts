@@ -141,7 +141,7 @@ test.describe('onboarding tenant storage and copy controls', () => {
     ]));
   });
 
-  test('an unprovisioned Google user keeps authentication through admin 401s and finishes setup', async ({ page }) => {
+  test('an unprovisioned Google user skips impossible admin reads and finishes setup', async ({ page }) => {
     let orgLookups = 0;
     let adminRequests = 0;
     let provisionAuthorization = '';
@@ -185,7 +185,7 @@ test.describe('onboarding tenant storage and copy controls', () => {
     await page.locator('#obNext').click();
     await page.locator('#obNext').click();
 
-    await expect.poll(() => adminRequests).toBe(2);
+    expect(adminRequests).toBe(0);
     await expect(page).toHaveURL(/\/onboarding$/);
     expect(await page.evaluate(() => ({
       token: localStorage.getItem('wcf-auth-token'),
@@ -198,7 +198,7 @@ test.describe('onboarding tenant storage and copy controls', () => {
     });
 
     await page.locator('#obNext').click();
-    await expect.poll(() => adminRequests).toBe(3);
+    expect(adminRequests).toBe(0);
     await page.locator('#obNext').click();
     await expect(page).toHaveURL(/\/onboarding$/);
     expect(orgLookups).toBe(1);

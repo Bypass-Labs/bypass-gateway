@@ -5,9 +5,36 @@
 |---|---|
 | Document ID | TRD-AIFW-001 |
 | Version | 2.0 |
-| Status | Draft |
-| Date | 2026-04-15 |
+| Status | Draft target architecture; current implementation deltas are normative |
+| Date | 2026-07-18 |
 | Classification | Internal |
+
+---
+
+## Implementation status and how to read this document
+
+This TRD records the intended architecture as well as the parts that have
+landed. It is **not** an API compatibility promise by itself. The current
+reference implementation is `cmd/aifw`; its verified runtime contract in
+§4.2–§4.3 and its repository map in §17 override future-state language
+elsewhere in this document.
+
+In particular, the shipped daemon currently has one inference route,
+`POST /v1/chat/completions`; uses JWT bearer tokens or static keys carried in
+`X-API-Key` plus `X-Tenant-ID`; has no generic YAML environment expansion; and
+wires a process-local memory store for enforcement state. Redis/Valkey shared
+state, generic OpenAI endpoint coverage, multi-replica consistency, and the
+mTLS-pinned header listener remain design goals rather than current deployment
+contracts. PostgreSQL is durable tenant/auth and audit storage when configured;
+catalog and role YAML still load at daemon startup. It is not a substitute
+shared-state backend for `cmd/aifw`.
+
+The daemon embeds its Goose migrations from `internal/store/migrate/sql/`.
+The current maximum known schema version is **38**. Migration 38 stores the
+client version established by validated schema-one enrollment separately from
+the telemetry-reported display version. Its `Down` intentionally retains the
+additive nullable column so mixed-version rollback remains safe. The top-level
+`migrations/` directory is not the migration tree embedded by the daemon.
 
 ---
 
@@ -18,7 +45,10 @@ The AI Gateway is a transparent, OpenAI API-compatible HTTP proxy that governs h
 1. **Access control** — enforces *who is allowed to ask the LLM to do what*. Every request is bound to an authenticated identity and a role; roles carry permissions over models, tools, data scopes, topics, and token budgets. Unauthorized actions are blocked before they ever reach the model.
 2. **Threat protection** — runs a multi-layer security pipeline against prompt injection, data exfiltration, system-prompt extraction, and jailbreaking on every request and response.
 
-Clients integrate by changing a single `base_url`. No application code changes are required.
+JWT-authenticated chat clients generally integrate by changing `base_url`.
+Static API-key clients must additionally send `X-API-Key` and `X-Tenant-ID`;
+the stock OpenAI SDK's `api_key` option sends a bearer header and therefore
+does not authenticate a static key without a header hook.
 
 Version 2.0 introduces two architectural pillars:
 
@@ -87,67 +117,80 @@ Client App ──► AI Gateway Proxy ──► LLM Provider
 
 | Component | Responsibility |
 |---|---|
-| HTTP Frontend | OpenAI-compatible endpoints (`/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`) |
+| HTTP Frontend | Current: authenticated `POST /v1/chat/completions` with optional SSE-shaped streaming; assistant chunks are quarantined until upstream EOF and output checks complete, so it is not realtime token forwarding. `/v1/completions` and `/v1/embeddings` are not implemented. |
 | Input Pipeline | Pre-LLM validation, normalization, detection, scoring |
 | Output Pipeline | Post-LLM leak/PII/canary scan |
 | Detection Engine | Tiered: rule engine → LLM judge |
 | Policy Engine | Per-app config: mode, PII policy, rules, budgets |
 | Session Tracker | Per-client message history and escalation scoring |
 | Audit Logger | Immutable SHA-256 hash chain |
-| Metrics Exporter | Prometheus, structured JSON logs, X-Request-ID tracing |
-| Admin API | JWT auth, rules CRUD, app CRUD, dashboards |
-| SIEM Exporter | CEF / Syslog / JSON stream over UDP/TCP |
+| Metrics Exporter | Structured JSON logs; broad Prometheus telemetry remains planned |
+| Admin API | Database + audit conditionally mount `/api/dashboard/*` (including GDPR); configured setup also mounts `/api/setup/*`. These control-plane routes require a configured operator bearer credential and are not anonymous inference routes. |
+| SIEM Exporter | Planned |
 
-### 4.3 State & Consistency Model
+### 4.2.1 Current HTTP, authentication, and error contract
 
-The gateway is designed to run as multiple replicas behind a load balancer. Several controls are inherently stateful and would silently degrade under naive replication (rate limits become N× their nominal value, multi-turn escalation goes blind across replicas, daily budgets over-spend, reputation lockouts never trigger). To prevent this, the gateway separates **per-replica** state from **shared** state and depends on a single shared store for the latter.
+| Surface | Current behavior |
+|---|---|
+| Inference | Authenticated `POST /v1/chat/completions` only. It accepts the supported OpenAI chat shape and `stream: true`; the complete assistant response is quarantined and checked after upstream EOF before SSE data is released, so it is not realtime token forwarding. No completions, embeddings, or models endpoint is exposed by the daemon. |
+| Operational | Anonymous `GET /healthz`, `GET /readyz`, and `GET /.well-known/aifw-jwks/{tenant}`. `readyz` includes a `postgres` result only when `database.url` is configured. |
+| Control plane | With `database.url` and audit enabled, `/api/dashboard/*` (including `/api/dashboard/gdpr/*`) is mounted; `AIFW_SETUP_ANTHROPIC_KEY` also mounts `/api/setup/*`. Startup fails closed without configured operator auth, and callers use `Authorization: Bearer <token>`. |
+| JWT identity | `Authorization: Bearer <jwt>`, resolved by issuer and audience (`aifw://<tenant>`). |
+| Static-key identity | **Both** `X-API-Key: <secret>` and `X-Tenant-ID: <tenant>` are required. The key is compared to the tenant's configured SHA-256 hash. Do not send the static key as `Authorization: Bearer`; JWT resolution rejects that value before static-key fallback. |
+| Header identity | Resolver code exists for trusted `X-Forwarded-*` headers, but the public `cmd/aifw` listener is not mTLS-pinned and does not activate this mode. |
+| Error body | Chat errors use `{"error":{"message":"…","type":"…","param":null,"code":"…"}}`. Types are `invalid_request_error`, `authentication_error`, `permission_error`, `rate_limit_error`, and `api_error`; the constrained code carries the documented condition without exposing detector internals. |
+
+Daemon YAML is strict and has no generic `${NAME}` interpolation. For example,
+`upstreams.*.api_key` and `database.url` are literal values. Only fields that
+explicitly name an environment variable (such as `judge.api_key_env` or
+operator-auth `bearer_token_env`) read process environment. `state_dir` is
+currently accepted by the schema but is not consumed by the daemon wiring.
+
+### 4.3 State & Consistency Model — current reference daemon
+
+The target design calls for a shared backend, but `cmd/aifw` does not select
+one today. It always constructs `sharedstore.MemoryStore`; the older generic
+`internal/config` shared-store schema is not consumed by the daemon's strict
+`daemonConfig`. A database stanza enables durable tenant/auth and audit data
+and a Postgres readiness probe; it does not make request-enforcement state
+shared.
 
 #### 4.3.1 State Classification
 
-| State | Location | Why |
+| State | Current location | Operational consequence |
 |---|---|---|
-| Compiled policies | Per-replica in-memory (read-through from shared store on miss) | Read-mostly; eventual consistency acceptable; pinned to session (§6.8) |
-| Capability catalog | Per-replica in-memory (read-through) | Read-mostly; version-pinned per request |
-| Detection rule set | Per-replica in-memory | Read-mostly; hot-reload via pub/sub invalidation |
-| Verdict cache | Per-replica LRU + shared L2 (optional) | Performance optimization; correctness comes from cache key (§5.1 step 8), never from coordination |
-| **Rate limiter counters** | **Shared** | Must be global to enforce per-identity limits across replicas |
-| **Reputation scores** | **Shared** | A user banned on one replica must be banned on all |
-| **Token budget counters** | **Shared** | Daily/monthly spend must be globally consistent |
-| **Session tracker / escalation scores** | **Shared** (or sticky routing — see §4.3.3) | Multi-turn attacks span requests that may hit different replicas |
-| **JWT replay (`jti`) cache** | **Shared** | Replay protection requires global view |
-| Audit log | Shared (durable storage, see §9.3.1) | Single source of truth; queryable |
+| Tenant directory | YAML at startup without a database; Postgres-backed tenant cache when `database.url` is configured | Tenant/auth data can be durable; a config-file change is not a generic hot reload. |
+| Catalog and role set | YAML loaded at daemon startup, including when a database is configured | These policy inputs are not currently served from the Postgres cache. |
+| Audit records and authoring data | PostgreSQL, when configured | Durable; unavailable database degrades readiness and removes database-backed features. |
+| Rate-limit counters | Process-local `MemoryStore` | Reset on restart; each replica has an independent limit. |
+| JWT replay (`jti`) entries | Process-local `MemoryStore` | A token replay is detected only by the same live daemon process. |
+| Session escalation and detection caches | Process-local `MemoryStore` / in-memory detector state | Reset on restart and do not span replicas. |
+| Role request/token budgets | Process-local `MemoryStore` in `cmd/aifw` | Reset on restart and are not globally enforced across replicas. The database-backed demo has a separate migration-36 budget store. |
+| Scope-token keyrings | Generated in process at startup | The JWKS changes after restart; scope-token delivery to downstream tools is still deferred. |
 
-#### 4.3.2 Shared Store
+#### 4.3.2 Deployment rule
 
-The shared store is a Redis-compatible cluster (Redis Cluster, Valkey, Dragonfly, or AWS ElastiCache) selected for: sub-millisecond reads, atomic counters, pub/sub for cache invalidation, and TTL semantics. The gateway depends only on standard Redis commands (`INCR`, `INCRBYFLOAT`, `EXPIRE`, `EVAL`, `PUBLISH`, `SUBSCRIBE`) so any compatible implementation works.
+Run **one `cmd/aifw` enforcement replica** for a tenant until a real shared
+backend is wired and exercised. Sticky routing cannot make restart persistence
+or global replay/budget guarantees appear, so it is not a supported workaround.
+PostgreSQL's migration 36 (`demo.gateway_budget_counters`) is used by the
+database-backed demo path; `cmd/aifw` presently passes its memory store as the
+budget store.
 
-- **Counters** (rate limit, budgets, reputation): atomic `INCR` with sliding-window or token-bucket Lua scripts.
-- **Session state**: per-`(tenant, sub, session_id)` hash with TTL = max session duration.
-- **`jti` replay cache**: set with TTL ≥ max JWT lifetime + clock skew.
-- **Cache invalidation**: pub/sub channel `cfg.invalidate.{tenant}` triggers per-replica reload of policies, catalogs, and rules.
+#### 4.3.3 Current failure behavior
 
-#### 4.3.3 Consistency Guarantees
-
-| Control | Guarantee | Rationale |
-|---|---|---|
-| Rate limit enforcement | Strong (within shared-store latency) | Atomic `INCR` |
-| Reputation lockout | Strong | Atomic |
-| Token budgets | Strong, with bounded over-spend ≤ in-flight request count per replica | Atomic check-then-spend |
-| Session escalation | Eventually consistent ≤ 1 s | Multi-turn attacks are slower than 1 s; acceptable |
-| Policy/catalog version | Eventual; **pinned to session start** | A session always sees a consistent `(policy_version, catalog_version)` pair for its full duration (§6.8) |
-| Verdict cache | Best-effort; correctness is a function of the cache key, never coordination | A miss is harmless; a hit is always safe because the key encodes the full policy context |
-
-#### 4.3.4 Sticky Routing as an Alternative
-
-Operators who do not want a shared store may deploy with **sticky routing by `(tenant, sub)`** — the load balancer hashes the identity to a specific replica, so all of a user's requests land on the same node. This trades horizontal flexibility for operational simplicity and is supported as a deployment topology. Sticky routing satisfies session escalation and rate limiting per-replica but does **not** satisfy global token budgets or `jti` replay protection; those still require a shared store. The TRD recommends shared-store deployment as the default and sticky routing only for small single-tenant installs.
-
-#### 4.3.5 Failure Modes
-
-| Failure | Behavior |
+| Event | Current behavior |
 |---|---|
-| Shared store unavailable | Rate limiter, reputation, and budgets fail **closed** (deny new requests until store recovers) for high-risk tenants; fail **open with elevated alerting** for low-risk tenants per per-tenant config. Session escalation degrades to per-replica view. |
-| Pub/sub message lost | Stale config persists until the next periodic full-reload (default 60 s). Audit log entries record `policy_version` so any divergence is forensically reconstructable. |
-| Replica restart | Per-replica caches rebuild from shared store on demand; no warm-up coordination needed. |
+| Daemon restart | All process-local enforcement state and scope-token keyrings are lost; YAML configuration is reloaded and any database-backed tenant cache is rebuilt. |
+| Second daemon replica | Each process independently admits requests, records JWT IDs, and accrues role budgets. Do not treat this as horizontally consistent enforcement. |
+| PostgreSQL unavailable when configured | `/readyz` reports `postgres: stale`; database-backed audit/dashboard functions are unavailable. The process-local request store remains independent. |
+
+#### 4.3.4 Target shared-store design
+
+Redis/Valkey/Dragonfly-style shared state, atomic cross-replica counters,
+pub/sub invalidation, and multi-replica guarantees described elsewhere in this
+TRD are future work. They must not be inferred from the interface type or from
+the presence of PostgreSQL in Compose.
 
 ---
 
@@ -273,15 +316,16 @@ The gateway enforces this **before** the LLM is called and **again** on every to
 
 ### 6.2 Identity Sources
 
-The gateway accepts identity from any of the following, configurable per app:
+The target architecture supports several identity sources. In the current
+`cmd/aifw` public listener, only the first and third rows below are usable:
 
 | Source | Mechanism |
 |---|---|
 | OIDC / OAuth2 | Bearer JWT in `Authorization` header; gateway validates signature against configured issuer JWKS. |
-| Enterprise SSO (SAML) | Upstream IdP issues a JWT consumable by the gateway. |
-| Upstream proxy headers | `X-User-Id`, `X-User-Roles`, `X-Tenant-Id` from a trusted gateway (mTLS-pinned). |
-| API key → identity mapping | Static mapping for service accounts and machine clients. |
-| Anonymous | Explicitly allowed only for apps marked `public`; falls under the `anonymous` role. |
+| Enterprise SSO (SAML) | An IdP may issue a JWT consumable by the gateway; there is no direct SAML listener. |
+| Upstream proxy headers | Planned. Resolver code expects trusted `X-Forwarded-User`, `X-Forwarded-Roles`, and `X-Forwarded-Tenant`; `cmd/aifw` does not currently wire the required mTLS-pinned listener. |
+| API key → identity mapping | Static mapping for service accounts and machine clients. Send **both** `X-API-Key` and `X-Tenant-ID`; bearer static keys are not accepted. |
+| Anonymous | Not exposed by the current public daemon route. |
 
 Identity claims are normalized into a canonical internal structure:
 
@@ -309,18 +353,20 @@ JWT-based identity is the primary authentication path and must be validated to a
 | `exp` / `nbf` | Validated against UTC. Maximum allowed clock skew: 60 seconds. Tokens with lifetime > tenant-configured max (default 1 hour) are rejected even if `exp` is in the future. |
 | `kid` pinning | The header `kid` selects exactly one key from the cached JWKS. If the `kid` is absent or unknown, the gateway does **not** "try every key"; it forces a JWKS refresh once, and if still unknown, rejects. |
 | JWKS fetching | JWKS is fetched over HTTPS with certificate pinning to the issuer's public CA. Cached with respect to `Cache-Control` / `ETag`, with a hard upper bound of 24 hours. JWKS responses are signature-validated against a tenant-pinned set of root keys when the issuer supports JWKS signing. |
-| `jti` replay cache | Every accepted token's `jti` is recorded in the shared store (§4.3.2) with TTL = `exp - now + skew`. Re-presentation of the same `jti` is rejected. Tokens without `jti` are rejected for endpoints classified as state-changing. |
+| `jti` replay cache | Every accepted token with a `jti` is recorded with TTL = `exp - now + skew`. In the current daemon this is process-local (§4.3), so replay detection is not cross-replica. A tenant can require `jti`; otherwise it is optional. |
 | `typ` enforcement | Where the issuer sets it, `typ` must be `at+jwt` or the configured tenant-specific value; bare `JWT` is rejected for stateful operations. |
 | Header/claim whitelist | Unknown critical (`crit`) header parameters → reject. |
 | Encrypted JWTs (JWE) | Supported only when the tenant has provisioned a decryption key in the gateway's KMS-backed keystore. |
 
 ##### 6.2.2 Upstream Header Identity Trust
 
-When a tenant uses upstream-proxy headers (`X-User-Id`, `X-User-Roles`, `X-Tenant-Id`) instead of JWTs, the gateway enforces:
-
-- A **dedicated mTLS-pinned listener** is the only network path that accepts those headers. The certificate's SPKI is pinned to the upstream gateway.
-- All other listeners actively **strip** any inbound `X-User-*`, `X-Tenant-*`, `X-Forwarded-User`, and similar headers before processing.
-- Upstream-header mode is opt-in per tenant and surfaces a warning in the dashboard ("identity is trusted from a peer; compromise of the peer compromises this tenant").
+The resolver has a design for trusted upstream headers, but it is not a
+deployed public-daemon feature. It expects `X-Forwarded-User`,
+`X-Forwarded-Roles`, and `X-Forwarded-Tenant` only after the request context
+has been marked as a trusted listener. `cmd/aifw` currently never marks its
+public listener that way, and its normal middleware strips the forwarded-user
+header family. A future mTLS-pinned listener must be added before this mode can
+be enabled safely.
 
 ##### 6.2.3 Role Provisioning Guardrails
 
@@ -443,7 +489,12 @@ For each request:
 10. Run output pipeline (canary, PII, system-prompt overlap).
 11. Log decision with `{identity, role, policy_version, verdict, reason}`.
 
-### 6.8 Policy Lifecycle
+### 6.8 Policy Lifecycle (target design)
+
+This subsection describes the intended lifecycle, not the current `cmd/aifw`
+runtime contract. The shipped daemon loads catalog and role configuration from
+files at startup; it has no generic hot reload, policy-simulator, or public
+anonymous-inference route.
 
 - **Authoring**: YAML or via Admin UI; validated against schema on save.
 - **Versioning**: every policy change is a new immutable version; previous versions retained for audit.
@@ -451,7 +502,11 @@ For each request:
 - **Dry run**: a new policy can be deployed in shadow mode — the gateway logs what *would* have been denied without enforcing it. Operators review for one to seven days before flipping to enforce.
 - **Test harness**: built-in policy simulator — feed a sample identity and request, see which rule fires and why.
 
-### 6.9 Worked Examples
+### 6.9 Worked Examples (target design)
+
+These examples illustrate the target architecture. In the current public
+daemon, chat requires an authenticated JWT or static API key; the anonymous
+chatbot row is not a deployable current configuration.
 
 | Scenario | Identity | Role | Request | Outcome |
 |---|---|---|---|---|
@@ -1469,7 +1524,12 @@ The audit log (§9.3) is hash-chained and stored on WORM media for evidence-inte
 
 This design satisfies Art. 17 without sacrificing the evidence-integrity properties required by SOC 2 / ISO 27001 / HIPAA / PCI / Art. 12. It is the only known pattern that does both.
 
-### 9.9 Observability
+### 9.9 Observability (target)
+
+The following is target behavior. The current public daemon generates and
+returns `X-AIFW-Request-Id`; it does not trust or propagate a public
+`X-Request-ID` supplied by an edge proxy.
+
 - Prometheus metrics: request counts, pipeline latency histograms (per stage), cache hit rate, judge invocation rate, judge timeout rate, policy-denied counters (by role + reason), tool-call authorization counts, active connections.
 - Structured JSON logs.
 - X-Request-ID propagation through all stages and into LLM provider headers when supported.
@@ -1493,7 +1553,7 @@ This design satisfies Art. 17 without sacrificing the evidence-integrity propert
 
 | # | Decision | Rationale | Tradeoff |
 |---|---|---|---|
-| D0 | **Identity-aware policy as the primary pillar** | Most enterprise risk is unauthorized legitimate use, not novel attacks. RBAC at the chokepoint is the highest-leverage control. | Requires upstream identity (OIDC/SSO) — anonymous public apps still work but get the `anonymous` role only. |
+| D0 | **Identity-aware policy as the primary pillar** | Most enterprise risk is unauthorized legitimate use, not novel attacks. RBAC at the chokepoint is the highest-leverage control. | Requires upstream identity (OIDC/SSO). A future anonymous role would need a separately designed public listener; the current daemon exposes no anonymous inference route. |
 | D1 | Tiered hybrid (rules + LLM judge) | Preserves <2 ms p50, raises recall, bounds cost | Adds operational dependency on judge endpoint |
 | D2 | Go implementation | Industry standard for proxies (Cloudflare, Traefik, Kong); single ~20 MB binary; goroutine concurrency | Smaller ML ecosystem than Python — irrelevant since judge runs out-of-process |
 | D3 | OpenAI-compatible API | Drop-in replacement; works with LiteLLM, LangChain, LlamaIndex, any OpenAI SDK | Must track upstream API drift |
@@ -1561,7 +1621,9 @@ This design satisfies Art. 17 without sacrificing the evidence-integrity propert
 - Custom model training or fine-tuning.
 - Inline RAG ingestion scanning.
 - Image / multimodal payload inspection.
-- Cluster-mode coordination (single-instance only; horizontal scale via stateless replication of config).
+- Cluster-mode coordination. The current daemon is single-replica for
+  enforcement-sensitive traffic; configuration replication alone does not make
+  stateful controls safe to scale.
 
 ---
 
@@ -1577,11 +1639,20 @@ This design satisfies Art. 17 without sacrificing the evidence-integrity propert
 
 ---
 
-## 17. Project Structure (Go Implementation)
+## 17. Target Project Structure (not the current repository map)
 
-This section specifies the on-disk layout of the reference Go implementation. It follows the standard Go project layout (`cmd/`, `internal/`, `api/`, `migrations/`) and groups packages by **TRD pillar**, not by technical layer — so the policy engine, detection, audit, and authoring are clearly separable and can each be owned by a different engineer without stepping on each other.
+The following package tree is the v2 target design retained for planning and
+ownership discussion. It is **not** a literal map of the current checkout:
+several directories and endpoints in the tree are planned rather than shipped.
+For the current implementation, use the concise map in `README.md`,
+`rg --files`, and the normative runtime contract in §4.2–§4.3.
 
-### 17.1 Directory Tree
+The current migration source is `internal/store/migrate/sql/` (embedded into
+the binary, max version 38), not the target tree's top-level `migrations/`
+entry. The current daemon has only `/v1/chat/completions` as an inference
+route and only an in-memory shared-state implementation.
+
+### 17.1 Target directory tree
 
 ```
 ai-firewall/
@@ -1868,7 +1939,13 @@ ai-firewall/
 └── LICENSE
 ```
 
-### 17.2 Package Catalog and TRD Mapping
+### 17.2 Target package catalog and TRD mapping
+
+Every row below is a **target-layout description**, not a claim that the named
+package, endpoint, backend, or deployment component exists in the current
+checkout. In particular, the current `internal/proxy` implements only
+`POST /v1/chat/completions`, and `cmd/aifw` uses `MemoryStore` rather than a
+Redis-compatible shared backend.
 
 | Package | TRD Section | Responsibility |
 |---|---|---|
@@ -1923,7 +2000,7 @@ ai-firewall/
 | `docs/` | — | This TRD and any future architecture docs. |
 | `scripts/` | — | Operational helpers: linter wrappers, JWKS generation, audit-chain verification. |
 
-### 17.3 Layout Rationale
+### 17.3 Target layout rationale
 
 **Two binaries, not one.** `cmd/aifw` is the always-on proxy. `cmd/aifw-admin` is a CLI for one-shot operations (catalog import, audit verification, GDPR erasure). Splitting them keeps the daemon ≤25 MB per §12 and gives on-call engineers a tool that can answer audit questions without restarting the running service.
 
@@ -1950,9 +2027,13 @@ authenticated dashboard/setup APIs without a bundled static operator UI.
 
 **Unit tests live next to the code they test (Go convention); `test/` is for cross-package integration and e2e.** `test/redteam/` is special — it holds the 97-attack and 65-benign corpora referenced in §13.1, reused by the red-team tool, the simulation engine's red-team replay, and CI regression tests.
 
-**`migrations/` is plain SQL, not an ORM.** Audit log throughput is too high to run through an ORM; the gateway uses raw SQL or `sqlc`-generated typed queries. Migrations are versioned so the binary can apply them on startup or via `aifw-admin migrate`.
+**In the target tree, `migrations/` is plain SQL, not an ORM.** Audit-log
+throughput is too high to run through an ORM; the target gateway would use raw
+SQL or `sqlc`-generated typed queries. The current daemon instead embeds
+`internal/store/migrate/sql/` and applies that tree through startup migration
+or `aifw-admin migrate`.
 
-### 17.4 Intentionally Omitted
+### 17.4 Target omissions
 
 | Omission | Reason |
 |---|---|
@@ -1961,7 +2042,7 @@ authenticated dashboard/setup APIs without a bundled static operator UI.
 | `utils/` or `common/` package | Same reason. If two packages need the same helper, it goes into the more specific of the two, or into a tiny named package. |
 | GraphQL / gRPC layer | The TRD specifies REST only (OpenAI-compatible + admin). Adding a second wire protocol is not in v2 scope. |
 
-### 17.5 Build Order Mapped to Packages
+### 17.5 Historical target build order
 
 | Sprint | Packages added |
 |---|---|

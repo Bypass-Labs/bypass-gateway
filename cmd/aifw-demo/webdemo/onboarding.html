@@ -1138,19 +1138,10 @@ async function getOnboardingOrgStatus() {
 async function loadOnboardingAdminResource(path, loadProvisionedResource) {
   const orgStatus = await getOnboardingOrgStatus();
   if (orgStatus.provisioned) return loadProvisionedResource();
-
-  const token = localStorage.getItem('wcf-auth-token') || '';
-  const response = await fetch(path, {
-    headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
-    cache: 'no-store',
-  });
-  // A verified Firebase user has no control-plane principal until provisioning
-  // creates the organization. These reads are optional onboarding enrichment.
-  if (response.status === 401) return null;
-  if (!response.ok) {
-    throw onboardingHTTPError('Onboarding resource returned HTTP ' + response.status, response.status);
-  }
-  return response.json();
+  // An unprovisioned account has no control-plane principal yet. These admin
+  // resources are optional enrichment, so avoid requests that can only be
+  // rejected and let the wizard use its empty pre-provision fallback instead.
+  return null;
 }
 
 function t(k, vars={}) {

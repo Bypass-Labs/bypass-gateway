@@ -77,6 +77,12 @@ func LoadRoleSet(ctx context.Context, r io.Reader) (*RoleSet, error) {
 		}
 		return nil, fmt.Errorf("%w: yaml decode: %v", ErrInvalidRole, err)
 	}
+	var trailing yaml.Node
+	if err := dec.Decode(&trailing); err == nil {
+		return nil, fmt.Errorf("%w: multiple YAML documents are not supported", ErrInvalidRole)
+	} else if !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%w: yaml trailing document: %v", ErrInvalidRole, err)
+	}
 	if strings.TrimSpace(raw.Tenant) == "" {
 		return nil, fmt.Errorf("%w: tenant empty", ErrInvalidRole)
 	}
