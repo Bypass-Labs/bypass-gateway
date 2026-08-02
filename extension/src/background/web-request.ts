@@ -22,8 +22,8 @@ let mainFrameRequestObserver: MainFrameRequestObserver | null = null;
 
 // API path patterns for actual AI completions (not auth, static assets, etc.).
 const API_PATTERNS: RegExp[] = [
-  /\/api\/.*\/(completion|chat|message)/i,   // Claude
-  /\/backend-api\/conversation/i,            // ChatGPT
+  /\/api\/.*\/(?:completion|chat|message)(?:[?#]|$)/i, // Claude
+  /\/backend-api\/(?:f\/)?conversation(?:[?#]|$)/i, // ChatGPT
   /\/v1\/chat\/completions/i,                // OpenAI-compatible (also Groq, Mistral)
   /\/v1beta.*:generate/i,                    // Gemini public API
   /BardFrontendService\/StreamGenerate/i,    // Gemini web
