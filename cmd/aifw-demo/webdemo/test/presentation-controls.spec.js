@@ -109,7 +109,8 @@ describe('presentation control contracts', () => {
 
   test('client updates are described as notify-only until native installers support automatic installation', () => {
     expect(app).toContain('automatic fleet installation is not currently supported');
-    expect(app).toContain('<span class="policy-state disabled">Notify only</span>');
+    expect(app).toContain("'d.dev.updates.notify':'Notify only'");
+    expect(app).toContain("<span class=\"policy-state disabled\">${esc(t('d.dev.updates.notify'))}</span>");
     expect(app).not.toContain('setDeviceAutoUpdateToggle');
     expect(app).not.toContain('clients update to the latest signed release automatically');
     expect(docs).toContain('Installation is manual; automatic fleet installation is not currently supported.');
@@ -746,7 +747,7 @@ describe('page header / side panel / button consistency contracts', () => {
       "title:t('d.rk.title')",                    // rules (+ version/revision meta)
       "pageHead({title:tr('d.pol.hdr')",          // policies
       "pageHead({title:t('d.fd.title')",          // fleet devices
-      "pageHead({title:'Device configuration'",   // device config (formerly policy lifecycle)
+      "pageHead({title:t('d.dev.title')",         // device config (formerly policy lifecycle)
     ]) {
       expect(app, call).toContain(call);
     }
