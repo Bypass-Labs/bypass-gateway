@@ -3012,7 +3012,7 @@ const i18n = {
     'd.apps.add_tool': 'Add service', 'd.apps.domain': 'Domain', 'd.apps.display_name': 'Display name',
     'd.apps.category': 'Category', 'd.apps.sanctioned': 'Approved', 'd.apps.unsanctioned': 'Needs review',
     'd.apps.blocked': 'Needs block policy review', 'd.apps.add': 'Add', 'd.apps.cancel': 'Cancel',
-    'd.apps.addintent': 'Initial policy. Block or Monitor is staged and applies when you review & publish.', 'd.apps.noteamopt': '— No team (inventory only) —', 'd.apps.grantnote': 'Selecting a team grants this application to that team policy and publishes the models, limit and blocked endpoints as a governed policy update.', 'd.apps.endphelp': 'Deny known applications/tools for this team. Pick from the list and press Enter.', 'd.apps.endpunknown': 'Enter a known application or tool from the catalog.', 'd.apps.modelshint': 'Enter the service domain above to choose which of its models to allow.',
+    'd.apps.addintent': 'Initial policy. Block or Monitor is staged and applies when you review & publish.', 'd.apps.intent.current': 'Active from the current published policy. Choose a different action to stage a change.', 'd.apps.intent.staged': 'Staged — applies when the revision is published.', 'd.apps.noteamopt': '— No team (inventory only) —', 'd.apps.grantnote': 'Selecting a team grants this application to that team policy and publishes the models, limit and blocked endpoints as a governed policy update.', 'd.apps.endphelp': 'Deny known applications/tools for this team. Pick from the list and press Enter.', 'd.apps.endpunknown': 'Enter a known application or tool from the catalog.', 'd.apps.modelshint': 'Enter the service domain above to choose which of its models to allow.',
     'd.apps.review_block': 'Review block policy', 'd.apps.signed_block': 'Blocked by signed policy',
     'd.apps.policy_missing': 'Not available in the signed policy catalog',
     'd.apps.metadata_note': 'Classification is inventory metadata. Enrolled-client permissions determine coverage, and the signed application policy determines runtime access.',
@@ -3452,7 +3452,7 @@ const i18n = {
     'd.apps.add_tool': 'Добавить сервис', 'd.apps.domain': 'Домен', 'd.apps.display_name': 'Название',
     'd.apps.category': 'Категория', 'd.apps.sanctioned': 'Одобрено', 'd.apps.unsanctioned': 'На проверке',
     'd.apps.blocked': 'Требует проверки политики блокировки', 'd.apps.add': 'Добавить', 'd.apps.cancel': 'Отмена',
-    'd.apps.addintent': 'Начальная политика. «Блокировать» или «Мониторинг» ставится в очередь и применяется после проверки и публикации.', 'd.apps.noteamopt': '— Без команды (только каталог) —', 'd.apps.grantnote': 'Выбор команды предоставляет это приложение её политике и публикует модели, лимит и заблокированные эндпоинты как управляемое обновление политики.', 'd.apps.endphelp': 'Запретите известные приложения/инструменты для этой команды. Выберите из списка и нажмите Enter.', 'd.apps.endpunknown': 'Введите известное приложение или инструмент из каталога.', 'd.apps.modelshint': 'Введите домен сервиса выше, чтобы выбрать разрешённые модели.',
+    'd.apps.addintent': 'Начальная политика. «Блокировать» или «Мониторинг» ставится в очередь и применяется после проверки и публикации.', 'd.apps.intent.current': 'Действует из текущей опубликованной политики. Выберите другое действие, чтобы подготовить изменение.', 'd.apps.intent.staged': 'Изменение подготовлено — оно вступит в силу после публикации ревизии.', 'd.apps.noteamopt': '— Без команды (только каталог) —', 'd.apps.grantnote': 'Выбор команды предоставляет это приложение её политике и публикует модели, лимит и заблокированные эндпоинты как управляемое обновление политики.', 'd.apps.endphelp': 'Запретите известные приложения/инструменты для этой команды. Выберите из списка и нажмите Enter.', 'd.apps.endpunknown': 'Введите известное приложение или инструмент из каталога.', 'd.apps.modelshint': 'Введите домен сервиса выше, чтобы выбрать разрешённые модели.',
     'd.apps.review_block': 'Проверить политику блокировки', 'd.apps.signed_block': 'Заблокировано подписанной политикой',
     'd.apps.policy_missing': 'Нет в каталоге подписанной политики',
     'd.apps.metadata_note': 'Категория является метаданными каталога. Покрытие определяется разрешениями клиента, а доступ — подписанной политикой приложений.',
@@ -11000,6 +11000,7 @@ function wcAppsDiscard(){ wcState.apps.staged={}; wcAppsLocalPersist(); document
 function wcAppsSheet(id){
   const P=wcState.apps.policy; const a=(P.applications||[]).find(x=>x.id===id); if(!a) return;
   const d=wcAppsDesired(a); const monitorMode=P.application_mode==='monitor_only';
+  const policyStateText=()=>t(Object.prototype.hasOwnProperty.call(wcState.apps.staged,a.id)?'d.apps.intent.staged':'d.apps.intent.current');
   const body=document.createElement('div');
   body.innerHTML=`
     <div class="d-sec"><h3>Service</h3><div class="kv">
@@ -11013,9 +11014,9 @@ function wcAppsSheet(id){
         <button data-i="allow" class="${d==='allow'?'on':''}">Allow</button>
         <button data-i="monitor" class="${d==='monitor'?'on':''}"${monitorMode?'':' data-nomon="1"'}>Monitor</button>
         <button data-i="block" class="${d==='block'?'on':''}">Block</button></div>
-      <p class="subtle" style="margin-top:8px">Staged — applies when the revision is published.</p></div>
+      <p class="subtle" data-application-policy-state style="margin-top:8px">${esc(policyStateText())}</p></div>
     <div id="wcAppCfgBox"></div>`;
-  body.querySelectorAll('#wcIntentSeg button').forEach(b=>b.onclick=()=>{ if(b.hasAttribute('data-nomon')){ wcAppsSet(a.id,'monitor',true); return; } wcAppsSet(a.id,b.dataset.i,false); body.querySelectorAll('#wcIntentSeg button').forEach(x=>x.classList.toggle('on',x===b)); });
+  body.querySelectorAll('#wcIntentSeg button').forEach(b=>b.onclick=()=>{ if(b.hasAttribute('data-nomon')){ wcAppsSet(a.id,'monitor',true); return; } wcAppsSet(a.id,b.dataset.i,false); body.querySelectorAll('#wcIntentSeg button').forEach(x=>x.classList.toggle('on',x===b)); const state=body.querySelector('[data-application-policy-state]'); if(state) state.textContent=policyStateText(); });
   wcSheet({title:a.name||wcAppName(a.domain),body,foot:[wcMkBtn('Done','done',wcCloseSheet)]});
   wcAppConfig(a.id);
 }
