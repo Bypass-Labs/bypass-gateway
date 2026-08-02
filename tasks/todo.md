@@ -971,5 +971,5 @@ Files:
 - [x] Identify and retest the stale content-script context caused by reloading the unpacked extension; do not misclassify that stale-tab error as the complete product cause.
 - [x] Capture the fresh-page interception boundary, add failing regressions for the real prompt and stateful response shapes, and implement the smallest safe fix.
 - [x] Run extension unit/type/build checks, relevant production-path QA, secret scan, and diff checks.
-- [ ] Commit and open a focused PR against `main`.
+- [x] Commit `d6ffd35`, push the focused branch, and open PR #201 against `main`.
 - [ ] Merge only after all protected checks pass; then cut and publish the next immutable release from exact green main and hand the exact artifacts/evidence to QA.
