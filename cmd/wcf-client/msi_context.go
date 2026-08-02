@@ -42,6 +42,16 @@ func validateInstalledOwnerSID(actual, owner string, ownerExists bool) error {
 	return nil
 }
 
+func validateFinalWindowsMSIStateKey(subkeys, values []string) error {
+	if len(subkeys) != 0 || len(values) != 0 {
+		return fmt.Errorf(
+			"Windows MSI machine state still contains %d subkey(s) and %d value(s)",
+			len(subkeys), len(values),
+		)
+	}
+	return nil
+}
+
 func validateRuntimeOwnerState(actual, owner string, ownerExists, currentMSIInstalled bool) error {
 	if currentMSIInstalled && !ownerExists {
 		return fmt.Errorf("WCF installation ownership is missing or damaged; contact the administrator from the original Windows user session before enabling routing")

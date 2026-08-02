@@ -1,5 +1,14 @@
 # Lessons Log
 
+## Treat a final clean-state failure as product lifecycle evidence
+When a native install/upgrade journey passes but the final runner scrub finds
+residue, do not rerun or weaken the scrub. Trace every remaining path/key to the
+component that owns it. An uninstall finalizer must not recreate the profile it
+is finalizing through its own logging, and machine cleanup must delete only a
+proven-empty product key after installer-owned values are gone. Never recursively
+remove a key that may contain retryable trust recovery evidence, and never delete
+unknown profile entries just to make the runner green.
+
 ## Do not classify missing production Activity from one provider or one tenant
 When a real provider request is absent from Activity, trace the complete boundary
 before filing or fixing: confirm the provider request and current request shape,

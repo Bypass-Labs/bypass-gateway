@@ -230,6 +230,12 @@
                   Impersonate="yes"
                   TerminalServerAware="yes"
                   Return="ignore" />
+    <CustomAction Id="FinalizeMachineStateKey"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--msi-machine-state-finalize"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
 
     <!-- On a true uninstall, elevated forward recovery first resolves a pending
          transaction left by an interrupted earlier attempt. The TSAware user
@@ -271,6 +277,7 @@
       <Custom Action="CommitClientUninstall" Before="CommitMachineTrustCleanup">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
       <Custom Action="CommitMachineTrustCleanup" Before="FinalizeClientUninstall">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
       <Custom Action="FinalizeClientUninstall" Before="RemoveRegistryValues">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="FinalizeMachineStateKey" After="RemoveRegistryValues">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
       <Custom Action="LaunchApp" After="InstallFinalize">(NOT REMOVE~="ALL") AND (WCF_SKIP_LAUNCH &lt;&gt; "1")</Custom>
     </InstallExecuteSequence>
 

@@ -24,6 +24,12 @@ const (
 	uninstallPhaseCommitted     = "committed"
 )
 
+var finalizedClientRuntimeFiles = []string{
+	".ca-startup.lock",
+	".client-instance.lock",
+	"wcf-client.log",
+}
+
 type ownedRoutingSnapshot struct {
 	PAC            bool `json:"pac,omitempty"`
 	HTTPProxy      bool `json:"http_proxy,omitempty"`
@@ -534,6 +540,56 @@ func commitClientUninstallState(stateDir string) error {
 
 func finalizeClientUninstallState(stateDir string) error {
 	return finalizeClientUninstallStateWithRemove(stateDir, os.RemoveAll)
+}
+
+// finalizeClientUninstall removes the retryable transaction only after both
+// user and machine trust cleanup are committed, then removes the small set of
+// runtime-only files that are deliberately excluded from rollback snapshots.
+// The profile directory itself is removed only when empty. Unknown entries are
+// never recursively deleted: they remain visible to the installer/runner clean
+// state gate instead of widening uninstall ownership after the commit point.
+func finalizeClientUninstall(stateDir string) error {
+	if err := finalizeClientUninstallState(stateDir); err != nil {
+		return err
+	}
+	if err := removeFinalizedClientRuntimeResidue(stateDir); err != nil {
+		return &committedUninstallCleanupError{err: err}
+	}
+	return nil
+}
+
+func removeFinalizedClientRuntimeResidue(stateDir string) error {
+	info, err := os.Lstat(stateDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect finalized client profile: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return fmt.Errorf("finalized client profile is not a real directory")
+	}
+
+	for _, name := range finalizedClientRuntimeFiles {
+		path := filepath.Join(stateDir, name)
+		entry, statErr := os.Lstat(path)
+		if errors.Is(statErr, os.ErrNotExist) {
+			continue
+		}
+		if statErr != nil {
+			return fmt.Errorf("inspect finalized client runtime file %s: %w", name, statErr)
+		}
+		if !entry.Mode().IsRegular() {
+			return fmt.Errorf("finalized client runtime file %s is not a regular file", name)
+		}
+		if err := os.Remove(path); err != nil {
+			return fmt.Errorf("remove finalized client runtime file %s: %w", name, err)
+		}
+	}
+	if err := os.Remove(stateDir); err != nil {
+		return fmt.Errorf("remove finalized client profile directory: %w", err)
+	}
+	return nil
 }
 
 func finalizeClientUninstallStateWithRemove(stateDir string, remove func(string) error) error {

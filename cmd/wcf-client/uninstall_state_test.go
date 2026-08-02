@@ -72,6 +72,40 @@ func TestCommittedUninstallLeftoverIsNeverRestored(t *testing.T) {
 	}
 }
 
+func TestFinalizedUninstallRemovesOnlyKnownRuntimeResidue(t *testing.T) {
+	stateDir := uninstallTestStateDir(t)
+	for _, name := range finalizedClientRuntimeFiles {
+		writeUpgradeTestFile(t, stateDir, name, "runtime residue")
+	}
+	if err := removeFinalizedClientRuntimeResidue(stateDir); err != nil {
+		t.Fatalf("remove finalized runtime residue: %v", err)
+	}
+	if _, err := os.Lstat(stateDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("finalized client profile remained: %v", err)
+	}
+	if err := removeFinalizedClientRuntimeResidue(stateDir); err != nil {
+		t.Fatalf("repeat finalized runtime cleanup: %v", err)
+	}
+}
+
+func TestFinalizedUninstallPreservesUnknownProfileState(t *testing.T) {
+	stateDir := uninstallTestStateDir(t)
+	writeUpgradeTestFile(t, stateDir, "wcf-client.log", "known runtime residue")
+	unknown := filepath.Join(stateDir, "unknown-state.json")
+	writeUpgradeTestFile(t, stateDir, "unknown-state.json", `{}`)
+
+	err := removeFinalizedClientRuntimeResidue(stateDir)
+	if err == nil || !strings.Contains(err.Error(), "remove finalized client profile directory") {
+		t.Fatalf("unknown finalized profile error = %v", err)
+	}
+	if data, readErr := os.ReadFile(unknown); readErr != nil || string(data) != `{}` {
+		t.Fatalf("unknown profile state was changed: (%q, %v)", data, readErr)
+	}
+	if _, err := os.Stat(filepath.Join(stateDir, "wcf-client.log")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("known finalized runtime log remained: %v", err)
+	}
+}
+
 func TestCommitStartedUninstallResumesWithoutRollback(t *testing.T) {
 	stateDir := uninstallTestStateDir(t)
 	writeUpgradeTestFile(t, stateDir, "client-config.json", upgradeTestConfig("commit-resume"))

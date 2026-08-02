@@ -72,6 +72,26 @@ func TestMSIAndRuntimeOwnerRulesFailClosed(t *testing.T) {
 	}
 }
 
+func TestFinalWindowsMSIStateKeyMustBeEmpty(t *testing.T) {
+	if err := validateFinalWindowsMSIStateKey(nil, nil); err != nil {
+		t.Fatalf("empty final MSI state rejected: %v", err)
+	}
+	for name, state := range map[string]struct {
+		subkeys []string
+		values  []string
+	}{
+		"trust recovery subkey": {subkeys: []string{"CATrust"}},
+		"installer value":       {values: []string{"OwnerSID"}},
+		"mixed unknown state":   {subkeys: []string{"Other"}, values: []string{"Foreign"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := validateFinalWindowsMSIStateKey(state.subkeys, state.values); err == nil {
+				t.Fatal("non-empty final MSI state was accepted")
+			}
+		})
+	}
+}
+
 func TestMSIUserContextGuardPrecedesPerUserMaintenance(t *testing.T) {
 	msi, err := os.ReadFile("../../deployments/msi/wcf-client.wxs")
 	if err != nil {
@@ -101,6 +121,9 @@ func TestMSIUserContextGuardPrecedesPerUserMaintenance(t *testing.T) {
 		`Execute="deferred"`,
 		`Execute="rollback"`,
 		`Execute="commit"`,
+		`CustomAction Id="FinalizeMachineStateKey"`,
+		`ExeCommand="--msi-machine-state-finalize"`,
+		`Custom Action="FinalizeMachineStateKey" After="RemoveRegistryValues"`,
 	} {
 		if !strings.Contains(source, required) {
 			t.Errorf("MSI context guard is missing %q", required)
@@ -113,9 +136,12 @@ func TestMSIUserContextGuardPrecedesPerUserMaintenance(t *testing.T) {
 	}
 	mainText := string(mainSource)
 	guard := strings.Index(mainText, "if *validateMSIContext")
-	logging := strings.Index(mainText, "logWriter := setupLogFile()")
+	logging := strings.Index(mainText, "logWriter = setupLogFile()")
 	if guard < 0 || logging < 0 || guard > logging {
 		t.Fatal("MSI context validation does not run before profile-based logging")
+	}
+	if !strings.Contains(mainText, "if !*finalizeUninstall {\n\t\tlogWriter = setupLogFile()") {
+		t.Fatal("committed uninstall finalizer still recreates profile-based logging state")
 	}
 
 	windowsSource, err := os.ReadFile("msi_context_windows.go")

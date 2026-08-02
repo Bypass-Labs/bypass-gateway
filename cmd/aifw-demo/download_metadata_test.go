@@ -1409,6 +1409,7 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"RecoverInterruptedMachineTrust": {command: "--msi-machine-trust-recover", execute: "deferred", result: "check"},
 		"BeginMachineTrustCleanup":       {command: "--msi-machine-trust-begin", execute: "deferred", result: "check"},
 		"CommitMachineTrustCleanup":      {command: "--msi-machine-trust-commit", execute: "commit", result: "ignore"},
+		"FinalizeMachineStateKey":        {command: "--msi-machine-state-finalize", execute: "deferred", result: "ignore"},
 	} {
 		definition, ok := actionDefinitions[actionID]
 		if !ok {
@@ -1475,6 +1476,7 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"CommitClientUninstall":          {before: "CommitMachineTrustCleanup"},
 		"CommitMachineTrustCleanup":      {before: "FinalizeClientUninstall"},
 		"FinalizeClientUninstall":        {before: "RemoveRegistryValues"},
+		"FinalizeMachineStateKey":        {after: "RemoveRegistryValues"},
 	} {
 		sequence, ok := sequenceActions[actionID]
 		if !ok {
@@ -1551,6 +1553,10 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"MSI uninstall log did not record InstallFinalize execution",
 		"MSI commit actions did not execute in durable user/machine/finalizer order",
 		"Active-routing uninstall left protected machine CA ownership residue behind",
+		"Active-routing uninstall left the finalized machine state key behind",
+		"Active-routing uninstall left the finalized client profile behind",
+		"Direct uninstall left the finalized machine state key behind",
+		"Direct uninstall left the finalized client profile behind",
 		"[Environment+SpecialFolder]::CommonPrograms",
 		"WebCook Client.lnk",
 		"WCF Dashboard.lnk",

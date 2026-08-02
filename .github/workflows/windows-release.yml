@@ -1645,6 +1645,12 @@ jobs:
             if (Test-Path 'HKLM:\Software\WCF\CATrust') {
               throw 'Active-routing uninstall left protected machine CA ownership residue behind'
             }
+            if (Test-Path 'HKLM:\Software\WCF') {
+              throw 'Active-routing uninstall left the finalized machine state key behind'
+            }
+            if (Test-Path (Join-Path $activeProfileRoot 'WCF')) {
+              throw 'Active-routing uninstall left the finalized client profile behind'
+            }
             $routingEnabled = $false
             $routingAttempted = $false
           } finally {
@@ -2221,6 +2227,12 @@ jobs:
             $machineState = Get-ItemProperty 'HKLM:\Software\WCF' -ErrorAction SilentlyContinue
             if ($machineState.OwnerSID -or $null -ne $machineState.CurrentMSIInstalled) {
               throw 'Direct uninstall left MSI ownership state behind'
+            }
+            if (Test-Path 'HKLM:\Software\WCF') {
+              throw 'Direct uninstall left the finalized machine state key behind'
+            }
+            if (Test-Path (Join-Path $profileRoot 'WCF')) {
+              throw 'Direct uninstall left the finalized client profile behind'
             }
           } finally {
             try {

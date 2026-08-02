@@ -1,3 +1,39 @@
+# Task: Close the Windows uninstall final-state release blocker
+
+Files: `deployments/msi/wcf-client.wxs`, `cmd/wcf-client/main.go`,
+`cmd/wcf-client/uninstall_state.go`, `cmd/wcf-client/uninstall_state_windows.go`,
+`.github/workflows/windows-release.yml`, and their focused contract tests.
+
+- [x] Preserve the exact `v1.0.261` candidate logs and separate functional MSI
+  qualification from the final clean-state failure.
+- [x] Trace the remaining machine key and user profile to their exact lifecycle
+  owners without weakening the persistent-runner scrub.
+- [x] Add regressions for bounded profile residue cleanup, unknown-state
+  preservation, empty-only machine key deletion, MSI sequencing, and workflow
+  postconditions.
+- [x] Implement fail-closed user and machine finalizers and compile the Windows
+  client test binary.
+- [x] Run full local gates and review the exact diff.
+- [ ] Open one PR and merge only after exact-head CI.
+- [ ] Cut a fresh immutable candidate from exact current `main`; require the
+  complete Windows qualification and final scrub before publication.
+
+Results:
+
+- The signed `v1.0.261` Windows candidate passed fresh install, enrollment,
+  policy sync, routing/trust enforcement, and the pinned v1.0.9 upgrade. Its
+  always-run scrub then found an empty `HKLM:\Software\WCF` key and bounded
+  `%APPDATA%\WCF` runtime residue, so the candidate was not publishable.
+- MSI removed its owned values but had no post-`RemoveRegistryValues` empty-key
+  finalizer. The user commit finalizer removed security/recovery state but each
+  maintenance process had created `wcf-client.log`, while normal execution had
+  created the two product lock files.
+- The correction never recursively removes the machine key or profile. It
+  deletes only the known log/lock files, removes the profile only when empty,
+  and deletes the 64-bit machine key only after proving it has no values or
+  subkeys. Unknown state and `CATrust` recovery evidence remain preserved and
+  continue to fail the release clean-state gate.
+
 # Task: Deep production extension telemetry and enforcement qualification
 
 Files: `extension/src/content/fetch-hook.js`,
@@ -57,6 +93,11 @@ Results:
   After the exact signed bundle activated, the same marker was allowed and the
   full `POLICY-ROLLBACK-OK` response reached Activity with only the expected
   application-monitor evidence. No temporary rule remains active.
+- PR `#201` merged to `main` as `bf31ef8cfa3051435de2288490fe69c1eb302d0c`
+  after all four exact-head protected checks passed. A sanitized production
+  diagnostic then confirmed one exact ChatGPT PostgreSQL row with prompt and
+  response content, the expected signed policy/bundle versions, content capture
+  enabled, and zero recent usage-ingestion errors.
 
 # Task: Make headless Linux acceptance propagate parser failures
 
