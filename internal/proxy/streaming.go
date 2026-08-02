@@ -14,6 +14,7 @@ import (
 	"github.com/aifw/aifw/internal/enforcement"
 	"github.com/aifw/aifw/internal/llmclient"
 	"github.com/aifw/aifw/internal/policy"
+	"github.com/aifw/aifw/internal/tenant"
 )
 
 // serveStreaming runs the SSE pump for a streaming chat request.
@@ -244,17 +245,19 @@ type pendingToolCalls struct {
 // Content is retained separately from frames so split-token attacks can be
 // inspected as one logical assistant response per choice.
 type streamQuarantine struct {
-	items        []streamQuarantineItem
-	content      map[int]*strings.Builder
-	contentBytes int64
-	frameBytes   int64
-	maxBytes     int64
+	items           []streamQuarantineItem
+	content         map[int]*strings.Builder
+	redactedContent map[int]string
+	contentBytes    int64
+	frameBytes      int64
+	maxBytes        int64
 }
 
 func newStreamQuarantine(maxBytes int64) *streamQuarantine {
 	return &streamQuarantine{
-		content:  make(map[int]*strings.Builder),
-		maxBytes: maxBytes,
+		content:         make(map[int]*strings.Builder),
+		redactedContent: make(map[int]string),
+		maxBytes:        maxBytes,
 	}
 }
 
@@ -333,8 +336,28 @@ func (s *Server) inspectStreamContent(ctx context.Context, st *pipelineState, q 
 		if err != nil {
 			return errInternal(err)
 		}
-		if det.Verdict == "block" {
-			st.recordDetection(det)
+		st.recordDetection(det)
+		piiMatched := detectionHasPII(det)
+		piiOnly := detectionOnlyHasPII(det)
+		if piiMatched {
+			switch st.decision.PIIPolicy {
+			case tenant.PIIRedact:
+				redacted, summary := detection.RedactText(content)
+				if summary.Count == 0 {
+					return errContentBlocked()
+				}
+				q.redactedContent[choiceIndex] = redacted
+				st.recordRedaction(summary)
+			case tenant.PIILog:
+				st.observe("detection", string(policy.ReasonPIILogged))
+			case tenant.PIIBlock:
+				if enforcement.Adapt(st.mode, true) == enforcement.Deny {
+					return errContentBlocked()
+				}
+				st.observe("detection", string(policy.ReasonPIIBlocked))
+			}
+		}
+		if det.Verdict == "block" && !piiOnly {
 			if enforcement.Adapt(st.mode, true) == enforcement.Deny {
 				return errContentBlocked()
 			}
@@ -352,6 +375,7 @@ func (s *Server) materializeStream(ctx context.Context, st *pipelineState, q *st
 	}
 	pe := st.policyEngine
 	frames := make([][]byte, 0, len(q.items))
+	redactedEmitted := make(map[int]bool, len(q.redactedContent))
 	var bytesOut int64
 	appendFrame := func(frame []byte) *proxyError {
 		bytesOut += int64(len(frame))
@@ -364,7 +388,11 @@ func (s *Server) materializeStream(ctx context.Context, st *pipelineState, q *st
 
 	for _, item := range q.items {
 		if item.tools == nil {
-			if perr := appendFrame(item.frame); perr != nil {
+			frame, err := rewriteRedactedStreamFrame(item.frame, q.redactedContent, redactedEmitted)
+			if err != nil {
+				return nil, errUpstream(err)
+			}
+			if perr := appendFrame(frame); perr != nil {
 				return nil, perr
 			}
 			continue
@@ -426,6 +454,40 @@ func (s *Server) materializeStream(ctx context.Context, st *pipelineState, q *st
 		}
 	}
 	return frames, nil
+}
+
+func rewriteRedactedStreamFrame(frame []byte, redacted map[int]string, emitted map[int]bool) ([]byte, error) {
+	if len(redacted) == 0 {
+		return frame, nil
+	}
+	payload := strings.TrimSpace(strings.TrimPrefix(string(frame), "data:"))
+	var chunk llmclient.ChatChunk
+	if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
+		return nil, err
+	}
+	changed := false
+	for i := range chunk.Choices {
+		choice := &chunk.Choices[i]
+		content, ok := redacted[choice.Index]
+		if !ok || choice.Delta.Content == "" {
+			continue
+		}
+		if emitted[choice.Index] {
+			choice.Delta.Content = ""
+		} else {
+			choice.Delta.Content = content
+			emitted[choice.Index] = true
+		}
+		changed = true
+	}
+	if !changed {
+		return frame, nil
+	}
+	b, err := json.Marshal(&chunk)
+	if err != nil {
+		return nil, err
+	}
+	return []byte("data: " + string(b) + "\n\n"), nil
 }
 
 func convertToDeltas(calls []llmclient.ToolCall) []llmclient.ToolCallDelta {

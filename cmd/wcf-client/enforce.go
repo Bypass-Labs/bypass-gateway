@@ -24,6 +24,7 @@ import (
 	"unicode"
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
+	"github.com/aifw/aifw/internal/detection"
 	"github.com/aifw/aifw/internal/policy"
 )
 
@@ -895,6 +896,55 @@ func (snapshot policyEvaluationSnapshot) EvaluateRequestContent(host, body strin
 	return nil
 }
 
+type clientContentRedaction struct {
+	Body        []byte
+	Rule        string
+	Summary     detection.RedactionSummary
+	Description string
+}
+
+// RedactRequestContent applies the assigned role's pii_policy=redact action to
+// the current user/tool segment before the request is forwarded. Redaction is
+// a content transformation, not a request verdict, so callers retain their
+// existing Allowed/Monitored/Blocked outcome.
+func (snapshot policyEvaluationSnapshot) RedactRequestContent(host string, body []byte) (*clientContentRedaction, error) {
+	if verdict, unavailable := snapshot.unavailablePolicyVerdict(); unavailable {
+		return nil, errors.New(verdict.Reason)
+	}
+	role := firstAssignedClientPIIRoleForPolicy(snapshot.roles, snapshot.assignedRole, "redact")
+	if role == nil && strings.TrimSpace(snapshot.assignedRole) == "" {
+		role = firstClientPIIRoleForPolicy(snapshot.roles, "redact")
+	}
+	if role == nil || len(body) == 0 {
+		return nil, nil
+	}
+
+	inspectionBody := string(body)
+	if current := extractRuntimeRuleCurrentUserText(host, string(body)); len(current) > 0 {
+		inspectionBody = string(current)
+	} else if _, recognized := extractRuntimeRuleScopedText(host, string(body)); recognized {
+		inspectionBody = ""
+	} else if runtimeRuleUsesGrokPrompt(host) {
+		inspectionBody = ""
+	}
+	_, inspected := detection.RedactText(inspectionBody)
+	if inspected.Count == 0 {
+		return nil, nil
+	}
+
+	redactedBody, summary, err := redactRuntimeRequestBody(host, body)
+	if err != nil {
+		return nil, fmt.Errorf("redact request content: %w", err)
+	}
+	if summary.Count == 0 {
+		return nil, errors.New("redact request content: detected sensitive content could not be safely transformed")
+	}
+	return &clientContentRedaction{
+		Body: redactedBody, Rule: role.Name, Summary: summary,
+		Description: detection.RedactionDescription(summary),
+	}, nil
+}
+
 type clientPIIDetection struct {
 	label  string
 	redact string
@@ -916,6 +966,28 @@ func detectClientPII(body string) *clientPIIDetection {
 func firstClientPIIRole(roles []ClientRole, include func(string) bool) *ClientRole {
 	for i := range roles {
 		if roles[i].PIIPolicy == "block" && include(roles[i].Mode) {
+			return &roles[i]
+		}
+	}
+	return nil
+}
+
+func firstClientPIIRoleForPolicy(roles []ClientRole, piiPolicy string) *ClientRole {
+	for i := range roles {
+		if roles[i].PIIPolicy == piiPolicy {
+			return &roles[i]
+		}
+	}
+	return nil
+}
+
+func firstAssignedClientPIIRoleForPolicy(roles []ClientRole, assignedRole, piiPolicy string) *ClientRole {
+	assignedRole = strings.TrimSpace(assignedRole)
+	if assignedRole == "" {
+		return nil
+	}
+	for i := range roles {
+		if strings.EqualFold(strings.TrimSpace(roles[i].Name), assignedRole) && roles[i].PIIPolicy == piiPolicy {
 			return &roles[i]
 		}
 	}

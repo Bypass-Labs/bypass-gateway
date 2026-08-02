@@ -167,6 +167,7 @@
   .badge-blocked { background: var(--danger-bg); color: var(--danger-fg); }
   .badge-error { background: var(--warning-bg); color: var(--warning-fg); }
   .badge-allow { background: var(--success-bg); color: var(--success-fg); }
+  .badge-monitor { background: var(--warning-bg); color: var(--warning-fg); }
   .badge-block { background: var(--danger-bg); color: var(--danger-fg); }
 
   /* Provider grid */
@@ -996,7 +997,7 @@ function renderDashboard(s) {
     quotaBand.classList.remove('hidden');
     document.getElementById('roleQuotaRole').textContent = 'Role: ' + (s.role_quota.role || 'effective policy');
     document.getElementById('roleQuotaRPM').textContent = s.role_quota.requests_per_minute > 0 ?
-      s.role_quota.requests_per_minute.toLocaleString() + ' request' + (s.role_quota.requests_per_minute === 1 ? '' : 's') + '/min' : 'No request-rate limit';
+      s.role_quota.requests_per_minute.toLocaleString() + ' request' + (s.role_quota.requests_per_minute === 1 ? '' : 's') + ' per minute' : 'No request-rate limit';
     var quotaTokenText = 'No daily token limit';
     if (s.role_quota.tokens_per_day > 0) {
       var quotaTokenParts = [s.role_quota.tokens_used.toLocaleString() + ' used'];
@@ -1628,6 +1629,19 @@ function headersTable(hdrs) {
   return '<table class="header-table">' + rows + '</table>';
 }
 
+// The desktop client is the same binary and local dashboard on Windows,
+// macOS, and Linux. Keep wire values for backward-compatible telemetry, but
+// present the same three request outcomes on every platform.
+function displayRequestOutcome(verdict) {
+  var value = String(verdict || '').toLowerCase();
+  if (value === 'block' || value === 'blocked') return { label: 'Blocked', className: 'badge-block' };
+  if (value === 'monitor' || value === 'monitored' || value === 'observe' || value === 'observed' ||
+      value === 'would_block' || value === 'wouldblock') return { label: 'Monitored', className: 'badge-monitor' };
+  if (value === 'allow' || value === 'allowed' || value === 'allow_restricted' || value === 'restricted' ||
+      value === 'redact' || value === 'redacted') return { label: 'Allowed', className: 'badge-allow' };
+  return null;
+}
+
 function requestRow(e) {
   var t = new Date(e.timestamp);
   var time = t.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
@@ -1641,8 +1655,8 @@ function requestRow(e) {
 
   var verdictBadge = '';
   if (gatewayConnected && e.verdict) {
-    var vClass = e.verdict === 'allow' ? 'badge-allow' : 'badge-block';
-    verdictBadge = '<span class="badge ' + vClass + '">' + esc(e.verdict) + '</span>';
+    var requestOutcome = displayRequestOutcome(e.verdict);
+    if (requestOutcome) verdictBadge = '<span class="badge ' + requestOutcome.className + '">' + requestOutcome.label + '</span>';
   }
 
   var statusBadge = '';
@@ -1661,14 +1675,19 @@ function requestRow(e) {
   if (e.http_version) overview.push('<b>Protocol:</b> ' + esc(e.http_version));
   if (e.status_code) overview.push('<b>Status:</b> ' + e.status_code);
   if (e.model) overview.push('<b>Model:</b> ' + esc(e.model));
-  if (e.duration_ms) overview.push('<b>Duration:</b> ' + e.duration_ms + 'ms');
-  if (e.ttfb_ms) overview.push('<b>TTFB:</b> ' + e.ttfb_ms + 'ms');
+  if (e.duration_ms) overview.push('<b>Duration:</b> ' + e.duration_ms + ' milliseconds');
+  if (e.ttfb_ms) overview.push('<b>Time to first byte:</b> ' + e.ttfb_ms + ' milliseconds');
   if (e.streaming) overview.push('<b>Streaming:</b> SSE');
   if (e.remote_addr) overview.push('<b>Remote:</b> ' + esc(e.remote_addr));
   if (e.tls_version) overview.push('<b>TLS:</b> ' + esc(e.tls_version) + (e.tls_cipher ? ' / ' + esc(e.tls_cipher) : ''));
   if (e.req_header_size || e.req_body_size) overview.push('<b>Request size:</b> ' + formatBytes(e.req_header_size) + ' headers + ' + formatBytes(e.req_body_size) + ' body');
   if (e.resp_header_size || e.resp_body_size) overview.push('<b>Response size:</b> ' + formatBytes(e.resp_header_size) + ' headers + ' + formatBytes(e.resp_body_size) + ' body' + (e.bytes_in !== e.resp_body_size ? ' (' + formatBytes(e.bytes_in) + ' compressed)' : ''));
   if (e.detection) overview.push('<b>Policy result:</b> ' + esc(e.detection));
+  if (e.content_handling === 'redacted') {
+    var redactionDetail = e.redaction_count ? e.redaction_count.toLocaleString() + (e.redaction_count === 1 ? ' sensitive value' : ' sensitive values') : 'Sensitive values';
+    if (e.redaction_categories && e.redaction_categories.length) redactionDetail += ' (' + e.redaction_categories.map(esc).join(', ') + ')';
+    overview.push('<b>Content handling:</b> Redacted before forwarding — ' + redactionDetail);
+  }
   if (e.matched_rules && e.matched_rules.length) overview.push('<b>Rules:</b> ' + e.matched_rules.map(esc).join(', '));
   if (e.quota_role) overview.push('<b>Role budget:</b> ' + esc(e.quota_role));
   if (e.quota_tokens_charged) overview.push('<b>Budget tokens:</b> ' + e.quota_tokens_charged.toLocaleString() + (e.quota_tokens_estimated ? ' estimated' : ' provider reported'));
@@ -1699,12 +1718,12 @@ function requestRow(e) {
     if (e.model) metaParts.push('<b>Model:</b> ' + esc(e.model));
     if (e.total_tokens) {
       metaParts.push('<b>Tokens:</b> <span class="conv-tokens">' +
-        '<span class="tok-in">' + (e.input_tokens||0).toLocaleString() + ' in</span>' +
-        '<span class="tok-out">' + (e.output_tokens||0).toLocaleString() + ' out</span>' +
-        '<span class="tok-total">' + (e.total_tokens||0).toLocaleString() + ' total</span></span>');
+        '<span class="tok-in">' + (e.input_tokens||0).toLocaleString() + ' input tokens</span>' +
+        '<span class="tok-out">' + (e.output_tokens||0).toLocaleString() + ' output tokens</span>' +
+        '<span class="tok-total">' + (e.total_tokens||0).toLocaleString() + ' total tokens</span></span>');
     }
-    if (e.duration_ms) metaParts.push('<b>Duration:</b> ' + (e.duration_ms >= 1000 ? (e.duration_ms / 1000).toFixed(1) + 's' : e.duration_ms + 'ms'));
-    if (e.ttfb_ms) metaParts.push('<b>TTFB:</b> ' + e.ttfb_ms + 'ms');
+    if (e.duration_ms) metaParts.push('<b>Duration:</b> ' + (e.duration_ms >= 1000 ? (e.duration_ms / 1000).toFixed(1) + ' seconds' : e.duration_ms + ' milliseconds'));
+    if (e.ttfb_ms) metaParts.push('<b>Time to first byte:</b> ' + e.ttfb_ms + ' milliseconds');
     if (e.status_code) metaParts.push('<b>Status:</b> ' + e.status_code);
     if (e.streaming) metaParts.push('<b>Streaming:</b> yes');
     if (metaParts.length) detailHtml += '<div class="conv-meta">' + metaParts.join(' &middot; ') + '</div>';

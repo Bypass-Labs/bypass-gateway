@@ -434,6 +434,7 @@ func TestEnrolledWebSocketMessagePolicySurfaces(t *testing.T) {
 		payload       map[string]any
 		mutate        func(*clientPolicyBundleV2)
 		wantBlocked   bool
+		wantRedacted  bool
 		wantVerdict   string
 		wantDetection string
 		wantOutcome   string
@@ -493,6 +494,13 @@ func TestEnrolledWebSocketMessagePolicySurfaces(t *testing.T) {
 			},
 			wantVerdict: "block", wantDetection: "SSN",
 		},
+		{
+			name: "redaction", payload: map[string]any{"prompt": "customer SSN 123-45-6789"}, wantRedacted: true,
+			mutate: func(bundle *clientPolicyBundleV2) {
+				bundle.Policies[0].PIIPolicy = "redact"
+				disableAllManagedRules(bundle)
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -524,6 +532,10 @@ func TestEnrolledWebSocketMessagePolicySurfaces(t *testing.T) {
 			if entry.Verdict != tc.wantVerdict || (tc.wantDetection != "" && !strings.Contains(entry.Detection, tc.wantDetection)) {
 				t.Fatalf("message verdict = %+v", entry)
 			}
+			if tc.wantRedacted && (entry.ContentHandling != "redacted" || entry.RedactionCount != 1 ||
+				strings.Contains(entry.RequestBody, "123-45-6789")) {
+				t.Fatalf("message redaction evidence = %+v", entry)
+			}
 			if tc.wantOutcome != "" {
 				found := false
 				for _, outcome := range entry.RuleOutcomes {
@@ -542,8 +554,15 @@ func TestEnrolledWebSocketMessagePolicySurfaces(t *testing.T) {
 				assertTestWebSocketCloseCode(t, downstream.Bytes(), webSocketClosePolicy)
 			} else {
 				opcode, forwarded, err := readTestWebSocketFrame(bytes.NewReader(upstream.Bytes()), true)
-				if err != nil || opcode != 0x1 || !bytes.Equal(forwarded, payload) {
+				if err != nil || opcode != 0x1 {
 					t.Fatalf("approved frame opcode=%d payload=%q err=%v", opcode, forwarded, err)
+				}
+				if tc.wantRedacted {
+					if bytes.Contains(forwarded, []byte("123-45-6789")) || !bytes.Contains(forwarded, []byte("[REDACTED:SSN]")) {
+						t.Fatalf("sensitive WebSocket payload reached upstream: %s", forwarded)
+					}
+				} else if !bytes.Equal(forwarded, payload) {
+					t.Fatalf("approved frame changed: got=%q want=%q", forwarded, payload)
 				}
 			}
 		})

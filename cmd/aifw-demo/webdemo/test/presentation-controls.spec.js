@@ -13,6 +13,9 @@ const rail = readFileSync(new URL('../rail.js', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
 const docs = readFileSync(new URL('../docs.html', import.meta.url), 'utf8');
 const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const desktopClientDashboard = readFileSync(new URL('../../../wcf-client/dashboard.html', import.meta.url), 'utf8');
+const gatewayDashboard = readFileSync(new URL('../../../../web/dashboard/dashboard.js', import.meta.url), 'utf8');
+const gatewayDashboardHTML = readFileSync(new URL('../../../../web/dashboard/index.html', import.meta.url), 'utf8');
 const aiEthics = readFileSync(new URL('../../../../internal/compliance/mapping/aiethics.yaml', import.meta.url), 'utf8');
 const fz243 = readFileSync(new URL('../../../../internal/compliance/mapping/243fz.yaml', import.meta.url), 'utf8');
 
@@ -24,6 +27,17 @@ test('application publication never invents a signed policy version', () => {
 const landingI18nKeys = [...landing.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
 
 describe('presentation control contracts', () => {
+  test('console and every endpoint dashboard use the same three request outcomes', () => {
+    expect(app).toContain("return {label:t('d.outcome.monitored'),cls:'Monitored'}");
+    expect(desktopClientDashboard).toContain('function displayRequestOutcome(verdict)');
+    expect(desktopClientDashboard).toContain("return { label: 'Monitored', className: 'badge-monitor' }");
+    expect(desktopClientDashboard).not.toContain("esc(e.verdict) + '</span>'");
+    expect(gatewayDashboard).toContain('function requestOutcome(verdict)');
+    expect(gatewayDashboard).toContain("value === 'would_block' || value === 'wouldblock'");
+    expect(gatewayDashboardHTML).toContain('<option value="monitor" data-i18n="filter_monitor">Monitored</option>');
+    expect(gatewayDashboardHTML).not.toContain('filter_restricted');
+  });
+
   test('individual onboarding keeps join and sign-out controls operable', () => {
     expect(app).toContain("window.toggleUserMenu = () => setLimitedUserMenuOpen(!userMenu.classList.contains('open'), true);");
     expect(app).toContain('window.doLogout = limitedWorkspaceLogout;');
@@ -258,7 +272,8 @@ describe('presentation control contracts', () => {
     expect(app).toContain('The gateway verified the referenced policy and action metadata, not whether the request content actually matched.');
     expect(app).toContain('activityEvidenceTrust(ev).value');
     expect(app).toContain("!ev.rule_outcomes?.length && ev.matched_rules?.length");
-    expect(app).toContain("v==='observe'||v==='observed'||v==='would_block'||v==='wouldblock'");
+    expect(app).toContain("v==='would_block'||v==='wouldblock'||v==='monitor'||v==='monitored'||v==='observe'||v==='observed') return {label:t('d.outcome.monitored'),cls:'Monitored'}");
+    expect(app).toContain("v==='redact'||v==='redacted'||v==='restricted'||v==='allow_restricted') return {label:t('d.outcome.allowed'),cls:'Allowed'}");
   });
 
   test('activity preserves source/provenance details and routes event-based rule authoring through the existing editor', () => {
@@ -474,11 +489,11 @@ describe('presentation control contracts', () => {
     expect(app).toContain('<strong>Policy changes</strong>');
   });
 
-  test('scenario results preserve restricted, observed, would-block, and skipped semantics', () => {
+  test('scenario results preserve restricted, monitored, and skipped semantics', () => {
     expect(app).toContain("verdict === 'allow_restricted'");
     expect(app).toContain("label:'Allowed with restrictions'");
-    expect(app).toContain("label:'Allowed, observed only'");
-    expect(app).toContain("label:'Allowed in monitor mode; would block in enforce mode'");
+    expect(app).toContain("label:'Monitored'");
+    expect(app.match(/label:'Monitored'/g)?.length).toBeGreaterThanOrEqual(2);
     expect(app).toContain("st === 'skip' || st === 'skipped' || st === 'n/a'");
     expect(app).toContain('data-stage-status="${esc(st || \'unknown\')}"');
   });

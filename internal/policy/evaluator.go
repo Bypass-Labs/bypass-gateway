@@ -374,6 +374,7 @@ func (e *Engine) Evaluate(ctx context.Context, id *identity.Identity, req *Reque
 	d.Roles = roleList
 	d.Budgets = role.budgets
 	d.Mode = role.effectiveMode
+	d.PIIPolicy = role.effectivePII
 
 	// Step 4: model.
 	if req.Model != "" {

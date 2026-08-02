@@ -845,8 +845,8 @@ test.describe('presentation-safe controls', () => {
       const banner = page.locator('#modeBanner');
       await expect(banner).toContainText('Enforcement mode active');
       await expect(banner.getByRole('button', { name: 'Review enforcement' })).toBeVisible();
-      await expect(page.locator('.wc .an-stat .k')).toHaveText(['Requests', 'Blocked', 'People', 'Avg latency']);
-      await expect(page.locator('.wc .an-stat .v')).toHaveText(['128', '18', '2', '0.2s']);
+      await expect(page.locator('.wc .an-stat .k')).toHaveText(['Requests', 'Blocked', 'People', 'Average latency']);
+      await expect(page.locator('.wc .an-stat .v')).toHaveText(['128', '18', '2', '0.2 seconds']);
       await expect(page.locator('#wcChart svg')).toHaveAttribute('aria-label', 'Requests over the last 14 days');
       await expect(page.locator('#wcChart svg')).toContainText('14d ago');
       await expect(page.locator('#wcChart svg')).toContainText('today');
@@ -1148,7 +1148,7 @@ test.describe('presentation-safe controls', () => {
       await expect(page.getByRole('heading', { name: 'Fleet Activity', exact: true })).toBeVisible();
 
       const stats = page.locator('#wcActRoot .an-stats');
-      await expect(stats.locator('.k')).toHaveText(['Requests', 'Users', 'Blocked', 'Errors', 'Avg latency', 'Tokens']);
+      await expect(stats.locator('.k')).toHaveText(['Requests', 'Users', 'Blocked', 'Errors', 'Average latency', 'Tokens']);
       const providers = page.locator('#wcProviders');
       await expect(providers.locator('.pchip')).toHaveCount(4);
       await expect(providers).toContainText('OpenAI');
@@ -1247,8 +1247,8 @@ test.describe('presentation-safe controls', () => {
       await expect(sheet).toContainText('gpt-4.1-enterprise-extended-model-name');
       await expect(sheet).toContainText('HTTP status');
       await expect(sheet).toContainText('403');
-      await expect(sheet).toContainText('3.5s');
-      await expect(sheet).toContainText('1,234 in / 5,678 out');
+      await expect(sheet).toContainText('3.5 seconds');
+      await expect(sheet).toContainText('1,234 input tokens / 5,678 output tokens');
       await expect(sheet).toContainText(prompt);
       const sheetWidth = await sheet.evaluate(element => ({
         left: element.getBoundingClientRect().left,
@@ -1290,9 +1290,49 @@ test.describe('presentation-safe controls', () => {
     await row.click();
     const sheet=page.locator('#wcSheet');
     await expect(sheet).toContainText('HTTP status');
-    await expect(sheet).toContainText('1.4s');
-    await expect(sheet).toContainText('8 in / 13 out');
+    await expect(sheet).toContainText('1.4 seconds');
+    await expect(sheet).toContainText('8 input tokens / 13 output tokens');
     await expect(sheet).toContainText('Yes (SSE)');
+  });
+
+  test('activity presents legacy simulation verdicts as one Monitored outcome', async ({ page }) => {
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status:200,
+      contentType:'application/json',
+      body:JSON.stringify({
+        events:[
+          {
+            request_id:'activity-monitored', timestamp:new Date().toISOString(), username:'monitor@acme.test',
+            source:'extension', provider:'api.openai.com', model:'gpt-test', verdict:'monitor', status_code:200,
+            duration_ms:400, input_tokens:1, output_tokens:0,
+          },
+          {
+            request_id:'activity-would-block', timestamp:new Date(Date.now()-1000).toISOString(), username:'would-block@acme.test',
+            source:'extension', provider:'api.openai.com', model:'gpt-test', verdict:'would_block', status_code:200,
+            duration_ms:500, input_tokens:35, output_tokens:0, content_handling:'redacted', redaction_count:1,
+            redaction_categories:['Social Security number'],
+          },
+        ],
+        matched_total:2, buffer_limit:1000, history_scope:'current_gateway_process',
+      }),
+    }));
+
+    await page.goto('/app?view=activity');
+    const guide=page.locator('.outcome-guide');
+    await expect(guide).toContainText('Activity uses only three final request outcomes.');
+    await expect(guide.locator('.badge')).toHaveText(['Allowed','Monitored','Blocked']);
+    await expect(guide).toContainText('The request continued and policy recorded it for review.');
+    await expect(guide).toContainText('Matching sensitive values are replaced before request content is forwarded');
+
+    await expect(page.locator('[data-id="activity-monitored"] .badge')).toHaveText('Monitored');
+    await expect(page.locator('[data-id="activity-would-block"] .badge')).toHaveText('Monitored');
+    await expect(page.locator('#wcActRoot')).not.toContainText(/\b(?:req|tok)\b/i);
+
+    await page.locator('[data-id="activity-would-block"]').click();
+    await expect(page.locator('#wcSheet')).toContainText('This request was monitored by the active policy.');
+    await expect(page.locator('#wcSheet')).toContainText('Content handling');
+    await expect(page.locator('#wcSheet')).toContainText('Redacted before forwarding');
+    await expect(page.locator('#wcSheet')).toContainText('1 sensitive value');
   });
 
   test('activity localizes Web Browser and preserves observed versus current policy provenance on 390px mobile', async ({ page }) => {
@@ -2083,7 +2123,7 @@ test.describe('presentation-safe controls', () => {
       await expect(policyRow).toContainText('Tools 3');
       await expect(policyRow).toContainText('Scopes 2');
       await expect(policyRow).toContainText('Block · PII redact');
-      await expect(policyRow).toContainText('100k tok/d · 60/min');
+      await expect(policyRow).toContainText('100,000 tokens per day · 60 requests per minute');
       await expect(policyRow).toContainText('17 denied');
       await expect(policyRow.locator('.pgo')).toHaveText('Open policy →');
 
@@ -4009,7 +4049,7 @@ test.describe('presentation-safe controls', () => {
 
     await page.goto('/demo');
     await expect(page.locator('#scene-chat .msg-observed')).toContainText('Observed response reached the model.');
-    await expect(page.locator('#scene-chat .msg-observed')).toContainText('Observed only');
+    await expect(page.locator('#scene-chat .msg-observed')).toContainText('recorded for review');
     await expect(page.locator('.narrator-card')).toHaveAttribute('data-verdict', 'would_block');
     await expect(page.locator('.pipe[data-status="observed"]')).toContainText('detection_rules !');
     await expect(page.locator('.pipe[data-status="skipped"]')).toContainText('rate_limit —');
@@ -6162,7 +6202,7 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=roles');
-    await expect(page.locator('.prow[data-team="finance"]')).toContainText('30/min');
+    await expect(page.locator('.prow[data-team="finance"]')).toContainText('30 requests per minute');
     await page.locator('.prow[data-team="finance"]').click();
     await page.locator('button[data-acc="adv"]').click();
     await page.locator('#wcPolTok').fill('80');
@@ -6222,8 +6262,8 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('[data-stage-status="skipped"]')).not.toContainText('passed');
 
     await page.locator('#runBtn').click();
-    await expect(page.locator('[data-scenario-verdict="observe"]')).toContainText('Allowed in monitor mode; would block in enforce mode');
-    await expect(page.locator('[data-stage-status="observe"]')).toContainText('observed only');
+    await expect(page.locator('[data-scenario-verdict="observe"]')).toContainText('Monitored');
+    await expect(page.locator('[data-stage-status="observe"]')).toContainText('monitored');
   });
 
   test('legacy tenant handoff ownership migrates only after authenticated same-tenant lookup', async ({ page }) => {
