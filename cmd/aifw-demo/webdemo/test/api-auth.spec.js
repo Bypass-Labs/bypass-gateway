@@ -99,6 +99,21 @@ test('an enabled server-emitted dashboard capability preserves dashboard request
   expect(fetchMock.mock.calls[0][0]).toMatch(/^\/api\/dashboard\/stats\?tenant=meridian&/);
 });
 
+test('public demo starts its read-only workspace without a guaranteed auth 401', async () => {
+  const location = { pathname: '/app', search: '?tenant=meridian&demo=1', hash: '', replace: vi.fn() };
+  const fetchMock = vi.fn();
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', memoryStorage());
+  vi.stubGlobal('fetch', fetchMock);
+
+  const api = await import('../api.js');
+  await expect(api.getAuthSession()).resolves.toMatchObject({
+    tenant_id:'meridian', demo:true, workspace_type:'organization_admin', role:'viewer', public_demo:true,
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 test('enrollment credentials are tenant-bound and never persisted by the API client', async () => {
   const storage = memoryStorage({ 'wcf-auth-token': 'signed-token' });
   const location = { pathname: '/app', search: '?tenant=acme', hash: '', replace: vi.fn() };

@@ -1322,7 +1322,7 @@ test.describe('presentation-safe controls', () => {
     await expect(guide).toContainText('Activity uses only three final request outcomes.');
     await expect(guide.locator('.badge')).toHaveText(['Allowed','Monitored','Blocked']);
     await expect(guide).toContainText('The request continued and policy recorded it for review.');
-    await expect(guide).toContainText('Matching sensitive values are replaced before request content is forwarded');
+    await expect(guide).not.toContainText('Redaction is content handling');
 
     await expect(page.locator('[data-id="activity-monitored"] .badge')).toHaveText('Monitored');
     await expect(page.locator('[data-id="activity-would-block"] .badge')).toHaveText('Monitored');
@@ -1333,6 +1333,12 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#wcSheet')).toContainText('Content handling');
     await expect(page.locator('#wcSheet')).toContainText('Redacted before forwarding');
     await expect(page.locator('#wcSheet')).toContainText('1 sensitive value');
+    await page.keyboard.press('Escape');
+
+    await guide.getByRole('button', { name:'Dismiss request outcomes' }).click();
+    await expect(guide).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('.outcome-guide')).toHaveCount(0);
   });
 
   test('activity localizes Web Browser and preserves observed versus current policy provenance on 390px mobile', async ({ page }) => {
@@ -1408,7 +1414,8 @@ test.describe('presentation-safe controls', () => {
       {
         lang: 'en',
         source: 'Web Browser',
-        observedPolicy: 'Observed policy',
+        badge: 'Blocked',
+        observedPolicy: 'Policy used for this request',
         currentPolicy: 'Current published policy',
         stagedPolicy: 'Current staged changes',
         stagedState: 'No staged policy changes',
@@ -1434,12 +1441,13 @@ test.describe('presentation-safe controls', () => {
         effectiveAction: 'Effective',
         effectiveValue: 'monitor',
         outcome: 'Outcome',
-        outcomeValue: 'would block',
+        outcomeValue: 'monitored',
       },
       {
         lang: 'ru',
         source: 'Веб-браузер',
-        observedPolicy: 'Наблюдаемая политика',
+        badge: 'Заблокировано',
+        observedPolicy: 'Политика, применённая к запросу',
         currentPolicy: 'Текущая опубликованная политика',
         stagedPolicy: 'Текущие подготовленные изменения',
         stagedState: 'Нет подготовленных изменений политики',
@@ -1465,14 +1473,14 @@ test.describe('presentation-safe controls', () => {
         effectiveAction: 'Эффективно',
         effectiveValue: 'монитор',
         outcome: 'Результат',
-        outcomeValue: 'заблокировал бы',
+        outcomeValue: 'отслежено',
       },
     ]) {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`/app?tenant=acme&view=activity&lang=${locale.lang}`);
       const row = page.locator('#wcRows .card[data-id="audit-provenance-001"]');
       await expect(row).toContainText(locale.source);
-      await expect(row.locator('.badge-wrap')).toHaveText('Blocked');
+      await expect(row.locator('.badge-wrap')).toHaveText(locale.badge);
       await expect(row.locator('.pm .dot')).toHaveCount(0);
       await row.click();
 
@@ -2123,7 +2131,8 @@ test.describe('presentation-safe controls', () => {
       await expect(policyRow).toContainText('Tools 3');
       await expect(policyRow).toContainText('Scopes 2');
       await expect(policyRow).toContainText('Block · PII redact');
-      await expect(policyRow).toContainText('100,000 tokens per day · 60 requests per minute');
+      await expect(policyRow.locator('.pc-limits .limit-rate')).toHaveText(['100K tokens/day', '60 requests/minute']);
+      await expect(policyRow.locator('.pc-limits')).toHaveAttribute('title', '100,000 tokens per day · 60 requests per minute');
       await expect(policyRow).toContainText('17 denied');
       await expect(policyRow.locator('.pgo')).toHaveText('Open policy →');
 
@@ -2227,6 +2236,13 @@ test.describe('presentation-safe controls', () => {
       await coverage.getByRole('link', { name: 'Manage in Rules →' }).click();
       await expect(page.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible();
     }
+
+    await page.setViewportSize({ width:1440, height:900 });
+    await page.goto('/app?tenant=acme&view=roles&lang=ru');
+    await expect(page.getByRole('heading', { name:'Политики', exact:true })).toBeVisible();
+    const localizedRates = page.locator(`[data-team="${roles[0].name}"] .pc-limits .limit-rate`);
+    await expect(localizedRates).toHaveText(['100K токенов/день', '60 запросов/минуту']);
+    expect(await localizedRates.evaluateAll(elements => elements.some(element => element.scrollWidth > element.clientWidth + 1))).toBe(false);
   });
 
   test('integration setup cards keep complete provider context on phones', async ({ page }) => {
@@ -5841,6 +5857,37 @@ test.describe('presentation-safe controls', () => {
     expect(pageWidth.scroll).toBeLessThanOrEqual(pageWidth.client + 1);
   });
 
+  test('demo Overview uses current-process activity when durable dashboard storage is disabled', async ({ page }) => {
+    await page.addInitScript(() => {
+      (globalThis as typeof globalThis & { __AIFW_DEMO_CAPABILITIES__?: { dashboard:boolean } }).__AIFW_DEMO_CAPABILITIES__ = Object.freeze({ dashboard:false });
+    });
+    let dashboardRequests = 0;
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.startsWith('/api/dashboard/')) dashboardRequests++;
+    });
+    const now = Date.now();
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events: [
+          { request_id:'demo-overview-allowed', timestamp:new Date(now-2000).toISOString(), verdict:'allow', username:'one@example.test', provider:'OpenAI', duration_ms:400 },
+          { request_id:'demo-overview-blocked', timestamp:new Date(now-1000).toISOString(), verdict:'block', username:'two@example.test', provider:'Anthropic', duration_ms:1200 },
+        ],
+        matched_total:2, all_total:2, buffer_limit:1000, history_scope:'current_gateway_process',
+      }),
+    }));
+
+    await page.goto('/app?tenant=meridian&demo=1&view=overview');
+
+    await expect(page.getByRole('heading', { name:'Overview', exact:true })).toBeVisible();
+    await expect(page.locator('[data-admin-error="overview-stats"]')).toHaveCount(0);
+    await expect(page.locator('[data-overview-stats-unavailable]')).toHaveCount(0);
+    await expect(page.locator('.wc-overview .an-stat .v')).toHaveText(['2', '1', '2', '0.8 seconds']);
+    await expect(page.locator('#wcChart svg')).toBeVisible();
+    expect(dashboardRequests).toBe(0);
+  });
+
   test('reskinned overview reports stats failure, marks summary data unavailable, and shows the backend enforcement mode', async ({ page }) => {
     await page.route('**/api/admin/enforcement-mode*', route => route.fulfill({
       status: 200, contentType: 'application/json', body: JSON.stringify({ mode: 'block' }),
@@ -6202,7 +6249,7 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=roles');
-    await expect(page.locator('.prow[data-team="finance"]')).toContainText('30 requests per minute');
+    await expect(page.locator('.prow[data-team="finance"] .pc-limits .limit-rate')).toHaveText(['60K tokens/day', '30 requests/minute']);
     await page.locator('.prow[data-team="finance"]').click();
     await page.locator('button[data-acc="adv"]').click();
     await page.locator('#wcPolTok').fill('80');
