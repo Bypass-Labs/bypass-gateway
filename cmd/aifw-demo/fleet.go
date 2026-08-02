@@ -83,6 +83,9 @@ type UsageEvent struct {
 	Streaming                bool                          `json:"streaming,omitempty"`
 	Verdict                  string                        `json:"verdict,omitempty"`
 	Detection                string                        `json:"detection,omitempty"`
+	ContentHandling          string                        `json:"content_handling,omitempty"`
+	RedactionCount           int                           `json:"redaction_count,omitempty"`
+	RedactionCategories      []string                      `json:"redaction_categories,omitempty"`
 	MatchedRules             []string                      `json:"matched_rules,omitempty"`
 	PolicyVersion            string                        `json:"policy_version,omitempty"`
 	CatalogVersion           string                        `json:"catalog_version,omitempty"`
@@ -1362,6 +1365,9 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		Streaming                bool                           `json:"streaming,omitempty"`
 		Verdict                  string                         `json:"verdict,omitempty"`
 		Detection                string                         `json:"detection,omitempty"`
+		ContentHandling          string                         `json:"content_handling,omitempty"`
+		RedactionCount           int                            `json:"redaction_count,omitempty"`
+		RedactionCategories      []string                       `json:"redaction_categories,omitempty"`
 		MatchedRules             []string                       `json:"matched_rules,omitempty"`
 		PolicyVersion            string                         `json:"policy_version,omitempty"`
 		BundleVersion            string                         `json:"bundle_version,omitempty"`
@@ -1391,6 +1397,24 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	req.AppID = strings.TrimSpace(req.AppID)
 	req.DeviceID = strings.TrimSpace(req.DeviceID)
+	req.ContentHandling = strings.TrimSpace(strings.ToLower(req.ContentHandling))
+	if req.ContentHandling != "" && req.ContentHandling != "redacted" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "content_handling must be redacted when present"})
+		return
+	}
+	if req.RedactionCount < 0 || req.RedactionCount > 10000 || len(req.RedactionCategories) > 16 ||
+		(req.ContentHandling == "redacted" && req.RedactionCount == 0) ||
+		(req.ContentHandling == "" && (req.RedactionCount != 0 || len(req.RedactionCategories) != 0)) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid redaction evidence"})
+		return
+	}
+	for i := range req.RedactionCategories {
+		req.RedactionCategories[i] = strings.TrimSpace(req.RedactionCategories[i])
+		if req.RedactionCategories[i] == "" || len(req.RedactionCategories[i]) > 64 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid redaction category"})
+			return
+		}
+	}
 	if req.AppID == "" {
 		writeJSON(w, 400, map[string]string{"error": "app_id is required"})
 		return
@@ -1585,34 +1609,37 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		aiResponse = truncateUsageContent(req.AIResponse)
 	}
 	ev := UsageEvent{
-		UsageSchemaVersion: req.UsageSchemaVersion,
-		RequestID:          requestID,
-		DeviceID:           req.DeviceID,
-		Hostname:           req.Hostname,
-		Username:           req.Username,
-		TenantID:           rec.TenantID,
-		Source:             source,
-		Timestamp:          time.Now(),
-		Version:            req.Version,
-		Provider:           req.Provider,
-		Model:              req.Model,
-		Host:               req.Host,
-		Path:               req.Path,
-		StatusCode:         req.StatusCode,
-		DurationMs:         req.DurationMs,
-		InputTokens:        req.InputTokens,
-		OutputTokens:       req.OutputTokens,
-		TotalTokens:        req.TotalTokens,
-		UserPrompt:         userPrompt,
-		AIResponse:         aiResponse,
-		Streaming:          req.Streaming,
-		Verdict:            req.Verdict,
-		Detection:          req.Detection,
-		MatchedRules:       req.MatchedRules,
-		PolicyVersion:      req.PolicyVersion,
-		BundleVersion:      req.BundleVersion,
-		RuleOutcomes:       req.RuleOutcomes,
-		EvidenceTrust:      usageEvidenceTrust(req.PolicyVersion),
+		UsageSchemaVersion:  req.UsageSchemaVersion,
+		RequestID:           requestID,
+		DeviceID:            req.DeviceID,
+		Hostname:            req.Hostname,
+		Username:            req.Username,
+		TenantID:            rec.TenantID,
+		Source:              source,
+		Timestamp:           time.Now(),
+		Version:             req.Version,
+		Provider:            req.Provider,
+		Model:               req.Model,
+		Host:                req.Host,
+		Path:                req.Path,
+		StatusCode:          req.StatusCode,
+		DurationMs:          req.DurationMs,
+		InputTokens:         req.InputTokens,
+		OutputTokens:        req.OutputTokens,
+		TotalTokens:         req.TotalTokens,
+		UserPrompt:          userPrompt,
+		AIResponse:          aiResponse,
+		Streaming:           req.Streaming,
+		Verdict:             req.Verdict,
+		Detection:           req.Detection,
+		ContentHandling:     req.ContentHandling,
+		RedactionCount:      req.RedactionCount,
+		RedactionCategories: append([]string(nil), req.RedactionCategories...),
+		MatchedRules:        req.MatchedRules,
+		PolicyVersion:       req.PolicyVersion,
+		BundleVersion:       req.BundleVersion,
+		RuleOutcomes:        req.RuleOutcomes,
+		EvidenceTrust:       usageEvidenceTrust(req.PolicyVersion),
 	}
 	if applicationEvidence != nil {
 		ev.ApplicationPolicyVersion = applicationEvidence.PolicyVersion

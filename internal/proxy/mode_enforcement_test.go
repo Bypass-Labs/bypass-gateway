@@ -215,3 +215,86 @@ func TestProxy_MonitorModeReportsStreamingOutputObservation(t *testing.T) {
 		t.Fatalf("unexpected stream audit observation: %+v", record)
 	}
 }
+
+func TestProxy_RedactsPIIBeforeForwardingAndKeepsAllowedOutcome(t *testing.T) {
+	const sensitive = "123-45-6789"
+	received := make(chan llmclient.ChatRequest, 1)
+	r := newRig(t, func(w http.ResponseWriter, req *http.Request) {
+		var upstreamReq llmclient.ChatRequest
+		if err := json.NewDecoder(req.Body).Decode(&upstreamReq); err != nil {
+			t.Errorf("decode upstream request: %v", err)
+		}
+		received <- upstreamReq
+		upstreamSimpleAllow(w, req)
+	})
+
+	body := `{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Customer SSN 123-45-6789"}]}`
+	resp := r.post("/v1/chat/completions", body, authHeaders())
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, raw)
+	}
+	upstreamReq := <-received
+	if len(upstreamReq.Messages) != 1 || strings.Contains(upstreamReq.Messages[0].Content, sensitive) ||
+		!strings.Contains(upstreamReq.Messages[0].Content, "[REDACTED:SSN]") {
+		t.Fatalf("upstream received unredacted request: %+v", upstreamReq.Messages)
+	}
+	if got := resp.Header.Get("X-AIFW-Verdict"); got != "allow" {
+		t.Fatalf("final verdict = %q, want allow", got)
+	}
+	if got := resp.Header.Get("X-AIFW-Content-Handling"); got != "redacted" {
+		t.Fatalf("content handling = %q, want redacted", got)
+	}
+	if got := resp.Header.Get("X-AIFW-Redaction-Count"); got != "1" {
+		t.Fatalf("redaction count = %q, want 1", got)
+	}
+}
+
+func TestProxy_RedactsPIIInNonStreamingResponse(t *testing.T) {
+	const sensitive = "123-45-6789"
+	r := newRig(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"x","model":"gpt-4o-mini","choices":[{"index":0,"message":{"role":"assistant","content":"Customer SSN 123-45-6789"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`))
+	})
+
+	resp := r.post("/v1/chat/completions", benignChat(), authHeaders())
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, raw)
+	}
+	if strings.Contains(string(raw), sensitive) || !strings.Contains(string(raw), "[REDACTED:SSN]") {
+		t.Fatalf("response was not redacted: %s", raw)
+	}
+	if got := resp.Header.Get("X-AIFW-Verdict"); got != "allow" {
+		t.Fatalf("final verdict = %q, want allow", got)
+	}
+	if got := resp.Header.Get("X-AIFW-Content-Handling"); got != "redacted" {
+		t.Fatalf("content handling = %q, want redacted", got)
+	}
+}
+
+func TestProxy_RedactsPIISplitAcrossStreamingChunks(t *testing.T) {
+	const sensitive = "123-45-6789"
+	r := newRig(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(`data: {"id":"x","choices":[{"index":0,"delta":{"content":"Customer SSN 123-"}}]}` + "\n\n"))
+		_, _ = w.Write([]byte(`data: {"id":"x","choices":[{"index":0,"delta":{"content":"45-6789"},"finish_reason":"stop"}]}` + "\n\n"))
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	})
+
+	resp := r.post("/v1/chat/completions", streamingSecurityRequest, authHeaders())
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, raw)
+	}
+	content := streamedAssistantContent(t, raw)
+	if strings.Contains(content, sensitive) || !strings.Contains(content, "[REDACTED:SSN]") {
+		t.Fatalf("stream was not redacted after full-response inspection: %q raw=%s", content, raw)
+	}
+	if got := resp.Header.Get("X-AIFW-Content-Handling"); got != "redacted" {
+		t.Fatalf("content handling = %q, want redacted", got)
+	}
+}

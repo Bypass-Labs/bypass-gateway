@@ -520,6 +520,7 @@ func (e *webSocketFrameError) Error() string { return e.Reason }
 
 type webSocketMessageDecision struct {
 	entry        RequestEntry
+	payload      []byte
 	blocked      bool
 	quotaLease   *roleQuotaLease
 	quotaActive  bool
@@ -894,7 +895,11 @@ func relayApprovedWebSocketMessage(upstream io.Writer, client io.Writer, session
 		_ = writeWebSocketClose(client, webSocketClosePolicy, closeReason(decision.entry.Detection), false)
 		return 0, true, nil
 	}
-	encoded, err := encodeWebSocketFrame(true, opcode, payload, true)
+	forwardPayload := payload
+	if decision.payload != nil {
+		forwardPayload = decision.payload
+	}
+	encoded, err := encodeWebSocketFrame(true, opcode, forwardPayload, true)
 	if err != nil {
 		session.finishMessage(decision, false, err)
 		return 0, true, err
@@ -1190,6 +1195,23 @@ func (session *webSocketPolicySession) evaluateMessage(opcode byte, payload []by
 				recordObservedPolicy(verdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
 			}
 		}
+		redaction, err := snapshot.RedactRequestContent(session.host, payload)
+		if err != nil {
+			entry.Action = "blocked"
+			entry.StatusCode = http.StatusForbidden
+			entry.Verdict = "block"
+			entry.Detection = "Sensitive content could not be safely redacted"
+			return webSocketMessageDecision{entry: entry, blocked: true}
+		}
+		if redaction != nil {
+			payload = redaction.Body
+			entry.RequestBody = capturedBodyString(payload)
+			entry.UserPrompt = extractUserPrompt(payload)
+			entry.ReqBodySize = int64(len(payload))
+			entry.IsConversation = isConversationPath(session.path) && entry.UserPrompt != ""
+			appendMatchedRule(&entry.MatchedRules, redaction.Rule)
+			applyClientRedaction(&entry, redaction)
+		}
 	} else if contentInspection == webSocketContentUnavailable {
 		if verdict := recordRuntimeRuleVerdicts(
 			runtimeRuleInspectionUnavailable(snapshot.failOpen, snapshot.policyVersion, snapshot.bundleVersion),
@@ -1206,14 +1228,14 @@ func (session *webSocketPolicySession) evaluateMessage(opcode byte, payload []by
 	}
 
 	decision := webSocketMessageDecision{
-		entry: entry, sessionModel: modelSelection.value, commitModel: modelSelection.commit,
+		entry: entry, payload: payload, sessionModel: modelSelection.value, commitModel: modelSelection.commit,
 	}
 	if session.proxy.isRoleQuotaDestination(session.host) && inspectPromptContent {
 		quota := snapshot.EffectiveRoleQuota()
 		if quota.active() {
 			decision.quotaActive = true
 			decision.entry.QuotaRole = quota.Role
-			lease, block := session.proxy.quota.AdmitRequest(session.proxy.cfg.Snapshot(), quota, time.Now(), payload)
+			lease, block := session.proxy.quota.AdmitRequest(session.proxy.cfg.Snapshot(), quota, time.Now(), decision.payload)
 			if block != nil {
 				verdict := block.Verdict
 				appendMatchedRule(&decision.entry.MatchedRules, verdict.Rule)

@@ -45,6 +45,22 @@ roles:
 	}
 }
 
+func TestPolicyLoad_MultipleYAMLDocuments_Rejected(t *testing.T) {
+	y := `
+tenant: acme
+roles:
+  - role: r
+    permissions:
+      tools: {}
+      data_scopes: {}
+      topics: {}
+`
+	_, err := LoadRoleSet(context.Background(), strings.NewReader(y+"\n---\n"+y))
+	if !errors.Is(err, ErrInvalidRole) || !strings.Contains(err.Error(), "multiple YAML documents") {
+		t.Fatalf("want multiple-document ErrInvalidRole, got %v", err)
+	}
+}
+
 func TestPolicyLoad_UnknownEnum_Rejected(t *testing.T) {
 	y := `
 tenant: acme

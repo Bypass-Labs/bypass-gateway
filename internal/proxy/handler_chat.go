@@ -8,6 +8,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -275,16 +277,19 @@ type pipelineState struct {
 	// requestedTools is the tool set the client asked for, captured BEFORE the
 	// allow-filter mutates req.Tools — so the audit records what was requested,
 	// not the post-filter subset.
-	requestedTools []string
-	auditVerdict   string
-	auditSource    string
-	auditReason    string
-	mode           tenant.Mode
-	observed       bool
-	observedSource string
-	observedReason string
-	tokenBudget    *tokenBudgetReservation
-	policyEngine   *policy.Engine
+	requestedTools      []string
+	auditVerdict        string
+	auditSource         string
+	auditReason         string
+	mode                tenant.Mode
+	observed            bool
+	observedSource      string
+	observedReason      string
+	tokenBudget         *tokenBudgetReservation
+	policyEngine        *policy.Engine
+	contentHandling     string
+	redactionCount      int
+	redactionCategories []string
 }
 
 func (st *pipelineState) setAuditOutcome(verdict, source, reason string) {
@@ -311,6 +316,25 @@ func (st *pipelineState) recordDetection(det *detection.DetectResult) {
 	}
 }
 
+func (st *pipelineState) recordRedaction(summary detection.RedactionSummary) {
+	if summary.Count == 0 {
+		return
+	}
+	st.contentHandling = "redacted"
+	st.redactionCount += summary.Count
+	seen := make(map[string]bool, len(st.redactionCategories)+len(summary.Categories))
+	for _, category := range st.redactionCategories {
+		seen[category] = true
+	}
+	for _, category := range summary.Categories {
+		if !seen[category] {
+			st.redactionCategories = append(st.redactionCategories, category)
+			seen[category] = true
+		}
+	}
+	sort.Strings(st.redactionCategories)
+}
+
 func (st *pipelineState) writeVerdictHeaders(h http.Header) {
 	verdict := "allow"
 	if st.decision != nil {
@@ -333,7 +357,70 @@ func (st *pipelineState) writeVerdictHeaders(h http.Header) {
 			h.Set("X-AIFW-Matched-Rules", strings.Join(st.det.MatchedRules, ","))
 		}
 	}
+	if st.contentHandling != "" {
+		h.Set("X-AIFW-Content-Handling", st.contentHandling)
+		h.Set("X-AIFW-Redaction-Count", strconv.Itoa(st.redactionCount))
+		if len(st.redactionCategories) > 0 {
+			h.Set("X-AIFW-Redaction-Categories", strings.Join(st.redactionCategories, ","))
+		}
+	}
 	h.Set("X-AIFW-Request-Id", st.requestID)
+}
+
+func detectionHasPII(det *detection.DetectResult) bool {
+	if det == nil {
+		return false
+	}
+	for _, ruleID := range det.MatchedRules {
+		if strings.HasPrefix(ruleID, "R-EN-PII-") {
+			return true
+		}
+	}
+	return false
+}
+
+func detectionOnlyHasPII(det *detection.DetectResult) bool {
+	if det == nil || len(det.MatchedRules) == 0 {
+		return false
+	}
+	for _, ruleID := range det.MatchedRules {
+		if !strings.HasPrefix(ruleID, "R-EN-PII-") {
+			return false
+		}
+	}
+	return true
+}
+
+func redactChatRequest(req *llmclient.ChatRequest) detection.RedactionSummary {
+	var total detection.RedactionSummary
+	if req == nil {
+		return total
+	}
+	for i := range req.Messages {
+		redacted, summary := detection.RedactText(req.Messages[i].Content)
+		if summary.Count == 0 {
+			continue
+		}
+		req.Messages[i].Content = redacted
+		total = mergeRedactionSummaries(total, summary)
+	}
+	return total
+}
+
+func mergeRedactionSummaries(left, right detection.RedactionSummary) detection.RedactionSummary {
+	left.Count += right.Count
+	seen := make(map[string]bool, len(left.Categories)+len(right.Categories))
+	for _, category := range left.Categories {
+		seen[category] = true
+	}
+	for _, category := range right.Categories {
+		if !seen[category] {
+			left.Categories = append(left.Categories, category)
+			seen[category] = true
+		}
+	}
+	sort.Strings(left.Categories)
+	return left
 }
 
 func (st *pipelineState) markAuditProxyError(perr *proxyError) {
@@ -436,7 +523,31 @@ func (s *Server) runInputPipeline(ctx context.Context, id *identity.Identity, re
 		return st, errInternal(err)
 	}
 	st.recordDetection(det)
-	if det.Verdict == "block" {
+	piiMatched := detectionHasPII(det)
+	piiOnly := detectionOnlyHasPII(det)
+	if piiMatched {
+		switch modeDecision.PIIPolicy {
+		case tenant.PIIRedact:
+			summary := redactChatRequest(req)
+			if summary.Count == 0 {
+				// A governed detector reported PII, but no supported value could
+				// be safely transformed. Never forward it unchanged.
+				st.setAuditOutcome("block", "detection", string(policy.ReasonPIIBlocked))
+				return st, errContentBlocked()
+			}
+			st.recordRedaction(summary)
+		case tenant.PIILog:
+			st.observe("detection", string(policy.ReasonPIILogged))
+		case tenant.PIIBlock:
+			if enforcement.Adapt(st.mode, true) == enforcement.Deny {
+				st.setAuditOutcome("block", "detection", string(policy.ReasonPIIBlocked))
+				return st, errContentBlocked()
+			}
+			st.observe("detection", string(policy.ReasonPIIBlocked))
+		}
+	}
+	if det.Verdict == "block" && !(piiOnly && modeDecision.PIIPolicy == tenant.PIIRedact) &&
+		!(piiOnly && (modeDecision.PIIPolicy == tenant.PIILog || modeDecision.PIIPolicy == tenant.PIIBlock)) {
 		if enforcement.Adapt(st.mode, true) == enforcement.Deny {
 			st.setAuditOutcome("block", "detection", det.ReasonCode)
 			return st, errContentBlocked()
@@ -561,7 +672,27 @@ func (s *Server) runOutputPipeline(ctx context.Context, st *pipelineState, resp 
 				return errInternal(err)
 			}
 			st.recordDetection(det)
-			if det.Verdict == "block" {
+			piiMatched := detectionHasPII(det)
+			piiOnly := detectionOnlyHasPII(det)
+			if piiMatched {
+				switch st.decision.PIIPolicy {
+				case tenant.PIIRedact:
+					redacted, summary := detection.RedactText(choice.Message.Content)
+					if summary.Count == 0 {
+						return errContentBlocked()
+					}
+					choice.Message.Content = redacted
+					st.recordRedaction(summary)
+				case tenant.PIILog:
+					st.observe("detection", string(policy.ReasonPIILogged))
+				case tenant.PIIBlock:
+					if enforcement.Adapt(st.mode, true) == enforcement.Deny {
+						return errContentBlocked()
+					}
+					st.observe("detection", string(policy.ReasonPIIBlocked))
+				}
+			}
+			if det.Verdict == "block" && !piiOnly {
 				if enforcement.Adapt(st.mode, true) == enforcement.Deny {
 					return errContentBlocked()
 				}

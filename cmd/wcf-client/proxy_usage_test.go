@@ -56,6 +56,9 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 		StatusCode:               200,
 		Verdict:                  "would_block",
 		Detection:                "rule matched",
+		ContentHandling:          "redacted",
+		RedactionCount:           1,
+		RedactionCategories:      []string{"Social Security number"},
 		MatchedRules:             []string{"application-policy", "rule-1"},
 		PolicyVersion:            "pv_7_0123456789abcdef",
 		BundleVersion:            "pb_0123456789abcdef",
@@ -93,6 +96,11 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 		}
 		if payload["verdict"] != "would_block" || payload["detection"] != "rule matched" {
 			t.Fatalf("enforcement metadata = %+v", payload)
+		}
+		categories, ok := payload["redaction_categories"].([]any)
+		if payload["content_handling"] != "redacted" || payload["redaction_count"] != float64(1) ||
+			!ok || len(categories) != 1 || categories[0] != "Social Security number" {
+			t.Fatalf("redaction evidence = %+v", payload)
 		}
 		if payload["policy_version"] != "pv_7_0123456789abcdef" || payload["bundle_version"] != "pb_0123456789abcdef" {
 			t.Fatalf("policy evidence versions = %+v", payload)
