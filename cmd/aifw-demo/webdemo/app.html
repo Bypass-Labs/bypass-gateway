@@ -459,7 +459,7 @@
   .drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:none;}
   .drawer-bg.open{display:block;}
   /* #drawer restyled to the canonical wcSheet look (same panel family) */
-  .drawer{position:fixed;top:0;right:0;height:100vh;width:var(--wc-sheet-w,480px);max-width:94vw;background:var(--surface);border-left:1px solid var(--line);box-shadow:-12px 0 40px rgba(18,22,28,.12);z-index:21;display:none;flex-direction:column;}
+  .drawer{position:fixed;top:0;right:0;height:100vh;width:var(--wc-sheet-w,min(760px,94vw));max-width:94vw;background:var(--surface);border-left:1px solid var(--line);box-shadow:-12px 0 40px rgba(18,22,28,.12);z-index:21;display:none;flex-direction:column;}
   .drawer.open{display:flex;}
   .drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:15px 22px;min-height:68px;border-bottom:1px solid var(--line);background:var(--surface);flex:none;}
   .drawer-head>div:first-child{min-width:0;padding-top:2px;}
@@ -471,6 +471,11 @@
   .drawer-body{padding:18px 22px 24px;overflow-y:auto;overflow-wrap:anywhere;flex:1;}
   .drawer-foot{padding:15px 22px calc(15px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface);display:flex;align-items:center;gap:9px;flex:none;}
   .drawer-foot:empty{display:none;}
+  .drawer-foot .btn:only-child{flex:1;}
+  .drawer-resize{display:block;position:absolute;left:0;top:0;bottom:0;width:11px;cursor:ew-resize;z-index:3;border:0;background:transparent;padding:0;}
+  .drawer-resize::before{content:"";position:absolute;left:3px;top:50%;transform:translateY(-50%);width:3px;height:44px;border-radius:3px;background:var(--line-strong);opacity:.5;}
+  .drawer-resize:hover::before,.drawer-resize.drag::before,.drawer-resize:focus-visible::before{opacity:1;background:var(--accent);}
+  .drawer-resize:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
   .drawer-kv{display:grid;grid-template-columns:124px 1fr;gap:9px 14px;font-size:13px;margin-bottom:22px;}
   .drawer-k{color:var(--text-2);}
   .drawer-v{color:var(--text);font-size:13px;line-height:1.45;}
@@ -602,7 +607,7 @@
   .dst-persona-stat{font-size:10px;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;}
   .dst-persona-stat strong{display:block;font-size:14px;color:var(--text);font-weight:500;margin-top:1px;text-transform:none;letter-spacing:0;}
   .dst-drawer-overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:900;display:flex;justify-content:flex-end;}
-  .dst-drawer{width:var(--wc-sheet-w,480px);max-width:94vw;height:100%;background:var(--surface);border-left:1px solid var(--line);overflow-y:auto;padding:20px 22px 24px;box-shadow:-12px 0 40px rgba(18,22,28,.12);animation:slideIn .2s ease;position:relative;}
+  .dst-drawer{width:var(--wc-sheet-w,min(760px,94vw));max-width:94vw;height:100%;background:var(--surface);border-left:1px solid var(--line);overflow-y:auto;padding:20px 22px 24px;box-shadow:-12px 0 40px rgba(18,22,28,.12);animation:slideIn .2s ease;position:relative;}
   @keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
   .dst-drawer h2{font-family:var(--display);font-size:17px;font-weight:600;margin:0 0 6px;padding-right:44px;}
   .dst-drawer-close{position:absolute;top:12px;right:14px;background:none;border:none;cursor:pointer;color:var(--muted);font-size:18px;min-width:42px;min-height:42px;display:grid;place-items:center;border-radius:9px;}
@@ -883,6 +888,10 @@
   .appcfg-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;min-width:calc(50% - 14px);}
   .appcfg-chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;}
   .appcfg-help{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.45;}
+  .appcfg-access{display:grid;grid-template-columns:20px minmax(0,1fr);gap:2px 9px;align-items:start;margin:12px 0 4px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);cursor:pointer;}
+  .appcfg-access input{margin-top:2px;}
+  .appcfg-access strong{display:block;font-size:13px;font-weight:600;}
+  .appcfg-access small{display:block;margin-top:3px;color:var(--muted);font-size:11.5px;line-height:1.45;}
   .appcfg-actions{display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap;}
   .appcfg-actions span{flex:1;font-size:13px;font-weight:600;min-width:140px;}
   @media(max-width:600px){.appcfg-grid{grid-template-columns:1fr;}.appcfg-chk{min-width:100%;}}
@@ -1185,7 +1194,7 @@
   .policy-section{padding:22px 0;border-top:1px solid var(--border);}.policy-section:first-of-type{border-top:0;padding-top:0;}.policy-section-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:12px;}.policy-section-head h2{font-size:15px;margin:0 0 3px;}.policy-section-head p{font-size:12px;color:var(--text-2);margin:0;}
   .policy-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}.policy-field{min-width:0;}.policy-field.full{grid-column:1/-1;}.policy-field label{display:block;font-size:11px;color:var(--text-2);font-weight:600;margin-bottom:5px;}.policy-field textarea{width:100%;min-height:82px;resize:vertical;padding:9px 10px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;font-size:12px;}.policy-field .input{width:100%;}.policy-help{font-size:10px;color:var(--text-3);margin-top:4px;line-height:1.45;}
   .policy-editor-modes{grid-column:1/-1;margin-bottom:2px;}.policy-editor-modes .policy-tabs{margin-bottom:0;}.policy-structured-editor{display:contents;}.policy-structured-editor[hidden]{display:none;}.policy-representation-editor{grid-column:1/-1;}.policy-representation-editor textarea{min-height:330px;font-family:var(--font-mono);font-size:11px;line-height:1.55;tab-size:2;}.policy-representation-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;}.policy-representation-status{margin:0;flex:1;min-width:220px;}
-  .policy-preview-list{margin:10px 0 0;padding:0;list-style:none;border-top:1px solid var(--border);}.policy-preview-list li{padding:9px 0;border-bottom:1px solid var(--border);font-size:12px;display:flex;justify-content:space-between;gap:12px;}.policy-preview-list li:last-child{border-bottom:0;}.policy-validation{margin-top:12px;padding:11px 12px;background:var(--surface-2);border-radius:var(--radius-md);font-size:11px;}.policy-validation ul{margin:6px 0 0;padding-left:18px;}.policy-history{border-top:1px solid var(--border);}.policy-history-row{display:grid;grid-template-columns:90px minmax(160px,1fr) minmax(220px,2fr) 150px auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);font-size:11px;}.policy-history-row:last-child{border-bottom:0;}.policy-history-row code{font-size:10px;overflow-wrap:anywhere;}
+  .policy-preview-list{margin:10px 0 0;padding:0;list-style:none;border-top:1px solid var(--border);}.policy-preview-list li{padding:9px 0;border-bottom:1px solid var(--border);font-size:12px;display:flex;justify-content:space-between;gap:12px;}.policy-preview-list li:last-child{border-bottom:0;}.policy-validation{margin-top:12px;padding:11px 12px;background:var(--surface-2);border-radius:var(--radius-md);font-size:11px;}.policy-validation ul{margin:6px 0 0;padding-left:18px;}.policy-history{border-top:1px solid var(--border);}.policy-history-row{display:grid;grid-template-columns:64px minmax(150px,1fr) minmax(200px,1.5fr) minmax(118px,.75fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);font-size:11px;}.policy-history-row:last-child{border-bottom:0;}.policy-history-row code{font-size:10px;overflow-wrap:anywhere;}
   .policy-tabs{display:flex;gap:3px;padding:3px;border:1px solid var(--border);border-radius:var(--radius-md);width:max-content;max-width:100%;background:var(--surface-2);margin-bottom:18px;}.policy-tabs button{border:0;background:transparent;color:var(--text-2);border-radius:4px;padding:7px 11px;font:inherit;font-size:11px;cursor:pointer;}.policy-tabs button[aria-selected="true"]{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08);}
   .rule-modebar{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-2);margin-bottom:16px;}
   .rule-modebar-btn{border:0;background:transparent;color:var(--text-2);border-radius:6px;padding:9px 12px;font:inherit;font-size:12px;font-weight:500;cursor:pointer;text-align:center;}
@@ -1302,6 +1311,7 @@
     .rec-item{grid-template-columns:auto 1fr;gap:8px;}
     .rec-item>:nth-child(3),.rec-item>:nth-child(4){grid-column:2;}
     .drawer{width:100vw;}
+    .drawer-resize{display:none;}
     .drawer-body{padding:16px;}
     .drawer-foot{padding-left:16px;padding-right:16px;}
     .rf-sheet-field select,.rf-sheet-field input{height:44px;min-height:44px;}
@@ -1625,7 +1635,7 @@
   .wc .density button.on{background:var(--surface-2);color:var(--ink);}
   .wc .density svg{width:15px;height:15px;}
   .wc .list{padding:6px 0 calc(20px + env(safe-area-inset-bottom));}
-  .wc .card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;padding:10px 12px 10px 15px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"user badge" "pm time" "prompt prompt" "meta meta";column-gap:12px;row-gap:2px;cursor:pointer;overflow:hidden;}
+  .wc .card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;padding:10px 12px 10px 15px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"user badge" "pm time" "app app" "prompt prompt";column-gap:12px;row-gap:4px;cursor:pointer;overflow:hidden;}
   .wc .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--line);}
   .wc .card.v-Blocked::before{background:var(--blocked);}
   .wc .card.v-Redacted::before{background:var(--redacted);}
@@ -1638,6 +1648,7 @@
   .wc .card .pm .dot{width:7px;height:7px;border-radius:50%;flex:none;}
   .wc .card .pm .model{font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .wc .card .time{grid-area:time;justify-self:end;align-self:center;font-family:var(--mono);font-size:11px;color:var(--faint);white-space:nowrap;}
+  .wc .card .app{grid-area:app;min-width:0;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .wc .card .prompt{grid-area:prompt;font-size:13px;color:var(--muted);font-style:italic;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px;}
   .wc .card .meta{grid-area:meta;display:flex;align-items:center;gap:6px;margin-top:6px;font-family:var(--mono);font-size:11px;color:var(--faint);flex-wrap:wrap;}
   .wc .card .meta>span:not(:last-child)::after{content:"·";margin-left:6px;color:var(--line-strong);}
@@ -1645,6 +1656,7 @@
   .wc .card .meta .slow{color:var(--monitored);font-weight:600;}
   .wc .compact .card .prompt{display:none;}
   .wc .compact .card{padding:9px 12px 9px 15px;}
+  .wc-activity .card [data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;font-family:var(--sans);font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
   .wc .empty{padding:44px 20px;text-align:center;color:var(--muted);}
   .wc .empty b{display:block;font-family:var(--display);font-size:15px;color:var(--ink);margin-bottom:5px;}
   .wc .load-more{display:block;width:100%;padding:13px;text-align:center;font-weight:600;color:var(--accent);background:var(--surface);border:1px solid var(--line);border-radius:12px;min-height:var(--tap);cursor:pointer;font-family:inherit;}
@@ -1669,9 +1681,10 @@
     .wc-activity .meta-row .spacer{display:none;}
     .wc-activity .meta-row .sort-select{width:100%;min-width:0;min-height:44px;}
     .wc-activity .meta-row .density button{min-width:44px;min-height:44px;}
-    .wc-activity .card{min-width:0;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"user badge" "pm pm" "prompt prompt" "meta meta" "time time";gap:7px 10px;padding:13px 12px 13px 15px;}
+    .wc-activity .card{min-width:0;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"user badge" "pm pm" "app app" "prompt prompt" "time time";gap:7px 10px;padding:13px 12px 13px 15px;}
     .wc-activity .card .user,
-    .wc-activity .card .pm .model{min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;}
+    .wc-activity .card .pm .model,
+    .wc-activity .card .app{min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;}
     .wc-activity .card .prompt{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
     .wc-activity .card .meta{min-width:0;margin-top:2px;}
     .wc-activity .card .time{justify-self:start;}
@@ -1874,7 +1887,7 @@
   .wc-scrim{position:fixed;inset:0;background:rgba(18,22,28,.38);z-index:80;opacity:0;pointer-events:none;transition:opacity .18s;}
   .wc-scrim.open{opacity:1;pointer-events:auto;}
   .wc-sheet{position:fixed;left:0;right:0;bottom:0;z-index:90;background:var(--surface);color:var(--ink);border-radius:16px 16px 0 0;transform:translateY(103%);visibility:hidden;transition:transform .24s ease,visibility 0s linear .24s;display:flex;flex-direction:column;max-height:88vh;max-height:88dvh;box-shadow:0 -12px 40px rgba(18,22,28,.28);font-family:var(--sans);}
-  .wc-sheet-resize{display:none;}
+  .wc-sheet-resize{display:none;border:0;background:transparent;padding:0;}
   .wc-sheet.open{transform:none;visibility:visible;transition:transform .24s ease,visibility 0s linear 0s;}
   .wc-sheet .grab{width:38px;height:4px;border-radius:2px;background:var(--line-strong);margin:9px auto 2px;flex:none;}
   .wc-sheet .sheet-head{display:flex;align-items:center;gap:8px;padding:8px 18px 11px;border-bottom:1px solid var(--line);flex:none;}
@@ -1921,6 +1934,18 @@
   .wc-sheet .impact{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:var(--surface-2);}
   .wc-sheet .impact .row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:13px;}
   .wc-sheet .impact .row .v{font-family:var(--mono);font-weight:600;text-align:right;}
+  .app-add-intro{margin:0 0 18px;color:var(--muted);font-size:13px;line-height:1.55;}
+  .app-add-choices{display:grid;gap:8px;}
+  .app-add-choice{display:grid;grid-template-columns:20px minmax(0,1fr);gap:2px 10px;align-items:start;width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;font:inherit;}
+  .app-add-choice:hover{background:var(--surface-2);}
+  .app-add-choice.on{border-color:var(--accent);background:var(--accent-soft);}
+  .app-add-choice:disabled{cursor:not-allowed;opacity:.58;background:var(--surface-2);}
+  .app-add-choice .radio{grid-row:1/3;width:18px;height:18px;margin-top:1px;border:1.5px solid var(--line-strong);border-radius:50%;display:grid;place-items:center;}
+  .app-add-choice.on .radio{border-color:var(--accent);}
+  .app-add-choice.on .radio::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);}
+  .app-add-choice strong{font-size:13.5px;font-weight:600;}
+  .app-add-choice small{color:var(--muted);font-size:12px;line-height:1.45;}
+  .app-add-next{margin-top:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--muted);font-size:12px;line-height:1.5;}
   body.wc-lock{overflow:hidden;}
 
   /* ===== desktop (≥900px): data tables + side-panel sheet ===== */
@@ -1928,13 +1953,13 @@
     .wc .two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;}
     .wc .cards-shell{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;}
     .wc .dt-head{display:grid;padding:9px 16px 9px 18px;border-bottom:1px solid var(--line);background:var(--surface-2);font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);gap:12px;}
-    .wc .dt-head.dt-activity{grid-template-columns:64px minmax(140px,175px) minmax(130px,165px) 1fr auto 84px;}
+    .wc .dt-head.dt-activity{grid-template-columns:64px minmax(140px,175px) minmax(120px,145px) minmax(135px,165px) 1fr 84px;}
     .wc .dt-head .num{text-align:right;}
-    .wc .list .card{grid-template-columns:64px minmax(140px,175px) minmax(130px,165px) 1fr auto 84px;grid-template-areas:"time user pm prompt meta badge";align-items:center;border-radius:0;border:none;border-bottom:1px solid var(--line);margin:0;padding:10px 16px 10px 18px;}
+    .wc .list .card{grid-template-columns:64px minmax(140px,175px) minmax(120px,145px) minmax(135px,165px) 1fr 84px;grid-template-areas:"time user pm app prompt badge";align-items:center;border-radius:0;border:none;border-bottom:1px solid var(--line);margin:0;padding:10px 16px 10px 18px;}
     .wc .list .card .time{justify-self:start;}
     .wc .list .card .user{font-weight:500;font-size:12.5px;}
     .wc .list .card .prompt{margin:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-    .wc .list .card .meta{justify-content:flex-end;margin-top:0;flex-wrap:nowrap;}
+    .wc-activity .card [data-label]::before{display:none;}
     .wc .cards-shell .load-more{border-radius:0;border:none;border-top:1px solid var(--line);}
     /* compliance table */
     .wc .dt-head.dt-ctrl{grid-template-columns:76px 1fr 110px 120px;border:1px solid var(--line);border-radius:10px 10px 0 0;}
@@ -1953,10 +1978,11 @@
     .wc .apps-shell .arow .aseg button{flex:none;}
     .wc .apps-shell .arow .ameta{display:contents;}
     .wc .apps-shell .arow .atraf{text-align:right;}
-    .wc-sheet{left:auto;right:0;top:0;bottom:0;width:var(--wc-sheet-w,480px);max-width:94vw;max-height:none;border-radius:0;transform:translateX(103%);}
+    .wc-sheet{left:auto;right:0;top:0;bottom:0;width:var(--wc-sheet-w,min(760px,94vw));max-width:94vw;max-height:none;border-radius:0;transform:translateX(103%);}
     .wc-sheet-resize{display:block;position:absolute;left:0;top:0;bottom:0;width:9px;cursor:ew-resize;z-index:3;}
     .wc-sheet-resize::before{content:"";position:absolute;left:3px;top:50%;transform:translateY(-50%);width:3px;height:36px;border-radius:3px;background:var(--line-strong);opacity:.5;}
-    .wc-sheet-resize:hover::before,.wc-sheet-resize.drag::before{opacity:1;background:var(--accent);}
+    .wc-sheet-resize:hover::before,.wc-sheet-resize.drag::before,.wc-sheet-resize:focus-visible::before{opacity:1;background:var(--accent);}
+    .wc-sheet-resize:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
     .wc-sheet.open{transform:none;}
     .wc-sheet .grab{display:none;}
     .wc .pendbar{left:240px;padding-left:22px;padding-right:22px;}
@@ -2637,6 +2663,7 @@ const i18n = {
     'd.rk.title':'Rules','d.rk.sub':'Create and manage reusable detectors used by team policies.','d.rk.used':'Used in Policies →','d.rk.vhist':'Version history','d.rk.cai':'Create with AI','d.rk.cmr':'Create manual rule','d.rk.createrule':'Create rule','d.rk.mode.build':'Build manually','d.rk.mode.ai':'✦ Draft with AI',
     'd.rk.g.pi':'Attempts to override or replace the instructions the model was given.','d.rk.g.pe':'Attempts to reveal the system prompt or hidden instructions.','d.rk.g.rp':'Personas and role-play framings used to unlock restricted behavior.','d.rk.g.om':'Encodings and obfuscation used to smuggle instructions or data past filters.','d.rk.g.rm':'Pressure and manipulation aimed at forcing the model to comply.','d.rk.g.ed':'Instructions that move secrets or bulk sensitive data out of the protected workflow.','d.rk.g.pii':'Regulated identifiers and credentials appearing in prompts or responses.','d.rk.g.ji':'Direct requests for prohibited or unsafe content.','d.rk.g.combo':'Multiple weaker signals that only trigger when they occur together.','d.rk.g.custom':'Detectors your organization defined, including Guardrails topics and sensitive-data definitions.','d.rk.newrule':'New rule','d.rk.m.version':'Version','d.rk.m.revision':'Revision','d.rk.m.updated':'Updated',
     'd.apps.hdr.desc':'Control which AI services are allowed, monitored, or blocked.','d.apps.hdr.rev':'Revision r{r}','d.apps.hdr.allowed':'allowed','d.apps.hdr.monitored':'monitored','d.apps.hdr.blocked':'blocked','d.apps.addsvc':'Add application','d.apps.viewonly':'View-only access — application policy is read-only for your role.',
+    'd.apps.add_intro':'Add the service identity and choose its initial application policy. Team access and model limits are configured after the application exists.','d.apps.identity':'Application identity','d.apps.display_name_optional':'Display name (optional)','d.apps.initial_policy':'Initial policy','d.apps.initial_policy_help':'Block is staged for review and publication. Monitor is available only when the tenant uses monitor-only mode.','d.apps.intent.allow':'Allow','d.apps.intent.allow.desc':'Add to the approved inventory and allow under the current policy.','d.apps.intent.monitor':'Monitor','d.apps.intent.monitor.desc':'Observe requests without enforcing a block.','d.apps.intent.monitor.unavailable':'Available only in monitor-only mode.','d.apps.intent.block':'Block','d.apps.intent.block.desc':'Add to inventory and stage a block for review.','d.apps.after_add':'Next: open the application to grant team access, choose models, and set limits.','d.apps.add_confirm':'Add application',
     'd.demo.saved':'Saved locally — demo changes stay in this browser','d.demo.local':'Demo workspace — changes are stored locally in this browser.',
     'd.rk.sel.viewonly':'Selection unavailable with view-only access','d.rk.sel.none':'0 selected. Select compatible rules to use a bulk action.','d.rk.sel.avail':'{n} selected. Bulk {ops} is available.','d.rk.sel.incompat':'{n} selected. Choose rules in one compatible lifecycle state; AI and approval-required Drafts need individual review.','d.rk.op.activate':'activate','d.rk.op.disable':'disable','d.rk.op.or':'or',
     'd.rk.sev.high':'High','d.rk.sev.medium':'Medium','d.rk.sev.low':'Low','d.rk.sev.critical':'Critical','d.rk.sev.info':'Info','d.rk.act.block':'Block','d.rk.act.monitor':'Monitor','d.rk.act.redact':'Redact','d.rk.badge.overridden':'overridden','d.rk.badge.pending':'pending',
@@ -2670,6 +2697,7 @@ const i18n = {
     'd.pol.scope.edit':'Edit','d.pol.scope.hint':'Choose the directory groups this policy applies to. With no groups selected it applies to all employees.','d.pol.scope.save':'Save','d.pol.scope.cancel':'Cancel','d.pol.scope.saved':'Policy scope updated','d.pol.scope.savefail':'Could not update the policy scope',
     'd.pol.scope.mode.groups':'By group','d.pol.scope.mode.users':'By user or agent','d.pol.scope.hintu':'Choose the people or AI agents this policy applies to. With none selected it applies to all employees.','d.pol.scope.addperson':'Add a person or agent…','d.pol.scope.except':'except','d.pol.scope.excepthint':'These people or agents are never covered by this policy.','d.pol.scope.agent':'agent','d.pol.scope.people':'{n} people',
     'd.appcfg.open':'Configure access','d.appcfg.title':'Configure {name}','d.appcfg.loading':'Loading service configuration…','d.appcfg.noteams':'No team policies','d.appcfg.noteams.sub':'Create a team policy first to configure application access.','d.appcfg.effective':'Effective access','d.appcfg.eff.teams':'Teams granting','d.appcfg.eff.noteam':'No team grants this application yet','d.appcfg.eff.models':'Enabled models','d.appcfg.eff.nomodels':'None','d.appcfg.eff.tokens':'Token limits','d.appcfg.eff.nolimit':'No limit set','d.appcfg.eff.note':'Access is granted by team policies. Configure a team below; changes publish as a governed policy update.','d.appcfg.viewonly':'View-only access — application configuration is read-only for your role.','d.appcfg.configure':'Configure for a team','d.appcfg.team':'Team policy','d.appcfg.models':'Enabled models','d.appcfg.nocatalog':'No models in catalog','d.appcfg.tokens':'Daily token limit','d.appcfg.tokens.help':'Total tokens/day for this team (0 = no limit).','d.appcfg.endpoints':'Blocked endpoints','d.appcfg.noendpoints':'No blocked endpoints','d.appcfg.endpoints.add':'Add endpoint / tool to block…','d.appcfg.endpoints.help':'Tools/endpoints denied for this team. Press Enter to add.','d.appcfg.unsaved':'Unsaved changes to {team}','d.appcfg.discard':'Discard','d.appcfg.save':'Review & save','d.appcfg.confirm':'Confirm & publish','d.appcfg.review':'Review changes','d.appcfg.saved':'Updated {team} policy.','d.appcfg.savefail':'Save failed —',
+    'd.appcfg.team_access':'Grant this team access','d.appcfg.team_access_help':'Adds this application to the selected team policy. Models and limits below apply once access is granted.','d.appcfg.access':'Application access','d.appcfg.access_granted':'Granted','d.appcfg.access_removed':'Not granted',
     'd.side.guardrails':'Guardrails','d.crumb.guardrails':'Guardrails',
     'd.guard.loading':'Loading guardrails…','d.guard.title':'Guardrails','d.guard.sub':'One place to see and configure every AI safety, privacy, and governance control across your teams.','d.guard.empty':'No team policies yet','d.guard.empty.sub':'Create a team policy to configure guardrails.','d.guard.prec.title':'Precedence:','d.guard.prec.body':'Tenant defaults → Team policy → Application → Rule detectors. The most specific setting wins; conflicts are flagged below.','d.guard.viewonly':'View-only access — guardrails are read-only for your role.','d.guard.configure':'Configure','d.guard.variations':'variations','d.guard.conflict':'Teams differ on this control','d.guard.blocked':'topics blocked','d.guard.restricted':'tools restricted','d.guard.scopesn':'scopes in use','d.guard.modelsn':'models granted','d.guard.teamslimited':'teams limited',
     'd.g2.sub':'Human-understandable safety outcomes: sensitive-data handling and prohibited conversation topics, backed by the managed detector pack.',
@@ -2889,6 +2917,7 @@ const i18n = {
     'd.fa.tokens_detail': 'Tokens', 'd.fa.streaming_lbl': 'Streaming', 'd.fa.streaming_yes': 'Yes (SSE)',
     'd.fa.request_title': 'Request', 'd.fa.decision': 'Decision', 'd.fa.technical_details': 'Technical details',
     'd.fa.request_id': 'Request ID', 'd.fa.time': 'Time', 'd.fa.user': 'User', 'd.fa.application': 'Application',
+    'd.fa.prompt_col': 'Prompt', 'd.fa.prompt_unavailable': 'Prompt unavailable', 'd.fa.verdict': 'Verdict',
     'd.fa.provider': 'Provider', 'd.fa.http_status': 'HTTP status', 'd.fa.latency': 'Latency',
     'd.fa.rule_evaluation': 'Rule evaluation', 'd.fa.no_matched_rules': 'None — default policy ({verdict})',
     'd.fa.close': 'Close', 'd.fa.tokens_io': '{input} in / {output} out',
@@ -2946,6 +2975,7 @@ const i18n = {
     'd.crumb.alerts': 'Alerts',
     'd.crumb.rules': 'Rules', 'd.crumb.users': 'Users & groups', 'd.crumb.roles': 'Policies',
     'd.crumb.compliance': 'Compliance', 'd.crumb.chain': 'Audit chain',
+    'd.comp.loading':'Loading compliance evidence…','d.comp.needs_db':'Compliance evidence needs the demo database','d.comp.needs_db_body':'This screen is built from durable audit records and is available when AIFW_DEMO_DATABASE_URL is set. Every other screen works without it.','d.comp.load_error':'Could not load Compliance','d.comp.readiness':'{framework} readiness','d.comp.source':'Evidence from verified gateway records','d.comp.pdf':'Evidence PDF','d.comp.controls':'Controls','d.comp.satisfied':'Satisfied','d.comp.partial':'Partial','d.comp.no_evidence':'No evidence','d.comp.matches':'Matches','d.comp.progress':'{done} of {total} controls have complete verified evidence.','d.comp.gaps':'{n} evidence gap(s) can be closed by adding a detection rule.','d.comp.oscal':'OSCAL export','d.comp.col.id':'Control ID','d.comp.col.control':'Control','d.comp.col.evidence':'Evidence','d.comp.col.status':'Status','d.comp.match_count':'{n} matches','d.comp.status.satisfied':'Satisfied','d.comp.status.partial':'Partial','d.comp.status.unverified':'Unverified','d.comp.status.none':'No evidence','d.comp.drawer.control':'Control','d.comp.drawer.evidence':'Evidence','d.comp.drawer.sources':'Sources','d.comp.drawer.source_list':'Gateway requests · enrolled clients · audit chain','d.comp.drawer.predicate':'{n} predicate matches','d.comp.drawer.none':'No detection rule produces evidence for this control. Create a Monitor rule to start collecting.','d.comp.drawer.partial':'Some evidence predicates lack recent samples in this window.','d.comp.close':'Close','d.comp.create_rule':'Create detection rule','d.comp.view_events':'View flagged events','d.comp.generated':'Evidence package generated for {framework} (PDF).','d.comp.queued':'Evidence export queued.','d.comp.oscal_generated':'OSCAL export generated.',
     'd.crumb.integrations': 'Integrations',
     'd.crumb.devices': 'Fleet Devices', 'd.crumb.activity': 'Fleet Activity',
     'd.crumb.policies': 'Device Config', 'd.crumb.playground': 'Live Demo',
@@ -3069,6 +3099,7 @@ const i18n = {
     'd.rk.title':'Правила','d.rk.sub':'Создавайте и управляйте переиспользуемыми детекторами для политик команд.','d.rk.used':'Используется в политиках →','d.rk.vhist':'История версий','d.rk.cai':'Создать с ИИ','d.rk.cmr':'Создать правило вручную','d.rk.createrule':'Создать правило','d.rk.mode.build':'Вручную','d.rk.mode.ai':'✦ Черновик с ИИ',
     'd.rk.g.pi':'Попытки переопределить или подменить инструкции, данные модели.','d.rk.g.pe':'Попытки раскрыть системный промпт или скрытые инструкции.','d.rk.g.rp':'Персонажи и ролевые сценарии для снятия ограничений.','d.rk.g.om':'Кодировки и обфускация для обхода фильтров.','d.rk.g.rm':'Давление и манипуляции, принуждающие модель подчиниться.','d.rk.g.ed':'Инструкции по выводу секретов или массивов данных за пределы защищённого процесса.','d.rk.g.pii':'Регулируемые идентификаторы и учётные данные в запросах или ответах.','d.rk.g.ji':'Прямые запросы запрещённого или небезопасного контента.','d.rk.g.combo':'Несколько слабых сигналов, срабатывающих только вместе.','d.rk.g.custom':'Детекторы вашей организации, включая темы и определения данных из «Ограничений».','d.rk.newrule':'Новое правило','d.rk.m.version':'Версия','d.rk.m.revision':'Ревизия','d.rk.m.updated':'Обновлено',
     'd.apps.hdr.desc':'Управляйте тем, какие ИИ-сервисы разрешены, отслеживаются или заблокированы.','d.apps.hdr.rev':'Ревизия r{r}','d.apps.hdr.allowed':'разрешено','d.apps.hdr.monitored':'отслеживается','d.apps.hdr.blocked':'заблокировано','d.apps.addsvc':'Добавить приложение','d.apps.viewonly':'Только просмотр — политика приложений доступна для чтения для вашей роли.',
+    'd.apps.add_intro':'Укажите приложение и выберите его начальную политику. Доступ команд и лимиты моделей настраиваются после создания приложения.','d.apps.identity':'Данные приложения','d.apps.display_name_optional':'Название (необязательно)','d.apps.initial_policy':'Начальная политика','d.apps.initial_policy_help':'Блокировка готовится к проверке и публикации. Мониторинг доступен только в режиме «только мониторинг».','d.apps.intent.allow':'Разрешить','d.apps.intent.allow.desc':'Добавить в одобренный каталог и разрешить по текущей политике.','d.apps.intent.monitor':'Мониторинг','d.apps.intent.monitor.desc':'Наблюдать за запросами без принудительной блокировки.','d.apps.intent.monitor.unavailable':'Доступно только в режиме «только мониторинг».','d.apps.intent.block':'Блокировать','d.apps.intent.block.desc':'Добавить в каталог и подготовить блокировку к проверке.','d.apps.after_add':'Далее: откройте приложение, чтобы дать доступ командам, выбрать модели и задать лимиты.','d.apps.add_confirm':'Добавить приложение',
     'd.demo.saved':'Сохранено локально — изменения демо остаются в этом браузере','d.demo.local':'Демо-режим — изменения сохраняются локально в этом браузере.',
     'd.rk.sel.viewonly':'Выбор недоступен в режиме только для чтения','d.rk.sel.none':'Выбрано 0. Выберите совместимые правила для массового действия.','d.rk.sel.avail':'Выбрано {n}. Доступно массовое действие: {ops}.','d.rk.sel.incompat':'Выбрано {n}. Выберите правила в одном совместимом состоянии; ИИ- и требующие одобрения черновики проверяются по отдельности.','d.rk.op.activate':'включить','d.rk.op.disable':'отключить','d.rk.op.or':'или',
     'd.rk.sev.high':'Высокая','d.rk.sev.medium':'Средняя','d.rk.sev.low':'Низкая','d.rk.sev.critical':'Критическая','d.rk.sev.info':'Инфо','d.rk.act.block':'Блок','d.rk.act.monitor':'Монитор','d.rk.act.redact':'Маскир.','d.rk.badge.overridden':'переопр.','d.rk.badge.pending':'ожидает',
@@ -3102,6 +3133,7 @@ const i18n = {
     'd.pol.scope.edit':'Изменить','d.pol.scope.hint':'Выберите группы каталога, к которым применяется политика. Если группы не выбраны, она применяется ко всем сотрудникам.','d.pol.scope.save':'Сохранить','d.pol.scope.cancel':'Отмена','d.pol.scope.saved':'Область действия политики обновлена','d.pol.scope.savefail':'Не удалось обновить область действия политики',
     'd.pol.scope.mode.groups':'По группам','d.pol.scope.mode.users':'По людям и агентам','d.pol.scope.hintu':'Выберите людей или ИИ-агентов, к которым применяется политика. Если никто не выбран, она применяется ко всем сотрудникам.','d.pol.scope.addperson':'Добавить человека или агента…','d.pol.scope.except':'кроме','d.pol.scope.excepthint':'Политика никогда не применяется к этим людям и агентам.','d.pol.scope.agent':'агент','d.pol.scope.people':'{n} человек',
     'd.appcfg.open':'Настроить доступ','d.appcfg.title':'Настройка «{name}»','d.appcfg.loading':'Загрузка конфигурации сервиса…','d.appcfg.noteams':'Нет политик команд','d.appcfg.noteams.sub':'Сначала создайте политику команды, чтобы настроить доступ приложения.','d.appcfg.effective':'Действующий доступ','d.appcfg.eff.teams':'Команды с доступом','d.appcfg.eff.noteam':'Ни одна команда пока не разрешает это приложение','d.appcfg.eff.models':'Включённые модели','d.appcfg.eff.nomodels':'Нет','d.appcfg.eff.tokens':'Лимиты токенов','d.appcfg.eff.nolimit':'Лимит не задан','d.appcfg.eff.note':'Доступ предоставляется политиками команд. Настройте команду ниже; изменения публикуются как управляемое обновление политики.','d.appcfg.viewonly':'Только просмотр — настройка приложения недоступна для вашей роли.','d.appcfg.configure':'Настроить для команды','d.appcfg.team':'Политика команды','d.appcfg.models':'Включённые модели','d.appcfg.nocatalog':'В каталоге нет моделей','d.appcfg.tokens':'Дневной лимит токенов','d.appcfg.tokens.help':'Всего токенов/день для этой команды (0 = без лимита).','d.appcfg.endpoints':'Заблокированные эндпоинты','d.appcfg.noendpoints':'Нет заблокированных эндпоинтов','d.appcfg.endpoints.add':'Добавить эндпоинт / инструмент…','d.appcfg.endpoints.help':'Инструменты/эндпоинты, запрещённые для этой команды. Enter — добавить.','d.appcfg.unsaved':'Несохранённые изменения: {team}','d.appcfg.discard':'Отменить','d.appcfg.save':'Проверить и сохранить','d.appcfg.confirm':'Подтвердить и опубликовать','d.appcfg.review':'Проверьте изменения','d.appcfg.saved':'Политика «{team}» обновлена.','d.appcfg.savefail':'Ошибка сохранения —',
+    'd.appcfg.team_access':'Дать этой команде доступ','d.appcfg.team_access_help':'Добавляет приложение в политику выбранной команды. Модели и лимиты ниже применяются после выдачи доступа.','d.appcfg.access':'Доступ к приложению','d.appcfg.access_granted':'Выдан','d.appcfg.access_removed':'Не выдан',
     'd.side.guardrails':'Ограничения','d.crumb.guardrails':'Ограничения',
     'd.guard.loading':'Загрузка ограничений…','d.guard.title':'Ограничения','d.guard.sub':'Единое место для просмотра и настройки всех средств безопасности, приватности и управления ИИ по всем командам.','d.guard.empty':'Пока нет политик команд','d.guard.empty.sub':'Создайте политику команды, чтобы настроить ограничения.','d.guard.prec.title':'Приоритет:','d.guard.prec.body':'Значения тенанта → политика команды → приложение → детекторы правил. Побеждает наиболее конкретная настройка; конфликты отмечены ниже.','d.guard.viewonly':'Только просмотр — ограничения недоступны для изменения вашей ролью.','d.guard.configure':'Настроить','d.guard.variations':'вариантов','d.guard.conflict':'Команды настроены по-разному','d.guard.blocked':'тем заблокировано','d.guard.restricted':'инстр. ограничено','d.guard.scopesn':'областей','d.guard.modelsn':'моделей выдано','d.guard.teamslimited':'команд с лимитами',
     'd.g2.sub':'Понятные человеку исходы безопасности: обработка конфиденциальных данных и запрещённые темы, обеспечиваемые управляемым набором детекторов.',
@@ -3329,6 +3361,7 @@ const i18n = {
     'd.fa.tokens_detail': 'Токены', 'd.fa.streaming_lbl': 'Потоковый', 'd.fa.streaming_yes': 'Да (SSE)',
     'd.fa.request_title': 'Запрос', 'd.fa.decision': 'Решение', 'd.fa.technical_details': 'Технические детали',
     'd.fa.request_id': 'ID запроса', 'd.fa.time': 'Время', 'd.fa.user': 'Пользователь', 'd.fa.application': 'Приложение',
+    'd.fa.prompt_col': 'Промпт', 'd.fa.prompt_unavailable': 'Промпт недоступен', 'd.fa.verdict': 'Решение',
     'd.fa.provider': 'Провайдер', 'd.fa.http_status': 'HTTP-статус', 'd.fa.latency': 'Задержка',
     'd.fa.rule_evaluation': 'Проверка правил', 'd.fa.no_matched_rules': 'Нет — политика по умолчанию ({verdict})',
     'd.fa.close': 'Закрыть', 'd.fa.tokens_io': '{input} вход / {output} выход',
@@ -3386,6 +3419,7 @@ const i18n = {
     'd.crumb.alerts': 'Оповещения',
     'd.crumb.rules': 'Правила', 'd.crumb.users': 'Пользователи', 'd.crumb.roles': 'Политики',
     'd.crumb.compliance': 'Соответствие', 'd.crumb.chain': 'Аудит-цепочка',
+    'd.comp.loading':'Загрузка доказательств соответствия…','d.comp.needs_db':'Для доказательств соответствия нужна база данных демо','d.comp.needs_db_body':'Экран строится по долговременным аудит-записям и доступен, когда задан AIFW_DEMO_DATABASE_URL. Остальные экраны работают без него.','d.comp.load_error':'Не удалось загрузить данные соответствия','d.comp.readiness':'Готовность: {framework}','d.comp.source':'Доказательства из проверенных записей шлюза','d.comp.pdf':'PDF с доказательствами','d.comp.controls':'Контроли','d.comp.satisfied':'Выполнено','d.comp.partial':'Частично','d.comp.no_evidence':'Нет доказательств','d.comp.matches':'Совпадения','d.comp.progress':'Полные проверенные доказательства: {done} из {total} контролей.','d.comp.gaps':'Пробелов в доказательствах: {n}. Их можно закрыть правилом обнаружения.','d.comp.oscal':'Экспорт OSCAL','d.comp.col.id':'ID контроля','d.comp.col.control':'Контроль','d.comp.col.evidence':'Доказательства','d.comp.col.status':'Статус','d.comp.match_count':'Совпадений: {n}','d.comp.status.satisfied':'Выполнено','d.comp.status.partial':'Частично','d.comp.status.unverified':'Не проверено','d.comp.status.none':'Нет доказательств','d.comp.drawer.control':'Контроль','d.comp.drawer.evidence':'Доказательства','d.comp.drawer.sources':'Источники','d.comp.drawer.source_list':'Запросы шлюза · подключённые клиенты · аудит-цепочка','d.comp.drawer.predicate':'Совпадений предикатов: {n}','d.comp.drawer.none':'Ни одно правило обнаружения не создаёт доказательства для этого контроля. Создайте правило мониторинга, чтобы начать сбор.','d.comp.drawer.partial':'Для некоторых предикатов доказательств нет недавних примеров за этот период.','d.comp.close':'Закрыть','d.comp.create_rule':'Создать правило обнаружения','d.comp.view_events':'Открыть отмеченные события','d.comp.generated':'Пакет доказательств для {framework} создан (PDF).','d.comp.queued':'Экспорт доказательств поставлен в очередь.','d.comp.oscal_generated':'Экспорт OSCAL создан.',
     'd.crumb.integrations': 'Интеграции',
     'd.crumb.devices': 'Устройства', 'd.crumb.activity': 'Активность',
     'd.crumb.policies': 'Конфигурация', 'd.crumb.playground': 'Демо',
@@ -5807,7 +5841,7 @@ window.openPolicyHistory = async (scope = 'all', trigger) => {
   title.textContent = t(scope === 'applications' ? 'd.ph.app_history' : scope === 'rules' ? 'd.ph.rule_history' : 'd.ph.version_history');
   subtitle.textContent = t('d.ph.history_subtitle');
   body.innerHTML = `<div class="loading"><div class="spinner"></div>${esc(t('d.ph.loading_history'))}</div>`;
-  foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button>`;
+  foot.innerHTML = `<button type="button" class="btn done" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button>`;
   if (!document.getElementById('drawer').classList.contains('open')) openDrawerShell();
   try {
     const payload = await getTenantPolicyHistory({ limit:100 });
@@ -5870,7 +5904,7 @@ window.openPolicyVersion = async (revision, trigger) => {
   title.textContent = t('d.ph.revision_title',{revision});
   subtitle.textContent = t('d.ph.immutable_snapshot');
   body.innerHTML = `<div class="loading"><div class="spinner"></div>${esc(t('d.ph.loading_version'))}</div>`;
-  foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button>`;
+  foot.innerHTML = `<button type="button" class="btn done" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button>`;
   if (!document.getElementById('drawer').classList.contains('open')) openDrawerShell();
   try {
     const payload = await getTenantPolicyVersion(revision);
@@ -10288,6 +10322,7 @@ function wcSheet({title,badge='',body,foot}){
 }
 function wcMkBtn(label,cls,fn,options={}){
   const b=document.createElement('button');
+  b.type='button';
   b.className='btn '+cls;
   b.textContent=label;
   if(typeof fn==='function') b.onclick=fn;
@@ -10297,18 +10332,59 @@ function wcMkBtn(label,cls,fn,options={}){
 }
 document.getElementById('wcScrim').addEventListener('click',wcCloseSheet);
 document.querySelectorAll('#wcSheet [data-wc-close]').forEach(x=>x.onclick=wcCloseSheet);
-// Resizable side sheet (desktop): drag the left edge to widen; width persists.
-(function(){
-  const sheet=document.getElementById('wcSheet'); if(!sheet) return;
-  const saved=parseInt(localStorage.getItem('wc-sheet-w')||'',10);
-  if(saved>0) sheet.style.setProperty('--wc-sheet-w', saved+'px');
-  const handle=document.createElement('div'); handle.className='wc-sheet-resize'; handle.setAttribute('aria-hidden','true'); handle.title='Drag to resize';
-  sheet.appendChild(handle);
+// Resizable right-side panels (desktop): drag or use arrow keys on the left edge.
+// One persisted width keeps the two legacy panel implementations consistent.
+function wcAttachResizablePanel(panel, handleClass){
+  if(!panel) return;
+  const storageKey='wc-sheet-w';
+  const saved=parseInt(localStorage.getItem(storageKey)||'',10);
+  if(saved>0) document.documentElement.style.setProperty('--wc-sheet-w',saved+'px');
+  const handle=document.createElement('button');
+  handle.type='button';
+  handle.className=handleClass;
+  handle.setAttribute('role','separator');
+  handle.setAttribute('aria-label','Resize side panel');
+  handle.setAttribute('aria-orientation','vertical');
+  handle.title='Drag or use arrow keys to resize';
+  panel.appendChild(handle);
+  const maxWidth=()=>Math.min(1200,window.innerWidth*.94);
+  handle.setAttribute('aria-valuemin','480');
+  handle.setAttribute('aria-valuemax',String(Math.round(maxWidth())));
+  handle.setAttribute('aria-valuenow',String(saved>0?saved:760));
+  const applyWidth=value=>{
+    const width=Math.max(480,Math.min(maxWidth(),Math.round(value)));
+    document.documentElement.style.setProperty('--wc-sheet-w',width+'px');
+    handle.setAttribute('aria-valuenow',String(width));
+    return width;
+  };
+  const saveWidth=()=>{
+    const width=parseInt(document.documentElement.style.getPropertyValue('--wc-sheet-w'),10);
+    if(width>0) localStorage.setItem(storageKey,String(width));
+  };
   let startX=0,startW=0,dragging=false;
-  const move=e=>{ if(!dragging) return; const nw=Math.max(380,Math.min(Math.min(1200,window.innerWidth*0.94), startW+(startX-e.clientX))); sheet.style.setProperty('--wc-sheet-w', nw+'px'); };
-  const up=()=>{ if(!dragging) return; dragging=false; handle.classList.remove('drag'); document.body.style.userSelect=''; const cur=parseInt(sheet.style.getPropertyValue('--wc-sheet-w'),10); if(cur>0) localStorage.setItem('wc-sheet-w', cur); window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); };
-  handle.addEventListener('pointerdown',e=>{ if(window.innerWidth<900) return; dragging=true; handle.classList.add('drag'); startX=e.clientX; startW=sheet.getBoundingClientRect().width; document.body.style.userSelect='none'; window.addEventListener('pointermove',move); window.addEventListener('pointerup',up); e.preventDefault(); });
-})();
+  const move=e=>{ if(dragging) applyWidth(startW+(startX-e.clientX)); };
+  const up=()=>{
+    if(!dragging) return;
+    dragging=false; handle.classList.remove('drag'); document.body.style.userSelect='';
+    saveWidth(); window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up);
+  };
+  handle.addEventListener('pointerdown',e=>{
+    if(window.innerWidth<900) return;
+    dragging=true; handle.classList.add('drag'); startX=e.clientX; startW=panel.getBoundingClientRect().width;
+    document.body.style.userSelect='none'; window.addEventListener('pointermove',move); window.addEventListener('pointerup',up); e.preventDefault();
+  });
+  handle.addEventListener('keydown',e=>{
+    if(window.innerWidth<900||!['ArrowLeft','ArrowRight','Home'].includes(e.key)) return;
+    e.preventDefault();
+    const current=panel.getBoundingClientRect().width;
+    if(e.key==='Home') applyWidth(760);
+    else applyWidth(current+(e.key==='ArrowLeft'?32:-32));
+    saveWidth();
+  });
+  handle.addEventListener('dblclick',()=>{ applyWidth(760); saveWidth(); });
+}
+wcAttachResizablePanel(document.getElementById('wcSheet'),'wc-sheet-resize');
+wcAttachResizablePanel(document.getElementById('drawer'),'drawer-resize');
 
 /* ----- generic facet filter sheet ----- */
 function wcFacetSheet({title,facetDefs,filtersObj,openSet,baseFor,onChange,applyLabel}){
@@ -10722,12 +10798,12 @@ function wcActPaint(){
   const shown=list.slice(0,A.shown);
   const rowsHTML = shown.length ? shown.map(e=>`
     <div class="card v-${e.vcls}" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="Open event details">
-      <span class="time">${wcFmtAgo(e.ts)}</span>
-      <span class="user" title="${esc(e.user)}">${esc(e.user)}</span>
-      <span class="pm" data-activity-source="${esc(e.source)}"><span class="model">${esc(wcSourceLabel(e.source))} · ${esc(e.model)} · ${esc(wcAppName(e.provider))}</span></span>
-      <span class="prompt">${e.prompt?('“'+esc(e.prompt)+'”'):'<span style="font-style:normal;color:var(--faint)">no prompt captured</span>'}</span>
+      <span class="time" data-label="${esc(t('d.fa.time'))}">${wcFmtAgo(e.ts)}</span>
+      <span class="user" data-label="${esc(t('d.fa.user'))}" title="${esc(e.user)}">${esc(e.user)}</span>
+      <span class="pm" data-label="${esc(t('d.fa.source'))}" data-activity-source="${esc(e.source)}"><span class="model">${esc(wcSourceLabel(e.source))}</span></span>
+      <span class="app" data-label="${esc(t('d.fa.application'))}" title="${esc(e.provider)}">${esc(wcAppName(e.provider))}</span>
+      <span class="prompt" data-label="${esc(t('d.fa.prompt_col'))}">${e.prompt?('“'+esc(e.prompt)+'”'):`<span style="font-style:normal;color:var(--faint)">${esc(t('d.fa.prompt_unavailable'))}</span>`}</span>
       <span class="badge-wrap"><span class="badge b-${e.vcls}">${esc(e.verdict)}</span></span>
-      <span class="meta"><span class="${e.status>=400?'err':''}">HTTP ${e.status||'—'}</span><span class="${e.latency>2?'slow':''}">${e.latency.toFixed(1)}s</span><span>${wcNum(e.tokens)} tok</span>${e.streaming?'<span>SSE</span>':''}</span>
     </div>`).join('') : `<div class="empty"><b>No events match</b>Loosen a filter or widen the time range — the gateway is still recording.</div>`;
   const more=list.length-A.shown;
   const durableScope=A.historyScope==='durable_tenant_history';
@@ -10766,7 +10842,7 @@ function wcActPaint(){
         <button id="wcDenX" class="${A.density==='compact'?'on':''}" aria-label="Compact"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 2.5h12M2 5.5h12M2 8.5h12M2 11.5h12M2 14h12"/></svg></button>
       </div></div>
     <div class="list ${A.density==='compact'?'compact':''}"><div class="cards-shell">
-      <div class="dt-head dt-activity"><span>Time</span><span>User</span><span>Source</span><span>Prompt</span><span class="num">Metrics</span><span class="num">Verdict</span></div>
+      <div class="dt-head dt-activity"><span>${esc(t('d.fa.time'))}</span><span>${esc(t('d.fa.user'))}</span><span>${esc(t('d.fa.source'))}</span><span>${esc(t('d.fa.application'))}</span><span>${esc(t('d.fa.prompt_col'))}</span><span class="num">${esc(t('d.fa.verdict'))}</span></div>
       <div id="wcRows">${rowsHTML}</div>
       ${more>0?`<button class="load-more" id="wcLoadMore">Load ${Math.min(25,more)} more (${more} remaining)</button>`:''}
     </div></div>`;
@@ -10859,10 +10935,11 @@ function wcOpenEvent(id){
           <span class="k">${t('d.fa.application')}</span><span class="v">${esc(wcAppName(e.provider))}</span>
           <span class="k">${t('d.fa.provider')}</span><span class="v">${esc(e.provider)}</span>
           <span class="k">${t('d.fa.model')}</span><span class="v">${esc(e.model)}</span>
-          ${e.host?`<span class="k">${t('d.fa.host')}</span><span class="v">${esc(e.host)}${e.path?esc(e.path):''}${e.streaming?` (${t('d.fa.streaming_lbl')})`:''}</span>`:''}
+          ${e.host?`<span class="k">${t('d.fa.host')}</span><span class="v">${esc(e.host)}${e.path?esc(e.path):''}</span>`:''}
           <span class="k">${t('d.fa.http_status')}</span><span class="v">${e.status||'—'}</span>
           <span class="k">${t('d.fa.latency')}</span><span class="v">${e.latency.toFixed(1)}s</span>
           <span class="k">${t('d.fa.tokens_detail')}</span><span class="v">${t('d.fa.tokens_io',{ input:wcNum(e.tokIn), output:wcNum(e.tokOut) })}</span>
+          ${e.streaming?`<span class="k">${t('d.fa.streaming_lbl')}</span><span class="v">${t('d.fa.streaming_yes')}</span>`:''}
         </div></div>
         ${rule?`<div class="d-sec"><h3>${t('d.fa.rule_evaluation')}</h3><div class="rule-hit"><b>${esc(rule)}</b> → ${esc(localizedStateLabel(e.verdict))}${e.detection?`<div class="why">${esc(e.detection)}</div>`:''}</div></div>`
           :`<div class="d-sec"><h3>${t('d.fa.rule_evaluation')}</h3><div class="kv"><span class="k">${t('d.fa.matched_rules')}</span><span class="v">${esc(t('d.fa.no_matched_rules',{ verdict:localizedStateLabel(e.verdict) }))}</span></div></div>`}
@@ -11078,16 +11155,20 @@ function wcAppConfigPaint(){
   const models=appRelevantModels(app, cat.models||[], work.models_allow||[]);
   const modelChecks=models.length?models.map(m=>`<label class="appcfg-chk"><input type="checkbox" data-model="${esc(m)}" ${(work.models_allow||[]).includes(m)?'checked':''}> ${esc(m)}</label>`).join(''):`<span class="dim">${esc(t('d.appcfg.nocatalog'))}</span>`;
   const endpoints=(work.tools_deny||[]);
+  const hasAccess=(work.tools_allow||[]).includes(appTool);
   const review=(dirty&&S.confirmed)?`<div class="policy-band warning"><h3>${esc(t('d.appcfg.review'))}</h3>${wcAppConfigDiffMarkup()}</div>`:'';
   const actions=dirty?`<div class="appcfg-actions"><span>${esc(t('d.appcfg.unsaved',{team:wcRolePretty(wcAppConfigBaseline())}))}</span><button type="button" class="btn" onclick="wcAppConfigReset()">${esc(t('d.appcfg.discard'))}</button><button type="button" class="btn accent" onclick="wcAppConfigSave()">${esc(S.confirmed?t('d.appcfg.confirm'):t('d.appcfg.save'))}</button></div>`:'';
   box.innerHTML=eff+`<div class="d-sec"><h3>${esc(t('d.appcfg.configure'))}</h3>
     <label class="enf-lab">${esc(t('d.appcfg.team'))}</label>${teamSel}
+    <label class="appcfg-access" for="wcAppCfgGrant"><input id="wcAppCfgGrant" type="checkbox" ${hasAccess?'checked':''}>
+      <span><strong>${esc(t('d.appcfg.team_access'))}</strong><small>${esc(t('d.appcfg.team_access_help'))}</small></span></label>
     <div class="appcfg-grid">
       <div class="full"><label class="enf-lab">${esc(t('d.appcfg.models'))}</label><div class="appcfg-checks">${modelChecks}</div></div>
       <div><label class="enf-lab">${esc(t('d.appcfg.tokens'))}</label><input id="wcAppCfgTok" class="pick" type="number" min="0" value="${work.tokens_per_day||0}"><div class="appcfg-help">${esc(t('d.appcfg.tokens.help'))}</div></div>
       <div><label class="enf-lab">${esc(t('d.appcfg.endpoints'))}</label><div class="appcfg-chips">${endpoints.map((e,i)=>`<span class="pchipx deny">${esc(e)}<span class="x" data-end="${i}">✕</span></span>`).join('')||`<span class="dim">${esc(t('d.appcfg.noendpoints'))}</span>`}</div><input id="wcAppCfgEndAdd" class="pick" placeholder="${esc(t('d.appcfg.endpoints.add'))}"><div class="appcfg-help">${esc(t('d.appcfg.endpoints.help'))}</div></div>
     </div></div>${review}${actions}`;
   const teamEl=document.getElementById('wcAppCfgTeam'); if(teamEl) teamEl.onchange=()=>{ S.team=teamEl.value; S.work=wcCloneRole(roles.find(r=>r.name===S.team)); S.confirmed=false; wcAppConfigPaint(); };
+  const grant=document.getElementById('wcAppCfgGrant'); if(grant) grant.onchange=()=>{ const set=new Set(work.tools_allow||[]); grant.checked?set.add(appTool):set.delete(appTool); work.tools_allow=[...set]; S.confirmed=false; wcAppConfigPaint(); };
   box.querySelectorAll('[data-model]').forEach(cb=>cb.onchange=()=>{ const m=cb.dataset.model; const set=new Set(work.models_allow||[]); cb.checked?set.add(m):set.delete(m); work.models_allow=[...set]; S.confirmed=false; wcAppConfigPaint(); });
   const tok=document.getElementById('wcAppCfgTok'); if(tok) tok.onchange=()=>{ work.tokens_per_day=Math.max(0,Number(tok.value)||0); S.confirmed=false; wcAppConfigPaint(); };
   box.querySelectorAll('[data-end]').forEach(x=>x.onclick=()=>{ work.tools_deny.splice(Number(x.dataset.end),1); S.confirmed=false; wcAppConfigPaint(); });
@@ -11096,6 +11177,7 @@ function wcAppConfigPaint(){
 function wcAppConfigDiffMarkup(){
   const S=wcState.appcfg, b=wcNormRole(wcAppConfigBaseline()), w=wcNormRole(S.work); const rows=[];
   const arr=(x,y)=>JSON.stringify([...x].sort())!==JSON.stringify([...y].sort());
+  if(arr(b.tools_allow,w.tools_allow)) rows.push(`${t('d.appcfg.access')}: ${(b.tools_allow||[]).includes(S.app.id)?t('d.appcfg.access_granted'):t('d.appcfg.access_removed')} → ${(w.tools_allow||[]).includes(S.app.id)?t('d.appcfg.access_granted'):t('d.appcfg.access_removed')}`);
   if(arr(b.models_allow,w.models_allow)) rows.push(`${t('d.appcfg.models')}: ${b.models_allow.length} → ${w.models_allow.length}`);
   if(b.tokens_per_day!==w.tokens_per_day) rows.push(`${t('d.appcfg.tokens')}: ${wcNum(b.tokens_per_day)} → ${wcNum(w.tokens_per_day)}`);
   if(arr(b.tools_deny,w.tools_deny)) rows.push(`${t('d.appcfg.endpoints')}: ${b.tools_deny.length} → ${w.tools_deny.length}`);
@@ -11552,91 +11634,54 @@ async function wcAppsAddService(){
   const monitorMode = P && P.application_mode==='monitor_only';
   const body=document.createElement('div');
   const cancel=wcMkBtn(t('d.apps.cancel'),'',wcCloseSheet);
-  const add=wcMkBtn(t('d.apps.add'),'primary',()=>submitAdd());
+  const add=wcMkBtn(t('d.apps.add_confirm'),'primary',null,{attrs:{type:'submit',form:'wcAddForm'}});
   wcSheet({title:t('d.apps.addsvc'),body,foot:[cancel,add]});
-  // Full add form — same fields as the edit sheet: identity + policy + per-team
-  // models / daily token limit / blocked endpoints. Load teams + catalog first.
-  const S={intent:'allow', team:'', models:new Set(), tokens:0, endpoints:[], roles:[], cat:{}};
-  body.innerHTML='<div class="loading"><div class="spinner"></div>'+esc(t('d.appcfg.loading'))+'</div>';
-  try{
-    const [rr,cr]=await Promise.all([getAdminRoles(), getAdminCatalog().catch(()=>({}))]);
-    S.roles=(Array.isArray(rr)?rr:Object.values(rr||{})).map(wcNormRole);
-    S.cat=wcNormCatalog(cr);
-    // Default to the first team (like the edit sheet) so models / token limit /
-    // blocked endpoints are visible immediately, seeded from that team's policy.
-    if(S.roles.length){ const r=S.roles[0]; S.team=r.name; S.models=new Set(r.models_allow||[]); S.tokens=r.tokens_per_day||0; S.endpoints=[...(r.tools_deny||[])]; }
-  }catch(e){ /* identity-only add still works if roles/catalog fail */ }
-  // Publish the team update only if its config actually changed from baseline.
-  function teamDirty(){ if(!S.team) return false; const r=S.roles.find(x=>x.name===S.team); if(!r) return false;
-    const eqSet=(a,b)=>{const A=[...a].sort(), B=[...(b||[])].sort(); return A.length===B.length&&A.every((x,i)=>x===B[i]);};
-    return !eqSet([...S.models], r.models_allow||[]) || (S.tokens!==(r.tokens_per_day||0)) || !eqSet(S.endpoints, r.tools_deny||[]); }
-  // Preserve identity field values across re-paints (team change re-renders body).
-  const vals={domain:'',name:''};
-  // The model list is scoped to the service's own provider (a Claude domain
-  // lists claude-* models, ChatGPT lists gpt/o models) — the user then picks
-  // which of those this service may use. Until a domain is entered we can't tell
-  // the provider, so prompt for it rather than dumping the whole catalog.
-  function modelsHTML(){
-    if(!(vals.domain||'').trim()) return `<span class="dim">${esc(t('d.apps.modelshint'))}</span>`;
-    const rel=appRelevantModels({id:'',domain:vals.domain}, S.cat.models||[], [...S.models]);
-    return rel.length?rel.map(m=>`<label class="appcfg-chk"><input type="checkbox" data-model="${esc(m)}" ${S.models.has(m)?'checked':''}> ${esc(m)}</label>`).join(''):`<span class="dim">${esc(t('d.appcfg.nocatalog'))}</span>`;
-  }
-  function wireModels(scope){ (scope||body).querySelectorAll('[data-model]').forEach(cb=>cb.onchange=()=>{ const m=cb.dataset.model; cb.checked?S.models.add(m):S.models.delete(m); }); }
-  function refreshModels(){ const el=body.querySelector('#wcAddModels'); if(el){ el.innerHTML=modelsHTML(); wireModels(el); } }
-  function paint(){
-    const teamCfg = S.team ? `
-      <div class="appcfg-grid">
-        <div class="full"><label class="enf-lab">${esc(t('d.appcfg.models'))}</label><div class="appcfg-checks" id="wcAddModels">${modelsHTML()}</div></div>
-        <div><label class="enf-lab">${esc(t('d.appcfg.tokens'))}</label><input id="wcAddTok" class="pick" type="number" min="0" value="${S.tokens||0}"><div class="appcfg-help">${esc(t('d.appcfg.tokens.help'))}</div></div>
-        <div><label class="enf-lab">${esc(t('d.appcfg.endpoints'))}</label><div class="appcfg-chips">${S.endpoints.map((e,i)=>`<span class="pchipx deny">${esc(e)}<span class="x" data-end="${i}">✕</span></span>`).join('')||`<span class="dim">${esc(t('d.appcfg.noendpoints'))}</span>`}</div><input id="wcAddEnd" class="pick" list="wcAddEndList" placeholder="${esc(t('d.appcfg.endpoints.add'))}"><datalist id="wcAddEndList">${(S.cat.tools||[]).filter(x=>!S.endpoints.includes(x)).map(x=>`<option value="${esc(x)}"></option>`).join('')}</datalist><div class="appcfg-help">${esc(t('d.apps.endphelp'))}</div></div>
-      </div>` : '';
-    body.innerHTML=`
-      <div class="d-sec"><h3>Service</h3>
+  const S={intent:'allow'};
+  body.innerHTML=`<p class="app-add-intro">${esc(t('d.apps.add_intro'))}</p>
+    <form id="wcAddForm" novalidate>
+      <div class="d-sec"><h3>${esc(t('d.apps.identity'))}</h3>
         <div class="tool-field" style="margin-bottom:14px"><label for="wcAddDomain">${esc(t('d.apps.domain'))}</label>
-          <input id="wcAddDomain" class="input" type="text" maxlength="253" autocomplete="off" spellcheck="false" placeholder="chat.example.com" value="${esc(vals.domain)}" required>
-          <div class="tool-field-hint">${esc(t('d.apps.domain_hint'))}</div></div>
-        <div class="tool-field"><label for="wcAddName">${esc(t('d.apps.display_name'))}</label>
-          <input id="wcAddName" class="input" type="text" maxlength="128" autocomplete="off" placeholder="Example AI" value="${esc(vals.name)}"></div></div>
-      <div class="d-sec"><h3>Policy</h3>
-        <div class="seg" id="wcAddIntent">
-          <button type="button" data-i="allow" class="${S.intent==='allow'?'on':''}">Allow</button>
-          <button type="button" data-i="monitor" class="${S.intent==='monitor'?'on':''}"${monitorMode?'':' data-nomon="1"'}>Monitor</button>
-          <button type="button" data-i="block" class="${S.intent==='block'?'on':''}">Block</button></div>
-        <p class="subtle" style="margin-top:8px">${esc(t('d.apps.addintent'))}</p></div>
-      ${S.roles.length?`<div class="d-sec"><h3>${esc(t('d.appcfg.configure'))}</h3>
-        <label class="enf-lab">${esc(t('d.appcfg.team'))}</label>
-        <select id="wcAddTeam" class="pick"><option value="">${esc(t('d.apps.noteamopt'))}</option>${S.roles.map(r=>`<option value="${esc(r.name)}" ${r.name===S.team?'selected':''}>${esc(wcRolePretty(r))}</option>`).join('')}</select>
-        ${teamCfg}
-        <p class="policy-note">${esc(t('d.apps.grantnote'))}</p></div>`:''}
-      <div class="tool-form-error" data-tool-form-error role="alert" hidden></div>`;
-    wire();
-  }
-  function readIdentity(){ const d=body.querySelector('#wcAddDomain'); const n=body.querySelector('#wcAddName'); if(d)vals.domain=d.value; if(n)vals.name=n.value; }
-  function wire(){
-    body.querySelectorAll('#wcAddIntent button').forEach(b=>b.onclick=()=>{ if(b.hasAttribute('data-nomon'))return; readIdentity(); S.intent=b.dataset.i; paint(); });
-    // Re-scope the model list to the provider when the domain changes (blur/Enter).
-    const domEl=body.querySelector('#wcAddDomain'); if(domEl) domEl.onchange=()=>{ readIdentity(); refreshModels(); };
-    const teamSel=body.querySelector('#wcAddTeam');
-    if(teamSel) teamSel.onchange=()=>{ readIdentity(); S.team=teamSel.value; if(S.team){ const r=S.roles.find(x=>x.name===S.team); S.models=new Set(r&&r.models_allow||[]); S.tokens=(r&&r.tokens_per_day)||0; S.endpoints=[...(r&&r.tools_deny||[])]; } paint(); };
-    wireModels();
-    const tok=body.querySelector('#wcAddTok'); if(tok) tok.onchange=()=>{ S.tokens=Math.max(0,Number(tok.value)||0); };
-    body.querySelectorAll('[data-end]').forEach(x=>x.onclick=()=>{ readIdentity(); S.endpoints.splice(Number(x.dataset.end),1); paint(); });
-    const endAdd=body.querySelector('#wcAddEnd'); if(endAdd) endAdd.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); const v=e.target.value.trim(); if(!v) return; const known=(S.cat.tools||[]).find(x=>x.toLowerCase()===v.toLowerCase()); if(!known){ showToast(t('d.apps.endpunknown')); return; } if(!S.endpoints.includes(known)){ readIdentity(); S.endpoints.push(known); paint(); } } };
-  }
-  function showErr(msg){ const r=body.querySelector('[data-tool-form-error]'); if(r){ r.textContent=msg; r.hidden=!msg; if(msg)r.focus?.(); } }
-  async function submitAdd(){
+          <input id="wcAddDomain" name="domain" class="input" type="text" maxlength="253" autocomplete="off" spellcheck="false" placeholder="chat.example.com" aria-describedby="wcAddDomainHint wcAddDomainError" required autofocus>
+          <div class="tool-field-hint" id="wcAddDomainHint">${esc(t('d.apps.domain_hint'))}</div>
+          <div class="tool-form-error" id="wcAddDomainError" data-domain-error role="alert" hidden></div></div>
+        <div class="tool-field"><label for="wcAddName">${esc(t('d.apps.display_name_optional'))}</label>
+          <input id="wcAddName" name="name" class="input" type="text" maxlength="128" autocomplete="off" placeholder="Example AI">
+          <div class="tool-field-hint">${esc(t('d.apps.name_hint'))}</div></div></div>
+      <div class="d-sec"><h3>${esc(t('d.apps.initial_policy'))}</h3>
+        <div class="app-add-choices" id="wcAddIntent" role="radiogroup" aria-label="${esc(t('d.apps.initial_policy'))}">
+          <button type="button" class="app-add-choice on" data-i="allow" role="radio" aria-checked="true"><span class="radio"></span><strong>${esc(t('d.apps.intent.allow'))}</strong><small>${esc(t('d.apps.intent.allow.desc'))}</small></button>
+          <button type="button" class="app-add-choice" data-i="monitor" role="radio" aria-checked="false" ${monitorMode?'':`disabled title="${esc(t('d.apps.intent.monitor.unavailable'))}"`}><span class="radio"></span><strong>${esc(t('d.apps.intent.monitor'))}</strong><small>${esc(monitorMode?t('d.apps.intent.monitor.desc'):t('d.apps.intent.monitor.unavailable'))}</small></button>
+          <button type="button" class="app-add-choice" data-i="block" role="radio" aria-checked="false"><span class="radio"></span><strong>${esc(t('d.apps.intent.block'))}</strong><small>${esc(t('d.apps.intent.block.desc'))}</small></button>
+        </div><p class="subtle" style="margin-top:9px">${esc(t('d.apps.initial_policy_help'))}</p></div>
+      <div class="app-add-next">${esc(t('d.apps.after_add'))}</div>
+      <div class="tool-form-error" data-tool-form-error role="alert" tabindex="-1" hidden></div>
+    </form>`;
+  const form=body.querySelector('#wcAddForm');
+  const domainInput=body.querySelector('#wcAddDomain');
+  const showErr=(msg,field=false)=>{
+    const region=body.querySelector(field?'[data-domain-error]':'[data-tool-form-error]');
+    if(region){region.textContent=msg;region.hidden=!msg;}
+    if(field){domainInput.setAttribute('aria-invalid',msg?'true':'false');}
+  };
+  body.querySelectorAll('#wcAddIntent [data-i]').forEach(choice=>choice.onclick=()=>{
+    if(choice.disabled) return;
+    S.intent=choice.dataset.i;
+    body.querySelectorAll('#wcAddIntent [data-i]').forEach(item=>{const on=item===choice;item.classList.toggle('on',on);item.setAttribute('aria-checked',String(on));});
+  });
+  domainInput.addEventListener('input',()=>{showErr('',true);showErr('');});
+  form.addEventListener('submit',submitAdd);
+  async function submitAdd(event){
+    event?.preventDefault();
     if(body.dataset.busy==='true') return;
-    readIdentity(); showErr('');
-    const raw=vals.domain||'';
-    if(!raw.trim()||!isValidToolDomain(raw)){ const d=body.querySelector('#wcAddDomain'); d?.setAttribute('aria-invalid','true'); showErr(raw.trim()?t('d.apps.domain_invalid'):t('d.apps.domain_req')); d?.focus(); return; }
-    const domain=normalizedToolDomain(raw); const name=(vals.name||'').trim()||domain;
-    // Category is derived from the Policy choice (the screen defines disposition
-    // there) rather than a separate control: Allow→sanctioned, Block→blocked.
+    showErr(''); showErr('',true);
+    const raw=domainInput.value||'';
+    if(!raw.trim()||!isValidToolDomain(raw)){
+      showErr(raw.trim()?t('d.apps.domain_invalid'):t('d.apps.domain_req'),true);
+      domainInput.focus(); return;
+    }
+    const domain=normalizedToolDomain(raw); const name=(body.querySelector('#wcAddName').value||'').trim()||domain;
     const category=S.intent==='allow'?'sanctioned':(S.intent==='block'?'blocked':'unsanctioned');
     if(P&&wcLocalWrites(P.can_manage)){
-      // Demo workspace: keep the new service in the local overlay — the admin
-      // API rejects writes there. No fake traffic: rows render '—' until the
-      // gateway sees the domain.
       const app={id:domain, domain, name, category, intent:'inherit', effective_state:'allow', aliases:[]};
       const prev=Array.isArray(wcState.apps.localAdded)?wcState.apps.localAdded:[];
       wcState.apps.localAdded=[...prev.filter(a=>a&&a.id!==app.id), app];
@@ -11644,36 +11689,30 @@ async function wcAppsAddService(){
       showToast(t('d.demo.saved'));
       wcCloseSheet();
       await wcApps();
-      // Stage a non-default initial policy so it shows in the review/publish bar.
-      if((S.intent==='block'||(S.intent==='monitor'&&monitorMode)) && ((wcState.apps.policy.applications||[]).some(a=>a.id===app.id))) wcAppsSet(app.id, S.intent, S.intent==='monitor'&&!monitorMode);
+      if((wcState.apps.policy.applications||[]).some(a=>a.id===app.id)) wcAppsSet(app.id,S.intent,false);
       return;
     }
     body.dataset.busy='true'; add.disabled=true; cancel.disabled=true; add.textContent='…';
+    form.querySelectorAll('input,button').forEach(control=>control.disabled=true);
+    let created;
     try{
-      const created=await createAdminTool({domain,name,category});
-      // Configure the chosen team policy (models / daily token limit / blocked
-      // endpoints) via the same governed role update the edit sheet uses. Team
-      // config is team-wide (like the edit sheet's "Configure for a team"); the
-      // role's existing tool grants are preserved unchanged.
-      if(S.team && teamDirty()){
-        const role=S.roles.find(r=>r.name===S.team);
-        if(role){ const w=wcCloneRole(role);
-          w.models_allow=[...S.models]; w.tokens_per_day=S.tokens; w.tools_deny=S.endpoints.slice();
-          await updateAdminRole(S.team,{mode:w.mode,pii_policy:w.pii_policy,models_allow:w.models_allow,tokens_per_day:w.tokens_per_day,requests_per_minute:w.requests_per_minute,tools_allow:w.tools_allow,tools_deny:w.tools_deny,topics_deny:w.topics_deny});
-        }
-      }
-      showToast(t('d.apps.added',{name:created.name||name}));
-      wcCloseSheet();
-      await wcApps();
-      // Stage a non-default initial policy so it shows in the review/publish bar.
-      if((S.intent==='block'||(S.intent==='monitor'&&monitorMode)) && ((wcState.apps.policy.applications||[]).some(a=>a.id===created.id))) wcAppsSet(created.id, S.intent, S.intent==='monitor'&&!monitorMode);
+      created=await createAdminTool({domain,name,category});
     }catch(error){
       showErr(toolMutationErrorMessage(error,'add'));
-      body.dataset.busy='false'; add.disabled=false; cancel.disabled=false; add.textContent=t('d.apps.add');
+      body.dataset.busy='false'; add.disabled=false; cancel.disabled=false; add.textContent=t('d.apps.add_confirm');
+      form.querySelectorAll('input,button').forEach(control=>control.disabled=false);
+      const monitorChoice=form.querySelector('[data-i="monitor"]'); if(monitorChoice&&!monitorMode) monitorChoice.disabled=true;
+      return;
     }
+    const createdApp=created||{}; const appId=createdApp.id||domain;
+    showToast(t('d.apps.added',{name:createdApp.name||name}));
+    wcCloseSheet();
+    await wcApps();
+    const policyApp=(wcState.apps.policy.applications||[]).find(a=>
+      a.id===appId||normalizedToolDomain(a.domain)===domain
+    );
+    if(policyApp) wcAppsSet(policyApp.id,S.intent,false);
   }
-  paint();
-  setTimeout(()=>body.querySelector('#wcAddDomain')?.focus(),60);
 }
 /* mode inference + governed publish */
 function wcAppsPlan(){
@@ -11749,13 +11788,13 @@ function wcFrameworksForLanguage(lang=currentLang){
 }
 function wcCtrlEv(c){ return (c.evidence_items||[]).reduce((s,e)=>s+(Number(e.count)||0),0); }
 function wcCtrlBadge(status){
-  if(status==='satisfied') return {cls:'Satisfied',label:'Satisfied'};
-  if(status==='partial'||status==='unverified') return {cls:'Partial',label:status==='partial'?'Partial':'Unverified'};
-  return {cls:'None',label:'No evidence'};
+  if(status==='satisfied') return {cls:'Satisfied',label:t('d.comp.status.satisfied')};
+  if(status==='partial'||status==='unverified') return {cls:'Partial',label:t(status==='partial'?'d.comp.status.partial':'d.comp.status.unverified')};
+  return {cls:'None',label:t('d.comp.status.none')};
 }
 async function wcCompliance(){
   const target=document.getElementById('content');
-  target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
+  target.innerHTML=`<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">${esc(t('d.comp.loading'))}</div></div>`;
   try{
     const frameworks=wcFrameworksForLanguage();
     const results=await Promise.allSettled(frameworks.map(fw=>getDashboardCompliance(fw)));
@@ -11769,17 +11808,17 @@ async function wcCompliance(){
       const anyNotFound=results.some(r=>r.status==='rejected'&&Number(r.reason&&r.reason.status)===404);
       if(anyNotFound){
         target.innerHTML=`<div class="wc"><div class="empty-state" style="padding:44px 24px;text-align:center;color:var(--text-2);border:1px dashed var(--border-2);border-radius:var(--radius-lg);max-width:560px;margin:24px auto;">
-          <p style="font-weight:600;color:var(--text);margin:0 0 6px;">Compliance evidence needs the demo database</p>
-          <p style="font-size:13px;line-height:1.6;margin:0;">The Compliance screen is evidenced from the durable audit store (SOC 2, HIPAA, GDPR, PCI DSS, ISO 27001 controls with real gateway match counts). It is only available when the demo runs with <code>AIFW_DEMO_DATABASE_URL</code> set. Every other screen works without it.</p>
+          <p style="font-weight:600;color:var(--text);margin:0 0 6px;">${esc(t('d.comp.needs_db'))}</p>
+          <p style="font-size:13px;line-height:1.6;margin:0;">${esc(t('d.comp.needs_db_body'))}</p>
         </div></div>`;
         return;
       }
-      target.innerHTML='<div class="wc">'+adminErrorMarkup('compliance',new Error('No compliance framework data was returned'),'Could not load Compliance')+'</div>'; return;
+      target.innerHTML='<div class="wc">'+adminErrorMarkup('compliance',new Error('No compliance framework data was returned'),t('d.comp.load_error'))+'</div>'; return;
     }
     wcState.comp={data, fw:(wcState.comp&&data[wcState.comp.fw])?wcState.comp.fw:keys[0]};
     target.innerHTML='<div class="wc wc-compliance" id="wcCompRoot"></div>';
     wcCompPaint();
-  }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('compliance',err,'Could not load Compliance')+'</div>'; }
+  }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('compliance',err,t('d.comp.load_error'))+'</div>'; }
 }
 function wcCompPaint(){
   const root=document.getElementById('wcCompRoot'); if(!root) return;
@@ -11795,41 +11834,44 @@ function wcCompPaint(){
       <span class="cname">${esc(c.title||c.id)}</span>
       <span class="cst"><span class="badge b-${bd.cls}">${esc(bd.label)}</span></span>
       <span class="cid">${esc(c.id)}</span>
-      <span class="cev">${ev?ev+' matches':'—'}</span>
+      <span class="cev">${ev?esc(t('d.comp.match_count',{n:wcNum(ev)})):'—'}</span>
       <span class="cdesc">${esc(c.description||'')}</span></button>`;}).join('');
+  const framework=FW_LABELS[fw]||fw;
+  const progress=t('d.comp.progress',{done,total:ctrls.length});
+  const gapText=gaps?t('d.comp.gaps',{n:gaps}):'';
   root.innerHTML=pageHead({title:t('d.crumb.compliance'),desc:esc(t('d.hd.compliance.sub'))})+`
     <div class="hscroll compliance-frameworks" style="padding:6px 0">${chips}</div>
-    <div class="widget"><div class="widget-head"><b>${esc(FW_LABELS[fw]||fw)} readiness</b><span class="sub">evidence from verified gateway records</span><button class="more" id="wcFwPdf">Evidence PDF →</button></div>
+    <div class="widget"><div class="widget-head"><b>${esc(t('d.comp.readiness',{framework}))}</b><span class="sub">${esc(t('d.comp.source'))}</span><button class="more" id="wcFwPdf">${esc(t('d.comp.pdf'))} →</button></div>
       <div class="an-stats">
-        <div class="an-stat"><span class="k">Controls</span><div class="v">${ctrls.length}</div></div>
-        <div class="an-stat"><span class="k">Satisfied</span><div class="v" style="color:var(--allowed)">${done}</div></div>
-        <div class="an-stat"><span class="k">Partial</span><div class="v" style="color:${partial?'var(--monitored)':'inherit'}">${partial}</div></div>
-        <div class="an-stat"><span class="k">No evidence</span><div class="v ${gaps?'bad':''}">${gaps}</div></div>
-        <div class="an-stat"><span class="k">Matches</span><div class="v">${wcNum(totalEv)}</div></div></div>
+        <div class="an-stat"><span class="k">${esc(t('d.comp.controls'))}</span><div class="v">${ctrls.length}</div></div>
+        <div class="an-stat"><span class="k">${esc(t('d.comp.satisfied'))}</span><div class="v" style="color:var(--allowed)">${done}</div></div>
+        <div class="an-stat"><span class="k">${esc(t('d.comp.partial'))}</span><div class="v" style="color:${partial?'var(--monitored)':'inherit'}">${partial}</div></div>
+        <div class="an-stat"><span class="k">${esc(t('d.comp.no_evidence'))}</span><div class="v ${gaps?'bad':''}">${gaps}</div></div>
+        <div class="an-stat"><span class="k">${esc(t('d.comp.matches'))}</span><div class="v">${wcNum(totalEv)}</div></div></div>
       <div style="padding:12px 14px"><div class="progress" style="margin:0"><i style="width:${ctrls.length?done/ctrls.length*100:0}%"></i></div>
-        <div class="subtle" style="margin-top:7px">${done} of ${ctrls.length} controls have complete verified evidence${gaps?` · ${gaps} gap${gaps>1?'s':''} can be closed by adding a detection rule`:''}</div>
-        <div style="margin-top:10px"><button class="btn sm" id="wcFwOscal">OSCAL export</button></div></div></div>
-    <div class="dt-head dt-ctrl"><span>ID</span><span>Control</span><span style="text-align:right">Evidence</span><span>Status</span></div>
+        <div class="subtle" style="margin-top:7px">${esc(progress)}${gapText?' · '+esc(gapText):''}</div>
+        <div style="margin-top:10px"><button class="btn sm" id="wcFwOscal">${esc(t('d.comp.oscal'))}</button></div></div></div>
+    <div class="dt-head dt-ctrl"><span>${esc(t('d.comp.col.id'))}</span><span>${esc(t('d.comp.col.control'))}</span><span style="text-align:right">${esc(t('d.comp.col.evidence'))}</span><span>${esc(t('d.comp.col.status'))}</span></div>
     <div class="ctrl-shell">${ctrlRows}</div>`;
   root.querySelectorAll('[data-fw]').forEach(b=>b.onclick=()=>{wcState.comp.fw=b.dataset.fw;wcCompPaint();});
   root.querySelectorAll('[data-ctrl]').forEach(b=>b.onclick=()=>wcCompCtrlSheet(b.dataset.ctrl));
-  root.querySelector('#wcFwPdf').onclick=async()=>{try{await generateComplianceReport(fw,'pdf');showToast(`Evidence package generated for ${FW_LABELS[fw]||fw} (PDF)`);}catch(_){showToast('Evidence export queued');}};
-  root.querySelector('#wcFwOscal').onclick=async()=>{try{await generateComplianceReport(fw,'oscal');showToast('OSCAL export generated');}catch(_){showToast('OSCAL export queued');}};
+  root.querySelector('#wcFwPdf').onclick=async()=>{try{await generateComplianceReport(fw,'pdf');showToast(t('d.comp.generated',{framework}));}catch(_){showToast(t('d.comp.queued'));}};
+  root.querySelector('#wcFwOscal').onclick=async()=>{try{await generateComplianceReport(fw,'oscal');showToast(t('d.comp.oscal_generated'));}catch(_){showToast(t('d.comp.queued'));}};
 }
 function wcCompCtrlSheet(id){
   const {data,fw}=wcState.comp; const c=(data[fw].controls||[]).find(x=>x.id===id); if(!c) return;
   const bd=wcCtrlBadge(c.status); const ev=wcCtrlEv(c);
   const body=`
-    <div class="d-sec"><h3>Control</h3><p style="font-size:13.5px">${esc(c.description||c.title||'')}</p></div>
-    <div class="d-sec"><h3>Evidence</h3><div class="kv">
-      <span class="k">Status</span><span class="v">${esc(bd.label)}</span>
-      <span class="k">Matches</span><span class="v">${wcNum(ev)} predicate matches</span>
-      <span class="k">Sources</span><span class="v">gateway requests · enrolled clients · audit chain</span>
-    </div>${c.status==='not_evidenced'?`<p class="subtle" style="margin-top:9px">No detection rule produces evidence for this control. Create a Monitor rule to start collecting immediately.</p>`
-       :c.status==='partial'||c.status==='unverified'?`<p class="subtle" style="margin-top:9px">Some evidence predicates lack recent samples in this window.</p>`:''}</div>`;
-  const foot=[wcMkBtn('Close','',wcCloseSheet)];
-  if(c.status==='not_evidenced'){ if(isRealOrg&&typeof openNewRuleDrawer==='function') foot.push(wcMkBtn('Create detection rule','primary',()=>{wcCloseSheet();try{openNewRuleDrawer();}catch(_){nav('rules');}})); }
-  else foot.push(wcMkBtn('View flagged events','primary',()=>{wcCloseSheet();wcState.pendingActivity={verdict:'Blocked'};nav('activity');}));
+    <div class="d-sec"><h3>${esc(t('d.comp.drawer.control'))}</h3><p style="font-size:13.5px">${esc(c.description||c.title||'')}</p></div>
+    <div class="d-sec"><h3>${esc(t('d.comp.drawer.evidence'))}</h3><div class="kv">
+      <span class="k">${esc(t('d.comp.col.status'))}</span><span class="v">${esc(bd.label)}</span>
+      <span class="k">${esc(t('d.comp.matches'))}</span><span class="v">${esc(t('d.comp.drawer.predicate',{n:wcNum(ev)}))}</span>
+      <span class="k">${esc(t('d.comp.drawer.sources'))}</span><span class="v">${esc(t('d.comp.drawer.source_list'))}</span>
+    </div>${c.status==='not_evidenced'?`<p class="subtle" style="margin-top:9px">${esc(t('d.comp.drawer.none'))}</p>`
+       :c.status==='partial'||c.status==='unverified'?`<p class="subtle" style="margin-top:9px">${esc(t('d.comp.drawer.partial'))}</p>`:''}</div>`;
+  const foot=[wcMkBtn(t('d.comp.close'),'',wcCloseSheet)];
+  if(c.status==='not_evidenced'){ if(isRealOrg&&typeof openNewRuleDrawer==='function') foot.push(wcMkBtn(t('d.comp.create_rule'),'primary',()=>{wcCloseSheet();try{openNewRuleDrawer();}catch(_){nav('rules');}})); }
+  else foot.push(wcMkBtn(t('d.comp.view_events'),'primary',()=>{wcCloseSheet();wcState.pendingActivity={verdict:'Blocked'};nav('activity');}));
   wcSheet({title:`${c.id} · ${c.title||''}`,body,foot});
 }
 
