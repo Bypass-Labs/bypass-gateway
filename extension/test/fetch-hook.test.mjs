@@ -32,6 +32,56 @@ function geminiResponse() {
   });
 }
 
+function geminiWebResponse(text = 'GEMINI-WEB-OK') {
+  const payload = [null, null, null, null, [[null, [text]]]];
+  const frame = JSON.stringify([['wrb.fr', null, JSON.stringify(payload)]]);
+  return `)]}'\n\n${frame.length}\n${frame}\n`;
+}
+
+function geminiWebBody(prompt) {
+  const request = [[prompt, 0, null, null, null, null, 0], ['en'], ['conversation-test']];
+  return new URLSearchParams({
+    'f.req': JSON.stringify([null, JSON.stringify(request)]),
+    at: 'test-token',
+  }).toString();
+}
+
+function fakeXMLHttpRequest(responseText) {
+  return class FakeXMLHttpRequest {
+    static instances = [];
+
+    constructor() {
+      this.listeners = new Map();
+      this.responseText = responseText;
+      this.responseType = '';
+      this.status = 200;
+      this.constructor.instances.push(this);
+    }
+
+    open(method, url) {
+      this.method = method;
+      this.url = url;
+    }
+
+    addEventListener(type, listener) {
+      const listeners = this.listeners.get(type) || [];
+      listeners.push(listener);
+      this.listeners.set(type, listeners);
+    }
+
+    getResponseHeader(name) {
+      return name.toLowerCase() === 'content-type' ? 'application/json; charset=utf-8' : null;
+    }
+
+    send(body) {
+      this.body = body;
+      queueMicrotask(() => {
+        for (const listener of this.listeners.get('loadend') || []) listener.call(this);
+      });
+    }
+  };
+}
+
 function claudeStreamResponse() {
   return new Response([
     'data: {"type":"message_start","message":{"id":"msg_test","type":"message","role":"assistant","model":"claude-sonnet-4-5","usage":{"input_tokens":11,"output_tokens":0}}}',
@@ -93,7 +143,7 @@ function claudeBrowserCompletionNoSpaceStreamResponse() {
   });
 }
 
-function installHook(fetchImpl = async () => response()) {
+function installHook(fetchImpl = async () => response(), XMLHttpRequestImpl) {
   const messages = [];
   const sandbox = {
     ArrayBuffer,
@@ -113,6 +163,7 @@ function installHook(fetchImpl = async () => response()) {
     setTimeout,
     window: {
       fetch: fetchImpl,
+      XMLHttpRequest: XMLHttpRequestImpl,
       location: { origin: 'https://app.example' },
       postMessage(message, targetOrigin) {
         messages.push({ message, targetOrigin });
@@ -122,6 +173,55 @@ function installHook(fetchImpl = async () => response()) {
   vm.runInNewContext(hookSource, sandbox);
   return { fetch: sandbox.window.fetch.bind(sandbox.window), messages };
 }
+
+test('captures current ChatGPT web conversation route but ignores adjacent helper routes', async () => {
+  const { fetch, messages } = installHook();
+  const route = 'https://chatgpt.com/backend-api/f/conversation';
+
+  await fetch(route, { method: 'POST', body: payload('current ChatGPT route') });
+  const { message } = await nextMessage(messages);
+  assert.equal(message.url, route);
+  assert.equal(message.prompt, 'current ChatGPT route');
+
+  for (const ignored of [
+    'https://chatgpt.com/backend-api/f/conversation/prepare',
+    'https://chatgpt.com/backend-api/conversation/stream_status',
+    'https://chatgpt.com/backend-api/conversations',
+    'https://chatgpt.com/backend-api/textdocs/conversation',
+  ]) {
+    await fetch(ignored, { method: 'POST', body: payload('must not capture') });
+  }
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(messages.length, 1);
+});
+
+test('ignores Claude conversation metadata requests that are not model completions', async () => {
+  const { fetch, messages } = installHook();
+  await fetch('https://claude.ai/api/organizations/o/chat_conversations/c/title', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'metadata only' }),
+  });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(messages.length, 0);
+});
+
+test('captures the live Gemini web XMLHttpRequest transport and batched response', async () => {
+  const XMLHttpRequestImpl = fakeXMLHttpRequest(geminiWebResponse());
+  const { messages } = installHook(async () => response(), XMLHttpRequestImpl);
+  const route = 'https://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate?rpcids=abc';
+  const xhr = new XMLHttpRequestImpl();
+
+  xhr.open('POST', route);
+  xhr.send(geminiWebBody('real Gemini XHR prompt'));
+
+  const { message } = await nextMessage(messages);
+  assert.equal(messages.length, 1);
+  assert.equal(message.url, route);
+  assert.equal(message.prompt, 'real Gemini XHR prompt');
+  assert.equal(message.response, 'GEMINI-WEB-OK');
+  assert.equal(message.status, 200);
+  assert.equal(message.streaming, false);
+});
 
 async function nextMessage(messages) {
   for (let i = 0; i < 20; i++) {
