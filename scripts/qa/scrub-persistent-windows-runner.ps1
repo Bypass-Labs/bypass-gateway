@@ -139,10 +139,14 @@ if (Test-Path $userEnvironmentPath) {
     }
 }
 
-$machineStatePath = 'HKLM:\Software\WCF'
-if (Test-Path $machineStatePath) {
-    Add-CleanupFailure 'Runner cleanup found residual HKLM:\Software\WCF state.'
-    Remove-Item $machineStatePath -Recurse -Force -ErrorAction SilentlyContinue
+foreach ($machineStatePath in @(
+    'HKLM:\Software\WCF',
+    'HKLM:\Software\WOW6432Node\WCF'
+)) {
+    if (Test-Path $machineStatePath) {
+        Add-CleanupFailure "Runner cleanup found residual $machineStatePath state."
+        Remove-Item $machineStatePath -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 $profileAppData = [Environment]::GetFolderPath(

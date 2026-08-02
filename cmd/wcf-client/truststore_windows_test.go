@@ -365,6 +365,68 @@ func TestNativeWindowsMachineTrustHelperRoundTrip(t *testing.T) {
 	}
 }
 
+func TestNativeWindowsMSIInstallRootFinalizerRemovesEmptyViews(t *testing.T) {
+	if os.Getenv("WCF_TEST_LOCAL_MACHINE_ROOT") != "1" {
+		t.Skip("set WCF_TEST_LOCAL_MACHINE_ROOT=1 to exercise the production Windows registry finalizer")
+	}
+	if !windows.GetCurrentProcessToken().IsElevated() {
+		t.Fatal("native MSI registry finalizer requires an elevated Windows test runner")
+	}
+	views := []uint32{registry.WOW64_64KEY, registry.WOW64_32KEY}
+	for _, view := range views {
+		key, _, err := registry.CreateKey(
+			registry.LOCAL_MACHINE,
+			windowsWCFRegistryKey,
+			registry.ALL_ACCESS|view,
+		)
+		if err != nil {
+			t.Fatalf("create empty MSI registry root view 0x%x: %v", view, err)
+		}
+		if err := key.Close(); err != nil {
+			t.Fatalf("close empty MSI registry root view 0x%x: %v", view, err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, view := range views {
+			software, err := registry.OpenKey(
+				registry.LOCAL_MACHINE,
+				`SOFTWARE`,
+				registry.ALL_ACCESS|view,
+			)
+			if err != nil {
+				t.Errorf("open registry view 0x%x for cleanup: %v", view, err)
+				continue
+			}
+			deleteErr := registry.DeleteKey(software, "WCF")
+			closeErr := software.Close()
+			if deleteErr != nil && !errors.Is(deleteErr, registry.ErrNotExist) {
+				t.Errorf("clean MSI registry root view 0x%x: %v", view, deleteErr)
+			}
+			if closeErr != nil {
+				t.Errorf("close registry cleanup view 0x%x: %v", view, closeErr)
+			}
+		}
+	})
+
+	if err := finalizeWindowsMSIInstallRoot(); err != nil {
+		t.Fatalf("finalize empty MSI registry root views: %v", err)
+	}
+	for _, view := range views {
+		key, err := registry.OpenKey(
+			registry.LOCAL_MACHINE,
+			windowsWCFRegistryKey,
+			registry.QUERY_VALUE|view,
+		)
+		if err == nil {
+			_ = key.Close()
+			t.Fatalf("MSI registry root view 0x%x remained", view)
+		}
+		if !errors.Is(err, registry.ErrNotExist) {
+			t.Fatalf("verify MSI registry root view 0x%x: %v", view, err)
+		}
+	}
+}
+
 // The production helper owns only the CATrust child. On an installed client,
 // Windows Installer also owns values beneath the WCF parent, so production code
 // must not remove that parent. This native test runs without the MSI and must

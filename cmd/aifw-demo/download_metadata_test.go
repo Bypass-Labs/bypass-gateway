@@ -1409,6 +1409,7 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"RecoverInterruptedMachineTrust": {command: "--msi-machine-trust-recover", execute: "deferred", result: "check"},
 		"BeginMachineTrustCleanup":       {command: "--msi-machine-trust-begin", execute: "deferred", result: "check"},
 		"CommitMachineTrustCleanup":      {command: "--msi-machine-trust-commit", execute: "commit", result: "ignore"},
+		"FinalizeMachineInstallRoot":     {command: "--msi-machine-install-root-finalize", execute: "commit", result: "ignore"},
 	} {
 		definition, ok := actionDefinitions[actionID]
 		if !ok {
@@ -1473,7 +1474,8 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"BeginMachineTrustCleanup":       {before: "CleanupClientSecurity"},
 		"CleanupClientSecurity":          {before: "CommitClientUninstall"},
 		"CommitClientUninstall":          {before: "CommitMachineTrustCleanup"},
-		"CommitMachineTrustCleanup":      {before: "FinalizeClientUninstall"},
+		"CommitMachineTrustCleanup":      {before: "FinalizeMachineInstallRoot"},
+		"FinalizeMachineInstallRoot":     {before: "FinalizeClientUninstall"},
 		"FinalizeClientUninstall":        {before: "RemoveRegistryValues"},
 	} {
 		sequence, ok := sequenceActions[actionID]
@@ -1522,6 +1524,7 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"Native Windows certificate-store checks",
 		"TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent",
 		"TestNativeWindowsMachineTrustHelperRoundTrip",
+		"TestNativeWindowsMSIInstallRootFinalizerRemovesEmptyViews",
 		"WCF_TEST_LOCAL_MACHINE_ROOT: '1'",
 		"go test -count=1 -timeout 120s ./cmd/wcf-client",
 		"Windows 32-bit trust-helper compile check",
@@ -1546,11 +1549,14 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"WCF-uninstall-backup",
 		"CommitClientUninstall',",
 		"CommitMachineTrustCleanup',",
+		"FinalizeMachineInstallRoot',",
 		"FinalizeClientUninstall'",
 		`Executing op: CustomActionSchedule\(Action=`,
 		"MSI uninstall log did not record InstallFinalize execution",
 		"MSI commit actions did not execute in durable user/machine/finalizer order",
 		"Active-routing uninstall left protected machine CA ownership residue behind",
+		"Active-routing uninstall left its profile container behind",
+		"Active-routing uninstall left an empty MSI registry container behind",
 		"[Environment+SpecialFolder]::CommonPrograms",
 		"WebCook Client.lnk",
 		"WCF Dashboard.lnk",
