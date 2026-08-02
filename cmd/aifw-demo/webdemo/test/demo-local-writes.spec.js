@@ -92,7 +92,7 @@ describe('Feature A — Applications local writes', () => {
   });
 
   test('submitAdd skips createAdminTool in demo and appends a synthetic application', () => {
-    const i = app.indexOf('async function submitAdd()');
+    const i = app.indexOf('async function submitAdd(event)');
     const j = app.indexOf('createAdminTool(', i);
     expect(i).toBeGreaterThan(-1);
     expect(j).toBeGreaterThan(i);

@@ -667,11 +667,21 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('application history entry uses Russian i18n and opens the localized history sheet', async ({ page }) => {
+    await page.setViewportSize({ width:1440, height:900 });
     await page.goto('/app?tenant=acme&view=apps&lang=ru');
     const history = page.getByRole('button', { name: 'История версий', exact: true });
     await expect(history).toBeVisible();
     await history.click();
     await expect(page.getByRole('heading', { name: 'История политики приложений', exact: true })).toBeVisible();
+    const drawer = page.locator('#drawer');
+    const initialWidth = await drawer.evaluate(element => element.getBoundingClientRect().width);
+    expect(initialWidth).toBeGreaterThanOrEqual(700);
+    const resize = drawer.getByRole('separator', { name:'Resize side panel' });
+    await expect(resize).toBeVisible();
+    await resize.focus();
+    await resize.press('ArrowRight');
+    await expect.poll(() => drawer.evaluate(element => element.getBoundingClientRect().width)).toBeLessThan(initialWidth);
+    await expect(page.locator('#drawerFoot .btn.done')).toHaveText('Закрыть');
   });
 
   test('rules compose complete touch cards on phone viewports', async ({ page }) => {
@@ -1155,13 +1165,14 @@ test.describe('presentation-safe controls', () => {
 
       const event = page.locator('#wcRows .card[data-id="activity-mobile-primary"]');
       await expect(event).toContainText('security-analyst-with-a-long-name@acme.test');
-      await expect(event).toContainText('gpt-4.1-enterprise-extended-model-name');
-      await expect(event).toContainText('OpenAI');
+      await expect(event.locator('.pm')).toContainText('Unknown / legacy');
+      await expect(event.locator('.app')).toContainText('OpenAI');
+      await expect(event).not.toContainText('gpt-4.1-enterprise-extended-model-name');
       await expect(event).toContainText(prompt);
       await expect(event).toContainText('Blocked');
-      await expect(event).toContainText('HTTP 403');
-      await expect(event).toContainText('3.5s');
-      await expect(event).toContainText('6,912 tok');
+      await expect(event.locator('.meta')).toHaveCount(0);
+      await expect(event).not.toContainText('HTTP 403');
+      await expect(event).not.toContainText('6,912 tok');
 
       const measurement = await page.evaluate(() => {
         const inspect = (element: HTMLElement) => {
@@ -1194,7 +1205,7 @@ test.describe('presentation-safe controls', () => {
           meta,
           ...meta.querySelectorAll<HTMLElement>('select,.density'),
           event,
-          ...event.querySelectorAll<HTMLElement>('.user,.pm,.model,.prompt,.badge-wrap,.meta,.time'),
+          ...event.querySelectorAll<HTMLElement>('.user,.pm,.model,.app,.prompt,.badge-wrap,.time'),
         ].map(inspect);
         const touchTargets = [
           ...providers.querySelectorAll<HTMLElement>('.pchip'),
@@ -1250,6 +1261,38 @@ test.describe('presentation-safe controls', () => {
       expect(sheetWidth.scrollWidth).toBeLessThanOrEqual(sheetWidth.clientWidth + 1);
       await page.keyboard.press('Escape');
     }
+  });
+
+  test('desktop activity separates source and application and keeps technical metrics in details', async ({ page }) => {
+    await page.setViewportSize({ width:1440, height:900 });
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status:200,
+      contentType:'application/json',
+      body:JSON.stringify({
+        events:[{
+          request_id:'activity-desktop-fields', timestamp:new Date().toISOString(), username:'analyst@acme.test',
+          source:'extension', provider:'api.openai.com', model:'gpt-test', verdict:'allow', status_code:200,
+          duration_ms:1400, input_tokens:8, output_tokens:13, streaming:true,
+        }],
+        matched_total:1, buffer_limit:1000, history_scope:'current_gateway_process',
+      }),
+    }));
+    await page.goto('/app?view=activity');
+    await expect(page.locator('.dt-head.dt-activity span')).toHaveText(['Time','User','Source','Application','Prompt','Verdict']);
+    const row=page.locator('#wcRows .card[data-id="activity-desktop-fields"]');
+    await expect(row.locator('.pm')).toHaveText('Web Browser');
+    await expect(row.locator('.app')).toHaveText('OpenAI');
+    await expect(row.locator('.prompt')).toContainText('Prompt unavailable');
+    await expect(row.locator('.meta')).toHaveCount(0);
+    await expect(row).not.toContainText('HTTP 200');
+    await expect(row).not.toContainText('1.4s');
+    await expect(row).not.toContainText('21 tok');
+    await row.click();
+    const sheet=page.locator('#wcSheet');
+    await expect(sheet).toContainText('HTTP status');
+    await expect(sheet).toContainText('1.4s');
+    await expect(sheet).toContainText('8 in / 13 out');
+    await expect(sheet).toContainText('Yes (SSE)');
   });
 
   test('activity localizes Web Browser and preserves observed versus current policy provenance on 390px mobile', async ({ page }) => {
@@ -1738,6 +1781,10 @@ test.describe('presentation-safe controls', () => {
     await expect.poll(() => requestedFrameworks.filter(framework =>
       ['152fz', '243fz', 'aiethics'].includes(framework),
     )).toEqual(['152fz', '243fz', 'aiethics']);
+    await expect(page.locator('#wcCompRoot .an-stats .k')).toHaveText(['Контроли', 'Выполнено', 'Частично', 'Нет доказательств', 'Совпадения']);
+    await expect(page.locator('#wcCompRoot .dt-head.dt-ctrl')).toContainText('ID контроля');
+    await expect(page.locator('#wcCompRoot .dt-head.dt-ctrl')).toContainText('Доказательства');
+    await expect(page.locator('#wcCompRoot .crow').first()).toContainText('Выполнено');
   });
 
   test('compliance and audit evidence recompose into complete phone cards', async ({ page }) => {
@@ -1867,7 +1914,7 @@ test.describe('presentation-safe controls', () => {
       await expect(compSheet).toContainText(controlDescription);
       await expect(compSheet).toContainText('Satisfied');
       await expect(compSheet).toContainText('27 predicate matches');
-      await expect(compSheet).toContainText('gateway requests · enrolled clients · audit chain');
+      await expect(compSheet).toContainText('Gateway requests · enrolled clients · audit chain');
       await page.keyboard.press('Escape');
 
       await page.goto('/app?view=chain');
@@ -3272,7 +3319,7 @@ test.describe('presentation-safe controls', () => {
     await expect(sheet.locator('[data-wc-close]')).toBeFocused();
     expect(await page.locator('.layout').evaluate(element => (element as HTMLElement).inert)).toBe(true);
     await page.keyboard.press('Shift+Tab');
-    await expect(sheet.locator('#wcSheetFoot button')).toBeFocused();
+    await expect(sheet.getByRole('separator', { name:'Resize side panel' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(sheet.locator('[data-wc-close]')).toBeFocused();
     await page.keyboard.press('Escape');
@@ -3304,7 +3351,7 @@ test.describe('presentation-safe controls', () => {
     await expect(drawer).not.toContainText('(?i)');
     await expect(page.locator('#drawer .drawer-close')).toBeFocused();
     await page.keyboard.press('Shift+Tab');
-    await expect(page.locator('#drawerFoot button').last()).toBeFocused();
+    await expect(drawer.getByRole('separator', { name:'Resize side panel' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(drawer).not.toHaveClass(/open/);
     await expect(rule).toBeFocused();
@@ -4436,14 +4483,24 @@ test.describe('presentation-safe controls', () => {
     await page.getByRole('button', { name: 'Add application' }).click();
     const sheet = page.locator('#wcSheet');
     await expect(sheet).toHaveClass(/open/);
+    await expect.poll(() => sheet.evaluate(element => element.getBoundingClientRect().right)).toBeLessThanOrEqual(1441);
+    const sheetGeometry = await sheet.evaluate(element => {
+      const rect=element.getBoundingClientRect();
+      return {left:rect.left,right:rect.right,width:rect.width,viewport:window.innerWidth};
+    });
+    expect(sheetGeometry.width).toBeGreaterThanOrEqual(700);
+    expect(sheetGeometry.left).toBeGreaterThanOrEqual(0);
+    expect(sheetGeometry.right).toBeLessThanOrEqual(sheetGeometry.viewport+1);
+    await expect(sheet.locator('#wcAddTeam,#wcAddTok,#wcAddEnd')).toHaveCount(0);
+    await expect(sheet.locator('[data-i="monitor"]')).toBeDisabled();
     await page.locator('#wcAddDomain').fill('https://assistant.example/path');
-    await sheet.getByRole('button', { name: 'Add', exact:true }).click();
-    await expect(page.locator('[data-tool-form-error]')).toContainText('Enter a valid hostname only');
+    await sheet.getByRole('button', { name: 'Add application', exact:true }).click();
+    await expect(page.locator('[data-domain-error]')).toContainText('Enter a valid hostname only');
     expect(createBodies).toHaveLength(0);
 
     await page.locator('#wcAddDomain').fill('Assistant.Example.');
     await page.locator('#wcAddName').fill('Internal Assistant');
-    await sheet.getByRole('button', { name: 'Add', exact:true }).click();
+    await sheet.getByRole('button', { name: 'Add application', exact:true }).click();
 
     await expect.poll(() => createBodies).toEqual([{
       domain: 'assistant.example', name: 'Internal Assistant', category: 'sanctioned',
@@ -4485,7 +4542,7 @@ test.describe('presentation-safe controls', () => {
 
   test('application access configuration is reviewed before its governed policy save', async ({ page }) => {
     const roles = [{
-      name:'security', mode:'monitor', pii_policy:'log', models_allow:['gpt-test'], tools_allow:['chatgpt'], tools_deny:[],
+      name:'security', mode:'monitor', pii_policy:'log', models_allow:['gpt-test'], tools_allow:[], tools_deny:[],
       scopes_allow:[], scopes_deny:[], topics_deny:[], tokens_per_day:100, requests_per_minute:0,
     }];
     const updates: Array<Record<string, unknown>> = [];
@@ -4504,6 +4561,8 @@ test.describe('presentation-safe controls', () => {
 
     await page.goto('/app?tenant=acme&view=apps');
     await page.locator('.arow [data-open="chatgpt"]').click();
+    await expect(page.locator('#wcAppCfgGrant')).not.toBeChecked();
+    await page.locator('#wcAppCfgGrant').check();
     await expect(page.locator('#wcAppCfgTok')).toHaveValue('100');
     await page.locator('#wcAppCfgTok').fill('250');
     await page.locator('#wcAppCfgTok').press('Tab');
