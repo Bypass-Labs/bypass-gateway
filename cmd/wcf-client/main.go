@@ -78,6 +78,7 @@ func main() {
 	msiMachineTrustBegin := flag.Bool("msi-machine-trust-begin", false, "MSI internal machine CA trust cleanup mode")
 	msiMachineTrustRollback := flag.Bool("msi-machine-trust-rollback", false, "MSI internal machine CA trust rollback mode")
 	msiMachineTrustCommit := flag.Bool("msi-machine-trust-commit", false, "MSI internal machine CA trust commit mode")
+	msiMachineStateFinalize := flag.Bool("msi-machine-state-finalize", false, "MSI internal empty machine-state key finalization mode")
 	enrollOnly := flag.Bool("enroll-only", false, "Enroll this installation with --tenant-url and --app-id, persist the result, then exit")
 	windowsCATrustHelper := flag.String("windows-ca-trust-helper", "", "Internal Windows CA trust mutation mode")
 	windowsCATrustLauncher := flag.String("windows-ca-trust-launcher", "", "Internal Windows CA trust elevation launcher")
@@ -89,6 +90,7 @@ func main() {
 	for action, selected := range map[string]bool{
 		"recover": *msiMachineTrustRecover, "begin": *msiMachineTrustBegin,
 		"rollback": *msiMachineTrustRollback, "commit": *msiMachineTrustCommit,
+		"finalize-state": *msiMachineStateFinalize,
 	} {
 		if selected {
 			machineTrustModes++
@@ -170,8 +172,15 @@ func main() {
 		return
 	}
 
-	// Set up logging: stderr + log file in config directory.
-	logWriter := setupLogFile()
+	// The committed uninstall finalizer must be able to remove the bounded
+	// runtime log and lock residue plus the now-empty profile directory. Earlier
+	// transactional actions retain normal profile logging; the finalizer writes
+	// only to its MSI-captured stderr so it does not recreate the state it just
+	// proved safe to remove.
+	var logWriter io.Writer = os.Stderr
+	if !*finalizeUninstall {
+		logWriter = setupLogFile()
+	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(logWriter, &slog.HandlerOptions{Level: slog.LevelInfo})))
 
 	slog.Info("wcf_client_starting", "version", version, "pid", os.Getpid())
@@ -248,7 +257,7 @@ func main() {
 		return
 	}
 	if *finalizeUninstall {
-		if err := finalizeClientUninstallState(configDir()); err != nil {
+		if err := finalizeClientUninstall(configDir()); err != nil {
 			var residue *committedUninstallCleanupError
 			if errors.As(err, &residue) {
 				slog.Warn("uninstall_state_finalized_with_residue", "err", err)

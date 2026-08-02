@@ -211,6 +211,9 @@ func removeTransactionalTLSArtifacts() error {
 }
 
 func runMSIMachineTrustAction(action string) error {
+	if action == "finalize-state" {
+		return finalizeWindowsMSIStateKey()
+	}
 	if action == "begin" || action == "recover" {
 		ownerSID, exists, err := installedWindowsOwnerSID()
 		if err != nil {
@@ -303,6 +306,69 @@ func runMSIMachineTrustAction(action string) error {
 	default:
 		return fmt.Errorf("invalid Windows MSI machine trust action %q", action)
 	}
+}
+
+// finalizeWindowsMSIStateKey runs after Windows Installer has removed its
+// OwnerSID/CurrentMSIInstalled/x86cleaned values. Delete only an empty 64-bit
+// product key. A retained value or CATrust subkey is recovery evidence or
+// unexpected state and must survive for a fail-closed cleanup retry.
+func finalizeWindowsMSIStateKey() error {
+	elevated, err := currentWindowsProcessIsElevated()
+	if err != nil {
+		return err
+	}
+	if !elevated {
+		return fmt.Errorf("finalizing Windows MSI machine state requires elevation")
+	}
+	key, err := registry.OpenKey(
+		registry.LOCAL_MACHINE,
+		windowsWCFRegistryKey,
+		registry.QUERY_VALUE|registry.ENUMERATE_SUB_KEYS|registry.WOW64_64KEY,
+	)
+	if errors.Is(err, registry.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("open finalized Windows MSI machine state: %w", err)
+	}
+	subkeys, subkeyErr := key.ReadSubKeyNames(-1)
+	values, valueErr := key.ReadValueNames(-1)
+	closeErr := key.Close()
+	if err := errors.Join(subkeyErr, valueErr, closeErr); err != nil {
+		return fmt.Errorf("inspect finalized Windows MSI machine state: %w", err)
+	}
+	if err := validateFinalWindowsMSIStateKey(subkeys, values); err != nil {
+		return err
+	}
+	software, err := registry.OpenKey(
+		registry.LOCAL_MACHINE,
+		`SOFTWARE`,
+		registry.ALL_ACCESS|registry.WOW64_64KEY,
+	)
+	if err != nil {
+		return fmt.Errorf("open Windows machine software registry: %w", err)
+	}
+	deleteErr := registry.DeleteKey(software, "WCF")
+	closeErr = software.Close()
+	if deleteErr != nil && !errors.Is(deleteErr, registry.ErrNotExist) {
+		return fmt.Errorf("remove empty Windows MSI machine state: %w", deleteErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("close Windows machine software registry: %w", closeErr)
+	}
+	verifyKey, err := registry.OpenKey(
+		registry.LOCAL_MACHINE,
+		windowsWCFRegistryKey,
+		registry.QUERY_VALUE|registry.WOW64_64KEY,
+	)
+	if !errors.Is(err, registry.ErrNotExist) {
+		if err == nil {
+			_ = verifyKey.Close()
+			return fmt.Errorf("empty Windows MSI machine state remained after deletion")
+		}
+		return fmt.Errorf("verify Windows MSI machine state deletion: %w", err)
+	}
+	return nil
 }
 
 func uninstallMachineCATrustIdentities(snapshot ownedCATrustSnapshot) []caCertificateIdentity {

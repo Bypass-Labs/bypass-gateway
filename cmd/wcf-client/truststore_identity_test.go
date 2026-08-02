@@ -238,7 +238,7 @@ func TestWindowsTrustHelperRequiresElevationAndRunsBeforeProfileSetup(t *testing
 	}
 	mainText := string(mainSource)
 	dispatch := strings.Index(mainText, `if *windowsCATrustHelper != "" || *windowsCATrustLauncher != ""`)
-	profileSetup := strings.Index(mainText, "logWriter := setupLogFile()")
+	profileSetup := strings.Index(mainText, "logWriter = setupLogFile()")
 	if dispatch < 0 || profileSetup < 0 || dispatch > profileSetup {
 		t.Fatal("Windows internal trust modes must dispatch before logging or profile setup")
 	}
