@@ -1,0 +1,88 @@
+name: Windows release QA
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Release workflow run ID containing the windows-artifacts artifact
+        required: true
+        type: string
+      web_base_url:
+        description: Deployed website to test
+        required: false
+        default: https://gateway.webcook.app
+        type: string
+
+concurrency:
+  group: windows-release-qa
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  windows-qa:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      SOURCE_RUN_ID: ${{ inputs.source_run_id || github.event.workflow_run.id }}
+      QA_BASE_URL: ${{ inputs.web_base_url || vars.QA_BASE_URL || 'https://gateway.webcook.app' }}
+
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Download Windows release artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force artifacts/windows | Out-Null
+          gh run download $env:SOURCE_RUN_ID `
+            --repo "${{ github.repository }}" `
+            --name windows-artifacts `
+            --dir artifacts/windows
+          Get-ChildItem artifacts/windows | Format-Table Name, Length
+
+      - name: Install and smoke-test the shipped MSI
+        shell: pwsh
+        env:
+          REQUIRE_SIGNED_WINDOWS_BUILD: ${{ vars.AZURE_SIGNING_ENABLED || 'false' }}
+        run: ./scripts/qa/windows-release-smoke.ps1 -ArtifactDirectory artifacts/windows
+
+      - name: Set up Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install web-test dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install chromium
+
+      - name: Test the deployed public website
+        run: npx playwright test --config test/qa/playwright.config.ts
+
+      - name: Upload QA evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-qa-evidence-${{ github.run_id }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            artifacts/qa/**
+            playwright-report/**
+            test-results/**
