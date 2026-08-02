@@ -8,7 +8,7 @@ WorkingDirectory=/home/walter/walter/ai-firewall-deploy
 # PM-approved temporary posture: permit durable native account signup without
 # the Firebase email-link gate. Remove the env assignment to restore the
 # secure-by-default verification requirement in the application.
-ExecStart=/usr/bin/env AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP=1 /home/walter/walter/ai-firewall-deploy/bin/aifw-demo -addr 127.0.0.1:48081 -configs configs/demo
+ExecStart=/usr/bin/env AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP=1 AIFW_DEMO_CAPTURE_CONTENT=1 /home/walter/walter/ai-firewall-deploy/bin/aifw-demo -addr 127.0.0.1:48081 -configs configs/demo
 EnvironmentFile=/home/walter/walter/ai-firewall-deploy/.env.demo
 UMask=0077
 NoNewPrivileges=true

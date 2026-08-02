@@ -4,6 +4,7 @@ import unittest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy.yml"
+DIAGNOSTICS_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "production-diagnostics.yml"
 SERVICE = REPO_ROOT / "deployments" / "systemd" / "aifw-demo.service"
 SCRIPT = REPO_ROOT / "scripts" / "deploy-demo.sh"
 
@@ -15,6 +16,7 @@ class LinuxDeployWorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.workflow = WORKFLOW.read_text(encoding="utf-8")
+        cls.diagnostics = DIAGNOSTICS_WORKFLOW.read_text(encoding="utf-8")
         cls.service = SERVICE.read_text(encoding="utf-8")
         cls.script = SCRIPT.read_text(encoding="utf-8")
 
@@ -111,6 +113,28 @@ class LinuxDeployWorkflowTests(unittest.TestCase):
             "if: needs.test_gate.outputs.target_branch == 'develop'",
             self.workflow[configure:restart],
         )
+
+    def test_production_diagnostics_are_manual_exact_and_content_safe(self) -> None:
+        for contract in (
+            "workflow_dispatch:",
+            "READ SANITIZED PRODUCTION DIAGNOSTICS",
+            "runs-on: [self-hosted, demo]",
+            'test "$(git -C "$DEPLOY_DIR" rev-parse HEAD)" = "$GITHUB_SHA"',
+            "demo.fleet_activity_events",
+            "prompt_present",
+            "response_present",
+            "usage_error_count",
+            "AIFW_DEMO_CAPTURE_CONTENT",
+        ):
+            self.assertIn(contract, self.diagnostics)
+        for forbidden in (
+            "event_payload::text",
+            "SELECT *",
+            "set -x",
+            "env |",
+            "printenv",
+        ):
+            self.assertNotIn(forbidden, self.diagnostics)
 
 if __name__ == "__main__":
     unittest.main()

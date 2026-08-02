@@ -1,3 +1,25 @@
+# Task: Deep production extension telemetry and enforcement qualification
+
+Files: `extension/src/content/fetch-hook.js`,
+`extension/src/background/web-request.ts`, `extension/test/fetch-hook.test.mjs`,
+`extension/test/web-request.test.mjs`, `tasks/lessons.md`, and `tasks/todo.md`.
+
+- [v] Establish the unchanged extension test/typecheck/build baseline: 134/134
+  tests, TypeScript, and the production bundle passed before source changes.
+- [ ] Trace uniquely tagged ChatGPT, Gemini, and Claude requests across the page
+  hook, content-script handoff, worker, backend logs, and durable PostgreSQL rows.
+- [v] Repeat enrollment and provider traffic with a fresh disposable test
+  account/tenant to rule out tenant policy and stale identity state.
+- [v] Add failing provider-shape regressions for every confirmed capture defect
+  before changing production code.
+- [v] Apply the smallest capture fixes and run focused plus full extension gates.
+- [ ] Push one reviewed PR, wait for exact-head CI, merge/deploy, promote the
+  exact extension artifact, and repeat the real production provider matrix.
+- [ ] Publish, verify, and restore a uniquely scoped monitor/block policy; then
+  verify Activity evidence, alerts, audit chain, users/groups, and cleanup.
+- [ ] Update each related issue with exact evidence and leave no temporary rule,
+  account, tenant, enrollment, or broad browser permission behind.
+
 # Task: Make headless Linux acceptance propagate parser failures
 
 Files: `scripts/qa/linux-headless-acceptance.sh`,
