@@ -1,0 +1,156 @@
+name: Production diagnostics
+
+on:
+  workflow_dispatch:
+    inputs:
+      tenant_id:
+        description: Exact tenant ID to inspect
+        required: true
+        type: string
+      request_id:
+        description: Exact durable Activity request UUID to inspect
+        required: true
+        type: string
+      confirm:
+        description: Type READ SANITIZED PRODUCTION DIAGNOSTICS
+        required: true
+        type: string
+
+concurrency:
+  group: production-diagnostics
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sanitized-read:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      inputs.confirm == 'READ SANITIZED PRODUCTION DIAGNOSTICS'
+    runs-on: [self-hosted, demo]
+    timeout-minutes: 5
+    env:
+      DEPLOY_DIR: /home/walter/walter/ai-firewall-deploy
+      SERVICE: aifw-demo
+      TENANT_ID: ${{ inputs.tenant_id }}
+      REQUEST_ID: ${{ inputs.request_id }}
+    steps:
+      - name: Read exact sanitized runtime and database evidence
+        run: |
+          set -euo pipefail
+          umask 077
+
+          test "$(git -C "$DEPLOY_DIR" rev-parse HEAD)" = "$GITHUB_SHA"
+          case "$TENANT_ID" in
+            ''|*[!a-z0-9-]*|-*)
+              echo "ERROR: invalid tenant ID" >&2
+              exit 1
+              ;;
+          esac
+          if [ "${#TENANT_ID}" -gt 128 ] ||
+             [[ ! "$REQUEST_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]]; then
+            echo "ERROR: invalid diagnostic target" >&2
+            exit 1
+          fi
+
+          env_file="$DEPLOY_DIR/.env.demo"
+          if [ ! -f "$env_file" ] || [ -L "$env_file" ]; then
+            echo "ERROR: private production environment is unavailable" >&2
+            exit 1
+          fi
+          database_url_count="$(grep -Ec '^AIFW_DEMO_DATABASE_URL=.+$' "$env_file" || true)"
+          if [ "$database_url_count" -ne 1 ]; then
+            echo "ERROR: production database configuration is ambiguous" >&2
+            exit 1
+          fi
+          database_url="$(awk -F= '
+            $1 == "AIFW_DEMO_DATABASE_URL" {
+              value = substr($0, index($0, "=") + 1)
+              sub(/^[[:space:]]+/, "", value)
+              sub(/[[:space:]]+$/, "", value)
+              print value
+            }
+          ' "$env_file")"
+          database_name="$(AIFW_DIAG_DATABASE_URL="$database_url" python3 - <<'PY'
+          import os
+          import sys
+          from urllib.parse import unquote, urlsplit
+
+          try:
+              raw = os.environ["AIFW_DIAG_DATABASE_URL"]
+              parsed = urlsplit(raw)
+              database = unquote(parsed.path[1:]) if parsed.path.startswith("/") else ""
+              if (
+                  raw != raw.strip()
+                  or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw)
+                  or parsed.scheme not in {"postgres", "postgresql"}
+                  or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+                  or not parsed.username
+                  or parsed.password is None
+                  or not database
+                  or "/" in database
+                  or "\x00" in database
+              ):
+                  raise ValueError("invalid local database URI")
+          except (KeyError, TypeError, ValueError, UnicodeError):
+              print("ERROR: invalid production database configuration", file=sys.stderr)
+              raise SystemExit(2)
+          print(database)
+          PY
+          )"
+          unset database_url
+
+          row="$(sudo -n -u postgres psql -X --no-psqlrc --quiet --tuples-only --no-align \
+            --field-separator='|' --dbname="$database_name" \
+            --set=tenant_id="$TENANT_ID" --set=request_id="$REQUEST_ID" <<'SQL'
+          SELECT
+            count(*)::text,
+            coalesce(max(source), ''),
+            coalesce(max(event_payload->>'provider'), ''),
+            coalesce(bool_or(length(coalesce(event_payload->>'user_prompt', '')) > 0), false)::text,
+            coalesce(bool_or(length(coalesce(event_payload->>'ai_response', '')) > 0), false)::text,
+            coalesce(max(event_payload->>'policy_version'), ''),
+            coalesce(max(event_payload->>'bundle_version'), '')
+          FROM demo.fleet_activity_events
+          WHERE tenant_id = :'tenant_id'
+            AND request_id = :'request_id'::uuid;
+          SQL
+          )"
+          IFS='|' read -r row_count source provider prompt_present response_present policy_version bundle_version <<<"$row"
+          if [ "$row_count" != "1" ]; then
+            echo "ERROR: exact durable Activity row was not found" >&2
+            exit 1
+          fi
+
+          main_pid="$(systemctl --user show --property=MainPID --value "$SERVICE")"
+          case "$main_pid" in
+            ''|0|*[!0-9]*)
+              echo "ERROR: production service has no live main process" >&2
+              exit 1
+              ;;
+          esac
+          capture_content="$(tr '\0' '\n' <"/proc/$main_pid/environ" | awk -F= '
+            $1 == "AIFW_DEMO_CAPTURE_CONTENT" { print substr($0, index($0, "=") + 1) }
+          ')"
+          if [ "$capture_content" != "1" ]; then
+            echo "ERROR: production content capture is not enabled" >&2
+            exit 1
+          fi
+
+          usage_error_count="$(journalctl --user -u "$SERVICE" --since '30 minutes ago' \
+            --no-pager --output=cat | awk '
+              BEGIN { IGNORECASE = 1; count = 0 }
+              /(client usage|fleet activity|usage ingestion)/ && /(error|fail|reject)/ { count++ }
+              END { print count + 0 }
+            ')"
+
+          echo "runtime_capture_content=enabled"
+          echo "db_row_count=$row_count"
+          echo "source=$source"
+          echo "provider=$provider"
+          echo "prompt_present=$prompt_present"
+          echo "response_present=$response_present"
+          echo "policy_version=$policy_version"
+          echo "bundle_version=$bundle_version"
+          echo "usage_error_count=$usage_error_count"

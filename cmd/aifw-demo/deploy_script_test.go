@@ -70,16 +70,17 @@ func TestProductionDeploymentEnablesApprovedUnverifiedNativeSignup(t *testing.T)
 		t.Fatal(err)
 	}
 	const optIn = `AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP=1`
-	if !strings.Contains(string(data), `/usr/bin/env `+optIn+` "$CANDIDATE_BIN"`) {
-		t.Fatal("candidate preflight does not exercise the PM-approved optional-verification signup path")
+	const contentCapture = `AIFW_DEMO_CAPTURE_CONTENT=1`
+	if !strings.Contains(string(data), `/usr/bin/env `+optIn+` `+contentCapture+` "$CANDIDATE_BIN"`) {
+		t.Fatal("candidate preflight does not exercise the approved signup and content-capture runtime")
 	}
 
 	unit, err := os.ReadFile("../../deployments/systemd/aifw-demo.service")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(unit), `ExecStart=/usr/bin/env `+optIn+` /home/walter/walter/ai-firewall-deploy/bin/aifw-demo`) {
-		t.Fatal("production service does not enable the PM-approved optional-verification signup path")
+	if !strings.Contains(string(unit), `ExecStart=/usr/bin/env `+optIn+` `+contentCapture+` /home/walter/walter/ai-firewall-deploy/bin/aifw-demo`) {
+		t.Fatal("production service does not enable approved signup and content capture")
 	}
 }
 
