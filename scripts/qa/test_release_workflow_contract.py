@@ -185,6 +185,11 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertLess(upload, scrub)
 
     def test_windows_release_job_is_main_pinned_reusable_compute(self) -> None:
+        caller_permissions = self.workflow[: self.workflow.index("\njobs:\n")]
+        self.assertIn(
+            "permissions:\n  actions: read\n  contents: read",
+            caller_permissions,
+        )
         for required in (
             "if: github.event_name == 'push'",
             "needs: test",
