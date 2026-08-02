@@ -10,8 +10,8 @@
 # Quick start:
 #
 #   cp .env.example .env
-#   # edit .env, set POSTGRES_PASSWORD to a strong random value:
-#   #   openssl rand -hex 24
+#   # edit .env, set POSTGRES_PASSWORD and AIFW_OPERATOR_TOKEN to strong
+#   # random values (`openssl rand -hex 32` is suitable for the operator token).
 #   mkdir -p config config/tenants
 #   # drop daemon.yaml / catalog.yaml / roles.yaml / tenants/*.yaml into
 #   # ./config — see config/README.md for the shape.
@@ -71,6 +71,10 @@ services:
       # sslmode=disable in daemon.yaml is only permitted when AIFW_DEV=1.
       # This compose topology is for local development, not production.
       AIFW_DEV: "1"
+      # Database + audit mount the protected dashboard/GDPR routes. Fail fast
+      # if the operator credential is not supplied; the daemon reads this
+      # default environment variable without putting a secret in daemon.yaml.
+      AIFW_OPERATOR_TOKEN: ${AIFW_OPERATOR_TOKEN:?Set AIFW_OPERATOR_TOKEN in .env (at least 32 bytes)}
     volumes:
       # Operator-managed config tree. See ./config/README.md.
       - ./config:/etc/aifw:ro

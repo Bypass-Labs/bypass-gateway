@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -846,6 +847,58 @@ func TestGrokSuggestionStreamAssignedHRStillAppliesLegacyPIIBlock(t *testing.T) 
 	}
 	if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {
 		t.Fatalf("legacy HR entry lost signed evidence: %+v", entry)
+	}
+}
+
+func TestDesktopProxyRedactsCurrentRequestBeforeForwarding(t *testing.T) {
+	const sensitive = "123-45-6789"
+	received := make(chan string, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read upstream request: %v", err)
+		}
+		received <- string(raw)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.AssignedRole = "analyst"
+		bundle.Policies[0].PIIPolicy = "redact"
+		disableAllManagedRules(bundle)
+	}))
+
+	body := `{"model":"gpt-4o-mini","messages":[{"role":"assistant","content":"Historical SSN 111-22-3333"},{"role":"user","content":"Current SSN 123-45-6789"}]}`
+	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/v1/chat/completions", strings.NewReader(body))
+	request.Host = "api.openai.com"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 body=%s", response.Code, response.Body.String())
+	}
+	forwarded := <-received
+	if strings.Contains(forwarded, sensitive) || !strings.Contains(forwarded, "[REDACTED:SSN]") {
+		t.Fatalf("current sensitive value reached upstream: %s", forwarded)
+	}
+	if !strings.Contains(forwarded, "111-22-3333") {
+		t.Fatalf("recognized envelope rewrote historical context: %s", forwarded)
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 {
+		t.Fatalf("recent requests = %+v", entries)
+	}
+	entry := entries[0]
+	if entry.Verdict != "" || entry.ContentHandling != "redacted" || entry.RedactionCount != 1 ||
+		len(entry.RedactionCategories) != 1 || entry.RedactionCategories[0] != "Social Security number" {
+		t.Fatalf("redaction evidence or final outcome = %+v", entry)
+	}
+	if strings.Contains(entry.RequestBody, sensitive) || strings.Contains(entry.UserPrompt, sensitive) {
+		t.Fatalf("local activity retained original sensitive value: %+v", entry)
 	}
 }
 

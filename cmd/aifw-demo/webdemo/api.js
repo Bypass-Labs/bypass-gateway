@@ -240,6 +240,21 @@ async function apiJSONWithDeadline(path, opts = {}, timeoutMessage = 'The reques
 }
 
 export async function getAuthSession() {
+  // The explicit no-account demo has no server session by design. Starting it
+  // locally avoids a guaranteed 401 (and the corresponding browser-console
+  // error) while preserving the same read-only workspace the fallback used.
+  if (PUBLIC_DEMO) {
+    return {
+      tenant_id: 'meridian',
+      demo: true,
+      workspace_type: 'organization_admin',
+      role: 'viewer',
+      needs_onboarding: false,
+      can_join_organization: false,
+      token: '',
+      public_demo: true,
+    };
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {

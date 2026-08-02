@@ -78,6 +78,29 @@ describe('presentation classifiers', () => {
 });
 
 describe('startSceneLoop recovery', () => {
+  test('forwards an optional scenario model to the runner', async () => {
+    const calls = [];
+    const loop = startSceneLoop({
+      script: { beats: [{ id: 'b1', scenarioId: 's1', biasOverride: {} }], beatDurationMs: 8000 },
+      getLens: () => 'overview',
+      getEmployees: () => [{ slug: 'employee-1' }],
+      getScenarios: () => [{
+        id: 's1', employee_slug: 'employee-1', prompt: 'Search the knowledge base', model: 'claude-haiku-4-5',
+      }],
+      runScenario: (_employee, _prompt, options) => {
+        calls.push(options);
+        return Promise.resolve({ verdict: 'allow' });
+      },
+      callbacks: {},
+    });
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ model: 'claude-haiku-4-5' });
+    loop.stop();
+  });
+
   test('aborts a timed-out scenario, pauses, and retries immediately on resume', async () => {
     vi.useFakeTimers();
     try {

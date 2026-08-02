@@ -564,6 +564,9 @@ type RequestEntry struct {
 	BytesIn                  int64                `json:"bytes_in,omitempty"`
 	Verdict                  string               `json:"verdict,omitempty"`
 	Detection                string               `json:"detection,omitempty"`
+	ContentHandling          string               `json:"content_handling,omitempty"`
+	RedactionCount           int                  `json:"redaction_count,omitempty"`
+	RedactionCategories      []string             `json:"redaction_categories,omitempty"`
 	MatchedRules             []string             `json:"matched_rules,omitempty"`
 	PolicyVersion            string               `json:"policy_version,omitempty"`
 	BundleVersion            string               `json:"bundle_version,omitempty"`
@@ -610,6 +613,18 @@ type RequestEntry struct {
 	ReqBodySize     int64             `json:"req_body_size,omitempty"`
 	RespHeaderSize  int64             `json:"resp_header_size,omitempty"`
 	RespBodySize    int64             `json:"resp_body_size,omitempty"`
+}
+
+func applyClientRedaction(entry *RequestEntry, redaction *clientContentRedaction) {
+	if entry == nil || redaction == nil || redaction.Summary.Count == 0 {
+		return
+	}
+	entry.ContentHandling = "redacted"
+	entry.RedactionCount = redaction.Summary.Count
+	entry.RedactionCategories = append([]string(nil), redaction.Summary.Categories...)
+	if entry.Detection == "" {
+		entry.Detection = redaction.Description
+	}
 }
 
 const maxBodyCapture = 256 * 1024 // 256 KB per request/response body (capture only)
@@ -1069,6 +1084,11 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 		if usesCurrentSchema {
 			payload["usage_schema_version"] = clientUsageSchemaVersion
 			payload["matched_rules"] = currentUsageMatchedRules(e)
+			if e.ContentHandling != "" {
+				payload["content_handling"] = e.ContentHandling
+				payload["redaction_count"] = e.RedactionCount
+				payload["redaction_categories"] = e.RedactionCategories
+			}
 		}
 		if usesCurrentSchema && e.ApplicationPolicyVersion != "" {
 			// Keep all five keys present, including an empty application_id for an
@@ -1706,6 +1726,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		var localVerdict, localDetection string
 		var localMatchedRules []string
 		var localRuleOutcomes []PolicyRuleOutcome
+		var localRedaction *clientContentRedaction
 		appEvidence := applicationEvidenceWithIdentity(
 			applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
 		)
@@ -1743,6 +1764,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
 					}
 					applyApplicationEvidence(&entry, appEvidence)
+					applyClientRedaction(&entry, localRedaction)
 					p.recordDashboardRequest(entry)
 					_, _ = tlsConn.Write([]byte(blockedResp))
 					p.reportUsageAsync(entry)
@@ -1807,6 +1829,42 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						}
 					}
 				}
+				var redactErr error
+				localRedaction, redactErr = policyEvaluation.RedactRequestContent(host, []byte(reqBodyFull))
+				if redactErr != nil {
+					p.stats.Blocked.Add(1)
+					const message = "Sensitive content could not be safely redacted"
+					blockedBody, _ := json.Marshal(map[string]string{
+						"error": message, "type": "content_redaction_failed",
+						"detail": "Request blocked before upstream forwarding",
+					})
+					blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
+					entry := RequestEntry{
+						Timestamp: time.Now(), Host: host, Method: req.Method, Path: req.URL.Path,
+						Action: "blocked", Provider: provider, Model: model, StatusCode: http.StatusForbidden,
+						Verdict: "block", Detection: message, MatchedRules: localMatchedRules,
+						PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+						RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+					}
+					applyApplicationEvidence(&entry, appEvidence)
+					p.recordDashboardRequest(entry)
+					_, _ = tlsConn.Write([]byte(blockedResp))
+					p.reportUsageAsync(entry)
+					continue
+				}
+				if localRedaction != nil {
+					reqBodyFull = string(localRedaction.Body)
+					reqBodyStr = capturedBodyString(localRedaction.Body, req.Header.Get("Content-Type"))
+					reqBodySize = int64(len(localRedaction.Body))
+					req.Body = io.NopCloser(bytes.NewReader(localRedaction.Body))
+					req.ContentLength = int64(len(localRedaction.Body))
+					req.TransferEncoding = nil
+					req.Header.Del("Content-Length")
+					appendMatchedRule(&localMatchedRules, localRedaction.Rule)
+					if localDetection == "" {
+						localDetection = localRedaction.Description
+					}
+				}
 			}
 		}
 
@@ -1846,6 +1904,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						QuotaRole: activeQuota.Role, QuotaReason: v.Reason,
 					}
 					applyApplicationEvidence(&entry, appEvidence)
+					applyClientRedaction(&entry, localRedaction)
 					p.recordDashboardRequest(entry)
 					_, _ = fmt.Fprintf(tlsConn, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n%sX-WCF-Blocked: true\r\n\r\n%s", quotaBlock.StatusCode, http.StatusText(quotaBlock.StatusCode), len(blockedBody), retryHeader, blockedBody)
 					p.reportUsageAsync(entry)
@@ -1871,6 +1930,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			pendingEntry.QuotaRole = activeQuota.Role
 		}
 		applyApplicationEvidence(&pendingEntry, appEvidence)
+		applyClientRedaction(&pendingEntry, localRedaction)
 		logHandle := p.beginDashboardRequest(pendingEntry)
 		requestMeasurableQuotaResponse(req, quotaLease)
 		resp, err := directTransport.RoundTrip(req)
@@ -1897,6 +1957,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				}
 			}
 			applyApplicationEvidence(&entry, appEvidence)
+			applyClientRedaction(&entry, localRedaction)
 			p.completeDashboardRequest(logHandle, entry)
 			p.reportUsageAsync(entry)
 			tlsConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"))
@@ -1967,6 +2028,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						RequestHeaders: reqHeaders, HTTPVersion: resp.Proto, ReqHeaderSize: reqHdrSize,
 					}
 					applyApplicationEvidence(&entry, appEvidence)
+					applyClientRedaction(&entry, localRedaction)
 					p.completeDashboardRequest(logHandle, entry)
 					p.reportUsageAsync(entry)
 					writeMITMError(tlsConn, http.StatusBadGateway, "upstream WebSocket handshake rejected")
@@ -2008,6 +2070,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 					RespHeaderSize: respHdrSize, RespBodySize: relay.UpstreamToClient,
 				}
 				applyApplicationEvidence(&entry, appEvidence)
+				applyClientRedaction(&entry, localRedaction)
 				p.completeDashboardRequest(logHandle, entry)
 				p.timeline.Record()
 				p.reportUsageAsync(entry)
@@ -2047,6 +2110,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				entry.QuotaRole = activeQuota.Role
 			}
 			applyApplicationEvidence(&entry, appEvidence)
+			applyClientRedaction(&entry, localRedaction)
 			p.completeDashboardRequest(logHandle, entry)
 			p.timeline.Record()
 			p.reportUsageAsync(entry)
@@ -2176,6 +2240,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			entry.QuotaRole = activeQuota.Role
 		}
 		applyApplicationEvidence(&entry, appEvidence)
+		applyClientRedaction(&entry, localRedaction)
 		p.completeDashboardRequest(logHandle, entry)
 		p.providers.Track(host, provider, false)
 		p.timeline.Record()
@@ -2468,6 +2533,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	var localVerdict, localDetection string
 	var localMatchedRules []string
 	var localRuleOutcomes []PolicyRuleOutcome
+	var localRedaction *clientContentRedaction
 	appEvidence := applicationEvidenceWithIdentity(
 		applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
 	)
@@ -2559,6 +2625,42 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+			var redactErr error
+			localRedaction, redactErr = policyEvaluation.RedactRequestContent(host, []byte(reqBodyFull))
+			if redactErr != nil {
+				p.stats.Blocked.Add(1)
+				const message = "Sensitive content could not be safely redacted"
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("X-WCF-Blocked", "true")
+				entry := RequestEntry{
+					Timestamp: time.Now(), Host: host, Method: r.Method, Path: r.URL.Path,
+					Action: "blocked", Provider: provider, Model: model, StatusCode: http.StatusForbidden,
+					Verdict: "block", Detection: message, MatchedRules: localMatchedRules,
+					PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+					RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+				}
+				applyApplicationEvidence(&entry, appEvidence)
+				p.recordDashboardRequest(entry)
+				w.WriteHeader(http.StatusForbidden)
+				_ = json.NewEncoder(w).Encode(map[string]string{
+					"error": message, "type": "content_redaction_failed",
+				})
+				p.reportUsageAsync(entry)
+				return
+			}
+			if localRedaction != nil {
+				reqBodyFull = string(localRedaction.Body)
+				reqBodyStr = capturedBodyString(localRedaction.Body, r.Header.Get("Content-Type"))
+				reqBodySize = int64(len(localRedaction.Body))
+				r.Body = io.NopCloser(bytes.NewReader(localRedaction.Body))
+				r.ContentLength = int64(len(localRedaction.Body))
+				r.TransferEncoding = nil
+				r.Header.Del("Content-Length")
+				appendMatchedRule(&localMatchedRules, localRedaction.Rule)
+				if localDetection == "" {
+					localDetection = localRedaction.Description
+				}
+			}
 		}
 	}
 
@@ -2589,6 +2691,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					QuotaRole: activeQuota.Role, QuotaReason: v.Reason,
 				}
 				applyApplicationEvidence(&entry, appEvidence)
+				applyClientRedaction(&entry, localRedaction)
 				p.recordDashboardRequest(entry)
 				w.WriteHeader(quotaBlock.StatusCode)
 				_ = json.NewEncoder(w).Encode(map[string]string{
@@ -2619,6 +2722,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		pendingEntry.QuotaRole = activeQuota.Role
 	}
 	applyApplicationEvidence(&pendingEntry, appEvidence)
+	applyClientRedaction(&pendingEntry, localRedaction)
 	logHandle := p.beginDashboardRequest(pendingEntry)
 	requestMeasurableQuotaResponse(r, quotaLease)
 	resp, err := directTransport.RoundTrip(r)
@@ -2647,6 +2751,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		applyApplicationEvidence(&entry, appEvidence)
+		applyClientRedaction(&entry, localRedaction)
 		p.completeDashboardRequest(logHandle, entry)
 		if isAI {
 			p.reportUsageAsync(entry)
@@ -2701,6 +2806,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					RequestHeaders: reqHeaders, HTTPVersion: resp.Proto, ReqHeaderSize: reqHdrSize,
 				}
 				applyApplicationEvidence(&entry, appEvidence)
+				applyClientRedaction(&entry, localRedaction)
 				p.completeDashboardRequest(logHandle, entry)
 				if isAI {
 					p.reportUsageAsync(entry)
@@ -2753,6 +2859,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 				entry.TLSCipher = tls.CipherSuiteName(resp.TLS.CipherSuite)
 			}
 			applyApplicationEvidence(&entry, appEvidence)
+			applyClientRedaction(&entry, localRedaction)
 			p.completeDashboardRequest(logHandle, entry)
 			if isAI {
 				p.reportUsageAsync(entry)
@@ -2799,6 +2906,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			entry.QuotaRole = activeQuota.Role
 		}
 		applyApplicationEvidence(&entry, appEvidence)
+		applyClientRedaction(&entry, localRedaction)
 		p.completeDashboardRequest(logHandle, entry)
 		if isAI {
 			p.reportUsageAsync(entry)
@@ -2941,6 +3049,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		entry.QuotaRole = activeQuota.Role
 	}
 	applyApplicationEvidence(&entry, appEvidence)
+	applyClientRedaction(&entry, localRedaction)
 	p.completeDashboardRequest(logHandle, entry)
 	if isAI {
 		p.reportUsageAsync(entry)

@@ -209,6 +209,9 @@ type runResponse struct {
 	EffectiveRuleAction ruleAction              `json:"effective_rule_action,omitempty"`
 	MatchedRules        []string                `json:"matched_rules,omitempty"`
 	DetectionFlags      []string                `json:"detection_flags,omitempty"`
+	ContentHandling     string                  `json:"content_handling,omitempty"`
+	RedactionCount      int                     `json:"redaction_count,omitempty"`
+	RedactionCategories []string                `json:"redaction_categories,omitempty"`
 	PolicyVersion       string                  `json:"policy_version,omitempty"`
 	TenantPolicyVersion string                  `json:"tenant_policy_version,omitempty"`
 	CatalogVersion      string                  `json:"catalog_version,omitempty"`
@@ -2460,6 +2463,23 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		return out
 	}
 
+	// PII redaction is a content transformation, not a fourth verdict. Detect
+	// against the original prompt, then replace supported values only after all
+	// deny gates have passed and immediately before the selected upstream path.
+	forwardPrompt := prompt
+	if modeDecision.PIIPolicy == tenant.PIIRedact {
+		redacted, summary := detection.RedactText(prompt)
+		if summary.Count > 0 {
+			forwardPrompt = redacted
+			out.ContentHandling = "redacted"
+			out.RedactionCount = summary.Count
+			out.RedactionCategories = append([]string(nil), summary.Categories...)
+			add("input_pii", "pass", string(policy.ReasonPIIRedacted), detection.RedactionDescription(summary)+" before forwarding")
+		} else {
+			add("input_pii", "pass", "", "no supported sensitive values detected")
+		}
+	}
+
 	// 8. Upstream forward — scripted mode calls the fake LLM via the
 	// in-process llmclient; live mode (Phase 3) calls Anthropic Sonnet
 	// directly when configured and within budget. Detection + policy
@@ -2558,7 +2578,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 			}
 		}
 		txt, events, err := s.rt.realUp.completeWithTools(
-			ctx, remoteIP, prompt, tools, authzFn, execFn, empContext, lang)
+			ctx, remoteIP, forwardPrompt, tools, authzFn, execFn, empContext, lang)
 		if securityPipelineErr != nil && err == nil {
 			err = securityPipelineErr
 		}
@@ -2657,7 +2677,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		return out
 	} else if up := s.rt.OpenAIUpstream(); (mode == modeOpenAI || mode == modeCustom) && up != nil {
 		modelUsed = up.model
-		txt, err := up.complete(ctx, prompt, lang)
+		txt, err := up.complete(ctx, forwardPrompt, lang)
 		if err != nil {
 			add("upstream_forward", "block", "upstream_error", err.Error())
 			out.Verdict = "block"
@@ -2678,7 +2698,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		llmReq := &llmclient.ChatRequest{
 			Model: model,
 			Messages: []llmclient.Message{
-				{Role: "user", Content: prompt},
+				{Role: "user", Content: forwardPrompt},
 			},
 		}
 		llmResp, err := s.rt.llmc.ChatCompletions(ctx, llmReq)

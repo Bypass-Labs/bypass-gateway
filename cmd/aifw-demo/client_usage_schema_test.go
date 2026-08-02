@@ -172,6 +172,9 @@ func postCurrentUsageTestFixture(t *testing.T, fixture currentUsageTestFixture) 
 
 func TestClientUsageSchema2AcceptsApplicationOnlyMonitorAndPersistsLinuxSource(t *testing.T) {
 	fixture := newCurrentUsageTestFixture(t, "", "")
+	fixture.payload["content_handling"] = "redacted"
+	fixture.payload["redaction_count"] = 1
+	fixture.payload["redaction_categories"] = []string{"Social Security number"}
 	if fixture.applicationDecision.Disposition != applicationpolicy.DispositionMonitor {
 		t.Fatalf("fixture application decision = %+v", fixture.applicationDecision)
 	}
@@ -183,6 +186,8 @@ func TestClientUsageSchema2AcceptsApplicationOnlyMonitorAndPersistsLinuxSource(t
 		events[0].ApplicationPolicyVersion != fixture.applicationPolicyVersion ||
 		events[0].ApplicationID != fixture.applicationDecision.ServiceID ||
 		events[0].ApplicationDisposition != fixture.applicationDecision.Disposition ||
+		events[0].ContentHandling != "redacted" || events[0].RedactionCount != 1 ||
+		len(events[0].RedactionCategories) != 1 || events[0].RedactionCategories[0] != "Social Security number" ||
 		len(events[0].MatchedRules) != 1 || events[0].MatchedRules[0] != applicationPolicyMatchedRuleID ||
 		len(events[0].RuleOutcomes) != 0 || events[0].EvidenceTrust != verifiedPolicyEvidenceTrust {
 		t.Fatalf("application-only Linux Activity event = %+v", events)
@@ -471,6 +476,9 @@ func TestClientUsageSchemaAndSourceCompatibility(t *testing.T) {
 		{name: "unknown schema", mutate: func(payload map[string]any) { payload["usage_schema_version"] = 99 }},
 		{name: "missing current source", mutate: func(payload map[string]any) { delete(payload, "source") }},
 		{name: "arbitrary source", mutate: func(payload map[string]any) { payload["source"] = "desktop" }},
+		{name: "arbitrary content handling", mutate: func(payload map[string]any) { payload["content_handling"] = "masked" }},
+		{name: "redacted without evidence", mutate: func(payload map[string]any) { payload["content_handling"] = "redacted" }},
+		{name: "redaction count without handling", mutate: func(payload map[string]any) { payload["redaction_count"] = 1 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newCurrentUsageTestFixture(t, "", "")
