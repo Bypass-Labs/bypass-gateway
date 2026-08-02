@@ -268,6 +268,44 @@ func TestFreshUnusedProfileCanUninstallButUnknownStateCannot(t *testing.T) {
 	}
 }
 
+func TestFinalizedUninstallRemovesOnlyRuntimeProfileShell(t *testing.T) {
+	stateDir := uninstallTestStateDir(t)
+	for name, contents := range map[string]string{
+		"wcf-client.log":        "uninstall log",
+		".ca-startup.lock":      "",
+		".client-instance.lock": "",
+	} {
+		writeUpgradeTestFile(t, stateDir, name, contents)
+	}
+	if err := os.MkdirAll(filepath.Join(stateDir, "ca"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := finalizeClientUninstallProfile(stateDir); err != nil {
+		t.Fatalf("finalize runtime profile shell: %v", err)
+	}
+	if _, err := os.Lstat(stateDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("runtime profile shell remained: %v", err)
+	}
+	if err := finalizeClientUninstallProfile(stateDir); err != nil {
+		t.Fatalf("repeat runtime profile finalization: %v", err)
+	}
+}
+
+func TestFinalizedUninstallRetainsUnknownProfileWithoutPartialDeletion(t *testing.T) {
+	stateDir := uninstallTestStateDir(t)
+	logPath := filepath.Join(stateDir, "wcf-client.log")
+	writeUpgradeTestFile(t, stateDir, "wcf-client.log", "retain until ownership is certain")
+	writeUpgradeTestFile(t, stateDir, "unknown-state.json", `{}`)
+
+	err := finalizeClientUninstallProfile(stateDir)
+	if err == nil || !strings.Contains(err.Error(), "unexpected entry") {
+		t.Fatalf("unknown finalized profile error = %v", err)
+	}
+	if contents, err := os.ReadFile(logPath); err != nil || string(contents) != "retain until ownership is certain" {
+		t.Fatalf("profile preflight partially deleted owned state: contents=%q err=%v", contents, err)
+	}
+}
+
 func TestUninstallPreparationRecoversValidatedUpgradeSnapshot(t *testing.T) {
 	stateDir := uninstallTestStateDir(t)
 	config := `{"proxy_addr":"127.0.0.1:19400","dashboard_addr":"127.0.0.1:19401","email":"upgrade"}`

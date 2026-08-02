@@ -211,6 +211,9 @@ func removeTransactionalTLSArtifacts() error {
 }
 
 func runMSIMachineTrustAction(action string) error {
+	if action == "finalize-install-root" {
+		return finalizeWindowsMSIInstallRoot()
+	}
 	if action == "begin" || action == "recover" {
 		ownerSID, exists, err := installedWindowsOwnerSID()
 		if err != nil {
@@ -303,6 +306,103 @@ func runMSIMachineTrustAction(action string) error {
 	default:
 		return fmt.Errorf("invalid Windows MSI machine trust action %q", action)
 	}
+}
+
+// finalizeWindowsMSIInstallRoot removes the installer-owned HKLM container only
+// after all value components and protected CATrust state have committed their
+// own removals. Anything unexpected is retained instead of widening ownership.
+func finalizeWindowsMSIInstallRoot() error {
+	elevated, err := currentWindowsProcessIsElevated()
+	if err != nil {
+		return err
+	}
+	if !elevated {
+		return fmt.Errorf("finalizing the Windows MSI install registry root requires elevation")
+	}
+	var cleanupErrs []error
+	for _, view := range []struct {
+		name  string
+		flags uint32
+	}{
+		{name: "64-bit", flags: registry.WOW64_64KEY},
+		{name: "32-bit", flags: registry.WOW64_32KEY},
+	} {
+		if err := finalizeWindowsMSIInstallRootView(view.name, view.flags); err != nil {
+			cleanupErrs = append(cleanupErrs, err)
+		}
+	}
+	return errors.Join(cleanupErrs...)
+}
+
+func finalizeWindowsMSIInstallRootView(viewName string, viewFlags uint32) error {
+	key, err := registry.OpenKey(
+		registry.LOCAL_MACHINE,
+		windowsWCFRegistryKey,
+		registry.QUERY_VALUE|registry.ENUMERATE_SUB_KEYS|viewFlags,
+	)
+	if errors.Is(err, registry.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("open %s Windows MSI install registry root: %w", viewName, err)
+	}
+	valueNames, valuesErr := key.ReadValueNames(-1)
+	subKeyNames, subKeysErr := key.ReadSubKeyNames(-1)
+	closeErr := key.Close()
+	if valuesErr != nil || subKeysErr != nil || closeErr != nil {
+		var inspectErrs []error
+		if valuesErr != nil {
+			inspectErrs = append(inspectErrs, fmt.Errorf("inspect Windows MSI install registry values: %w", valuesErr))
+		}
+		if subKeysErr != nil {
+			inspectErrs = append(inspectErrs, fmt.Errorf("inspect Windows MSI install registry subkeys: %w", subKeysErr))
+		}
+		if closeErr != nil {
+			inspectErrs = append(inspectErrs, fmt.Errorf("close Windows MSI install registry root: %w", closeErr))
+		}
+		return errors.Join(inspectErrs...)
+	}
+	if len(valueNames) != 0 || len(subKeyNames) != 0 {
+		return fmt.Errorf(
+			"retain non-empty %s Windows MSI install registry root: values=%v subkeys=%v",
+			viewName,
+			valueNames,
+			subKeyNames,
+		)
+	}
+	software, err := registry.OpenKey(
+		registry.LOCAL_MACHINE,
+		`SOFTWARE`,
+		registry.ALL_ACCESS|viewFlags,
+	)
+	if err != nil {
+		return fmt.Errorf("open Windows registry software root: %w", err)
+	}
+	deleteErr := registry.DeleteKey(software, "WCF")
+	closeErr = software.Close()
+	if deleteErr != nil && !errors.Is(deleteErr, registry.ErrNotExist) {
+		result := fmt.Errorf("remove empty Windows MSI install registry root: %w", deleteErr)
+		if closeErr != nil {
+			result = errors.Join(result, fmt.Errorf("close Windows registry software root: %w", closeErr))
+		}
+		return result
+	}
+	if closeErr != nil {
+		return fmt.Errorf("close Windows registry software root: %w", closeErr)
+	}
+	verificationKey, err := registry.OpenKey(
+		registry.LOCAL_MACHINE,
+		windowsWCFRegistryKey,
+		registry.QUERY_VALUE|viewFlags,
+	)
+	if err == nil {
+		_ = verificationKey.Close()
+		return fmt.Errorf("Windows MSI install registry root remained after deletion")
+	}
+	if !errors.Is(err, registry.ErrNotExist) {
+		return fmt.Errorf("verify Windows MSI install registry root deletion: %w", err)
+	}
+	return nil
 }
 
 func uninstallMachineCATrustIdentities(snapshot ownedCATrustSnapshot) []caCertificateIdentity {
