@@ -1657,6 +1657,15 @@
   .wc .compact .card .prompt{display:none;}
   .wc .compact .card{padding:9px 12px 9px 15px;}
   .wc-activity .card [data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;font-family:var(--sans);font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
+  .outcome-guide{margin:0 0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;}
+  .outcome-guide-head{display:flex;align-items:baseline;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);}
+  .outcome-guide-head strong{font-family:var(--display);font-size:13px;}
+  .outcome-guide-head span{color:var(--muted);font-size:11.5px;}
+  .outcome-guide-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));}
+  .outcome-guide-item{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:8px;padding:11px 12px;border-right:1px solid var(--line);}
+  .outcome-guide-item:last-child{border-right:0;}
+  .outcome-guide-item p{margin:0;color:var(--muted);font-size:11.5px;line-height:1.4;}
+  .outcome-guide-note{margin:0;padding:9px 14px;border-top:1px solid var(--line);background:var(--surface-2);color:var(--muted);font-size:11.5px;line-height:1.45;}
   .wc .empty{padding:44px 20px;text-align:center;color:var(--muted);}
   .wc .empty b{display:block;font-family:var(--display);font-size:15px;color:var(--ink);margin-bottom:5px;}
   .wc .load-more{display:block;width:100%;padding:13px;text-align:center;font-weight:600;color:var(--accent);background:var(--surface);border:1px solid var(--line);border-radius:12px;min-height:var(--tap);cursor:pointer;font-family:inherit;}
@@ -1688,6 +1697,11 @@
     .wc-activity .card .prompt{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
     .wc-activity .card .meta{min-width:0;margin-top:2px;}
     .wc-activity .card .time{justify-self:start;}
+    .outcome-guide-head{display:block;}
+    .outcome-guide-head span{display:block;margin-top:3px;}
+    .outcome-guide-grid{grid-template-columns:1fr;}
+    .outcome-guide-item{border-right:0;border-bottom:1px solid var(--line);}
+    .outcome-guide-item:last-child{border-bottom:0;}
   }
 
   /* applications rows */
@@ -2663,7 +2677,7 @@ const i18n = {
     'd.rk.title':'Rules','d.rk.sub':'Create and manage reusable detectors used by team policies.','d.rk.used':'Used in Policies →','d.rk.vhist':'Version history','d.rk.cai':'Create with AI','d.rk.cmr':'Create manual rule','d.rk.createrule':'Create rule','d.rk.mode.build':'Build manually','d.rk.mode.ai':'✦ Draft with AI',
     'd.rk.g.pi':'Attempts to override or replace the instructions the model was given.','d.rk.g.pe':'Attempts to reveal the system prompt or hidden instructions.','d.rk.g.rp':'Personas and role-play framings used to unlock restricted behavior.','d.rk.g.om':'Encodings and obfuscation used to smuggle instructions or data past filters.','d.rk.g.rm':'Pressure and manipulation aimed at forcing the model to comply.','d.rk.g.ed':'Instructions that move secrets or bulk sensitive data out of the protected workflow.','d.rk.g.pii':'Regulated identifiers and credentials appearing in prompts or responses.','d.rk.g.ji':'Direct requests for prohibited or unsafe content.','d.rk.g.combo':'Multiple weaker signals that only trigger when they occur together.','d.rk.g.custom':'Detectors your organization defined, including Guardrails topics and sensitive-data definitions.','d.rk.newrule':'New rule','d.rk.m.version':'Version','d.rk.m.revision':'Revision','d.rk.m.updated':'Updated',
     'd.apps.hdr.desc':'Control which AI services are allowed, monitored, or blocked.','d.apps.hdr.rev':'Revision r{r}','d.apps.hdr.allowed':'allowed','d.apps.hdr.monitored':'monitored','d.apps.hdr.blocked':'blocked','d.apps.addsvc':'Add application','d.apps.viewonly':'View-only access — application policy is read-only for your role.',
-    'd.apps.add_intro':'Add the service identity and choose its initial application policy. Team access and model limits are configured after the application exists.','d.apps.identity':'Application identity','d.apps.display_name_optional':'Display name (optional)','d.apps.initial_policy':'Initial policy','d.apps.initial_policy_help':'Block is staged for review and publication. Monitor is available only when the tenant uses monitor-only mode.','d.apps.intent.allow':'Allow','d.apps.intent.allow.desc':'Add to the approved inventory and allow under the current policy.','d.apps.intent.monitor':'Monitor','d.apps.intent.monitor.desc':'Observe requests without enforcing a block.','d.apps.intent.monitor.unavailable':'Available only in monitor-only mode.','d.apps.intent.block':'Block','d.apps.intent.block.desc':'Add to inventory and stage a block for review.','d.apps.after_add':'Next: open the application to grant team access, choose models, and set limits.','d.apps.add_confirm':'Add application',
+    'd.apps.add_intro':'Add the service identity and choose its initial application policy. Team access and model limits are configured after the application exists.','d.apps.identity':'Application identity','d.apps.display_name_optional':'Display name (optional)','d.apps.initial_policy':'Initial policy','d.apps.initial_policy_help':'Block is staged for review and publication. Monitor is available only when the tenant uses monitor-only mode.','d.apps.intent.allow':'Allow','d.apps.intent.allow.desc':'Add to the approved inventory and allow under the current policy.','d.apps.intent.monitor':'Monitor','d.apps.intent.monitor.desc':'Let requests continue and record them for review; nothing is blocked.','d.apps.intent.monitor.unavailable':'Available only in monitor-only mode.','d.apps.intent.block':'Block','d.apps.intent.block.desc':'Deny requests after the staged policy is reviewed and published.','d.apps.after_add':'Next: open the application to grant team access, choose models, and set limits.','d.apps.add_confirm':'Add application',
     'd.demo.saved':'Saved locally — demo changes stay in this browser','d.demo.local':'Demo workspace — changes are stored locally in this browser.',
     'd.rk.sel.viewonly':'Selection unavailable with view-only access','d.rk.sel.none':'0 selected. Select compatible rules to use a bulk action.','d.rk.sel.avail':'{n} selected. Bulk {ops} is available.','d.rk.sel.incompat':'{n} selected. Choose rules in one compatible lifecycle state; AI and approval-required Drafts need individual review.','d.rk.op.activate':'activate','d.rk.op.disable':'disable','d.rk.op.or':'or',
     'd.rk.sev.high':'High','d.rk.sev.medium':'Medium','d.rk.sev.low':'Low','d.rk.sev.critical':'Critical','d.rk.sev.info':'Info','d.rk.act.block':'Block','d.rk.act.monitor':'Monitor','d.rk.act.redact':'Redact','d.rk.badge.overridden':'overridden','d.rk.badge.pending':'pending',
@@ -2677,13 +2691,13 @@ const i18n = {
     'd.rk.dt.api_key':'API key or secret','d.rk.dt.ssn':'Social Security number','d.rk.dt.credit_card':'Credit card','d.rk.dt.prompt_injection':'Prompt injection',
     'd.rk.ai.title':'Create rules with AI','d.rk.ai.sub':'Natural-language intent becomes server-side Draft proposals only','d.rk.ai.human':'Human review is mandatory','d.rk.ai.humanbody':'AI proposes structured conditions, exceptions, and Monitor or Block actions. It cannot activate, approve, or silently publish an enforcing rule.','d.rk.ai.instruction':'Policy instruction','d.rk.ai.placeholder':'Monitor API keys in ChatGPT for developers, but block them for contractors.','d.rk.ai.help':'Name the action, applications or roles, sensitive data, and any exceptions. Ambiguous requests return clarification questions.','d.rk.ai.create':'Create proposals for review','d.rk.ai.interpreting':'Interpreting…','d.rk.ai.clarify':'Clarification required','d.rk.ai.curassume':'Current assumptions: ','d.rk.ai.tryrevised':'Try revised instruction','d.rk.ai.created':'Proposals created','d.rk.ai.reviewbeforeact':'Review every generated Draft before activation.','d.rk.ai.assumptions':'Assumptions','d.rk.ai.reviewcreated':'Review created drafts','d.rk.ai.retry':'Retry identical proposal','d.rk.ai.reload':'Reload and review','d.rk.ai.createmanually':'Create manually','d.rk.ai.rule':'Rule',
     'd.pol.hdr':'Policies','d.pol.hdr.sub':'what each subject can access + which rules protect it, compiled to OPA','d.pol.guided':'Guided','d.pol.code':'Code',
-    'd.pol.new':'＋ New policy','d.pol.idle':'idle','d.pol.req':'req','d.pol.none':'No policies','d.pol.none.sub':'Create a policy to shape enforcement for a group of users.',
+    'd.pol.new':'＋ New policy','d.pol.idle':'idle','d.pol.req':'requests','d.pol.none':'No policies','d.pol.none.sub':'Create a policy to shape enforcement for a group of users.',
     'd.pol.code.intro':'Edit the policy as data. The <span class="mono">aifw.authz</span> Rego is fixed &amp; audited — only <span class="mono">data.roles["{name}"]</span> changes.','d.pol.code.editable':'Editable · data.roles["{name}"]','d.pol.code.apply':'Apply &amp; save','d.pol.code.fixed':'🔒 opa.rego · fixed','d.pol.code.yourdata':'Your policy data','d.pol.code.logic':'Policy logic (Rego)','d.pol.code.readonly':'read-only','d.pol.code.copy':'Copy','d.pol.code.copied':'Copied to clipboard','d.pol.code.logicnote':'The authorization logic is fixed and audited — only your data above changes what is allowed.',
     'd.pol.h.nomodels':'No models granted — every request is denied.','d.pol.h.notools':'No tools granted.','d.pol.h.conflict':'{n} allowed & blocked (block wins).','d.pol.h.unused':'{n} granted models unused recently — tighten to least privilege.',
     'd.pol.sum.grants':'grants','d.pol.sum.andblocks':'and blocks','d.pol.sum.deny':'Everything else is denied by default.','d.pol.sum.runtime':'Runtime','d.pol.pii':'PII',
     'd.pol.u.model':'model','d.pol.u.tool':'tool','d.pol.u.scope':'data scope','d.pol.u.topic':'topic','d.pol.u.custom':'custom','d.pol.u.managed':'managed',
     'd.pol.blocks':'blocks','d.pol.set':'set','d.pol.adv.sum':'explicit denies · ABAC · budgets',
-    'd.pol.s.models':'Models','d.pol.s.tools':'Tools','d.pol.s.scopes':'Data scopes','d.pol.s.topics':'Block topics','d.pol.s.runtime':'Runtime enforcement','d.pol.s.runtime.dim':'on allowed traffic','d.pol.d.models':'AI models this policy may use','d.pol.d.tools':'Tools and apps this policy may call','d.pol.d.scopes':'Data this policy may access','d.pol.d.topics':'Conversation topics blocked for this policy','d.pol.d.toolsdeny':'Blocked even if allowed above','d.pol.d.scopesdeny':'Blocked data (wildcards and attribute rules)','d.pol.mode':'Mode','d.pol.pii.handling':'PII handling','d.pol.s.managed':'Managed rules','d.pol.s.custom':'Custom rules','d.pol.s.tools.deny':'Tools · explicitly blocked','d.pol.s.scopes.deny':'Data scopes · denied','d.pol.s.budgets':'Budgets','d.pol.budgets.dim':'per user','d.pol.tok':'Tokens / day','d.pol.rpm':'Requests / min',
+    'd.pol.s.models':'Models','d.pol.s.tools':'Tools','d.pol.s.scopes':'Data scopes','d.pol.s.topics':'Block topics','d.pol.s.runtime':'Runtime enforcement','d.pol.s.runtime.dim':'on allowed traffic','d.pol.d.models':'AI models this policy may use','d.pol.d.tools':'Tools and apps this policy may call','d.pol.d.scopes':'Data this policy may access','d.pol.d.topics':'Conversation topics blocked for this policy','d.pol.d.toolsdeny':'Blocked even if allowed above','d.pol.d.scopesdeny':'Blocked data (wildcards and attribute rules)','d.pol.mode':'Mode','d.pol.pii.handling':'PII handling','d.pol.s.managed':'Managed rules','d.pol.s.custom':'Custom rules','d.pol.s.tools.deny':'Tools · explicitly blocked','d.pol.s.scopes.deny':'Data scopes · denied','d.pol.s.budgets':'Budgets','d.pol.budgets.dim':'per user','d.pol.tok':'Daily token limit','d.pol.rpm':'Request limit per minute',
     'd.pol.e.models':'no model — all requests denied','d.pol.e.tools':'no tools granted','d.pol.e.scopes':'no data scopes','d.pol.e.topics':'no topic restrictions','d.pol.e.none':'none',
     'd.pol.mode.monitor':'Monitor','d.pol.mode.block':'Block','d.pol.mode.shadow':'Shadow','d.pol.pii.log':'Log','d.pol.pii.redact':'Redact','d.pol.pii.block':'Block',
     'd.pol.mr.apply':'{a} of {b} apply','d.pol.mr.group':'Group · ','d.pol.mr.restore':'Restore','d.pol.mr.allapply':'All managed rules apply. Exclude a group or rule below to carve exceptions for this policy.','d.pol.mr.exgroup':'＋ Exclude group…','d.pol.mr.exrule':'＋ Exclude rule…','d.pol.mr.failclosed':'Fail-closed is the pack default, not a lock. Administrators can exclude a rule in this policy.',
@@ -2696,13 +2710,13 @@ const i18n = {
     'd.pol.appliesto':'Applies to','d.pol.applieseveryone':'Applies to all employees','d.pol.everyoneShort':'All employees','d.pol.inherits':'inherits','d.pol.specific':'scoped','d.pol.baseline':'baseline',
     'd.pol.scope.edit':'Edit','d.pol.scope.hint':'Choose the directory groups this policy applies to. With no groups selected it applies to all employees.','d.pol.scope.save':'Save','d.pol.scope.cancel':'Cancel','d.pol.scope.saved':'Policy scope updated','d.pol.scope.savefail':'Could not update the policy scope',
     'd.pol.scope.mode.groups':'By group','d.pol.scope.mode.users':'By user or agent','d.pol.scope.hintu':'Choose the people or AI agents this policy applies to. With none selected it applies to all employees.','d.pol.scope.addperson':'Add a person or agent…','d.pol.scope.except':'except','d.pol.scope.excepthint':'These people or agents are never covered by this policy.','d.pol.scope.agent':'agent','d.pol.scope.people':'{n} people',
-    'd.appcfg.open':'Configure access','d.appcfg.title':'Configure {name}','d.appcfg.loading':'Loading service configuration…','d.appcfg.noteams':'No team policies','d.appcfg.noteams.sub':'Create a team policy first to configure application access.','d.appcfg.effective':'Effective access','d.appcfg.eff.teams':'Teams granting','d.appcfg.eff.noteam':'No team grants this application yet','d.appcfg.eff.models':'Enabled models','d.appcfg.eff.nomodels':'None','d.appcfg.eff.tokens':'Token limits','d.appcfg.eff.nolimit':'No limit set','d.appcfg.eff.note':'Access is granted by team policies. Configure a team below; changes publish as a governed policy update.','d.appcfg.viewonly':'View-only access — application configuration is read-only for your role.','d.appcfg.configure':'Configure for a team','d.appcfg.team':'Team policy','d.appcfg.models':'Enabled models','d.appcfg.nocatalog':'No models in catalog','d.appcfg.tokens':'Daily token limit','d.appcfg.tokens.help':'Total tokens/day for this team (0 = no limit).','d.appcfg.endpoints':'Blocked endpoints','d.appcfg.noendpoints':'No blocked endpoints','d.appcfg.endpoints.add':'Add endpoint / tool to block…','d.appcfg.endpoints.help':'Tools/endpoints denied for this team. Press Enter to add.','d.appcfg.unsaved':'Unsaved changes to {team}','d.appcfg.discard':'Discard','d.appcfg.save':'Review & save','d.appcfg.confirm':'Confirm & publish','d.appcfg.review':'Review changes','d.appcfg.saved':'Updated {team} policy.','d.appcfg.savefail':'Save failed —',
+    'd.appcfg.open':'Configure access','d.appcfg.title':'Configure {name}','d.appcfg.loading':'Loading service configuration…','d.appcfg.noteams':'No team policies','d.appcfg.noteams.sub':'Create a team policy first to configure application access.','d.appcfg.effective':'Effective access','d.appcfg.eff.teams':'Teams granting','d.appcfg.eff.noteam':'No team grants this application yet','d.appcfg.eff.models':'Enabled models','d.appcfg.eff.nomodels':'None','d.appcfg.eff.tokens':'Token limits','d.appcfg.eff.nolimit':'No limit set','d.appcfg.eff.note':'Access is granted by team policies. Configure a team below; changes publish as a governed policy update.','d.appcfg.viewonly':'View-only access — application configuration is read-only for your role.','d.appcfg.configure':'Configure for a team','d.appcfg.team':'Team policy','d.appcfg.models':'Enabled models','d.appcfg.nocatalog':'No models in catalog','d.appcfg.tokens':'Daily token limit','d.appcfg.tokens.help':'Total tokens per day for this team (0 = no limit).','d.appcfg.endpoints':'Blocked endpoints','d.appcfg.noendpoints':'No blocked endpoints','d.appcfg.endpoints.add':'Add endpoint / tool to block…','d.appcfg.endpoints.help':'Tools/endpoints denied for this team. Press Enter to add.','d.appcfg.unsaved':'Unsaved changes to {team}','d.appcfg.discard':'Discard','d.appcfg.save':'Review & save','d.appcfg.confirm':'Confirm & publish','d.appcfg.review':'Review changes','d.appcfg.saved':'Updated {team} policy.','d.appcfg.savefail':'Save failed —',
     'd.appcfg.team_access':'Grant this team access','d.appcfg.team_access_help':'Adds this application to the selected team policy. Models and limits below apply once access is granted.','d.appcfg.access':'Application access','d.appcfg.access_granted':'Granted','d.appcfg.access_removed':'Not granted',
     'd.side.guardrails':'Guardrails','d.crumb.guardrails':'Guardrails',
     'd.guard.loading':'Loading guardrails…','d.guard.title':'Guardrails','d.guard.sub':'One place to see and configure every AI safety, privacy, and governance control across your teams.','d.guard.empty':'No team policies yet','d.guard.empty.sub':'Create a team policy to configure guardrails.','d.guard.prec.title':'Precedence:','d.guard.prec.body':'Tenant defaults → Team policy → Application → Rule detectors. The most specific setting wins; conflicts are flagged below.','d.guard.viewonly':'View-only access — guardrails are read-only for your role.','d.guard.configure':'Configure','d.guard.variations':'variations','d.guard.conflict':'Teams differ on this control','d.guard.blocked':'topics blocked','d.guard.restricted':'tools restricted','d.guard.scopesn':'scopes in use','d.guard.modelsn':'models granted','d.guard.teamslimited':'teams limited',
     'd.g2.sub':'Human-understandable safety outcomes: sensitive-data handling and prohibited conversation topics, backed by the managed detector pack.',
     'd.g2.post':'Safety posture','d.g2.post.sub':'Protected outcomes, enforcement state, and coverage gaps across your teams.','d.g2.post.outcomes':'outcomes protected','d.g2.post.sensitive':'teams handling sensitive data','d.g2.post.topics':'topics assigned','d.g2.post.gaps':'coverage gaps','d.g2.post.gapline':'Not protected:','d.g2.post.nogaps':'Every safety outcome has active detectors.','d.g2.post.interv':'Recent interventions','d.g2.post.interv.window':'last 30 days','d.g2.post.blocked':'blocked','d.g2.post.monitored':'monitored','d.g2.post.attacks':'attack attempts','d.g2.post.nointerv':'No intervention analytics yet — they appear here once the gateway records inspected traffic.',
-    'd.g2.sens':'Sensitive data','d.g2.sens.sub':'What the gateway detects in prompts and responses, and how each team handles it.','d.g2.sens.detected':'Detected by built-in detectors','d.g2.sens.handling':'Handling per team','d.g2.sens.handling.note':'Applies to all built-in sensitive-data detection for that team.','d.g2.sens.unavail':'Custom sensitive-data definitions support built-in data categories and required context keywords. Custom regex, per-type redaction formats, and confidence thresholds are not available. Handling (log / redact / block) is configurable per team.','d.g2.always':'Always on',
+    'd.g2.sens':'Sensitive data','d.g2.sens.sub':'What the gateway detects in request content and how each team handles it.','d.g2.sens.detected':'Detected by built-in detectors','d.g2.sens.handling':'Handling per team','d.g2.sens.handling.note':'Applies to all built-in sensitive-data detection for that team.','d.g2.sens.unavail':'Custom sensitive-data definitions support built-in data categories and required context keywords. Custom regex, per-type redaction formats, and confidence thresholds are not available. Handling (log / redact / block) is configurable per team.','d.g2.always':'Always on',
     'd.g2.pii.ssn':'Social Security number','d.g2.pii.ssn.how':'Pattern match: 3-2-4 digit sequences (e.g. 123-45-6789).','d.g2.pii.card':'Payment card number','d.g2.pii.card.how':'Pattern match: Visa, Mastercard, Amex, and Discover numbers, with or without separators.','d.g2.pii.key':'API key or secret','d.g2.pii.key.how':'Pattern match: credential assignments plus known provider key formats (OpenAI, Anthropic, AWS, GitHub, GitLab, Google, Slack).',
     'd.g2.topics':'Topics','d.g2.topics.sub':'Prohibited conversation topics, assigned to the teams that must not discuss them.','d.g2.topics.none':'No topics are defined in the catalog.','d.g2.semantic':'Semantic matching','d.g2.semantic.managed':'Managed semantic detector — matches meaning, not just keywords.','d.g2.enforcedfor':'Enforced for','d.g2.noteams':'Not assigned to any team','d.g2.topic.match':'How it matches','d.g2.topic.assign':'Assigned teams',
     'd.g2.cov':'Protection coverage','d.g2.cov.sub':'High-level safety outcomes covered by the managed detector pack.','d.g2.cov.protected':'Protected','d.g2.cov.partial':'Partial','d.g2.cov.none':'Not protected','d.g2.cov.gap':'No coverage','d.g2.cov.mixed':'Mixed','d.g2.cov.detectors':'detectors active','d.g2.cov.viewrules':'Manage in Rules','d.g2.pend':'{n} staged change(s)','d.g2.published':'Published {n} change(s).',
@@ -2720,10 +2734,10 @@ const i18n = {
     'd.g2.dt.api_key':'API key / secret','d.g2.dt.ssn':'Social Security number','d.g2.dt.credit_card':'Credit card','d.g2.dt.prompt_injection':'Prompt injection',
     'd.g2.sens.new':'New definition','d.g2.sens.edit':'Edit definition','d.g2.sens.customs':'Custom sensitive-data definitions','d.g2.sens.nocustom':'No custom definitions yet. Add one to detect business-specific sensitive data.',
     'd.g2.f.datacat':'Data categories','d.g2.f.datacat.help':'Built-in patterns the runtime matches. Select the categories this definition covers.','d.g2.f.kwctx':'Keywords / context','d.g2.f.kwctx.ph':'Type a keyword and press Enter','d.g2.f.kwctx.help':'If provided, at least one context keyword is required in addition to any selected data category. Multiple keywords are alternatives.','d.g2.nokwctx':'No keywords','d.g2.f.sensunavail':'Custom regex, per-type redaction formats, and confidence thresholds are not available in this engine. Built-in PII redaction is configured per team above.','d.g2.err.sig':'Select at least one data category or add a keyword.',
-    'd.guard.pii':'PII handling','d.guard.pii.desc':'Detect, log, redact, or block personal data in prompts and responses.','d.guard.topics':'Blocked topics','d.guard.topics.desc':'Subjects the assistant must refuse per team.','d.guard.tools':'Tool permissions','d.guard.tools.desc':'Which tools/functions each team may or may not use.','d.guard.scopes':'Data scopes','d.guard.scopes.desc':'ABAC data-access patterns granted or denied.','d.guard.models':'Models & endpoints','d.guard.models.desc':'Which models and API endpoints are enabled.','d.guard.io':'Input / output controls','d.guard.io.desc':'Prompt-injection & PII detectors on input; redaction on output.','d.guard.io.sum':'Managed via Rules detectors','d.guard.limits':'Usage limits','d.guard.limits.desc':'Daily token caps and per-minute request rate.',
+    'd.guard.pii':'PII handling','d.guard.pii.desc':'Detect, log, redact, or block supported personal data in request content.','d.guard.topics':'Blocked topics','d.guard.topics.desc':'Subjects the assistant must refuse per team.','d.guard.tools':'Tool permissions','d.guard.tools.desc':'Which tools/functions each team may or may not use.','d.guard.scopes':'Data scopes','d.guard.scopes.desc':'ABAC data-access patterns granted or denied.','d.guard.models':'Models & endpoints','d.guard.models.desc':'Which models and API endpoints are enabled.','d.guard.io':'Input / output controls','d.guard.io.desc':'Prompt-injection and PII detectors inspect content; Redact replaces supported sensitive values before request content is forwarded.','d.guard.io.sum':'Managed via Rules detectors','d.guard.limits':'Usage limits','d.guard.limits.desc':'Daily token caps and per-minute request rate.',
     'd.guard.edit.pii':'Configure PII handling','d.guard.edit.limits':'Configure usage limits','d.guard.edit.pii.note':'Set how each team handles personal data. Changes publish as governed policy updates (audited).','d.guard.edit.limits.note':'Set daily token and per-minute request caps per team (0 = no limit). Governed & audited.','d.guard.changed':'changed','d.guard.saved':'Published {n} team update(s).','d.guard.audit':'View audit history',
     'd.guard.managed':'Managed rules','d.guard.managed.desc':'Built-in detectors that protect every request.','d.guard.active':'active','d.guard.teamschanged':'team(s) with staged changes','d.guard.publish':'Publish changes','d.guard.publishing':'Publishing…','d.guard.teams':'teams','d.guard.none':'None configured','d.guard.effnote':'Effective configuration across teams. Edit it on the linked screen.','d.guard.editin':'Edit in',
-    'd.guard.pii.explain':'PII protection scans prompts and responses for personal data and applies your chosen action per team.','d.guard.pii.detected':'Detected data types','d.guard.pii.notoggle':'Always on — per-type toggles aren\'t supported by the engine','d.guard.pii.action':'Handling action (per team)','d.guard.pii.custom':'Custom detection','d.guard.pii.custom.note':'Keyword/pattern detection is defined as a custom Rule','d.guard.pii.custom.link':'Create a keyword rule',
+    'd.guard.pii.explain':'PII protection scans request content for supported personal data and applies the chosen action for each team before forwarding.','d.guard.pii.detected':'Detected data types','d.guard.pii.notoggle':'Always on — per-type toggles aren\'t supported by the engine','d.guard.pii.action':'Handling action (per team)','d.guard.pii.custom':'Custom detection','d.guard.pii.custom.note':'Keyword/pattern detection is defined as a custom Rule','d.guard.pii.custom.link':'Create a keyword rule',
     'd.guard.pii.t.email':'Email addresses','d.guard.pii.t.phone':'Phone numbers','d.guard.pii.t.name':'Names','d.guard.pii.t.payment':'Payment / card data','d.guard.pii.t.account':'Account numbers','d.guard.pii.t.govid':'Government identifiers',
     'd.guard.topics.explain':'Topics each team must refuse. Add or remove them here — published as a governed policy update.','d.guard.topics.none':'No blocked topics','d.guard.topics.add':'Add topic from list…','d.guard.topics.unknown':'Pick a topic from the catalog list.',
     'd.guard.managed.explain':'Detectors applied to every request. Actions are managed on the Rules screen; disabled or excluded rules do not apply.','d.guard.managed.none':'No managed rules are loaded.','d.guard.managed.manage':'Manage rules','d.guard.managed.more':'Showing the first 50 of {n} rules.','d.guard.m.rule':'Rule','d.guard.m.category':'Category','d.guard.m.action':'Action','d.guard.m.status':'Status','d.guard.mandatory':'fail-closed default','d.guard.mandatory.h':'Fail-closed pack default — administrators can edit or disable it',
@@ -2766,7 +2780,7 @@ const i18n = {
     'd.collection.empty.employees': 'No employees match this search.',
     'd.collection.empty.policies': 'No policies match this search.',
     'd.kpi.req': 'AI requests', 'd.kpi.users': 'Active users', 'd.kpi.threats': 'Threats detected',
-    'd.kpi.wb': 'Blocked', 'd.kpi.lat': 'Avg latency',
+    'd.kpi.wb': 'Blocked', 'd.kpi.lat': 'Average latency',
     'd.kpi.in_period': 'in selected period', 'd.kpi.connect_start': 'connect clients to start',
     'd.kpi.unique_ids': 'unique identities', 'd.kpi.detected': 'detected threats',
     'd.kpi.pct_threats': '{p}% of threats', 'd.kpi.no_blocks': 'no blocks yet',
@@ -2806,13 +2820,19 @@ const i18n = {
     'd.ov.feed_no_events': 'No events recorded yet. Connect a client to start monitoring.',
     'd.ov.feed_no_match': 'No events match this filter.',
     'd.ov.legend_req': 'Requests', 'd.ov.legend_threats': 'Threats', 'd.ov.legend_blocked': 'Blocked',
-    'd.ov.filter_all': 'All', 'd.ov.filter_wb': 'Would-block', 'd.ov.filter_blocked': 'Blocked', 'd.ov.filter_secrets': 'Secrets',
+    'd.ov.filter_all': 'All', 'd.ov.filter_wb': 'Monitored', 'd.ov.filter_blocked': 'Blocked', 'd.ov.filter_secrets': 'Secrets',
     'd.ov.filter_pii': 'PII', 'd.ov.filter_inject': 'Injection',
-    'd.ov.verdict_wb': 'Would block', 'd.ov.verdict_allow': 'Allowed', 'd.ov.verdict_monitor': 'Monitored',
+    'd.ov.verdict_wb': 'Monitored', 'd.ov.verdict_allow': 'Allowed', 'd.ov.verdict_monitor': 'Monitored',
+    'd.outcome.guide.title':'Request outcomes','d.outcome.guide.sub':'Activity uses only three final request outcomes.',
+    'd.outcome.allowed':'Allowed','d.outcome.allowed.desc':'The request continued. Any limited tool actions are listed in the request details.',
+    'd.outcome.monitored':'Monitored','d.outcome.monitored.desc':'The request continued and policy recorded it for review.',
+    'd.outcome.blocked':'Blocked','d.outcome.blocked.desc':'The gateway denied the request. It did not reach the AI service.',
+    'd.outcome.redaction_note':'Redaction is content handling, not a request outcome. Matching sensitive values are replaced before request content is forwarded; the request still ends as Allowed, Monitored, or Blocked.',
+    'd.metric.per_day':'per day','d.metric.per_minute':'per minute','d.metric.average':'average',
     'd.ov.m_ago': '{n}m ago', 'd.ov.h_ago': '{n}h ago',
     'd.ov.requests': 'requests',
     'd.event.blocked_desc': 'Blocked by enforcement. The gateway recorded a block verdict for this request.',
-    'd.event.observed_desc': 'Recorded without a block verdict. No blocking action is asserted by this audit record.',
+    'd.event.observed_desc': 'Monitored and allowed to continue. This audit record does not indicate that the request was blocked.',
     'd.event.allowed_desc': 'The gateway recorded an allow verdict for this request.',
     'd.event.payload_unavailable': 'Payload content is not retained in this audit view. The metadata above is the available evidence.',
     'd.event.not_recorded': 'Not recorded', 'd.event.id': 'Event ID', 'd.event.verdict': 'Verdict', 'd.event.time': 'Timestamp',
@@ -2866,10 +2886,10 @@ const i18n = {
     'd.fa.empty_hint': 'Recent AI requests from enrolled devices are retained in this tenant’s bounded Activity history.',
     'd.fa.empty_hint_process': 'Recent AI requests from enrolled devices will appear for the lifetime of this gateway process.',
     'd.fa.active_users': 'Active Users', 'd.fa.unique': 'unique identities',
-    'd.fa.avg_latency': 'Avg Latency', 'd.fa.measured': '{n} measured',
+    'd.fa.avg_latency': 'Average latency', 'd.fa.measured': '{n} measured',
     'd.fa.error_rate': 'Error Rate', 'd.fa.errors_of': '{e} of {t} requests',
     'd.fa.total_recorded': 'buffered in this gateway process', 'd.fa.matched': '{n} matched',
-    'd.fa.tokens': 'Tokens', 'd.fa.tokens_io': '{i} in / {o} out',
+    'd.fa.tokens': 'Tokens', 'd.fa.tokens_io': '{input} input tokens / {output} output tokens',
     'd.fa.current_page': 'current page', 'd.fa.provider_page': 'Provider breakdown · current page',
     'd.fa.exporting': 'Exporting…', 'd.fa.exported': '{n} records exported',
     'd.fa.export_failed': 'Activity export failed',
@@ -2879,7 +2899,7 @@ const i18n = {
     'd.fa.all_providers': 'All providers', 'd.fa.all_models': 'All models',
     'd.fa.all_users': 'All users', 'd.fa.all_statuses': 'All statuses',
     'd.fa.all_verdicts': 'All verdicts', 'd.fa.all_rule_outcomes': 'All rule outcomes',
-    'd.fa.rule_monitor': 'Monitor matches', 'd.fa.rule_block': 'Block matches',
+    'd.fa.rule_monitor': 'Monitor rule matches', 'd.fa.rule_block': 'Block rule matches',
     'd.fa.success': 'Success (2xx)', 'd.fa.errors': 'Errors (4xx/5xx)',
     'd.fa.events': '{n} events', 'd.fa.filtered': '(filtered)',
     'd.fa.no_match': 'No events match the current filters',
@@ -2888,7 +2908,7 @@ const i18n = {
     'd.fa.no_match_hint': 'Try adjusting your filters or clear them to see all events.',
     'd.fa.no_activity_hint': 'Install the browser extension or desktop client and enroll devices. New activity will appear here after authenticated telemetry is accepted.',
     'd.fa.no_activity_hint_process': 'Install the browser extension or desktop client and enroll devices. New activity will remain available for the lifetime of this gateway process.',
-    'd.fa.req': 'req', 'd.fa.err': 'err', 'd.fa.prev': '← Previous', 'd.fa.next': 'Next →',
+    'd.fa.req': 'requests', 'd.fa.err': 'errors', 'd.fa.prev': '← Previous', 'd.fa.next': 'Next →',
     'd.fa.page': 'Page {p} of {t}',
     // Fleet: Policies
     'd.fp.title': 'Enforcement Policies',
@@ -2919,14 +2939,16 @@ const i18n = {
     'd.fa.request_id': 'Request ID', 'd.fa.time': 'Time', 'd.fa.user': 'User', 'd.fa.application': 'Application',
     'd.fa.prompt_col': 'Prompt', 'd.fa.prompt_unavailable': 'Prompt unavailable', 'd.fa.verdict': 'Verdict',
     'd.fa.provider': 'Provider', 'd.fa.http_status': 'HTTP status', 'd.fa.latency': 'Latency',
+    'd.fa.content_handling': 'Content handling', 'd.fa.redacted_before_forwarding': 'Redacted before forwarding',
+    'd.fa.sensitive_value': '{count} sensitive value · {categories}', 'd.fa.sensitive_values': '{count} sensitive values · {categories}',
     'd.fa.rule_evaluation': 'Rule evaluation', 'd.fa.no_matched_rules': 'None — default policy ({verdict})',
-    'd.fa.close': 'Close', 'd.fa.tokens_io': '{input} in / {output} out',
+    'd.fa.close': 'Close', 'd.fa.tokens_io': '{input} input tokens / {output} output tokens',
     'd.fa.customer_reason.monitor_only': 'This request was monitored because application policy is in monitor-only mode.',
     'd.fa.customer_reason.allowlisted': 'This request was allowed because the application is on the allowlist.',
     'd.fa.customer_reason.not_allowlisted': 'This request was blocked because the application is not on the allowlist.',
     'd.fa.customer_reason.denylisted': 'This request was blocked because the application is on the denylist.',
     'd.fa.customer_reason.not_denylisted': 'This request was allowed because the application is not on the denylist.',
-    'd.fa.customer_reason.would_block': 'This request was monitored, but a configured rule would block it in enforcement mode.',
+    'd.fa.customer_reason.allowed_restricted': 'This request was allowed, but one or more requested tool actions were denied.',
     'd.fa.customer_reason.blocked': 'This request was blocked by the active policy.',
     'd.fa.customer_reason.monitored': 'This request was monitored by the active policy.',
     'd.fa.customer_reason.allowed': 'This request was allowed by the active policy.',
@@ -2938,13 +2960,13 @@ const i18n = {
     'd.fa.server_evaluated_outcomes': 'Gateway-evaluated rule outcomes',
     'd.fa.server_evaluated_notice': 'These outcomes were evaluated by the gateway for this request.',
     'd.fa.unrecognized_trust_notice': 'This evidence trust value is not recognized and is not presented as verified.',
-    'd.fa.tenant_override': 'Tenant override applied', 'd.fa.createrule':'Create rule from event', 'd.fa.createrule.disabled':'Only policy managers can create a rule from this event.', 'd.fa.createrule.unsafe':'This event has no safe application or keyword condition to prefill.', 'd.fa.createrule.failed':'The rule editor could not be opened. The request remains available.', 'd.fa.return_to_event':'Return to request', 'd.fa.observed_policy':'Observed policy', 'd.fa.current_policy':'Current published policy', 'd.fa.staged_policy':'Current staged changes', 'd.fa.policy_comparison':'Current-policy comparison', 'd.fa.policy_changed':'Current policy changed since this request.', 'd.fa.policy_unchanged':'Current published policy still matches this request.', 'd.fa.policy_staged_none':'No staged policy changes', 'd.fa.policy_staged_some':'{n} staged change(s) not published', 'd.fa.policy_staged_sources':'{local} local and {governed} governed staged change(s) not published', 'd.fa.bundle_version':'Bundle version', 'd.fa.catalog_version':'Catalog version', 'd.fa.tech_provenance':'Technical provenance', 'd.fa.verdict_source':'Verdict source',
+    'd.fa.tenant_override': 'Tenant override applied', 'd.fa.createrule':'Create rule from event', 'd.fa.createrule.disabled':'Only policy managers can create a rule from this event.', 'd.fa.createrule.unsafe':'This event has no safe application or keyword condition to prefill.', 'd.fa.createrule.failed':'The rule editor could not be opened. The request remains available.', 'd.fa.return_to_event':'Return to request', 'd.fa.observed_policy':'Policy used for this request', 'd.fa.current_policy':'Current published policy', 'd.fa.staged_policy':'Current staged changes', 'd.fa.policy_comparison':'Current-policy comparison', 'd.fa.policy_changed':'Current policy changed since this request.', 'd.fa.policy_unchanged':'Current published policy still matches this request.', 'd.fa.policy_staged_none':'No staged policy changes', 'd.fa.policy_staged_some':'{n} staged change(s) not published', 'd.fa.policy_staged_sources':'{local} local and {governed} governed staged change(s) not published', 'd.fa.bundle_version':'Bundle version', 'd.fa.catalog_version':'Catalog version', 'd.fa.tech_provenance':'Technical provenance', 'd.fa.verdict_source':'Verdict source',
     'd.fa.configured_action': 'Configured', 'd.fa.effective_action': 'Effective', 'd.fa.outcome': 'Outcome', 'd.fa.app_policy_evidence':'Application policy evidence', 'd.fa.app_policy_version':'Application policy version', 'd.fa.application_id':'Application ID', 'd.fa.configured_intent':'Configured intent', 'd.fa.disposition':'Disposition', 'd.fa.reason':'Reason', 'd.fa.gateway_evaluated_notice':'The gateway evaluated this outcome against the recorded tenant policy, and the metadata is covered by the audit hash chain.',
     'd.fa.user_prompt': 'User Prompt', 'd.fa.ai_response': 'AI Response',
     'd.pm.monitor_only':'Monitor-only', 'd.pm.allowlist':'Allowlist', 'd.pm.denylist':'Denylist',
     'd.air.redacted':'Redacted instruction', 'd.air.hash_only':'Hash only',
     'd.ph.app_history':'Application policy history', 'd.ph.rule_history':'Rule policy history', 'd.ph.version_history':'Policy version history', 'd.ph.history_subtitle':'Immutable publications and audit context', 'd.ph.loading_history':'Loading policy history…', 'd.ph.inspect':'Inspect', 'd.ph.no_matching_publications':'No matching policy publications were found.', 'd.ph.retry_history':'Retry history', 'd.ph.revision_title':'Policy revision {revision}', 'd.ph.immutable_snapshot':'Immutable historical snapshot', 'd.ph.loading_version':'Loading version…', 'd.ph.historical_policy':'Historical policy', 'd.ph.no_summary':'No summary recorded.', 'd.ph.status':'Status', 'd.ph.current_published_revision':'current published revision', 'd.ph.historical_published_revision':'historical published revision', 'd.ph.current_published_version':'Current published version', 'd.ph.effective_scope':'Effective scope', 'd.ph.scope_applications':'applications', 'd.ph.scope_rules':'rules', 'd.ph.application_mode':'Application mode', 'd.ph.version_inspected':'Version inspected', 'd.ph.rule_override':'Rule override', 'd.ph.configured_per_rule':'Configured per rule', 'd.ph.ai_instruction_retention':'AI instruction retention', 'd.ph.change_evidence':'Change evidence', 'd.ph.tech_detail':'Technical detail', 'd.ph.immutable_provenance':'Immutable provenance', 'd.ph.actor_audit_id':'Actor audit ID', 'd.ph.correlation_id':'Correlation ID', 'd.ph.source_screen':'Source screen', 'd.ph.published_at':'Published at', 'd.ph.json_snapshot':'Policy JSON snapshot', 'd.ph.preview_restore':'Preview restore', 'd.ph.compared_with_active':'Compared with active revision {revision}', 'd.ph.current_active_policy':'This is the currently active policy.', 'd.ph.apps_added_since':'Apps added since', 'd.ph.apps_removed_since':'Apps removed since', 'd.ph.apps_changed_since':'Apps changed since', 'd.ph.rules_added_since':'Rules added since', 'd.ph.rules_removed_since':'Rules removed since', 'd.ph.rules_changed_since':'Rules changed since', 'd.ph.and_more':' and {n} more', 'd.ph.policy_change':'policy change',
-    'd.state.active':'active', 'd.state.allow':'allow', 'd.state.allowed':'allowed', 'd.state.block':'block', 'd.state.blocked':'blocked', 'd.state.disabled':'disabled', 'd.state.inherit':'inherit', 'd.state.monitor':'monitor', 'd.state.monitored':'monitored', 'd.state.observe':'observe', 'd.state.observed':'observed', 'd.state.pass':'pass', 'd.state.passed':'passed', 'd.state.pending':'pending', 'd.state.restricted':'restricted', 'd.state.skip':'skip', 'd.state.skipped':'skipped', 'd.state.unknown':'unknown', 'd.state.would_block':'would block',
+    'd.state.active':'active', 'd.state.allow':'allow', 'd.state.allowed':'allowed', 'd.state.block':'block', 'd.state.blocked':'blocked', 'd.state.disabled':'disabled', 'd.state.inherit':'inherit', 'd.state.monitor':'monitor', 'd.state.monitored':'monitored', 'd.state.observe':'monitor', 'd.state.observed':'monitored', 'd.state.pass':'pass', 'd.state.passed':'passed', 'd.state.pending':'pending', 'd.state.restricted':'allowed', 'd.state.skip':'skip', 'd.state.skipped':'skipped', 'd.state.unknown':'unknown', 'd.state.would_block':'monitored',
     // Roles view
     'd.ro.loading': 'Loading roles…', 'd.ro.empty': 'No roles configured.',
     'd.ro.load_unavailable': 'Role state unavailable',
@@ -3099,7 +3121,7 @@ const i18n = {
     'd.rk.title':'Правила','d.rk.sub':'Создавайте и управляйте переиспользуемыми детекторами для политик команд.','d.rk.used':'Используется в политиках →','d.rk.vhist':'История версий','d.rk.cai':'Создать с ИИ','d.rk.cmr':'Создать правило вручную','d.rk.createrule':'Создать правило','d.rk.mode.build':'Вручную','d.rk.mode.ai':'✦ Черновик с ИИ',
     'd.rk.g.pi':'Попытки переопределить или подменить инструкции, данные модели.','d.rk.g.pe':'Попытки раскрыть системный промпт или скрытые инструкции.','d.rk.g.rp':'Персонажи и ролевые сценарии для снятия ограничений.','d.rk.g.om':'Кодировки и обфускация для обхода фильтров.','d.rk.g.rm':'Давление и манипуляции, принуждающие модель подчиниться.','d.rk.g.ed':'Инструкции по выводу секретов или массивов данных за пределы защищённого процесса.','d.rk.g.pii':'Регулируемые идентификаторы и учётные данные в запросах или ответах.','d.rk.g.ji':'Прямые запросы запрещённого или небезопасного контента.','d.rk.g.combo':'Несколько слабых сигналов, срабатывающих только вместе.','d.rk.g.custom':'Детекторы вашей организации, включая темы и определения данных из «Ограничений».','d.rk.newrule':'Новое правило','d.rk.m.version':'Версия','d.rk.m.revision':'Ревизия','d.rk.m.updated':'Обновлено',
     'd.apps.hdr.desc':'Управляйте тем, какие ИИ-сервисы разрешены, отслеживаются или заблокированы.','d.apps.hdr.rev':'Ревизия r{r}','d.apps.hdr.allowed':'разрешено','d.apps.hdr.monitored':'отслеживается','d.apps.hdr.blocked':'заблокировано','d.apps.addsvc':'Добавить приложение','d.apps.viewonly':'Только просмотр — политика приложений доступна для чтения для вашей роли.',
-    'd.apps.add_intro':'Укажите приложение и выберите его начальную политику. Доступ команд и лимиты моделей настраиваются после создания приложения.','d.apps.identity':'Данные приложения','d.apps.display_name_optional':'Название (необязательно)','d.apps.initial_policy':'Начальная политика','d.apps.initial_policy_help':'Блокировка готовится к проверке и публикации. Мониторинг доступен только в режиме «только мониторинг».','d.apps.intent.allow':'Разрешить','d.apps.intent.allow.desc':'Добавить в одобренный каталог и разрешить по текущей политике.','d.apps.intent.monitor':'Мониторинг','d.apps.intent.monitor.desc':'Наблюдать за запросами без принудительной блокировки.','d.apps.intent.monitor.unavailable':'Доступно только в режиме «только мониторинг».','d.apps.intent.block':'Блокировать','d.apps.intent.block.desc':'Добавить в каталог и подготовить блокировку к проверке.','d.apps.after_add':'Далее: откройте приложение, чтобы дать доступ командам, выбрать модели и задать лимиты.','d.apps.add_confirm':'Добавить приложение',
+    'd.apps.add_intro':'Укажите приложение и выберите его начальную политику. Доступ команд и лимиты моделей настраиваются после создания приложения.','d.apps.identity':'Данные приложения','d.apps.display_name_optional':'Название (необязательно)','d.apps.initial_policy':'Начальная политика','d.apps.initial_policy_help':'Блокировка готовится к проверке и публикации. Мониторинг доступен только в режиме «только мониторинг».','d.apps.intent.allow':'Разрешить','d.apps.intent.allow.desc':'Добавить в одобренный каталог и разрешить по текущей политике.','d.apps.intent.monitor':'Мониторинг','d.apps.intent.monitor.desc':'Продолжать запросы и записывать их для проверки; ничего не блокируется.','d.apps.intent.monitor.unavailable':'Доступно только в режиме «только мониторинг».','d.apps.intent.block':'Блокировать','d.apps.intent.block.desc':'Отклонять запросы после проверки и публикации подготовленной политики.','d.apps.after_add':'Далее: откройте приложение, чтобы дать доступ командам, выбрать модели и задать лимиты.','d.apps.add_confirm':'Добавить приложение',
     'd.demo.saved':'Сохранено локально — изменения демо остаются в этом браузере','d.demo.local':'Демо-режим — изменения сохраняются локально в этом браузере.',
     'd.rk.sel.viewonly':'Выбор недоступен в режиме только для чтения','d.rk.sel.none':'Выбрано 0. Выберите совместимые правила для массового действия.','d.rk.sel.avail':'Выбрано {n}. Доступно массовое действие: {ops}.','d.rk.sel.incompat':'Выбрано {n}. Выберите правила в одном совместимом состоянии; ИИ- и требующие одобрения черновики проверяются по отдельности.','d.rk.op.activate':'включить','d.rk.op.disable':'отключить','d.rk.op.or':'или',
     'd.rk.sev.high':'Высокая','d.rk.sev.medium':'Средняя','d.rk.sev.low':'Низкая','d.rk.sev.critical':'Критическая','d.rk.sev.info':'Инфо','d.rk.act.block':'Блок','d.rk.act.monitor':'Монитор','d.rk.act.redact':'Маскир.','d.rk.badge.overridden':'переопр.','d.rk.badge.pending':'ожидает',
@@ -3113,13 +3135,13 @@ const i18n = {
     'd.rk.dt.api_key':'API-ключ или секрет','d.rk.dt.ssn':'Номер соц. страхования','d.rk.dt.credit_card':'Кредитная карта','d.rk.dt.prompt_injection':'Инъекция промпта',
     'd.rk.ai.title':'Создать правила с ИИ','d.rk.ai.sub':'Запрос на естественном языке становится только черновыми предложениями на сервере','d.rk.ai.human':'Проверка человеком обязательна','d.rk.ai.humanbody':'ИИ предлагает структурированные условия, исключения и действия Монитор или Блок. Он не может включить, одобрить или незаметно опубликовать применяемое правило.','d.rk.ai.instruction':'Инструкция политики','d.rk.ai.placeholder':'Мониторить API-ключи в ChatGPT для разработчиков, но блокировать для подрядчиков.','d.rk.ai.help':'Укажите действие, приложения или роли, чувствительные данные и исключения. Неоднозначные запросы вернут уточняющие вопросы.','d.rk.ai.create':'Создать предложения на проверку','d.rk.ai.interpreting':'Интерпретация…','d.rk.ai.clarify':'Требуется уточнение','d.rk.ai.curassume':'Текущие допущения: ','d.rk.ai.tryrevised':'Попробовать уточнённую инструкцию','d.rk.ai.created':'Предложения созданы','d.rk.ai.reviewbeforeact':'Проверьте каждый созданный черновик перед активацией.','d.rk.ai.assumptions':'Допущения','d.rk.ai.reviewcreated':'Проверить созданные черновики','d.rk.ai.retry':'Повторить идентичное предложение','d.rk.ai.reload':'Перезагрузить и проверить','d.rk.ai.createmanually':'Создать вручную','d.rk.ai.rule':'Правило',
     'd.pol.hdr':'Политики','d.pol.hdr.sub':'к чему имеет доступ каждый субъект + какие правила его защищают, компилируется в OPA','d.pol.guided':'Пошагово','d.pol.code':'Код',
-    'd.pol.new':'＋ Новая политика','d.pol.idle':'нет активности','d.pol.req':'зап','d.pol.none':'Нет политик','d.pol.none.sub':'Создайте политику, чтобы задать применение для группы пользователей.',
+    'd.pol.new':'＋ Новая политика','d.pol.idle':'нет активности','d.pol.req':'запросов','d.pol.none':'Нет политик','d.pol.none.sub':'Создайте политику, чтобы задать применение для группы пользователей.',
     'd.pol.code.intro':'Редактируйте политику как данные. Rego <span class="mono">aifw.authz</span> зафиксирован и проверен — меняется только <span class="mono">data.roles["{name}"]</span>.','d.pol.code.editable':'Редактируется · data.roles["{name}"]','d.pol.code.apply':'Применить и сохранить','d.pol.code.fixed':'🔒 opa.rego · зафиксирован','d.pol.code.yourdata':'Данные вашей политики','d.pol.code.logic':'Логика политики (Rego)','d.pol.code.readonly':'только чтение','d.pol.code.copy':'Копировать','d.pol.code.copied':'Скопировано','d.pol.code.logicnote':'Логика авторизации зафиксирована и проверена — что разрешено, меняют только ваши данные выше.',
     'd.pol.h.nomodels':'Модели не выданы — все запросы запрещены.','d.pol.h.notools':'Инструменты не выданы.','d.pol.h.conflict':'{n} разрешено и заблокировано (блок побеждает).','d.pol.h.unused':'{n} выданных моделей давно не используются — ограничьте по минимуму привилегий.',
     'd.pol.sum.grants':'разрешает','d.pol.sum.andblocks':'и блокирует','d.pol.sum.deny':'Всё остальное запрещено по умолчанию.','d.pol.sum.runtime':'Применение','d.pol.pii':'PII',
     'd.pol.u.model':'моделей','d.pol.u.tool':'инструментов','d.pol.u.scope':'обл. данных','d.pol.u.topic':'тем','d.pol.u.custom':'польз.','d.pol.u.managed':'управл.',
     'd.pol.blocks':'блокирует','d.pol.set':'задано','d.pol.adv.sum':'явные запреты · ABAC · лимиты',
-    'd.pol.s.models':'Модели','d.pol.s.tools':'Инструменты','d.pol.s.scopes':'Области данных','d.pol.s.topics':'Блокировать темы','d.pol.s.runtime':'Применение в реальном времени','d.pol.s.runtime.dim':'на разрешённом трафике','d.pol.d.models':'Модели ИИ, которые может использовать эта политика','d.pol.d.tools':'Инструменты и приложения, которые она может вызывать','d.pol.d.scopes':'Данные, к которым она имеет доступ','d.pol.d.topics':'Темы разговоров, заблокированные этой политикой','d.pol.d.toolsdeny':'Заблокировано, даже если разрешено выше','d.pol.d.scopesdeny':'Заблокированные данные (шаблоны и правила по атрибутам)','d.pol.mode':'Режим','d.pol.pii.handling':'Обработка PII','d.pol.s.managed':'Управляемые правила','d.pol.s.custom':'Пользовательские правила','d.pol.s.tools.deny':'Инструменты · явно заблокированы','d.pol.s.scopes.deny':'Области данных · запрещены','d.pol.s.budgets':'Лимиты','d.pol.budgets.dim':'на пользователя','d.pol.tok':'Токены / день','d.pol.rpm':'Запросы / мин',
+    'd.pol.s.models':'Модели','d.pol.s.tools':'Инструменты','d.pol.s.scopes':'Области данных','d.pol.s.topics':'Блокировать темы','d.pol.s.runtime':'Применение в реальном времени','d.pol.s.runtime.dim':'на разрешённом трафике','d.pol.d.models':'Модели ИИ, которые может использовать эта политика','d.pol.d.tools':'Инструменты и приложения, которые она может вызывать','d.pol.d.scopes':'Данные, к которым она имеет доступ','d.pol.d.topics':'Темы разговоров, заблокированные этой политикой','d.pol.d.toolsdeny':'Заблокировано, даже если разрешено выше','d.pol.d.scopesdeny':'Заблокированные данные (шаблоны и правила по атрибутам)','d.pol.mode':'Режим','d.pol.pii.handling':'Обработка PII','d.pol.s.managed':'Управляемые правила','d.pol.s.custom':'Пользовательские правила','d.pol.s.tools.deny':'Инструменты · явно заблокированы','d.pol.s.scopes.deny':'Области данных · запрещены','d.pol.s.budgets':'Лимиты','d.pol.budgets.dim':'на пользователя','d.pol.tok':'Дневной лимит токенов','d.pol.rpm':'Лимит запросов в минуту',
     'd.pol.e.models':'нет моделей — все запросы запрещены','d.pol.e.tools':'инструменты не выданы','d.pol.e.scopes':'нет областей данных','d.pol.e.topics':'нет ограничений по темам','d.pol.e.none':'нет',
     'd.pol.mode.monitor':'Монитор','d.pol.mode.block':'Блок','d.pol.mode.shadow':'Тень','d.pol.pii.log':'Лог','d.pol.pii.redact':'Маскир.','d.pol.pii.block':'Блок',
     'd.pol.mr.apply':'{a} из {b} применяются','d.pol.mr.group':'Группа · ','d.pol.mr.restore':'Восстановить','d.pol.mr.allapply':'Все управляемые правила применяются. Исключите группу или правило ниже, чтобы сделать исключения для этой политики.','d.pol.mr.exgroup':'＋ Исключить группу…','d.pol.mr.exrule':'＋ Исключить правило…','d.pol.mr.failclosed':'Fail-closed — значение пакета по умолчанию, а не блокировка. Администратор может исключить правило из этой политики.',
@@ -3132,13 +3154,13 @@ const i18n = {
     'd.pol.appliesto':'Применяется к','d.pol.applieseveryone':'Применяется ко всем сотрудникам','d.pol.everyoneShort':'Все сотрудники','d.pol.inherits':'наследует','d.pol.specific':'ограничена','d.pol.baseline':'базовая',
     'd.pol.scope.edit':'Изменить','d.pol.scope.hint':'Выберите группы каталога, к которым применяется политика. Если группы не выбраны, она применяется ко всем сотрудникам.','d.pol.scope.save':'Сохранить','d.pol.scope.cancel':'Отмена','d.pol.scope.saved':'Область действия политики обновлена','d.pol.scope.savefail':'Не удалось обновить область действия политики',
     'd.pol.scope.mode.groups':'По группам','d.pol.scope.mode.users':'По людям и агентам','d.pol.scope.hintu':'Выберите людей или ИИ-агентов, к которым применяется политика. Если никто не выбран, она применяется ко всем сотрудникам.','d.pol.scope.addperson':'Добавить человека или агента…','d.pol.scope.except':'кроме','d.pol.scope.excepthint':'Политика никогда не применяется к этим людям и агентам.','d.pol.scope.agent':'агент','d.pol.scope.people':'{n} человек',
-    'd.appcfg.open':'Настроить доступ','d.appcfg.title':'Настройка «{name}»','d.appcfg.loading':'Загрузка конфигурации сервиса…','d.appcfg.noteams':'Нет политик команд','d.appcfg.noteams.sub':'Сначала создайте политику команды, чтобы настроить доступ приложения.','d.appcfg.effective':'Действующий доступ','d.appcfg.eff.teams':'Команды с доступом','d.appcfg.eff.noteam':'Ни одна команда пока не разрешает это приложение','d.appcfg.eff.models':'Включённые модели','d.appcfg.eff.nomodels':'Нет','d.appcfg.eff.tokens':'Лимиты токенов','d.appcfg.eff.nolimit':'Лимит не задан','d.appcfg.eff.note':'Доступ предоставляется политиками команд. Настройте команду ниже; изменения публикуются как управляемое обновление политики.','d.appcfg.viewonly':'Только просмотр — настройка приложения недоступна для вашей роли.','d.appcfg.configure':'Настроить для команды','d.appcfg.team':'Политика команды','d.appcfg.models':'Включённые модели','d.appcfg.nocatalog':'В каталоге нет моделей','d.appcfg.tokens':'Дневной лимит токенов','d.appcfg.tokens.help':'Всего токенов/день для этой команды (0 = без лимита).','d.appcfg.endpoints':'Заблокированные эндпоинты','d.appcfg.noendpoints':'Нет заблокированных эндпоинтов','d.appcfg.endpoints.add':'Добавить эндпоинт / инструмент…','d.appcfg.endpoints.help':'Инструменты/эндпоинты, запрещённые для этой команды. Enter — добавить.','d.appcfg.unsaved':'Несохранённые изменения: {team}','d.appcfg.discard':'Отменить','d.appcfg.save':'Проверить и сохранить','d.appcfg.confirm':'Подтвердить и опубликовать','d.appcfg.review':'Проверьте изменения','d.appcfg.saved':'Политика «{team}» обновлена.','d.appcfg.savefail':'Ошибка сохранения —',
+    'd.appcfg.open':'Настроить доступ','d.appcfg.title':'Настройка «{name}»','d.appcfg.loading':'Загрузка конфигурации сервиса…','d.appcfg.noteams':'Нет политик команд','d.appcfg.noteams.sub':'Сначала создайте политику команды, чтобы настроить доступ приложения.','d.appcfg.effective':'Действующий доступ','d.appcfg.eff.teams':'Команды с доступом','d.appcfg.eff.noteam':'Ни одна команда пока не разрешает это приложение','d.appcfg.eff.models':'Включённые модели','d.appcfg.eff.nomodels':'Нет','d.appcfg.eff.tokens':'Лимиты токенов','d.appcfg.eff.nolimit':'Лимит не задан','d.appcfg.eff.note':'Доступ предоставляется политиками команд. Настройте команду ниже; изменения публикуются как управляемое обновление политики.','d.appcfg.viewonly':'Только просмотр — настройка приложения недоступна для вашей роли.','d.appcfg.configure':'Настроить для команды','d.appcfg.team':'Политика команды','d.appcfg.models':'Включённые модели','d.appcfg.nocatalog':'В каталоге нет моделей','d.appcfg.tokens':'Дневной лимит токенов','d.appcfg.tokens.help':'Общий лимит токенов в день для этой команды (0 = без лимита).','d.appcfg.endpoints':'Заблокированные эндпоинты','d.appcfg.noendpoints':'Нет заблокированных эндпоинтов','d.appcfg.endpoints.add':'Добавить эндпоит / инструмент…','d.appcfg.endpoints.help':'Инструменты/эндпоинты, запрещённые для этой команды. Enter — добавить.','d.appcfg.unsaved':'Несохранённые изменения: {team}','d.appcfg.discard':'Отменить','d.appcfg.save':'Проверить и сохранить','d.appcfg.confirm':'Подтвердить и опубликовать','d.appcfg.review':'Проверьте изменения','d.appcfg.saved':'Политика «{team}» обновлена.','d.appcfg.savefail':'Ошибка сохранения —',
     'd.appcfg.team_access':'Дать этой команде доступ','d.appcfg.team_access_help':'Добавляет приложение в политику выбранной команды. Модели и лимиты ниже применяются после выдачи доступа.','d.appcfg.access':'Доступ к приложению','d.appcfg.access_granted':'Выдан','d.appcfg.access_removed':'Не выдан',
     'd.side.guardrails':'Ограничения','d.crumb.guardrails':'Ограничения',
     'd.guard.loading':'Загрузка ограничений…','d.guard.title':'Ограничения','d.guard.sub':'Единое место для просмотра и настройки всех средств безопасности, приватности и управления ИИ по всем командам.','d.guard.empty':'Пока нет политик команд','d.guard.empty.sub':'Создайте политику команды, чтобы настроить ограничения.','d.guard.prec.title':'Приоритет:','d.guard.prec.body':'Значения тенанта → политика команды → приложение → детекторы правил. Побеждает наиболее конкретная настройка; конфликты отмечены ниже.','d.guard.viewonly':'Только просмотр — ограничения недоступны для изменения вашей ролью.','d.guard.configure':'Настроить','d.guard.variations':'вариантов','d.guard.conflict':'Команды настроены по-разному','d.guard.blocked':'тем заблокировано','d.guard.restricted':'инстр. ограничено','d.guard.scopesn':'областей','d.guard.modelsn':'моделей выдано','d.guard.teamslimited':'команд с лимитами',
     'd.g2.sub':'Понятные человеку исходы безопасности: обработка конфиденциальных данных и запрещённые темы, обеспечиваемые управляемым набором детекторов.',
     'd.g2.post':'Состояние безопасности','d.g2.post.sub':'Защищённые исходы, состояние применения и пробелы покрытия по командам.','d.g2.post.outcomes':'исходов защищено','d.g2.post.sensitive':'команд обрабатывают данные','d.g2.post.topics':'тем назначено','d.g2.post.gaps':'пробелов покрытия','d.g2.post.gapline':'Не защищено:','d.g2.post.nogaps':'У каждого исхода есть активные детекторы.','d.g2.post.interv':'Недавние вмешательства','d.g2.post.interv.window':'за 30 дней','d.g2.post.blocked':'заблокировано','d.g2.post.monitored':'отслежено','d.g2.post.attacks':'попыток атак','d.g2.post.nointerv':'Пока нет аналитики вмешательств — она появится здесь, когда шлюз начнёт записывать проверенный трафик.',
-    'd.g2.sens':'Конфиденциальные данные','d.g2.sens.sub':'Что шлюз обнаруживает в запросах и ответах и как каждая команда это обрабатывает.','d.g2.sens.detected':'Обнаруживается встроенными детекторами','d.g2.sens.handling':'Обработка по командам','d.g2.sens.handling.note':'Применяется ко всему встроенному обнаружению конфиденциальных данных для команды.','d.g2.sens.unavail':'Пользовательские определения конфиденциальных данных поддерживают встроенные категории данных и обязательные контекстные ключевые слова. Пользовательские regex, форматы редактирования по типам и пороги уверенности недоступны. Обработка (журнал / редакция / блокировка) настраивается по командам.','d.g2.always':'Всегда включено',
+    'd.g2.sens':'Конфиденциальные данные','d.g2.sens.sub':'Что шлюз обнаруживает в содержимом запроса и как каждая команда это обрабатывает.','d.g2.sens.detected':'Обнаруживается встроенными детекторами','d.g2.sens.handling':'Обработка по командам','d.g2.sens.handling.note':'Применяется ко всему встроенному обнаружению конфиденциальных данных для команды.','d.g2.sens.unavail':'Пользовательские определения конфиденциальных данных поддерживают встроенные категории данных и обязательные контекстные ключевые слова. Пользовательские regex, форматы маскирования по типам и пороги уверенности недоступны. Обработка (журналирование / маскирование / блокировка) настраивается по командам.','d.g2.always':'Всегда включено',
     'd.g2.pii.ssn':'Номер социального страхования','d.g2.pii.ssn.how':'Шаблон: последовательности 3-2-4 цифр (напр. 123-45-6789).','d.g2.pii.card':'Номер платёжной карты','d.g2.pii.card.how':'Шаблон: номера Visa, Mastercard, Amex и Discover, с разделителями и без.','d.g2.pii.key':'API-ключ или секрет','d.g2.pii.key.how':'Шаблон: присвоения учётных данных и известные форматы ключей провайдеров (OpenAI, Anthropic, AWS, GitHub, GitLab, Google, Slack).',
     'd.g2.topics':'Темы','d.g2.topics.sub':'Запрещённые темы разговоров, назначенные командам, которым нельзя их обсуждать.','d.g2.topics.none':'В каталоге не определены темы.','d.g2.semantic':'Семантическое сопоставление','d.g2.semantic.managed':'Управляемый семантический детектор — сопоставляет смысл, а не только ключевые слова.','d.g2.enforcedfor':'Применяется для','d.g2.noteams':'Не назначено ни одной команде','d.g2.topic.match':'Как сопоставляется','d.g2.topic.assign':'Назначенные команды',
     'd.g2.cov':'Покрытие защиты','d.g2.cov.sub':'Высокоуровневые исходы безопасности, покрытые управляемым набором детекторов.','d.g2.cov.protected':'Защищено','d.g2.cov.partial':'Частично','d.g2.cov.none':'Не защищено','d.g2.cov.gap':'Нет покрытия','d.g2.cov.mixed':'Смешанно','d.g2.cov.detectors':'детекторов активно','d.g2.cov.viewrules':'Управлять в Правилах','d.g2.pend':'{n} изменений подготовлено','d.g2.published':'Опубликовано изменений: {n}.',
@@ -3155,11 +3177,11 @@ const i18n = {
     'd.g2.saved.sens':'Определение «{name}» обновлено','d.g2.created.sens':'Определение «{name}» создано','d.g2.archived.sens':'Определение архивировано','d.g2.disabled.sens':'Определение отключено','d.g2.submitted.sens':'Определение «{name}» отправлено на утверждение (правило блокировки высокого влияния)',
     'd.g2.dt.api_key':'API-ключ / секрет','d.g2.dt.ssn':'Номер социального страхования','d.g2.dt.credit_card':'Банковская карта','d.g2.dt.prompt_injection':'Инъекция промпта',
     'd.g2.sens.new':'Новое определение','d.g2.sens.edit':'Изменить определение','d.g2.sens.customs':'Пользовательские определения конфиденциальных данных','d.g2.sens.nocustom':'Пока нет пользовательских определений. Добавьте, чтобы обнаруживать специфичные для бизнеса данные.',
-    'd.g2.f.datacat':'Категории данных','d.g2.f.datacat.help':'Встроенные шаблоны, которые сопоставляет рантайм. Выберите категории для этого определения.','d.g2.f.kwctx':'Ключевые слова / контекст','d.g2.f.kwctx.ph':'Введите ключевое слово и нажмите Enter','d.g2.f.kwctx.help':'Если заданы, требуется хотя бы одно контекстное ключевое слово в дополнение к любой выбранной категории данных. Несколько слов являются альтернативами.','d.g2.nokwctx':'Нет ключевых слов','d.g2.f.sensunavail':'Пользовательские regex, форматы редактирования по типам и пороги уверенности недоступны в этом движке. Встроенное редактирование PII настраивается по командам выше.','d.g2.err.sig':'Выберите хотя бы одну категорию данных или добавьте ключевое слово.',
-    'd.guard.pii':'Обработка PII','d.guard.pii.desc':'Обнаружение, лог, маскирование или блокировка персональных данных.','d.guard.topics':'Заблокированные темы','d.guard.topics.desc':'Темы, от которых ассистент должен отказываться (по командам).','d.guard.tools':'Права на инструменты','d.guard.tools.desc':'Какие инструменты/функции разрешены каждой команде.','d.guard.scopes':'Области данных','d.guard.scopes.desc':'ABAC-шаблоны доступа к данным (разрешено/запрещено).','d.guard.models':'Модели и эндпоинты','d.guard.models.desc':'Какие модели и API-эндпоинты включены.','d.guard.io':'Контроль ввода / вывода','d.guard.io.desc':'Детекторы инъекций и PII на входе; маскирование на выходе.','d.guard.io.sum':'Настраивается в Правилах','d.guard.limits':'Лимиты использования','d.guard.limits.desc':'Дневные лимиты токенов и частота запросов в минуту.',
+    'd.g2.f.datacat':'Категории данных','d.g2.f.datacat.help':'Встроенные шаблоны, которые сопоставляет система. Выберите категории для этого определения.','d.g2.f.kwctx':'Ключевые слова / контекст','d.g2.f.kwctx.ph':'Введите ключевое слово и нажмите Enter','d.g2.f.kwctx.help':'Если заданы, требуется хотя бы одно контекстное ключевое слово в дополнение к любой выбранной категории данных. Несколько слов являются альтернативами.','d.g2.nokwctx':'Нет ключевых слов','d.g2.f.sensunavail':'Пользовательские regex, форматы маскирования по типам и пороги уверенности недоступны в этой системе. Встроенное маскирование PII настраивается по командам выше.','d.g2.err.sig':'Выберите хотя бы одну категорию данных или добавьте ключевое слово.',
+    'd.guard.pii':'Обработка PII','d.guard.pii.desc':'Обнаружение, журналирование, маскирование или блокировка поддерживаемых персональных данных в содержимом запроса.','d.guard.topics':'Заблокированные темы','d.guard.topics.desc':'Темы, от которых ассистент должен отказываться (по командам).','d.guard.tools':'Права на инструменты','d.guard.tools.desc':'Какие инструменты/функции разрешены каждой команде.','d.guard.scopes':'Области данных','d.guard.scopes.desc':'ABAC-шаблоны доступа к данным (разрешено/запрещено).','d.guard.models':'Модели и эндпоинты','d.guard.models.desc':'Какие модели и API-эндпоинты включены.','d.guard.io':'Контроль ввода / вывода','d.guard.io.desc':'Детекторы инъекций и PII проверяют содержимое; режим «Маскировать» заменяет поддерживаемые чувствительные значения до отправки запроса.','d.guard.io.sum':'Настраивается в Правилах','d.guard.limits':'Лимиты использования','d.guard.limits.desc':'Дневные лимиты токенов и частота запросов в минуту.',
     'd.guard.edit.pii':'Настроить обработку PII','d.guard.edit.limits':'Настроить лимиты','d.guard.edit.pii.note':'Задайте, как каждая команда обрабатывает персональные данные. Изменения публикуются как управляемые обновления (с аудитом).','d.guard.edit.limits.note':'Задайте дневной лимит токенов и запросов/мин для каждой команды (0 = без лимита). Управляемо и с аудитом.','d.guard.changed':'изменено','d.guard.saved':'Опубликовано обновлений: {n}.','d.guard.audit':'История аудита',
     'd.guard.managed':'Управляемые правила','d.guard.managed.desc':'Встроенные детекторы, защищающие каждый запрос.','d.guard.active':'активно','d.guard.teamschanged':'команд с изменениями','d.guard.publish':'Опубликовать','d.guard.publishing':'Публикация…','d.guard.teams':'команд','d.guard.none':'Не настроено','d.guard.effnote':'Действующая конфигурация по командам. Редактируется на связанном экране.','d.guard.editin':'Изменить в',
-    'd.guard.pii.explain':'Защита PII сканирует запросы и ответы на персональные данные и применяет выбранное действие для каждой команды.','d.guard.pii.detected':'Обнаруживаемые типы данных','d.guard.pii.notoggle':'Всегда включено — отдельные переключатели типов не поддерживаются','d.guard.pii.action':'Действие (по командам)','d.guard.pii.custom':'Пользовательское обнаружение','d.guard.pii.custom.note':'Обнаружение по ключевым словам задаётся как пользовательское правило','d.guard.pii.custom.link':'Создать правило по ключевым словам',
+    'd.guard.pii.explain':'Защита PII проверяет содержимое запроса на поддерживаемые персональные данные и применяет выбранное для команды действие до отправки.','d.guard.pii.detected':'Обнаруживаемые типы данных','d.guard.pii.notoggle':'Всегда включено — отдельные переключатели типов не поддерживаются','d.guard.pii.action':'Действие (по командам)','d.guard.pii.custom':'Пользовательское обнаружение','d.guard.pii.custom.note':'Обнаружение по ключевым словам задаётся как пользовательское правило','d.guard.pii.custom.link':'Создать правило по ключевым словам',
     'd.guard.pii.t.email':'Адреса эл. почты','d.guard.pii.t.phone':'Телефоны','d.guard.pii.t.name':'Имена','d.guard.pii.t.payment':'Платёжные / карточные данные','d.guard.pii.t.account':'Номера счетов','d.guard.pii.t.govid':'Гос. идентификаторы',
     'd.guard.topics.explain':'Темы, от которых команда должна отказываться. Добавляйте и удаляйте здесь — публикуется как управляемое обновление.','d.guard.topics.none':'Нет заблокированных тем','d.guard.topics.add':'Добавить тему из списка…','d.guard.topics.unknown':'Выберите тему из каталога.',
     'd.guard.managed.explain':'Детекторы, применяемые к каждому запросу. Действия задаются на экране «Правила»; отключённые или исключённые правила не применяются.','d.guard.managed.none':'Управляемые правила не загружены.','d.guard.managed.manage':'Управлять правилами','d.guard.managed.more':'Показаны первые 50 из {n} правил.','d.guard.m.rule':'Правило','d.guard.m.category':'Категория','d.guard.m.action':'Действие','d.guard.m.status':'Статус','d.guard.mandatory':'fail-closed по умолчанию','d.guard.mandatory.h':'Fail-closed по умолчанию — администратор может изменить или отключить правило',
@@ -3250,13 +3272,19 @@ const i18n = {
     'd.ov.feed_no_events': 'Нет записанных событий. Подключите клиент для мониторинга.',
     'd.ov.feed_no_match': 'Нет событий, соответствующих фильтру.',
     'd.ov.legend_req': 'Запросы', 'd.ov.legend_threats': 'Угрозы', 'd.ov.legend_blocked': 'Заблокировано',
-    'd.ov.filter_all': 'Все', 'd.ov.filter_wb': 'Блокируемые', 'd.ov.filter_blocked': 'Заблокированные', 'd.ov.filter_secrets': 'Секреты',
+    'd.ov.filter_all': 'Все', 'd.ov.filter_wb': 'Отслеженные', 'd.ov.filter_blocked': 'Заблокированные', 'd.ov.filter_secrets': 'Секреты',
     'd.ov.filter_pii': 'ПДн', 'd.ov.filter_inject': 'Инъекции',
-    'd.ov.verdict_wb': 'Блокировать', 'd.ov.verdict_allow': 'Разрешено', 'd.ov.verdict_monitor': 'Мониторинг',
+    'd.ov.verdict_wb': 'Отслежено', 'd.ov.verdict_allow': 'Разрешено', 'd.ov.verdict_monitor': 'Отслежено',
+    'd.outcome.guide.title':'Результаты запросов','d.outcome.guide.sub':'В активности используются только три итоговых результата.',
+    'd.outcome.allowed':'Разрешено','d.outcome.allowed.desc':'Запрос продолжился. Ограниченные действия инструментов указаны в деталях запроса.',
+    'd.outcome.monitored':'Отслежено','d.outcome.monitored.desc':'Запрос продолжился, а политика записала его для проверки.',
+    'd.outcome.blocked':'Заблокировано','d.outcome.blocked.desc':'Шлюз отклонил запрос; он не дошёл до сервиса ИИ.',
+    'd.outcome.redaction_note':'Маскирование — это обработка содержимого, а не результат запроса. Совпавшие чувствительные значения заменяются до отправки содержимого запроса; итог остаётся одним из трёх: «Разрешено», «Отслежено» или «Заблокировано».',
+    'd.metric.per_day':'в день','d.metric.per_minute':'в минуту','d.metric.average':'в среднем',
     'd.ov.m_ago': '{n}м назад', 'd.ov.h_ago': '{n}ч назад',
     'd.ov.requests': 'запросов',
     'd.event.blocked_desc': 'Заблокировано режимом применения. Шлюз записал вердикт блокировки для этого запроса.',
-    'd.event.observed_desc': 'Записано без вердикта блокировки. Эта аудит-запись не подтверждает блокировку.',
+    'd.event.observed_desc': 'Запрос отслежен и продолжен. Эта аудит-запись не означает, что запрос был заблокирован.',
     'd.event.allowed_desc': 'Шлюз записал разрешающий вердикт для этого запроса.',
     'd.event.payload_unavailable': 'Содержимое запроса не хранится в этом аудит-представлении. Доступным свидетельством являются метаданные выше.',
     'd.event.not_recorded': 'Не записано', 'd.event.id': 'ID события', 'd.event.verdict': 'Вердикт', 'd.event.time': 'Время',
@@ -3310,10 +3338,10 @@ const i18n = {
     'd.fa.empty_hint': 'Недавние запросы к ИИ с подключённых устройств сохраняются в ограниченной истории активности этого тенанта.',
     'd.fa.empty_hint_process': 'Недавние запросы к ИИ с подключённых устройств отображаются в течение работы текущего процесса шлюза.',
     'd.fa.active_users': 'Пользователи', 'd.fa.unique': 'уникальных',
-    'd.fa.avg_latency': 'Ср. задержка', 'd.fa.measured': '{n} измерено',
+    'd.fa.avg_latency': 'Средняя задержка', 'd.fa.measured': '{n} измерено',
     'd.fa.error_rate': 'Ошибки', 'd.fa.errors_of': '{e} из {t} запросов',
     'd.fa.total_recorded': 'в буфере текущего процесса шлюза', 'd.fa.matched': '{n} совпадений',
-    'd.fa.tokens': 'Токены', 'd.fa.tokens_io': '{i} вх. / {o} исх.',
+    'd.fa.tokens': 'Токены', 'd.fa.tokens_io': '{input} входных токенов / {output} выходных токенов',
     'd.fa.current_page': 'текущая страница', 'd.fa.provider_page': 'Провайдеры · текущая страница',
     'd.fa.exporting': 'Экспорт…', 'd.fa.exported': 'Экспортировано записей: {n}',
     'd.fa.export_failed': 'Не удалось экспортировать активность',
@@ -3323,7 +3351,7 @@ const i18n = {
     'd.fa.all_providers': 'Все провайдеры', 'd.fa.all_models': 'Все модели',
     'd.fa.all_users': 'Все пользователи', 'd.fa.all_statuses': 'Все статусы',
     'd.fa.all_verdicts': 'Все вердикты', 'd.fa.all_rule_outcomes': 'Все результаты правил',
-    'd.fa.rule_monitor': 'Совпадения Monitor', 'd.fa.rule_block': 'Совпадения Block',
+    'd.fa.rule_monitor': 'Совпадения правил Monitor', 'd.fa.rule_block': 'Совпадения правил Block',
     'd.fa.success': 'Успешные (2xx)', 'd.fa.errors': 'Ошибки (4xx/5xx)',
     'd.fa.events': '{n} событий', 'd.fa.filtered': '(отфильтровано)',
     'd.fa.no_match': 'Нет событий, соответствующих фильтрам',
@@ -3332,7 +3360,7 @@ const i18n = {
     'd.fa.no_match_hint': 'Попробуйте изменить фильтры или сбросьте их.',
     'd.fa.no_activity_hint': 'Установите браузерное расширение или десктоп-клиент и подключите устройства. Новая активность появится здесь после приёма аутентифицированной телеметрии.',
     'd.fa.no_activity_hint_process': 'Установите браузерное расширение или десктоп-клиент и подключите устройства. Новая активность будет доступна в течение работы текущего процесса шлюза.',
-    'd.fa.req': 'запр.', 'd.fa.err': 'ош.', 'd.fa.prev': '← Назад', 'd.fa.next': 'Далее →',
+    'd.fa.req': 'запросов', 'd.fa.err': 'ошибок', 'd.fa.prev': '← Назад', 'd.fa.next': 'Далее →',
     'd.fa.page': 'Стр. {p} из {t}',
     // Fleet: Policies
     'd.fp.title': 'Политики применения',
@@ -3363,14 +3391,16 @@ const i18n = {
     'd.fa.request_id': 'ID запроса', 'd.fa.time': 'Время', 'd.fa.user': 'Пользователь', 'd.fa.application': 'Приложение',
     'd.fa.prompt_col': 'Промпт', 'd.fa.prompt_unavailable': 'Промпт недоступен', 'd.fa.verdict': 'Решение',
     'd.fa.provider': 'Провайдер', 'd.fa.http_status': 'HTTP-статус', 'd.fa.latency': 'Задержка',
+    'd.fa.content_handling': 'Обработка содержимого', 'd.fa.redacted_before_forwarding': 'Замаскировано до отправки',
+    'd.fa.sensitive_value': 'Чувствительное значение: {count} · {categories}', 'd.fa.sensitive_values': 'Чувствительных значений: {count} · {categories}',
     'd.fa.rule_evaluation': 'Проверка правил', 'd.fa.no_matched_rules': 'Нет — политика по умолчанию ({verdict})',
-    'd.fa.close': 'Закрыть', 'd.fa.tokens_io': '{input} вход / {output} выход',
+    'd.fa.close': 'Закрыть', 'd.fa.tokens_io': '{input} входных токенов / {output} выходных токенов',
     'd.fa.customer_reason.monitor_only': 'Запрос отслеживался, потому что политика приложений работает в режиме только мониторинга.',
     'd.fa.customer_reason.allowlisted': 'Запрос разрешён, потому что приложение находится в списке разрешённых.',
     'd.fa.customer_reason.not_allowlisted': 'Запрос заблокирован, потому что приложения нет в списке разрешённых.',
     'd.fa.customer_reason.denylisted': 'Запрос заблокирован, потому что приложение находится в списке запрещённых.',
     'd.fa.customer_reason.not_denylisted': 'Запрос разрешён, потому что приложения нет в списке запрещённых.',
-    'd.fa.customer_reason.would_block': 'Запрос отслеживался, но настроенное правило заблокировало бы его в режиме применения.',
+    'd.fa.customer_reason.allowed_restricted': 'Запрос разрешён, но одно или несколько запрошенных действий инструментов заблокированы.',
     'd.fa.customer_reason.blocked': 'Запрос заблокирован действующей политикой.',
     'd.fa.customer_reason.monitored': 'Запрос отслеживался действующей политикой.',
     'd.fa.customer_reason.allowed': 'Запрос разрешён действующей политикой.',
@@ -3382,13 +3412,13 @@ const i18n = {
     'd.fa.server_evaluated_outcomes': 'Результаты правил, вычисленные шлюзом',
     'd.fa.server_evaluated_notice': 'Эти результаты были вычислены шлюзом для данного запроса.',
     'd.fa.unrecognized_trust_notice': 'Это значение доверия не распознано и не представлено как проверенное.',
-    'd.fa.tenant_override': 'Применено переопределение тенанта', 'd.fa.createrule':'Создать правило по событию', 'd.fa.createrule.disabled':'Только менеджеры политики могут создать правило по этому событию.', 'd.fa.createrule.unsafe':'В событии нет безопасного условия по приложению или ключевым словам для заполнения.', 'd.fa.createrule.failed':'Не удалось открыть редактор правила. Запрос остаётся доступен.', 'd.fa.return_to_event':'Вернуться к запросу', 'd.fa.observed_policy':'Наблюдаемая политика', 'd.fa.current_policy':'Текущая опубликованная политика', 'd.fa.staged_policy':'Текущие подготовленные изменения', 'd.fa.policy_comparison':'Сравнение с текущей политикой', 'd.fa.policy_changed':'С момента этого запроса текущая политика изменилась.', 'd.fa.policy_unchanged':'Текущая опубликованная политика всё ещё совпадает с этим запросом.', 'd.fa.policy_staged_none':'Нет подготовленных изменений политики', 'd.fa.policy_staged_some':'{n} подготовленное(ых) изменение(й) ещё не опубликовано', 'd.fa.policy_staged_sources':'{local} локальных и {governed} управляемых подготовленных изменений не опубликовано', 'd.fa.bundle_version':'Версия bundle', 'd.fa.catalog_version':'Версия каталога', 'd.fa.tech_provenance':'Техническое происхождение', 'd.fa.verdict_source':'Источник вердикта',
+    'd.fa.tenant_override': 'Применено переопределение тенанта', 'd.fa.createrule':'Создать правило по событию', 'd.fa.createrule.disabled':'Только менеджеры политики могут создать правило по этому событию.', 'd.fa.createrule.unsafe':'В событии нет безопасного условия по приложению или ключевым словам для заполнения.', 'd.fa.createrule.failed':'Не удалось открыть редактор правила. Запрос остаётся доступен.', 'd.fa.return_to_event':'Вернуться к запросу', 'd.fa.observed_policy':'Политика, применённая к запросу', 'd.fa.current_policy':'Текущая опубликованная политика', 'd.fa.staged_policy':'Текущие подготовленные изменения', 'd.fa.policy_comparison':'Сравнение с текущей политикой', 'd.fa.policy_changed':'С момента этого запроса текущая политика изменилась.', 'd.fa.policy_unchanged':'Текущая опубликованная политика всё ещё совпадает с этим запросом.', 'd.fa.policy_staged_none':'Нет подготовленных изменений политики', 'd.fa.policy_staged_some':'{n} подготовленное(ых) изменение(й) ещё не опубликовано', 'd.fa.policy_staged_sources':'{local} локальных и {governed} управляемых подготовленных изменений не опубликовано', 'd.fa.bundle_version':'Версия bundle', 'd.fa.catalog_version':'Версия каталога', 'd.fa.tech_provenance':'Техническое происхождение', 'd.fa.verdict_source':'Источник вердикта',
     'd.fa.configured_action': 'Настроено', 'd.fa.effective_action': 'Эффективно', 'd.fa.outcome': 'Результат', 'd.fa.app_policy_evidence':'Сведения о политике приложений', 'd.fa.app_policy_version':'Версия политики приложений', 'd.fa.application_id':'ID приложения', 'd.fa.configured_intent':'Настроенное намерение', 'd.fa.disposition':'Итоговое состояние', 'd.fa.reason':'Причина', 'd.fa.gateway_evaluated_notice':'Шлюз вычислил этот результат по сохранённой политике тенанта, а метаданные покрыты аудит-цепочкой хэшей.',
     'd.fa.user_prompt': 'Промпт пользователя', 'd.fa.ai_response': 'Ответ ИИ',
     'd.pm.monitor_only':'Только мониторинг', 'd.pm.allowlist':'Разрешённые', 'd.pm.denylist':'Запрещённые',
     'd.air.redacted':'Редактированная инструкция', 'd.air.hash_only':'Только хэш',
     'd.ph.app_history':'История политики приложений', 'd.ph.rule_history':'История политики правил', 'd.ph.version_history':'История версий политики', 'd.ph.history_subtitle':'Неизменяемые публикации и контекст аудита', 'd.ph.loading_history':'Загрузка истории политики…', 'd.ph.inspect':'Проверить', 'd.ph.no_matching_publications':'Подходящие публикации политики не найдены.', 'd.ph.retry_history':'Повторить историю', 'd.ph.revision_title':'Ревизия политики {revision}', 'd.ph.immutable_snapshot':'Неизменяемый исторический снимок', 'd.ph.loading_version':'Загрузка версии…', 'd.ph.historical_policy':'Историческая политика', 'd.ph.no_summary':'Сводка не записана.', 'd.ph.status':'Статус', 'd.ph.current_published_revision':'текущая опубликованная ревизия', 'd.ph.historical_published_revision':'историческая опубликованная ревизия', 'd.ph.current_published_version':'Текущая опубликованная версия', 'd.ph.effective_scope':'Действующая область', 'd.ph.scope_applications':'приложений', 'd.ph.scope_rules':'правил', 'd.ph.application_mode':'Режим политики приложений', 'd.ph.version_inspected':'Просматриваемая версия', 'd.ph.rule_override':'Переопределение правил', 'd.ph.configured_per_rule':'Настроено по правилам', 'd.ph.ai_instruction_retention':'Хранение инструкций ИИ', 'd.ph.change_evidence':'Подтверждение изменений', 'd.ph.tech_detail':'Технические детали', 'd.ph.immutable_provenance':'Неизменяемое происхождение', 'd.ph.actor_audit_id':'Audit ID актора', 'd.ph.correlation_id':'ID корреляции', 'd.ph.source_screen':'Экран-источник', 'd.ph.published_at':'Опубликовано', 'd.ph.json_snapshot':'JSON-снимок политики', 'd.ph.preview_restore':'Предпросмотр восстановления', 'd.ph.compared_with_active':'Сравнение с активной ревизией {revision}', 'd.ph.current_active_policy':'Это текущая активная политика.', 'd.ph.apps_added_since':'Добавленные приложения', 'd.ph.apps_removed_since':'Удалённые приложения', 'd.ph.apps_changed_since':'Изменённые приложения', 'd.ph.rules_added_since':'Добавленные правила', 'd.ph.rules_removed_since':'Удалённые правила', 'd.ph.rules_changed_since':'Изменённые правила', 'd.ph.and_more':' и ещё {n}', 'd.ph.policy_change':'изменение политики',
-    'd.state.active':'активно', 'd.state.allow':'разрешить', 'd.state.allowed':'разрешено', 'd.state.block':'блок', 'd.state.blocked':'заблокировано', 'd.state.disabled':'отключено', 'd.state.inherit':'наследовать', 'd.state.monitor':'монитор', 'd.state.monitored':'отслеживается', 'd.state.observe':'наблюдать', 'd.state.observed':'наблюдается', 'd.state.pass':'пропустить', 'd.state.passed':'пропущено', 'd.state.pending':'ожидает', 'd.state.restricted':'ограничено', 'd.state.skip':'пропуск', 'd.state.skipped':'пропущено', 'd.state.unknown':'неизвестно', 'd.state.would_block':'заблокировал бы',
+    'd.state.active':'активно', 'd.state.allow':'разрешить', 'd.state.allowed':'разрешено', 'd.state.block':'блок', 'd.state.blocked':'заблокировано', 'd.state.disabled':'отключено', 'd.state.inherit':'наследовать', 'd.state.monitor':'монитор', 'd.state.monitored':'отслежено', 'd.state.observe':'монитор', 'd.state.observed':'отслежено', 'd.state.pass':'пропустить', 'd.state.passed':'пропущено', 'd.state.pending':'ожидает', 'd.state.restricted':'разрешено', 'd.state.skip':'пропуск', 'd.state.skipped':'пропущено', 'd.state.unknown':'неизвестно', 'd.state.would_block':'отслежено',
     // Roles view
     'd.ro.loading': 'Загрузка ролей…', 'd.ro.empty': 'Роли не настроены.',
     'd.ro.load_unavailable': 'Состояние ролей недоступно',
@@ -3776,6 +3806,29 @@ window.setDashboardRange = range => {
 
 function esc(s) { return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function fmtNum(n) { return Number(n).toLocaleString(); }
+const METRIC_UNIT_FORMS = Object.freeze({
+  en: {
+    request:{one:'request',other:'requests'}, token:{one:'token',other:'tokens'}, error:{one:'error',other:'errors'},
+    second:{one:'second',other:'seconds'},
+  },
+  ru: {
+    request:{one:'запрос',few:'запроса',many:'запросов',other:'запроса'},
+    token:{one:'токен',few:'токена',many:'токенов',other:'токена'},
+    error:{one:'ошибка',few:'ошибки',many:'ошибок',other:'ошибки'},
+    second:{one:'секунда',few:'секунды',many:'секунд',other:'секунды'},
+  },
+});
+function metricUnitLabel(value, unit) {
+  const count=Number(value)||0;
+  const locale=currentLang==='ru'?'ru':'en';
+  const forms=METRIC_UNIT_FORMS[locale][unit];
+  const category=new Intl.PluralRules(locale).select(count);
+  return forms[category]||forms.other;
+}
+function formatMetricCount(value, unit) {
+  const count=Number(value)||0;
+  return `${fmtNum(count)} ${metricUnitLabel(count,unit)}`;
+}
 function fmtTime(iso) {
   if (!iso) return '—';
   try { return new Date(iso).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}); }
@@ -3802,9 +3855,8 @@ function verdictLabel(value) {
   const verdict = String(value || '').toLowerCase();
   if (verdict === 'allow' || verdict === 'allowed') return t('d.ov.verdict_allow');
   if (verdict === 'block' || verdict === 'blocked') return t('d.ov.filter_blocked');
-  if (verdict === 'would_block' || verdict === 'wouldblock') return t('d.ov.verdict_wb');
-  if (verdict === 'observe') return currentLang === 'ru' ? 'Наблюдение' : 'Observed';
-  if (verdict === 'monitor') return t('d.ov.verdict_monitor');
+  if (verdict === 'would_block' || verdict === 'wouldblock') return t('d.ov.verdict_monitor');
+  if (verdict === 'observe' || verdict === 'observed' || verdict === 'monitor' || verdict === 'monitored') return t('d.ov.verdict_monitor');
   return value || t('d.event.not_recorded');
 }
 
@@ -3846,9 +3898,10 @@ function activityIsBlocked(event) {
 
 function verdictBadge(v='') {
   const lv = v.toLowerCase();
-  if (lv==='allow'||lv==='allowed') return `<span class="event-verdict verdict-allow">allow</span>`;
-  if (lv==='block'||lv==='blocked') return `<span class="event-verdict verdict-wouldblock">block</span>`;
-  if (lv==='wouldblock'||lv==='would_block'||lv==='observe'||lv==='monitor') return `<span class="event-verdict verdict-monitor">would block</span>`;
+  if (lv==='allow'||lv==='allowed') return `<span class="event-verdict verdict-allow">allowed</span>`;
+  if (lv==='block'||lv==='blocked') return `<span class="event-verdict verdict-wouldblock">blocked</span>`;
+  if (lv==='wouldblock'||lv==='would_block') return `<span class="event-verdict verdict-monitor">monitored</span>`;
+  if (lv==='observe'||lv==='observed'||lv==='monitor'||lv==='monitored') return `<span class="event-verdict verdict-monitor">monitored</span>`;
   return `<span class="event-verdict verdict-monitor">${esc(v)||'monitor'}</span>`;
 }
 
@@ -4174,7 +4227,7 @@ function renderStageTrace(stageResults) {
     const restricted = st === 'restrict' || st === 'restricted' || st === 'allow_restricted';
     const passed = st === 'pass' || st === 'passed' || st === 'allow' || st === 'allowed';
     const cls = blocked ? 'block' : skipped ? 'skip' : observed ? 'observe' : restricted ? 'restricted' : passed ? 'pass' : 'unknown';
-    const statusLabel = blocked ? 'blocked' : skipped ? 'skipped' : observed ? 'observed only' : restricted ? 'restricted' : passed ? 'passed' : (st || 'unknown');
+    const statusLabel = blocked ? 'blocked' : skipped ? 'skipped' : observed ? 'monitored' : restricted ? 'restricted' : passed ? 'passed' : (st || 'unknown');
     return `<span class="stage-step ${cls}" data-stage-status="${esc(st || 'unknown')}"${s.detail?` title="${esc(s.detail)}"`:''}><span class="dot"></span>${esc(s.stage||'')}${s.code?' · '+esc(s.code):''}<span class="stage-state">${esc(statusLabel)}</span></span>`;
   }).join('')}</div>`;
 }
@@ -4188,10 +4241,10 @@ function scenarioVerdictPresentation(result) {
     return { className:'restricted', label:'Allowed with restrictions', kind:'restricted' };
   }
   if (result?.observed === true || ['observe','observed','monitor'].includes(verdict)) {
-    return { className:'observe', label:'Allowed, observed only', kind:'observe' };
+    return { className:'observe', label:'Monitored', kind:'observe' };
   }
   if (verdict === 'would_block' || verdict === 'wouldblock') {
-    return { className:'observe', label:'Allowed in monitor mode; would block in enforce mode', kind:'observe' };
+    return { className:'observe', label:'Monitored', kind:'observe' };
   }
   if (verdict === 'allow' || verdict === 'allowed') {
     return { className:'allow', label:'Allowed', kind:'allow' };
@@ -4811,8 +4864,8 @@ window.openUserDrawer = name => {
     </div>
     <div class="drawer-section"><h4>Recent events</h4>
     ${userEvts.length?`<div style="display:flex;flex-direction:column;gap:6px;">${userEvts.slice(0,5).map(e=>{
-      const vCls={wouldblock:'verdict-wouldblock',allow:'verdict-allow',monitor:'verdict-monitor'}[e.verdict];
-      const vLbl={wouldblock:'Would block',allow:'Allowed',monitor:'Monitored'}[e.verdict];
+      const vCls={wouldblock:'verdict-monitor',allow:'verdict-allow',monitor:'verdict-monitor'}[e.verdict];
+      const vLbl={wouldblock:'Monitored',allow:'Allowed',monitor:'Monitored'}[e.verdict];
       return `<div style="padding:10px 12px;background:var(--surface-2);border-radius:var(--radius-md);font-size:12px;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;">
         <span class="event-verdict ${vCls}" style="font-size:10px;">${vLbl}</span>
         <span style="color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(e.prompt)}</span>
@@ -5010,8 +5063,8 @@ window.toggleEvDetail = (i, trigger) => toggleDisclosure(trigger, `evd-${i}`);
 const POLICY_MODE_INFO = Object.freeze({
   monitor_only: {
     label:'Monitor-only',
-    description:'Observe every supported AI application without denying traffic. Allow and Block selections are prepared intent for a later mode change.',
-    example:'Example: prepare Block for DeepSeek while requests continue and remain visible.',
+    description:'Monitor every supported AI application. Requests continue and are recorded; nothing is denied. Allow and Block selections prepare a later policy change.',
+    example:'Example: prepare a Block action for DeepSeek while current requests remain allowed and monitored.',
   },
   allowlist: {
     label:'Allowlist',
@@ -5183,8 +5236,8 @@ window.acknowledgeApplicationClientSync = () => {
 };
 
 function roleQuotaSummary(rpm, tokens) {
-  const requestLimit = rpm > 0 ? `${fmtNum(rpm)} request${rpm===1?'':'s'}/min` : 'no request-rate limit';
-  const tokenLimit = tokens > 0 ? `${fmtNum(tokens)} tokens/day` : 'no daily token limit';
+  const requestLimit = rpm > 0 ? `${formatMetricCount(rpm,'request')} ${t('d.metric.per_minute')}` : 'no request-rate limit';
+  const tokenLimit = tokens > 0 ? `${fmtNum(tokens)} tokens per day` : 'no daily token limit';
   return `${requestLimit} and ${tokenLimit}`;
 }
 
@@ -8319,8 +8372,8 @@ async function renderRoles() {
             ${ma.length?`<span class="badge" style="background:var(--purple-bg);color:var(--purple-fg);">${ma.length} model${ma.length>1?'s':''}</span>`:`<span class="badge">${t('d.ro.all_models')}</span>`}
             ${pii?`<span class="badge ${pii==='block'?'danger':pii==='redact'?'warning':''}">${esc('PII: '+pii)}</span>`:''}
             ${r.sensitive?'<span class="badge warning">sensitive</span>':''}
-            ${r.tokens_per_day?`<span class="badge">${fmtNum(r.tokens_per_day)} tok/day</span>`:''}
-            ${r.requests_per_minute?`<span class="badge">${fmtNum(r.requests_per_minute)} req/min</span>`:''}
+            ${r.tokens_per_day?`<span class="badge">${formatMetricCount(r.tokens_per_day,'token')} ${t('d.metric.per_day')}</span>`:''}
+            ${r.requests_per_minute?`<span class="badge">${formatMetricCount(r.requests_per_minute,'request')} ${t('d.metric.per_minute')}</span>`:''}
             ${ta.length?`<span class="badge success">${ta.length} tools</span>`:''}${td.length?`<span class="badge danger">${td.length} denied</span>`:''}
           </div>
           <div class="role-members">${(()=>{const mem=members[rn.toLowerCase()]||[];return mem.length?`<span class="badge" style="background:var(--info-bg);color:var(--info-fg);">${mem.length} ${t('d.ug.members')}</span>${mem.slice(0,5).map(n=>`<span class="badge">${esc(n)}</span>`).join('')}${mem.length>5?`<span class="badge">+${mem.length-5}</span>`:''}`:`<span class="badge" style="color:var(--text-3);">${t('d.ug.norole')}</span>`;})()}<button type="button" class="btn" style="font-size:10.5px;padding:2px 8px;" onclick="event.stopPropagation();refreshCurrentView('devices')">${t('d.ug.assign')}</button></div>
@@ -9482,11 +9535,15 @@ function activityCustomerDecision(event) {
   // individual rule outcomes are contributing evidence, not replacements for
   // that final decision. Keeping the same precedence here prevents one event
   // from appearing as Blocked in the list while its drawer says Monitored.
-  return event?.verdict || ruleOutcome || event?.application_disposition || 'unknown';
+  const raw=String(event?.rawVerdict || event?.verdict || ruleOutcome || event?.application_disposition || 'unknown').trim().toLowerCase().replace(/\s+/g,'_');
+  if(raw==='block'||raw==='blocked') return 'blocked';
+  if(raw==='monitor'||raw==='monitored'||raw==='observe'||raw==='observed'||raw==='would_block'||raw==='wouldblock') return 'monitored';
+  if(raw==='allow'||raw==='allowed'||raw==='allow_restricted'||raw==='restricted'||raw==='redact'||raw==='redacted') return 'allowed';
+  return raw;
 }
 
 function activityCustomerReason(event) {
-  const finalDecision = String(event?.verdict || '').trim().toLowerCase().replace(/\s+/g, '_');
+  const finalDecision = String(event?.rawVerdict || event?.verdict || '').trim().toLowerCase().replace(/\s+/g, '_');
   const applicationDecision = String(event?.application_disposition || '').trim().toLowerCase().replace(/\s+/g, '_');
   const applicationReason = String(event?.application_reason || '').trim();
   const applicationReasonKeys = {
@@ -9505,11 +9562,11 @@ function activityCustomerReason(event) {
     return t(`d.fa.customer_reason.${applicationReasonKeys[applicationReason]}`);
   }
   if (finalDecision === 'block' || finalDecision === 'blocked') return t('d.fa.customer_reason.blocked');
-  if (finalDecision === 'would_block' || finalDecision === 'wouldblock') return t('d.fa.customer_reason.would_block');
+  if (finalDecision === 'would_block' || finalDecision === 'wouldblock') return t('d.fa.customer_reason.monitored');
   if (finalDecision === 'monitor' || finalDecision === 'monitored' || finalDecision === 'observe' || finalDecision === 'observed') return t('d.fa.customer_reason.monitored');
+  if (finalDecision === 'allow_restricted' || finalDecision === 'restricted') return t('d.fa.customer_reason.allowed_restricted');
   if (finalDecision === 'allow' || finalDecision === 'allowed') return t('d.fa.customer_reason.allowed');
   const decision = String(activityCustomerDecision(event)).trim().toLowerCase().replace(/\s+/g, '_');
-  if (decision === 'would_block' || decision === 'wouldblock') return t('d.fa.customer_reason.would_block');
   if (decision === 'block' || decision === 'blocked') return t('d.fa.customer_reason.blocked');
   if (decision === 'monitor' || decision === 'monitored' || decision === 'observe' || decision === 'observed') return t('d.fa.customer_reason.monitored');
   return t('d.fa.customer_reason.allowed');
@@ -9748,7 +9805,7 @@ async function renderActivity() {
         <div class="stat-tile" data-summary-scope="current-page"><div class="stl">${t('d.fa.active_users')}</div><div class="stv">${uniqueUsers.size}</div><div class="stsub">${t('d.fa.unique')} · ${t('d.fa.current_page')}</div></div>
         <div class="stat-tile" data-summary-scope="current-page"><div class="stl">${t('d.fa.avg_latency')}</div><div class="stv">${avgLatency ? (avgLatency>=1000 ? (avgLatency/1000).toFixed(1)+'s' : avgLatency+'ms') : '—'}</div><div class="stsub">${t('d.fa.measured',{n:durationCount})} · ${t('d.fa.current_page')}</div></div>
         <div class="stat-tile" data-summary-scope="current-page"><div class="stl">${t('d.fa.error_rate')}</div><div class="stv" style="${errorRate>10?'color:var(--danger-fg);':''}">${errorRate}%</div><div class="stsub">${t('d.fa.errors_of',{e:errorCount,t:events.length})} · ${t('d.fa.current_page')}</div></div>
-        ${totalTokens ? `<div class="stat-tile" data-summary-scope="current-page"><div class="stl">${t('d.fa.tokens')}</div><div class="stv">${fmtNum(totalTokens)}</div><div class="stsub">${t('d.fa.tokens_io',{i:fmtNum(totalTokIn),o:fmtNum(totalTokOut)})} · ${t('d.fa.current_page')}</div></div>` : ''}
+        ${totalTokens ? `<div class="stat-tile" data-summary-scope="current-page"><div class="stl">${t('d.fa.tokens')}</div><div class="stv">${fmtNum(totalTokens)}</div><div class="stsub">${t('d.fa.tokens_io',{input:fmtNum(totalTokIn),output:fmtNum(totalTokOut)})} · ${t('d.fa.current_page')}</div></div>` : ''}
       </div>
     ` : ''}
 
@@ -9760,7 +9817,7 @@ async function renderActivity() {
           return `<div class="prov-card${actFilters.provider===p?' active':''}" role="button" tabindex="0" data-provider="${esc(p)}" aria-pressed="${actFilters.provider===p}" onkeydown="activateOnKeyboard(event)" onclick="actFilters.provider=this.dataset.provider;actPage=0;renderActivity();">
             <div class="prov-card-name"><span class="prov-card-dot" style="background:${appColor(p)};"></span>${esc(p)}</div>
             <div class="prov-card-stats">
-              <span><strong>${s.count}</strong> req</span>
+              <span><strong>${s.count}</strong> ${metricUnitLabel(s.count,'request')}</span>
               ${avg ? `<span>${avg>=1000?(avg/1000).toFixed(1)+'s':avg+'ms'}</span>` : ''}
               ${s.errors ? `<span style="color:var(--danger-fg);">${s.errors} err</span>` : ''}
             </div>
@@ -9845,7 +9902,7 @@ async function renderActivity() {
               <span class="latency-bar" style="background:${latColor};width:${Math.max(4,latPct*0.8)}px;opacity:.6;"></span>
               <span style="font-family:var(--font-mono);font-size:11px;">${ev.duration_ms>=1000?(ev.duration_ms/1000).toFixed(1)+'s':ev.duration_ms+'ms'}</span>
             </span>` : ''}
-            ${tokTotal ? `<span style="font-family:var(--font-mono);font-size:11px;white-space:nowrap;" title="In: ${fmtNum(tokIn)} / Out: ${fmtNum(tokOut)}">${fmtNum(tokTotal)} tok</span>` : ''}
+            ${tokTotal ? `<span style="font-family:var(--font-mono);font-size:11px;white-space:nowrap;" title="Input: ${fmtNum(tokIn)} / Output: ${fmtNum(tokOut)}">${formatMetricCount(tokTotal,'token')}</span>` : ''}
           </div>
           ${ev.user_prompt ? `<div class="act-ev-row3">"${esc(ev.user_prompt.substring(0,150))}"</div>` : ''}
         </div>
@@ -10252,10 +10309,10 @@ function wcAppName(p){
 }
 function wcVerdict(raw){
   const v=String(raw||'').toLowerCase();
-  if(v==='block'||v==='blocked') return {label:'Blocked',cls:'Blocked'};
-  if(v==='monitor'||v==='monitored'||v==='observe'||v==='observed'||v==='would_block'||v==='wouldblock') return {label:'Monitored',cls:'Monitored'};
-  if(v==='redact'||v==='redacted'||v==='restricted') return {label:'Redacted',cls:'Redacted'};
-  if(v==='allow'||v==='allowed'||v==='') return {label:'Allowed',cls:'Allowed'};
+  if(v==='block'||v==='blocked') return {label:t('d.outcome.blocked'),cls:'Blocked'};
+  if(v==='would_block'||v==='wouldblock'||v==='monitor'||v==='monitored'||v==='observe'||v==='observed') return {label:t('d.outcome.monitored'),cls:'Monitored'};
+  if(v==='redact'||v==='redacted'||v==='restricted'||v==='allow_restricted') return {label:t('d.outcome.allowed'),cls:'Allowed'};
+  if(v==='allow'||v==='allowed'||v==='') return {label:t('d.outcome.allowed'),cls:'Allowed'};
   return {label:raw.charAt(0).toUpperCase()+raw.slice(1),cls:'neutral'};
 }
 function wcFmtAgo(ts){
@@ -10274,13 +10331,15 @@ function wcNormEvent(e,i){
     deviceId:e.device_id||'',
     person, user:person||e.device_id||'unknown', provider:e.provider||e.host||'—', model:e.model||'—',
     host:e.host||'', path:e.path||'', prompt:e.user_prompt||'', response:e.ai_response||'',
-    verdict:v.label, vcls:v.cls, status:Number(e.status_code)||0, latency:(Number(e.duration_ms)||0)/1000,
+    rawVerdict:String(e.verdict||''), verdict:v.label, vcls:v.cls, status:Number(e.status_code)||0, latency:(Number(e.duration_ms)||0)/1000,
     tokIn:Number(e.input_tokens)||0, tokOut:Number(e.output_tokens)||0,
     tokens:Number(e.total_tokens)||((Number(e.input_tokens)||0)+(Number(e.output_tokens)||0)),
     streaming:!!e.streaming, matched:Array.isArray(e.matched_rules)?e.matched_rules:[],
     ruleId:rr?rr.rule_id:'', ruleOutcome:rr?rr.outcome:'', detection:e.detection||'',
     rule_outcomes:outcomes, evidence_trust:e.evidence_trust||'', policy_version:e.policy_version||'',
     bundle_version:e.bundle_version||'', catalog_version:e.catalog_version||'', current_policy_version:currentPolicyHead?.version||'',
+    content_handling:String(e.content_handling||''), redaction_count:Number(e.redaction_count)||0,
+    redaction_categories:Array.isArray(e.redaction_categories)?e.redaction_categories:[],
     application_policy_version:e.application_policy_version||'', application_id:e.application_id||'',
     application_intent:e.application_intent||'', application_disposition:e.application_disposition||'',
     application_reason:e.application_reason||'',
@@ -10574,7 +10633,7 @@ async function wcOverview(){
         <div class="an-stat" data-overview-metric="requests"><span class="k">Requests</span><div class="v">${statsAvailable?wcNum(req):'—'}</div>${statsAvailable?delta(req,Number(prev.total_requests)):unavailableMetric}</div>
         <div class="an-stat" data-overview-metric="blocked"><span class="k">Blocked</span><div class="v ${blocked?'bad':''}">${statsAvailable?wcNum(blocked):'—'}</div>${statsAvailable?delta(blocked,(Number(prev.block_count)||0)+previousClientBlocked):unavailableMetric}</div>
         <div class="an-stat" data-overview-metric="people"><span class="k">People</span><div class="v">${people!==null?wcNum(people):'—'}</div>${people!==null?'<span class="delta flat">with activity</span>':unavailableMetric}</div>
-        <div class="an-stat" data-overview-metric="latency"><span class="k">Avg latency</span><div class="v">${statsAvailable?lat+'s':'—'}</div>${statsAvailable?'<span class="delta flat">mean</span>':unavailableMetric}</div>
+        <div class="an-stat" data-overview-metric="latency"><span class="k">Average latency</span><div class="v">${statsAvailable?formatMetricCount(lat,'second'):'—'}</div>${statsAvailable?'<span class="delta flat">mean</span>':unavailableMetric}</div>
       </div>
       <div class="chartpad"><div id="wcChart">${hasSeries?'':statsAvailable?'<div class="subtle" style="padding:24px 0;text-align:center">No recent request telemetry in this window.</div>':'<div class="subtle" data-overview-stats-unavailable data-real-series-unavailable style="padding:24px 0;text-align:center">Traffic statistics are unavailable. Activity details may still be available below.</div>'}</div>
         ${hasSeries?'<div class="legend"><span><i style="background:var(--accent)"></i>Requests</span><span><i style="background:var(--blocked)"></i>Blocked</span></div>':''}</div></div>`;
@@ -10599,9 +10658,9 @@ async function wcOverview(){
     const emptyApps=`<div class="widget-empty">No application traffic recorded yet.</div>`;
     const twoCol=`<div class="two-col">
       <div class="widget overview-ranking"><div class="widget-head"><b>Top applications</b><button class="more" data-nav="apps">Manage →</button></div>
-        ${appsRows?`<div class="t-head"><span class="h1">Application</span><span class="h2"></span><span class="hv">Req</span><span class="hv">Blocked</span></div>${appsRows}`:emptyApps}</div>
+        ${appsRows?`<div class="t-head"><span class="h1">Application</span><span class="h2"></span><span class="hv">Requests</span><span class="hv">Blocked</span></div>${appsRows}`:emptyApps}</div>
       <div class="widget overview-ranking"><div class="widget-head"><b>Users to review</b><span class="sub">by flagged requests</span><button class="more" data-nav="activity">Activity →</button></div>
-        ${usersRows?`<div class="t-head"><span class="h1">User</span><span class="h2"></span><span class="hv">Req</span><span class="hv">Flagged</span></div>${usersRows}`:emptyApps}</div></div>`;
+        ${usersRows?`<div class="t-head"><span class="h1">User</span><span class="h2"></span><span class="hv">Requests</span><span class="hv">Flagged</span></div>${usersRows}`:emptyApps}</div></div>`;
 
     target.innerHTML=`<div class="wc wc-overview">${pageHead({title:t('d.crumb.overview'),desc:esc(t('d.hd.overview.sub')),actions:rangeActions})}${statsError?adminErrorMarkup('overview-stats',statsError,t('d.error.overview_stats')):''}${modeHTML}${alertsHTML}${trafficHTML}${twoCol}</div>`;
     // chart render (needs measured width)
@@ -10788,7 +10847,8 @@ function wcActPaint(){
   const agg={}; base.forEach(e=>{(agg[e.provider]??={n:0,lat:0}).n++;agg[e.provider].lat+=e.latency;});
   const provChips=Object.entries(agg).sort((a,b)=>b[1].n-a[1].n).map(([p,a])=>{
     const on=A.filters.provider.has(p);
-    return `<button class="pchip ${on?'active':''}" data-p="${esc(p)}" aria-pressed="${on}"><span class="dot" style="background:${wcProvColor(p)}"></span>${esc(wcAppName(p))}<span class="n">${a.n}</span><span class="lat">${(a.lat/a.n).toFixed(1)}s</span></button>`;
+    const averageLatency=(a.lat/a.n).toFixed(1);
+    return `<button class="pchip ${on?'active':''}" data-p="${esc(p)}" aria-pressed="${on}"><span class="dot" style="background:${wcProvColor(p)}"></span>${esc(wcAppName(p))}<span class="n">${formatMetricCount(a.n,'request')}</span><span class="lat">${formatMetricCount(averageLatency,'second')} ${esc(t('d.metric.average'))}</span></button>`;
   }).join('');
   // chips row
   let chips='';
@@ -10819,9 +10879,18 @@ function wcActPaint(){
       <div class="an-stat"><span class="k">Users</span><div class="v">${wcNum(users)}</div></div>
       <button class="an-stat" data-statblocked><span class="k">Blocked</span><div class="v ${blocked?'bad':''}">${wcNum(blocked)}</div></button>
       <div class="an-stat"><span class="k">Errors</span><div class="v ${errs?'bad':''}">${wcNum(errs)}</div></div>
-      <div class="an-stat"><span class="k">Avg latency</span><div class="v">${lat}s</div></div>
+      <div class="an-stat"><span class="k">Average latency</span><div class="v">${formatMetricCount(lat,'second')}</div></div>
       <div class="an-stat"><span class="k">Tokens</span><div class="v">${wcNum(tok)}</div></div>
     </div></div>
+    <section class="outcome-guide" aria-labelledby="wcOutcomeGuideTitle">
+      <div class="outcome-guide-head"><strong id="wcOutcomeGuideTitle">${esc(t('d.outcome.guide.title'))}</strong><span>${esc(t('d.outcome.guide.sub'))}</span></div>
+      <div class="outcome-guide-grid">
+        <div class="outcome-guide-item"><span class="badge b-Allowed">${esc(t('d.outcome.allowed'))}</span><p>${esc(t('d.outcome.allowed.desc'))}</p></div>
+        <div class="outcome-guide-item"><span class="badge b-Monitored">${esc(t('d.outcome.monitored'))}</span><p>${esc(t('d.outcome.monitored.desc'))}</p></div>
+        <div class="outcome-guide-item"><span class="badge b-Blocked">${esc(t('d.outcome.blocked'))}</span><p>${esc(t('d.outcome.blocked.desc'))}</p></div>
+      </div>
+      <p class="outcome-guide-note">${esc(t('d.outcome.redaction_note'))}</p>
+    </section>
     <div class="subtle" style="padding:0 2px 6px">${esc(scopeNote)}</div>
     <div class="hscroll" style="padding:2px 0 4px" id="wcProviders">${provChips||'<span class="subtle">No provider traffic yet.</span>'}</div>
     <div class="toolbar">
@@ -10907,6 +10976,10 @@ function wcOpenEvent(id){
   const auditTimestamp=e.timestamp||new Date(e.ts).toISOString();
   const decision = activityCustomerDecision(e);
   const decisionLabel = localizedStateLabel(decision);
+  const redactionCategories=e.redaction_categories.length?e.redaction_categories.join(', '):'—';
+  const redactionDetail=e.content_handling==='redacted'
+    ? `${t('d.fa.redacted_before_forwarding')} — ${t(e.redaction_count===1?'d.fa.sensitive_value':'d.fa.sensitive_values',{count:wcNum(e.redaction_count),categories:redactionCategories})}`
+    : '';
   const body=`
     <div data-activity-primary>
       <div class="d-sec"><h3>${t('d.fa.request_title')}</h3><div class="kv">
@@ -10917,6 +10990,7 @@ function wcOpenEvent(id){
         <span class="k">${t('d.fa.source')}</span><span class="v">${esc(srcLabel)}</span>
         <span class="k">${t('d.fa.application')}</span><span class="v">${esc(wcAppName(e.provider))}</span>
         <span class="k">${t('d.fa.model')}</span><span class="v">${esc(e.model)}</span>
+        ${redactionDetail?`<span class="k">${t('d.fa.content_handling')}</span><span class="v">${esc(redactionDetail)}</span>`:''}
       </div></div>
       ${e.prompt?`<div class="d-sec"><h3>${t('d.fa.user_prompt')}</h3><div class="prompt-box">“${esc(e.prompt)}”</div></div>`:''}
       ${e.response?`<div class="d-sec"><h3>${t('d.fa.ai_response')}</h3><div class="prompt-box" style="font-style:normal">${esc(e.response)}</div></div>`:''}
@@ -10937,8 +11011,9 @@ function wcOpenEvent(id){
           <span class="k">${t('d.fa.model')}</span><span class="v">${esc(e.model)}</span>
           ${e.host?`<span class="k">${t('d.fa.host')}</span><span class="v">${esc(e.host)}${e.path?esc(e.path):''}</span>`:''}
           <span class="k">${t('d.fa.http_status')}</span><span class="v">${e.status||'—'}</span>
-          <span class="k">${t('d.fa.latency')}</span><span class="v">${e.latency.toFixed(1)}s</span>
+          <span class="k">${t('d.fa.latency')}</span><span class="v">${formatMetricCount(e.latency.toFixed(1),'second')}</span>
           <span class="k">${t('d.fa.tokens_detail')}</span><span class="v">${t('d.fa.tokens_io',{ input:wcNum(e.tokIn), output:wcNum(e.tokOut) })}</span>
+          ${redactionDetail?`<span class="k">${t('d.fa.content_handling')}</span><span class="v">${esc(redactionDetail)}</span>`:''}
           ${e.streaming?`<span class="k">${t('d.fa.streaming_lbl')}</span><span class="v">${t('d.fa.streaming_yes')}</span>`:''}
         </div></div>
         ${rule?`<div class="d-sec"><h3>${t('d.fa.rule_evaluation')}</h3><div class="rule-hit"><b>${esc(rule)}</b> → ${esc(localizedStateLabel(e.verdict))}${e.detection?`<div class="why">${esc(e.detection)}</div>`:''}</div></div>`
@@ -11026,7 +11101,7 @@ function wcAppsPaint(){
       <button class="aname" data-open="${esc(a.id)}"><span style="display:flex;align-items:center;gap:7px;min-width:0"><b style="font-size:13.5px">${esc(a.name||wcAppName(a.domain))}</b>
         ${changed?'<span class="badge b-neutral">staged</span>':''}
         ${a.reason_code==='review_requested'?'<span class="badge b-Review">needs review</span>':''}</span></button>
-      <span class="ameta"><span class="adom">${esc(a.domain||a.id)}${covers?' +'+covers:''}</span><span class="atraf">${tn?tn+' req':'—'}</span></span>
+      <span class="ameta"><span class="adom">${esc(a.domain||a.id)}${covers?' +'+covers:''}</span><span class="atraf">${tn?formatMetricCount(tn,'request'):'—'}</span></span>
       <span class="seg mini aseg" data-app="${esc(a.id)}" role="group" aria-label="${esc(a.name||wcAppName(a.domain))} policy choice" aria-disabled="${uiRo}">
         <button type="button" data-i="allow" aria-pressed="${d==='allow'}" class="${d==='allow'?'on i-Allow':''}"${uiRo?' disabled':''}>Allow</button>
         <button type="button" data-i="monitor" aria-pressed="${d==='monitor'}" class="${d==='monitor'?'on i-Monitor':''}"${(canMonitor&&!uiRo)?'':' data-nomon="1"'}${uiRo?' disabled':''}>Monitor</button>
@@ -11147,7 +11222,7 @@ function wcAppConfigPaint(){
   const eff=`<div class="d-sec"><h3>${esc(t('d.appcfg.effective'))}</h3><div class="kv">
       <span class="k">${esc(t('d.appcfg.eff.teams'))}</span><span class="v">${granting.length?granting.map(r=>esc(wcRolePretty(r))).join(', '):`<span class="dim">${esc(t('d.appcfg.eff.noteam'))}</span>`}</span>
       <span class="k">${esc(t('d.appcfg.eff.models'))}</span><span class="v">${effModels.length?effModels.map(esc).join(', '):`<span class="dim">${esc(t('d.appcfg.eff.nomodels'))}</span>`}</span>
-      <span class="k">${esc(t('d.appcfg.eff.tokens'))}</span><span class="v">${caps.length?caps.map(c=>esc(c.team)+': '+wcNum(c.tok)+'/d').join(' · '):`<span class="dim">${esc(t('d.appcfg.eff.nolimit'))}</span>`}</span>
+      <span class="k">${esc(t('d.appcfg.eff.tokens'))}</span><span class="v">${caps.length?caps.map(c=>esc(c.team)+': '+formatMetricCount(c.tok,'token')+' '+esc(t('d.metric.per_day'))).join(' · '):`<span class="dim">${esc(t('d.appcfg.eff.nolimit'))}</span>`}</span>
     </div><p class="policy-note">${esc(t('d.appcfg.eff.note'))}</p></div>`;
   const dirty=wcAppConfigDirty();
   if(ro){ box.innerHTML=eff+`<p class="policy-note">${esc(t('d.appcfg.viewonly'))}</p>`; return; }
@@ -12246,7 +12321,7 @@ function wcPolIndexPaint(root){
   const rows=roles.map(r=>{
     const t=tel(r), ma=(r.models_allow||[]).length, ta=(r.tools_allow||[]).length, sa=(r.scopes_allow||[]).length;
     const guard=`${(WC_MODE_BADGE[r.mode||'']||WC_MODE_BADGE['']).label} · PII ${r.pii_policy||'inherit'}`;
-    const limits=(r.tokens_per_day||r.requests_per_minute)?`${r.tokens_per_day?fmtK(r.tokens_per_day)+' tok/d':'—'}${r.requests_per_minute?' · '+r.requests_per_minute+'/min':''}`:tr('d.pol.nolimits');
+    const limits=(r.tokens_per_day||r.requests_per_minute)?`${r.tokens_per_day?formatMetricCount(r.tokens_per_day,'token')+' '+tr('d.metric.per_day'):'—'}${r.requests_per_minute?' · '+formatMetricCount(r.requests_per_minute,'request')+' '+tr('d.metric.per_minute'):''}`:tr('d.pol.nolimits');
     const applies=(r.when&&r.when.trim())?tr('d.pol.appliesto')+' '+wcPolScopeSummary(r.when):tr('d.pol.applieseveryone');
     const scopeBadge=(r.when&&r.when.trim())?`<span class="pbadge scope">${tr('d.pol.specific')}</span>`:`<span class="pbadge base">${tr('d.pol.baseline')}</span>`;
     const denyBadge=!ma?`<span class="pbadge deny">${tr('d.pol.deniesall')}</span>`:'';
@@ -12282,7 +12357,7 @@ function wcPolPaint(){
   const rail=`<div class="pol-rail">${P.roles.map(r=>{
     const t=wcPolTelFor(r.name); const dot=t.attacks?'block':(t.any?'allow':'idle');
     return `<button class="pol-subj ${r.name===P.cur?'on':''}" data-subj="${esc(r.name)}"><b>${esc(wcRolePretty(r))}</b>
-      <span class="m"><span class="rdot ${dot}" title="${t.attacks?'attacks detected':t.any?'active':'no recent activity'}"></span>${t.any?wcNum(t.requests)+' '+tr('d.pol.req')+(t.attacks?' · '+t.attacks+'⚠':''):tr('d.pol.idle')}</span></button>`;
+      <span class="m"><span class="rdot ${dot}" title="${t.attacks?'attacks detected':t.any?'active':'no recent activity'}"></span>${t.any?formatMetricCount(t.requests,'request')+(t.attacks?' · '+t.attacks+'⚠':''):tr('d.pol.idle')}</span></button>`;
   }).join('')}<button class="pol-new" id="wcPolNew">${tr('d.pol.new')}</button></div>`;
 
   let body;

@@ -284,6 +284,27 @@ func TestDemo_RunScenario_PromptInjection(t *testing.T) {
 	}
 }
 
+func TestDemo_RunRedactsPIIAsContentHandling(t *testing.T) {
+	url, stop := newTestHarness(t)
+	defer stop()
+
+	out := postRun(t, url, "george-mitchell", "Summarize customer SSN 123-45-6789")
+	if out.Verdict != "allow" {
+		t.Fatalf("redacted request verdict=%q reason=%q stages=%+v", out.Verdict, out.ReasonCode, out.StageResults)
+	}
+	if out.ContentHandling != "redacted" || out.RedactionCount != 1 ||
+		len(out.RedactionCategories) != 1 || out.RedactionCategories[0] != "Social Security number" {
+		t.Fatalf("redaction evidence = %+v", out)
+	}
+	for _, stage := range out.StageResults {
+		if stage.Stage == "input_pii" && stage.Status == "pass" && stage.Code == "pii_redacted" &&
+			strings.Contains(stage.Detail, "before forwarding") {
+			return
+		}
+	}
+	t.Fatalf("redaction stage missing: %+v", out.StageResults)
+}
+
 func TestDemo_RunScenario_UsesScenarioModel(t *testing.T) {
 	url, stop := newTestHarness(t)
 	defer stop()

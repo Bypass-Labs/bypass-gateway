@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
+	"github.com/aifw/aifw/internal/detection"
 	"github.com/aifw/aifw/internal/detection/normalizer"
 	"github.com/aifw/aifw/internal/detection/rules"
 	"github.com/aifw/aifw/internal/detection/rules/builtin"
@@ -1033,6 +1034,172 @@ type runtimeRuleRequest struct {
 	Input    json.RawMessage            `json:"input"`
 	Message  json.RawMessage            `json:"message"`
 	Prompt   json.RawMessage            `json:"prompt"`
+}
+
+// redactRuntimeRequestBody transforms only the current user/tool segment in
+// recognized provider envelopes. Unknown JSON shapes are redacted recursively
+// instead of being forwarded unchanged; this mirrors the detector's raw-body
+// fallback while avoiding mutation of provider-owned metadata in known shapes.
+func redactRuntimeRequestBody(host string, body []byte) ([]byte, detection.RedactionSummary, error) {
+	if len(body) == 0 {
+		return body, detection.RedactionSummary{}, nil
+	}
+	var root any
+	if err := json.Unmarshal(body, &root); err != nil {
+		redacted, summary := detection.RedactText(string(body))
+		return []byte(redacted), summary, nil
+	}
+	object, ok := root.(map[string]any)
+	if !ok {
+		redacted, summary := redactRuntimeJSONValue(root)
+		encoded, err := json.Marshal(redacted)
+		return encoded, summary, err
+	}
+
+	var summary detection.RedactionSummary
+	redactField := func(key string) bool {
+		value, exists := object[key]
+		if !exists {
+			return false
+		}
+		object[key], summary = redactRuntimeJSONValue(value)
+		return true
+	}
+
+	if runtimeRuleUsesGrokPrompt(host) {
+		if redactField("prompt") {
+			encoded, err := json.Marshal(object)
+			return encoded, summary, err
+		}
+	}
+	if runtimeRuleUsesCohereMessage(host) {
+		if redactField("message") && summary.Count > 0 {
+			encoded, err := json.Marshal(object)
+			return encoded, summary, err
+		}
+	}
+	if messages, exists := object["messages"].([]any); exists {
+		for i := len(messages) - 1; i >= 0; i-- {
+			message, ok := messages[i].(map[string]any)
+			if !ok || !runtimeJSONMessageInspectable(message) {
+				continue
+			}
+			if content, ok := message["content"]; ok {
+				message["content"], summary = redactRuntimeJSONValue(content)
+			}
+			break
+		}
+		encoded, err := json.Marshal(object)
+		return encoded, summary, err
+	}
+	if contents, exists := object["contents"].([]any); exists {
+		for i := len(contents) - 1; i >= 0; i-- {
+			content, ok := contents[i].(map[string]any)
+			if !ok {
+				continue
+			}
+			role, _ := content["role"].(string)
+			if role != "" && !strings.EqualFold(strings.TrimSpace(role), "user") {
+				continue
+			}
+			if parts, ok := content["parts"]; ok {
+				content["parts"], summary = redactRuntimeJSONValue(parts)
+			}
+			break
+		}
+		encoded, err := json.Marshal(object)
+		return encoded, summary, err
+	}
+	if input, exists := object["input"]; exists {
+		switch value := input.(type) {
+		case string:
+			object["input"], summary = redactRuntimeJSONValue(value)
+		case []any:
+			for i := len(value) - 1; i >= 0; i-- {
+				item, ok := value[i].(map[string]any)
+				if !ok || !runtimeJSONMessageInspectable(item) {
+					continue
+				}
+				value[i], summary = redactRuntimeJSONValue(item)
+				break
+			}
+		}
+		encoded, err := json.Marshal(object)
+		return encoded, summary, err
+	}
+	if redactField("prompt") {
+		encoded, err := json.Marshal(object)
+		return encoded, summary, err
+	}
+
+	// Unknown envelopes use the same conservative whole-body scope as legacy
+	// detection. Only string values are changed, so JSON types stay intact.
+	redacted, summary := redactRuntimeJSONValue(object)
+	encoded, err := json.Marshal(redacted)
+	return encoded, summary, err
+}
+
+func runtimeJSONMessageInspectable(message map[string]any) bool {
+	role, _ := message["role"].(string)
+	if strings.TrimSpace(role) == "" {
+		if author, ok := message["author"].(map[string]any); ok {
+			role, _ = author["role"].(string)
+		}
+	}
+	if strings.EqualFold(strings.TrimSpace(role), "user") || strings.EqualFold(strings.TrimSpace(role), "tool") {
+		return true
+	}
+	if strings.TrimSpace(role) != "" {
+		return false
+	}
+	typeName, _ := message["type"].(string)
+	switch strings.ToLower(strings.TrimSpace(typeName)) {
+	case "input_text", "text", "function_call_output":
+		return true
+	}
+	return false
+}
+
+func redactRuntimeJSONValue(value any) (any, detection.RedactionSummary) {
+	switch current := value.(type) {
+	case string:
+		redacted, summary := detection.RedactText(current)
+		return redacted, summary
+	case []any:
+		var total detection.RedactionSummary
+		for i := range current {
+			var summary detection.RedactionSummary
+			current[i], summary = redactRuntimeJSONValue(current[i])
+			total = mergeRuntimeRedactionSummary(total, summary)
+		}
+		return current, total
+	case map[string]any:
+		var total detection.RedactionSummary
+		for key, item := range current {
+			var summary detection.RedactionSummary
+			current[key], summary = redactRuntimeJSONValue(item)
+			total = mergeRuntimeRedactionSummary(total, summary)
+		}
+		return current, total
+	default:
+		return value, detection.RedactionSummary{}
+	}
+}
+
+func mergeRuntimeRedactionSummary(left, right detection.RedactionSummary) detection.RedactionSummary {
+	left.Count += right.Count
+	seen := make(map[string]bool, len(left.Categories)+len(right.Categories))
+	for _, category := range left.Categories {
+		seen[category] = true
+	}
+	for _, category := range right.Categories {
+		if !seen[category] {
+			left.Categories = append(left.Categories, category)
+			seen[category] = true
+		}
+	}
+	sort.Strings(left.Categories)
+	return left
 }
 
 // extractRuntimeRuleScopedText distinguishes a recognized provider request
