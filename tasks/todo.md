@@ -8,7 +8,7 @@ Files: `extension/src/content/fetch-hook.js`,
   tests, TypeScript, and the production bundle passed before source changes.
 - [ ] Trace uniquely tagged ChatGPT, Gemini, and Claude requests across the page
   hook, content-script handoff, worker, backend logs, and durable PostgreSQL rows.
-- [ ] Repeat enrollment and provider traffic with a fresh disposable test
+- [v] Repeat enrollment and provider traffic with a fresh disposable test
   account/tenant to rule out tenant policy and stale identity state.
 - [v] Add failing provider-shape regressions for every confirmed capture defect
   before changing production code.

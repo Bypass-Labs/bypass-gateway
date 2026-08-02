@@ -398,7 +398,7 @@ run_candidate_preflight() {
     --property="Restart=no" \
     --property="TimeoutStopSec=35" \
     --property="UMask=0077" \
-    /usr/bin/env AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP=1 "$CANDIDATE_BIN" \
+    /usr/bin/env AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP=1 AIFW_DEMO_CAPTURE_CONTENT=1 "$CANDIDATE_BIN" \
     -addr "$PREFLIGHT_ADDR" -configs "$BUILD_ROOT/configs/demo"; then
     echo "ERROR: could not start the disposable deployment preflight unit" >&2
     return 1
