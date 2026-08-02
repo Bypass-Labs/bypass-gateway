@@ -1076,6 +1076,8 @@
     .rsk-rules .prow .pden{align-self:center;}
     .rsk-rules .prow .psumm{display:contents;}
     .rsk-rules .prow .psumm .pc{align-self:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .rsk-rules .prow .psumm .pc-limits{display:flex;flex-direction:column;align-items:flex-start;gap:2px;white-space:normal;overflow:visible;text-overflow:clip;}
+    .rsk-rules .prow .psumm .pc-limits .limit-rate{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .rsk-rules .prow .psumm .ml{display:none;}
   }
   .rsk-rules .an-stats{display:flex;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow-x:auto;scrollbar-width:none;margin:2px 0 12px;}
@@ -1658,14 +1660,18 @@
   .wc .compact .card{padding:9px 12px 9px 15px;}
   .wc-activity .card [data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;font-family:var(--sans);font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
   .outcome-guide{margin:0 0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;}
-  .outcome-guide-head{display:flex;align-items:baseline;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);}
+  .outcome-guide-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:7px 8px 7px 14px;border-bottom:1px solid var(--line);}
+  .outcome-guide-head-main{display:flex;align-items:baseline;gap:10px;min-width:0;}
   .outcome-guide-head strong{font-family:var(--display);font-size:13px;}
   .outcome-guide-head span{color:var(--muted);font-size:11.5px;}
+  .outcome-guide-close{width:36px;height:36px;display:grid;place-items:center;flex:none;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer;}
+  .outcome-guide-close:hover{border-color:var(--line);background:var(--surface-2);color:var(--ink);}
+  .outcome-guide-close:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+  .outcome-guide-close svg{width:16px;height:16px;}
   .outcome-guide-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));}
   .outcome-guide-item{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:8px;padding:11px 12px;border-right:1px solid var(--line);}
   .outcome-guide-item:last-child{border-right:0;}
   .outcome-guide-item p{margin:0;color:var(--muted);font-size:11.5px;line-height:1.4;}
-  .outcome-guide-note{margin:0;padding:9px 14px;border-top:1px solid var(--line);background:var(--surface-2);color:var(--muted);font-size:11.5px;line-height:1.45;}
   .wc .empty{padding:44px 20px;text-align:center;color:var(--muted);}
   .wc .empty b{display:block;font-family:var(--display);font-size:15px;color:var(--ink);margin-bottom:5px;}
   .wc .load-more{display:block;width:100%;padding:13px;text-align:center;font-weight:600;color:var(--accent);background:var(--surface);border:1px solid var(--line);border-radius:12px;min-height:var(--tap);cursor:pointer;font-family:inherit;}
@@ -1697,7 +1703,7 @@
     .wc-activity .card .prompt{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
     .wc-activity .card .meta{min-width:0;margin-top:2px;}
     .wc-activity .card .time{justify-self:start;}
-    .outcome-guide-head{display:block;}
+    .outcome-guide-head-main{display:block;}
     .outcome-guide-head span{display:block;margin-top:3px;}
     .outcome-guide-grid{grid-template-columns:1fr;}
     .outcome-guide-item{border-right:0;border-bottom:1px solid var(--line);}
@@ -2823,12 +2829,11 @@ const i18n = {
     'd.ov.filter_all': 'All', 'd.ov.filter_wb': 'Monitored', 'd.ov.filter_blocked': 'Blocked', 'd.ov.filter_secrets': 'Secrets',
     'd.ov.filter_pii': 'PII', 'd.ov.filter_inject': 'Injection',
     'd.ov.verdict_wb': 'Monitored', 'd.ov.verdict_allow': 'Allowed', 'd.ov.verdict_monitor': 'Monitored',
-    'd.outcome.guide.title':'Request outcomes','d.outcome.guide.sub':'Activity uses only three final request outcomes.',
+    'd.outcome.guide.title':'Request outcomes','d.outcome.guide.sub':'Activity uses only three final request outcomes.','d.outcome.guide.dismiss':'Dismiss request outcomes',
     'd.outcome.allowed':'Allowed','d.outcome.allowed.desc':'The request continued. Any limited tool actions are listed in the request details.',
     'd.outcome.monitored':'Monitored','d.outcome.monitored.desc':'The request continued and policy recorded it for review.',
     'd.outcome.blocked':'Blocked','d.outcome.blocked.desc':'The gateway denied the request. It did not reach the AI service.',
-    'd.outcome.redaction_note':'Redaction is content handling, not a request outcome. Matching sensitive values are replaced before request content is forwarded; the request still ends as Allowed, Monitored, or Blocked.',
-    'd.metric.per_day':'per day','d.metric.per_minute':'per minute','d.metric.average':'average',
+    'd.metric.per_day':'per day','d.metric.per_minute':'per minute','d.metric.day_suffix':'/day','d.metric.minute_suffix':'/minute','d.metric.average':'average',
     'd.ov.m_ago': '{n}m ago', 'd.ov.h_ago': '{n}h ago',
     'd.ov.requests': 'requests',
     'd.event.blocked_desc': 'Blocked by enforcement. The gateway recorded a block verdict for this request.',
@@ -3275,12 +3280,11 @@ const i18n = {
     'd.ov.filter_all': 'Все', 'd.ov.filter_wb': 'Отслеженные', 'd.ov.filter_blocked': 'Заблокированные', 'd.ov.filter_secrets': 'Секреты',
     'd.ov.filter_pii': 'ПДн', 'd.ov.filter_inject': 'Инъекции',
     'd.ov.verdict_wb': 'Отслежено', 'd.ov.verdict_allow': 'Разрешено', 'd.ov.verdict_monitor': 'Отслежено',
-    'd.outcome.guide.title':'Результаты запросов','d.outcome.guide.sub':'В активности используются только три итоговых результата.',
+    'd.outcome.guide.title':'Результаты запросов','d.outcome.guide.sub':'В активности используются только три итоговых результата.','d.outcome.guide.dismiss':'Скрыть описание результатов',
     'd.outcome.allowed':'Разрешено','d.outcome.allowed.desc':'Запрос продолжился. Ограниченные действия инструментов указаны в деталях запроса.',
     'd.outcome.monitored':'Отслежено','d.outcome.monitored.desc':'Запрос продолжился, а политика записала его для проверки.',
     'd.outcome.blocked':'Заблокировано','d.outcome.blocked.desc':'Шлюз отклонил запрос; он не дошёл до сервиса ИИ.',
-    'd.outcome.redaction_note':'Маскирование — это обработка содержимого, а не результат запроса. Совпавшие чувствительные значения заменяются до отправки содержимого запроса; итог остаётся одним из трёх: «Разрешено», «Отслежено» или «Заблокировано».',
-    'd.metric.per_day':'в день','d.metric.per_minute':'в минуту','d.metric.average':'в среднем',
+    'd.metric.per_day':'в день','d.metric.per_minute':'в минуту','d.metric.day_suffix':'/день','d.metric.minute_suffix':'/минуту','d.metric.average':'в среднем',
     'd.ov.m_ago': '{n}м назад', 'd.ov.h_ago': '{n}ч назад',
     'd.ov.requests': 'запросов',
     'd.event.blocked_desc': 'Заблокировано режимом применения. Шлюз записал вердикт блокировки для этого запроса.',
@@ -3828,6 +3832,21 @@ function metricUnitLabel(value, unit) {
 function formatMetricCount(value, unit) {
   const count=Number(value)||0;
   return `${fmtNum(count)} ${metricUnitLabel(count,unit)}`;
+}
+function formatCompactMetricNumber(value) {
+  const count=Number(value)||0;
+  const absolute=Math.abs(count);
+  const units=[[1e9,'B'],[1e6,'M'],[1e3,'K']];
+  const match=units.find(([threshold])=>absolute>=threshold);
+  if(!match) return fmtNum(count);
+  const scaled=count/match[0];
+  const precision=Math.abs(scaled)>=100?0:Math.abs(scaled)>=10?1:2;
+  return scaled.toFixed(precision).replace(/\.0+$|(?<=\.[0-9])0+$/,'')+match[1];
+}
+function formatCompactMetricRate(value, unit, period) {
+  const count=Number(value)||0;
+  const suffix=period==='day'?t('d.metric.day_suffix'):t('d.metric.minute_suffix');
+  return `${formatCompactMetricNumber(count)} ${metricUnitLabel(count,unit)}${suffix}`;
 }
 function fmtTime(iso) {
   if (!iso) return '—';
@@ -8372,8 +8391,8 @@ async function renderRoles() {
             ${ma.length?`<span class="badge" style="background:var(--purple-bg);color:var(--purple-fg);">${ma.length} model${ma.length>1?'s':''}</span>`:`<span class="badge">${t('d.ro.all_models')}</span>`}
             ${pii?`<span class="badge ${pii==='block'?'danger':pii==='redact'?'warning':''}">${esc('PII: '+pii)}</span>`:''}
             ${r.sensitive?'<span class="badge warning">sensitive</span>':''}
-            ${r.tokens_per_day?`<span class="badge">${formatMetricCount(r.tokens_per_day,'token')} ${t('d.metric.per_day')}</span>`:''}
-            ${r.requests_per_minute?`<span class="badge">${formatMetricCount(r.requests_per_minute,'request')} ${t('d.metric.per_minute')}</span>`:''}
+            ${r.tokens_per_day?`<span class="badge" title="${esc(formatMetricCount(r.tokens_per_day,'token')+' '+t('d.metric.per_day'))}">${formatCompactMetricRate(r.tokens_per_day,'token','day')}</span>`:''}
+            ${r.requests_per_minute?`<span class="badge" title="${esc(formatMetricCount(r.requests_per_minute,'request')+' '+t('d.metric.per_minute'))}">${formatCompactMetricRate(r.requests_per_minute,'request','minute')}</span>`:''}
             ${ta.length?`<span class="badge success">${ta.length} tools</span>`:''}${td.length?`<span class="badge danger">${td.length} denied</span>`:''}
           </div>
           <div class="role-members">${(()=>{const mem=members[rn.toLowerCase()]||[];return mem.length?`<span class="badge" style="background:var(--info-bg);color:var(--info-fg);">${mem.length} ${t('d.ug.members')}</span>${mem.slice(0,5).map(n=>`<span class="badge">${esc(n)}</span>`).join('')}${mem.length>5?`<span class="badge">+${mem.length-5}</span>`:''}`:`<span class="badge" style="color:var(--text-3);">${t('d.ug.norole')}</span>`;})()}<button type="button" class="btn" style="font-size:10.5px;padding:2px 8px;" onclick="event.stopPropagation();refreshCurrentView('devices')">${t('d.ug.assign')}</button></div>
@@ -10286,6 +10305,12 @@ document.getElementById('userMenu').addEventListener('keydown', function(event) 
 const wcState = { events:[], policy:null, alerts:[], pendingActivity:null, staged:{}, stagedAdds:[], baseline:null,
   activity:{ shown:25, search:'', sort:'time-new', density:'comfortable', live:true, buffered:0,
     filters:{provider:new Set(),model:new Set(),user:new Set(),source:new Set(),verdict:new Set(),status:new Set()}, openFacets:new Set(['verdict']), pollTimer:null, historyScope:'' } };
+const WC_OUTCOME_GUIDE_DISMISS_KEY='wc-outcome-guide-dismissed:'+(typeof TENANT!=='undefined'?TENANT:'');
+function wcOutcomeGuideDismissed(){try{return localStorage.getItem(WC_OUTCOME_GUIDE_DISMISS_KEY)==='1';}catch(_){return false;}}
+function wcDismissOutcomeGuide(){
+  try{localStorage.setItem(WC_OUTCOME_GUIDE_DISMISS_KEY,'1');}catch(_){}
+  document.querySelector('.outcome-guide')?.remove();
+}
 
 const WC_PROV_COLORS = {chatgpt:'#10A37F',openai:'#10A37F',claude:'#C15F3C',anthropic:'#C15F3C',
   gemini:'#1A73E8',google:'#1A73E8',mistral:'#EA580C',perplexity:'#0891B2',deepseek:'#334155',
@@ -10566,16 +10591,23 @@ async function wcOverview(){
       getEnforcementMode(),
     ]);
     if(!isActiveRenderTarget(target)) return;
-    const statsAvailable=statsR.status==='fulfilled'&&statsR.value;
-    const stats=statsAvailable?statsR.value:null;
-    const statsError=statsR.status==='rejected'?statsR.reason:null;
-    const prev=prevR.status==='fulfilled'&&prevR.value?prevR.value:{};
     const policy=policyR.status==='fulfilled'?policyR.value:null;
     if (policy) currentPolicyHead = policy;
     const activityAvailable=actR.status==='fulfilled'&&actR.value;
     const events=((activityAvailable&&actR.value.events)||[]).map(wcNormEvent);
     const rangeEvents=activityEventsInRange(events);
     const previousRangeEvents=activityEventsInRange(events,wcPrevFrom(),FROM);
+    const dashboardUnavailable=statsR.status==='rejected'&&statsR.reason?.code==='dashboard_unavailable';
+    const usingActivityStats=dashboardUnavailable&&Boolean(activityAvailable);
+    const activityStats=records=>({
+      total_requests:records.length,
+      block_count:records.filter(activityIsBlocked).length,
+      avg_latency_ms:records.length?records.reduce((sum,event)=>sum+event.latency*1000,0)/records.length:0,
+    });
+    const statsAvailable=(statsR.status==='fulfilled'&&Boolean(statsR.value))||usingActivityStats;
+    const stats=statsR.status==='fulfilled'&&statsR.value?statsR.value:(usingActivityStats?activityStats(rangeEvents):null);
+    const statsError=statsR.status==='rejected'&&!dashboardUnavailable?statsR.reason:null;
+    const prev=prevR.status==='fulfilled'&&prevR.value?prevR.value:(usingActivityStats?activityStats(previousRangeEvents):{});
     wcState.events=events; wcState.policy=policy;
     const alerts=wcComputeAlerts(policy,events); wcState.alerts=alerts; wcUpdateAlertsBadge();
     const active=wcActiveAlerts(alerts);
@@ -10586,7 +10618,7 @@ async function wcOverview(){
     // of presenting the audit-only block count as the complete enforcement total.
     const clientBlocked=rangeEvents.filter(activityIsBlocked).length;
     const previousClientBlocked=previousRangeEvents.filter(activityIsBlocked).length;
-    const blocked=statsAvailable?(Number(stats.block_count)||0)+clientBlocked:null;
+    const blocked=statsAvailable?(Number(stats.block_count)||0)+(usingActivityStats?0:clientBlocked):null;
     // A dashboard identity can be a person, device, agent, API key, or unknown
     // actor. The People KPI intentionally counts only explicit human usernames.
     const people=activityAvailable?activityPeopleCount(rangeEvents):null;
@@ -10631,7 +10663,7 @@ async function wcOverview(){
       <div class="widget-head"><b>Traffic</b><span class="sub">${esc(scope)}</span><button class="more" data-nav="activity">Open Activity →</button></div>
       <div class="an-stats">
         <div class="an-stat" data-overview-metric="requests"><span class="k">Requests</span><div class="v">${statsAvailable?wcNum(req):'—'}</div>${statsAvailable?delta(req,Number(prev.total_requests)):unavailableMetric}</div>
-        <div class="an-stat" data-overview-metric="blocked"><span class="k">Blocked</span><div class="v ${blocked?'bad':''}">${statsAvailable?wcNum(blocked):'—'}</div>${statsAvailable?delta(blocked,(Number(prev.block_count)||0)+previousClientBlocked):unavailableMetric}</div>
+        <div class="an-stat" data-overview-metric="blocked"><span class="k">Blocked</span><div class="v ${blocked?'bad':''}">${statsAvailable?wcNum(blocked):'—'}</div>${statsAvailable?delta(blocked,(Number(prev.block_count)||0)+(usingActivityStats?0:previousClientBlocked)):unavailableMetric}</div>
         <div class="an-stat" data-overview-metric="people"><span class="k">People</span><div class="v">${people!==null?wcNum(people):'—'}</div>${people!==null?'<span class="delta flat">with activity</span>':unavailableMetric}</div>
         <div class="an-stat" data-overview-metric="latency"><span class="k">Average latency</span><div class="v">${statsAvailable?formatMetricCount(lat,'second'):'—'}</div>${statsAvailable?'<span class="delta flat">mean</span>':unavailableMetric}</div>
       </div>
@@ -10882,15 +10914,14 @@ function wcActPaint(){
       <div class="an-stat"><span class="k">Average latency</span><div class="v">${formatMetricCount(lat,'second')}</div></div>
       <div class="an-stat"><span class="k">Tokens</span><div class="v">${wcNum(tok)}</div></div>
     </div></div>
-    <section class="outcome-guide" aria-labelledby="wcOutcomeGuideTitle">
-      <div class="outcome-guide-head"><strong id="wcOutcomeGuideTitle">${esc(t('d.outcome.guide.title'))}</strong><span>${esc(t('d.outcome.guide.sub'))}</span></div>
+    ${wcOutcomeGuideDismissed()?'':`<section class="outcome-guide" aria-labelledby="wcOutcomeGuideTitle">
+      <div class="outcome-guide-head"><div class="outcome-guide-head-main"><strong id="wcOutcomeGuideTitle">${esc(t('d.outcome.guide.title'))}</strong><span>${esc(t('d.outcome.guide.sub'))}</span></div><button type="button" class="outcome-guide-close" id="wcOutcomeGuideDismiss" aria-label="${esc(t('d.outcome.guide.dismiss'))}" title="${esc(t('d.outcome.guide.dismiss'))}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
       <div class="outcome-guide-grid">
         <div class="outcome-guide-item"><span class="badge b-Allowed">${esc(t('d.outcome.allowed'))}</span><p>${esc(t('d.outcome.allowed.desc'))}</p></div>
         <div class="outcome-guide-item"><span class="badge b-Monitored">${esc(t('d.outcome.monitored'))}</span><p>${esc(t('d.outcome.monitored.desc'))}</p></div>
         <div class="outcome-guide-item"><span class="badge b-Blocked">${esc(t('d.outcome.blocked'))}</span><p>${esc(t('d.outcome.blocked.desc'))}</p></div>
       </div>
-      <p class="outcome-guide-note">${esc(t('d.outcome.redaction_note'))}</p>
-    </section>
+    </section>`}
     <div class="subtle" style="padding:0 2px 6px">${esc(scopeNote)}</div>
     <div class="hscroll" style="padding:2px 0 4px" id="wcProviders">${provChips||'<span class="subtle">No provider traffic yet.</span>'}</div>
     <div class="toolbar">
@@ -10916,6 +10947,7 @@ function wcActPaint(){
       ${more>0?`<button class="load-more" id="wcLoadMore">Load ${Math.min(25,more)} more (${more} remaining)</button>`:''}
     </div></div>`;
   // wiring
+  const outcomeDismiss=root.querySelector('#wcOutcomeGuideDismiss'); if(outcomeDismiss) outcomeDismiss.onclick=wcDismissOutcomeGuide;
   root.querySelector('[data-statblocked]').onclick=()=>{A.filters.verdict=new Set(['Blocked']);A.shown=25;wcActPaint();};
   root.querySelectorAll('#wcProviders .pchip').forEach(b=>b.onclick=()=>{const s=A.filters.provider,p=b.dataset.p;s.has(p)?s.delete(p):s.add(p);A.shown=25;wcActPaint();});
   root.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const [k,v]=b.dataset.rm.split('|');A.filters[k].delete(v);A.shown=25;wcActPaint();});
@@ -11222,7 +11254,7 @@ function wcAppConfigPaint(){
   const eff=`<div class="d-sec"><h3>${esc(t('d.appcfg.effective'))}</h3><div class="kv">
       <span class="k">${esc(t('d.appcfg.eff.teams'))}</span><span class="v">${granting.length?granting.map(r=>esc(wcRolePretty(r))).join(', '):`<span class="dim">${esc(t('d.appcfg.eff.noteam'))}</span>`}</span>
       <span class="k">${esc(t('d.appcfg.eff.models'))}</span><span class="v">${effModels.length?effModels.map(esc).join(', '):`<span class="dim">${esc(t('d.appcfg.eff.nomodels'))}</span>`}</span>
-      <span class="k">${esc(t('d.appcfg.eff.tokens'))}</span><span class="v">${caps.length?caps.map(c=>esc(c.team)+': '+formatMetricCount(c.tok,'token')+' '+esc(t('d.metric.per_day'))).join(' · '):`<span class="dim">${esc(t('d.appcfg.eff.nolimit'))}</span>`}</span>
+      <span class="k">${esc(t('d.appcfg.eff.tokens'))}</span><span class="v">${caps.length?caps.map(c=>esc(c.team)+': '+formatCompactMetricRate(c.tok,'token','day')).join(' · '):`<span class="dim">${esc(t('d.appcfg.eff.nolimit'))}</span>`}</span>
     </div><p class="policy-note">${esc(t('d.appcfg.eff.note'))}</p></div>`;
   const dirty=wcAppConfigDirty();
   if(ro){ box.innerHTML=eff+`<p class="policy-note">${esc(t('d.appcfg.viewonly'))}</p>`; return; }
@@ -12321,7 +12353,11 @@ function wcPolIndexPaint(root){
   const rows=roles.map(r=>{
     const t=tel(r), ma=(r.models_allow||[]).length, ta=(r.tools_allow||[]).length, sa=(r.scopes_allow||[]).length;
     const guard=`${(WC_MODE_BADGE[r.mode||'']||WC_MODE_BADGE['']).label} · PII ${r.pii_policy||'inherit'}`;
-    const limits=(r.tokens_per_day||r.requests_per_minute)?`${r.tokens_per_day?formatMetricCount(r.tokens_per_day,'token')+' '+tr('d.metric.per_day'):'—'}${r.requests_per_minute?' · '+formatMetricCount(r.requests_per_minute,'request')+' '+tr('d.metric.per_minute'):''}`:tr('d.pol.nolimits');
+    const limitRates=[];
+    if(r.tokens_per_day) limitRates.push(formatCompactMetricRate(r.tokens_per_day,'token','day'));
+    if(r.requests_per_minute) limitRates.push(formatCompactMetricRate(r.requests_per_minute,'request','minute'));
+    const limitsHTML=limitRates.length?limitRates.map(value=>`<span class="limit-rate">${esc(value)}</span>`).join(''):`<span class="limit-rate">${esc(tr('d.pol.nolimits'))}</span>`;
+    const limitsTitle=(r.tokens_per_day||r.requests_per_minute)?`${r.tokens_per_day?formatMetricCount(r.tokens_per_day,'token')+' '+tr('d.metric.per_day'):'—'}${r.requests_per_minute?' · '+formatMetricCount(r.requests_per_minute,'request')+' '+tr('d.metric.per_minute'):''}`:tr('d.pol.nolimits');
     const applies=(r.when&&r.when.trim())?tr('d.pol.appliesto')+' '+wcPolScopeSummary(r.when):tr('d.pol.applieseveryone');
     const scopeBadge=(r.when&&r.when.trim())?`<span class="pbadge scope">${tr('d.pol.specific')}</span>`:`<span class="pbadge base">${tr('d.pol.baseline')}</span>`;
     const denyBadge=!ma?`<span class="pbadge deny">${tr('d.pol.deniesall')}</span>`:'';
@@ -12333,7 +12369,7 @@ function wcPolIndexPaint(root){
         <span class="pc pc-tools" data-mobile-label="${tr('d.pol.col.tools')}"><span class="ml">${tr('d.pol.col.tools')} </span>${ta}</span>
         <span class="pc pc-scopes" data-mobile-label="${tr('d.pol.col.scopes')}"><span class="ml">${tr('d.pol.col.scopes')} </span>${sa}</span>
         <span class="pc pc-guard" data-mobile-label="${tr('d.pol.col.guardrails')}">${esc(guard)}</span>
-        <span class="pc pc-limits" data-mobile-label="${tr('d.pol.col.limits')}">${esc(limits)}</span>
+        <span class="pc pc-limits" data-mobile-label="${tr('d.pol.col.limits')}" title="${esc(limitsTitle)}">${limitsHTML}</span>
       </span>
       <span class="pden ${t.blocked&&!ma?'bad':''}" data-mobile-label="${tr('d.pol.col.denied')}">${t.blocked?t.blocked+' '+tr('d.pol.denied'):'—'}</span>
       <span class="pgo">${tr('d.ug.gr_openpolicy')}</span>
