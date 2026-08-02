@@ -143,6 +143,56 @@ function claudeBrowserCompletionNoSpaceStreamResponse() {
   });
 }
 
+function currentChatGPTWebStreamResponse() {
+  const oversizedContext = 'x'.repeat(40_000);
+  return new Response([
+    'event: delta_encoding',
+    'data: "v1"',
+    `data: ${JSON.stringify({
+      type: 'input_message',
+      input_message: {
+        author: { role: 'developer' },
+        content: { content_type: 'text', parts: [oversizedContext] },
+      },
+    })}`,
+    'event: delta',
+    `data: ${JSON.stringify({
+      v: {
+        message: {
+          author: { role: 'assistant' },
+          content: { content_type: 'reasoning_recap', content: 'internal reasoning' },
+          channel: null,
+        },
+      },
+      c: 5,
+    })}`,
+    'event: delta',
+    `data: ${JSON.stringify({
+      v: {
+        message: {
+          author: { role: 'assistant' },
+          content: { content_type: 'text', parts: [''] },
+          status: 'in_progress',
+          channel: 'final',
+        },
+      },
+      c: 6,
+    })}`,
+    'event: delta',
+    `data: ${JSON.stringify({
+      p: '/message/content/parts/0',
+      o: 'append',
+      v: 'current ChatGPT web ',
+    })}`,
+    `data: ${JSON.stringify({ v: 'response' })}`,
+    'data: [DONE]',
+    '',
+  ].join('\n'), {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream' },
+  });
+}
+
 function installHook(fetchImpl = async () => response(), XMLHttpRequestImpl) {
   const messages = [];
   const sandbox = {
@@ -193,6 +243,50 @@ test('captures current ChatGPT web conversation route but ignores adjacent helpe
   }
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(messages.length, 1);
+});
+
+test('captures the author-scoped user message from the current ChatGPT web payload', async () => {
+  const { fetch, messages } = installHook();
+  const route = 'https://chatgpt.com/backend-api/f/conversation';
+
+  await fetch(route, {
+    method: 'POST',
+    body: JSON.stringify({
+      action: 'next',
+      model: 'gpt-5-6-thinking',
+      messages: [{
+        id: 'message-test',
+        author: { role: 'user' },
+        content: {
+          content_type: 'text',
+          parts: ['current ChatGPT web prompt'],
+        },
+      }],
+    }),
+  });
+
+  const { message } = await nextMessage(messages);
+  assert.equal(message.model, 'gpt-5-6-thinking');
+  assert.equal(message.prompt, 'current ChatGPT web prompt');
+});
+
+test('captures the current ChatGPT delta-encoded final response after a large context frame', async () => {
+  const { fetch, messages } = installHook(async () => currentChatGPTWebStreamResponse());
+
+  await fetch('https://chatgpt.com/backend-api/f/conversation', {
+    method: 'POST',
+    body: JSON.stringify({
+      model: 'gpt-5-6-thinking',
+      messages: [{
+        author: { role: 'user' },
+        content: { content_type: 'text', parts: ['current ChatGPT web prompt'] },
+      }],
+    }),
+  });
+
+  const { message } = await nextMessage(messages);
+  assert.equal(message.prompt, 'current ChatGPT web prompt');
+  assert.equal(message.response, 'current ChatGPT web response');
 });
 
 test('ignores Claude conversation metadata requests that are not model completions', async () => {

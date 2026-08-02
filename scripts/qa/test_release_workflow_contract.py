@@ -257,6 +257,9 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "./scripts/qa/windows-runner-preflight.ps1 -Mode build",
             "if: always()",
             "./scripts/qa/scrub-persistent-windows-runner.ps1",
+            "'FinalizeMachineInstallRoot'",
+            "left its profile container behind",
+            "left an empty MSI registry container behind",
         ):
             self.assertIn(required, self.windows_job)
         for required in (
