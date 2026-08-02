@@ -71,8 +71,10 @@
       var j = JSON.parse(b);
       if (j.messages) {
         for (var i = j.messages.length - 1; i >= 0; i--) {
-          if (j.messages[i].role === 'user') {
-            var c = j.messages[i].content;
+          var message = j.messages[i];
+          var role = message && (message.role || (message.author && message.author.role));
+          if (role === 'user') {
+            var c = message.content;
             if (typeof c === 'string') return c.slice(0, 500);
             var plain = contentText(c);
             if (plain) return plain.slice(0, 500);
@@ -118,16 +120,53 @@
     return result.slice(0, 500);
   }
 
+  function createChatGPTDeltaState() {
+    return { active: false, text: '', path: '', operation: '' };
+  }
+
+  function applyChatGPTTextPatch(state, patch, inheritEncoding) {
+    if (!patch || typeof patch !== 'object') return;
+    var hasPath = Object.prototype.hasOwnProperty.call(patch, 'p');
+    var hasOperation = Object.prototype.hasOwnProperty.call(patch, 'o');
+    var path = hasPath ? patch.p : (inheritEncoding ? state.path : '');
+    var operation = hasOperation ? patch.o : (inheritEncoding ? state.operation : '');
+    if (inheritEncoding) {
+      if (hasPath) state.path = path;
+      if (hasOperation) state.operation = operation;
+    }
+    if (!state.active || path !== '/message/content/parts/0') return;
+    if (typeof patch.v !== 'string') return;
+    if (operation === 'append') state.text = (state.text + patch.v).slice(0, 500);
+    if (operation === 'add' || operation === 'replace') state.text = patch.v.slice(0, 500);
+  }
+
+  function retainChatGPTDelta(frame, state) {
+    if (!frame || typeof frame !== 'object') return;
+    var message = frame.v && frame.v.message;
+    if (message && message.author && message.author.role === 'assistant' &&
+        message.channel === 'final' && message.content &&
+        message.content.content_type === 'text') {
+      state.active = true;
+      state.text = contentText(message.content).slice(0, 500);
+    }
+    applyChatGPTTextPatch(state, frame, true);
+    if (frame.o === 'patch' && Array.isArray(frame.v)) {
+      for (var i = 0; i < frame.v.length; i++) applyChatGPTTextPatch(state, frame.v[i], false);
+    }
+  }
+
   function getResponse(t) {
     var ssePayloads = parseSSEPayloads(t);
     if (ssePayloads.length > 0) {
       var parts = [];
       var lastChatGPTMsg = '';
+      var chatGPTDeltaState = createChatGPTDeltaState();
       for (var i = 0; i < ssePayloads.length; i++) {
         var d = ssePayloads[i];
         if (d === '[DONE]') break;
         try {
           var j = JSON.parse(d);
+          retainChatGPTDelta(j, chatGPTDeltaState);
           // OpenAI API streaming format
           if (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content)
             parts.push(j.choices[0].delta.content);
@@ -144,7 +183,7 @@
       }
       // For ChatGPT web, the last message contains the full response
       var streaming = parts.join('');
-      return (streaming || lastChatGPTMsg).slice(0, 500);
+      return (streaming || chatGPTDeltaState.text || lastChatGPTMsg).slice(0, 500);
     }
     var geminiWebResponse = getGeminiWebResponse(t);
     if (geminiWebResponse) return geminiWebResponse;
@@ -271,6 +310,7 @@
 
     var chunks = [], size = 0, dec = new TextDecoder();
     var usageFrames = [], usageSize = 0, lineBuffer = '', droppingOversizedLine = false;
+    var chatGPTDeltaState = createChatGPTDeltaState();
     var MAX_USAGE_LINE = 65536;
     function retainUsage(text) {
       var cursor = 0;
@@ -292,6 +332,13 @@
           droppingOversizedLine = false;
           cursor = newline + 1;
           continue;
+        }
+        if (line.indexOf('data:') === 0) {
+          var payload = line.slice(5);
+          if (payload.charAt(0) === ' ') payload = payload.slice(1);
+          if (payload !== '[DONE]') {
+            try { retainChatGPTDelta(JSON.parse(payload), chatGPTDeltaState); } catch(e) {}
+          }
         }
         if (usageSize >= 65536 || line.indexOf('data:') !== 0) {
           cursor = newline + 1;
@@ -332,7 +379,8 @@
       var text = chunks.join('');
       var tokenText = usageFrames.length ? usageFrames.join('\n') : text;
       postTelemetry({ url:url, status:resp.status, duration:duration,
-        model:getModel(body), prompt:getPrompt(body), response:getResponse(text),
+        model:getModel(body), prompt:getPrompt(body),
+        response:chatGPTDeltaState.text || getResponse(text),
         streaming:isStream, tokens:getTokens(tokenText) });
     }
     pump();
