@@ -308,6 +308,46 @@ func TestApplicationPolicyAPI_ModePreviewPublishReplayAndConflict(t *testing.T) 
 	}
 }
 
+func TestApplicationPolicyAPIPreservesLegacyCustomToolWhenCatalogAddsBuiltinDomain(t *testing.T) {
+	server := newPolicyManagementTestServer()
+	legacy := MonitoredTool{
+		ID: "legacy-kimi", Domain: "kimi.com", Name: "Tenant Kimi",
+		Category: "sanctioned", TenantID: "acme",
+	}
+	server.rt.toolsStore.tools["acme"] = []MonitoredTool{legacy}
+
+	snapshot, err := server.rt.policyStore.Snapshot(t.Context(), "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutation := testPolicyMutation(snapshot.Revision, "legacy-kimi-policy", "policy.application_change")
+	if _, _, err := server.rt.policyStore.Mutate(t.Context(), "acme", mutation, func(document *tenantPolicyDocument) error {
+		document.ApplicationIntents[legacy.ID] = applicationpolicy.IntentAllow
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	response := performPolicyRequest(t, server, http.MethodGet, "/api/admin/policy?tenant_id=acme", nil, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("GET status=%d body=%s", response.Code, response.Body.String())
+	}
+	policy := decodePolicyResponse[tenantPolicyAdminDTO](t, response)
+	var preserved *applicationPolicyItemDTO
+	for i := range policy.Applications {
+		application := &policy.Applications[i]
+		if application.ID == "kimi" {
+			t.Fatalf("built-in Kimi shadowed the legacy tenant identity: %+v", application)
+		}
+		if application.ID == legacy.ID {
+			preserved = application
+		}
+	}
+	if preserved == nil || preserved.Domain != legacy.Domain || preserved.Intent != applicationpolicy.IntentAllow {
+		t.Fatalf("legacy Kimi policy was not preserved: %+v", preserved)
+	}
+}
+
 func TestApplicationPolicyAPI_BulkPreparedChangesAndRollback(t *testing.T) {
 	server := newPolicyManagementTestServer()
 	changes := []applicationPolicyChange{
