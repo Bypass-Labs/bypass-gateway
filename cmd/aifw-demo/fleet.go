@@ -80,6 +80,10 @@ type UsageEvent struct {
 	TotalTokens              int                           `json:"total_tokens,omitempty"`
 	UserPrompt               string                        `json:"user_prompt,omitempty"`
 	AIResponse               string                        `json:"ai_response,omitempty"`
+	RequestBody              string                        `json:"request_body,omitempty"`
+	ResponseBody             string                        `json:"response_body,omitempty"`
+	RequestBodyTruncated     bool                          `json:"request_body_truncated,omitempty"`
+	ResponseBodyTruncated    bool                          `json:"response_body_truncated,omitempty"`
 	Streaming                bool                          `json:"streaming,omitempty"`
 	CaptureProtocol          string                        `json:"capture_protocol,omitempty"`
 	CaptureRequestStatus     string                        `json:"capture_request_status,omitempty"`
@@ -156,6 +160,8 @@ const verifiedPolicyEvidenceTrust = "client_reported_policy_verified"
 const maxMemoryUsageReceipts = 4096
 
 const maxUsageContentRunes = 4096
+
+const maxUsageFallbackBodyRunes = 8192
 
 const (
 	maxClientUsageBodyBytes        = 128 << 10
@@ -1376,6 +1382,10 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		TotalTokens              int                            `json:"total_tokens,omitempty"`
 		UserPrompt               string                         `json:"user_prompt,omitempty"`
 		AIResponse               string                         `json:"ai_response,omitempty"`
+		RequestBody              string                         `json:"request_body,omitempty"`
+		ResponseBody             string                         `json:"response_body,omitempty"`
+		RequestBodyTruncated     bool                           `json:"request_body_truncated,omitempty"`
+		ResponseBodyTruncated    bool                           `json:"response_body_truncated,omitempty"`
 		Streaming                bool                           `json:"streaming,omitempty"`
 		CaptureProtocol          string                         `json:"capture_protocol,omitempty"`
 		CaptureRequestStatus     string                         `json:"capture_request_status,omitempty"`
@@ -1485,6 +1495,16 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := validateCaptureHealth(req.CaptureProtocol, req.CaptureRequestStatus, req.CaptureResponseStatus); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := validateUsageFallbackBodies(
+		req.UsageSchemaVersion,
+		req.UserPrompt, req.AIResponse,
+		req.RequestBody, req.ResponseBody,
+		req.RequestBodyTruncated, req.ResponseBodyTruncated,
+		req.CaptureRequestStatus, req.CaptureResponseStatus,
+	); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -1642,13 +1662,15 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userPrompt, aiResponse := "", ""
+	userPrompt, aiResponse, requestBody, responseBody := "", "", "", ""
 	// Conversation visibility is a core product capability. Capture content by
 	// default and retain an explicit emergency opt-out for deployments whose
 	// local policy requires metadata-only Activity records.
 	if conversationContentCaptureEnabled() {
 		userPrompt = truncateUsageContent(req.UserPrompt)
 		aiResponse = truncateUsageContent(req.AIResponse)
+		requestBody = truncateUsageFallbackBody(req.RequestBody)
+		responseBody = truncateUsageFallbackBody(req.ResponseBody)
 	}
 	ev := UsageEvent{
 		UsageSchemaVersion:    req.UsageSchemaVersion,
@@ -1671,6 +1693,10 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		TotalTokens:           req.TotalTokens,
 		UserPrompt:            userPrompt,
 		AIResponse:            aiResponse,
+		RequestBody:           requestBody,
+		ResponseBody:          responseBody,
+		RequestBodyTruncated:  requestBody != "" && req.RequestBodyTruncated,
+		ResponseBodyTruncated: responseBody != "" && req.ResponseBodyTruncated,
 		Streaming:             req.Streaming,
 		CaptureProtocol:       req.CaptureProtocol,
 		CaptureRequestStatus:  req.CaptureRequestStatus,
@@ -1884,6 +1910,35 @@ func validateCaptureHealth(protocol, requestStatus, responseStatus string) error
 	default:
 		return errors.New("invalid capture response status")
 	}
+}
+
+func validateUsageFallbackBodies(
+	schemaVersion int,
+	userPrompt, aiResponse, requestBody, responseBody string,
+	requestTruncated, responseTruncated bool,
+	requestStatus, responseStatus string,
+) error {
+	hasRequest := strings.TrimSpace(requestBody) != ""
+	hasResponse := strings.TrimSpace(responseBody) != ""
+	if !hasRequest && !hasResponse && !requestTruncated && !responseTruncated {
+		return nil
+	}
+	if schemaVersion != clientUsageSchemaVersion {
+		return errors.New("raw usage bodies require usage_schema_version=2")
+	}
+	if (requestTruncated && !hasRequest) || (responseTruncated && !hasResponse) {
+		return errors.New("truncated raw usage body is missing")
+	}
+	if len([]rune(requestBody)) > maxUsageFallbackBodyRunes || len([]rune(responseBody)) > maxUsageFallbackBodyRunes {
+		return errors.New("raw usage body is too long")
+	}
+	if hasRequest && (strings.TrimSpace(userPrompt) != "" || requestStatus != "missing") {
+		return errors.New("request_body is only accepted when structured prompt extraction is unavailable")
+	}
+	if hasResponse && (strings.TrimSpace(aiResponse) != "" || (responseStatus != "missing" && responseStatus != "http_error")) {
+		return errors.New("response_body is only accepted when structured response extraction is unavailable")
+	}
+	return nil
 }
 
 func normalizeClientUsageSource(schemaVersion int, raw string) (string, error) {
@@ -2275,6 +2330,14 @@ func truncateUsageContent(value string) string {
 		return value
 	}
 	return string(runes[:maxUsageContentRunes])
+}
+
+func truncateUsageFallbackBody(value string) string {
+	runes := []rune(value)
+	if len(runes) <= maxUsageFallbackBodyRunes {
+		return value
+	}
+	return string(runes[:maxUsageFallbackBodyRunes])
 }
 
 // writeUsageAuditRecord bridges client usage events into the audit store so

@@ -224,6 +224,67 @@ func TestClientUsageSchema2PersistsSanitizedCaptureHealth(t *testing.T) {
 	}
 }
 
+func TestClientUsageSchema2PersistsRawBodiesOnlyAsStructuredCaptureFallback(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(t, "", "")
+	fixture.payload["capture_protocol"] = "openai_responses"
+	fixture.payload["capture_request_status"] = "missing"
+	fixture.payload["capture_response_status"] = "missing"
+	fixture.payload["request_body"] = `{"input":[{"role":"user","content":"hello"}]}`
+	fixture.payload["response_body"] = `{"output":[{"content":"hello back"}]}`
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || events[0].RequestBody != fixture.payload["request_body"] ||
+		events[0].ResponseBody != fixture.payload["response_body"] {
+		t.Fatalf("raw fallback bodies = %+v", events)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{name: "duplicates structured prompt", mutate: func(payload map[string]any) { payload["user_prompt"] = "hello" }},
+		{name: "claims parsed request", mutate: func(payload map[string]any) { payload["capture_request_status"] = "parsed" }},
+		{name: "truncation without body", mutate: func(payload map[string]any) {
+			delete(payload, "request_body")
+			payload["request_body_truncated"] = true
+		}},
+		{name: "over capture limit", mutate: func(payload map[string]any) {
+			payload["request_body"] = strings.Repeat("x", maxUsageFallbackBodyRunes+1)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invalid := newCurrentUsageTestFixture(t, "", "")
+			invalid.payload["capture_protocol"] = "openai_responses"
+			invalid.payload["capture_request_status"] = "missing"
+			invalid.payload["capture_response_status"] = "missing"
+			invalid.payload["request_body"] = `{}`
+			tc.mutate(invalid.payload)
+			if res := postCurrentUsageTestFixture(t, invalid); res.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 body=%s", res.Code, res.Body.String())
+			}
+		})
+	}
+
+	t.Run("content capture opt out", func(t *testing.T) {
+		t.Setenv("AIFW_DEMO_CAPTURE_CONTENT", "0")
+		optedOut := newCurrentUsageTestFixture(t, "", "")
+		optedOut.payload["capture_protocol"] = "openai_responses"
+		optedOut.payload["capture_request_status"] = "missing"
+		optedOut.payload["capture_response_status"] = "missing"
+		optedOut.payload["request_body"] = `{"input":"private"}`
+		optedOut.payload["response_body"] = `{"output":"private"}`
+		if res := postCurrentUsageTestFixture(t, optedOut); res.Code != http.StatusOK {
+			t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+		}
+		events := optedOut.server.rt.fleetStore.RecentActivity(optedOut.tenantID, 10)
+		if len(events) != 1 || events[0].RequestBody != "" || events[0].ResponseBody != "" {
+			t.Fatalf("content opt-out retained raw bodies: %+v", events)
+		}
+	})
+}
+
 func TestClientUsageSchema2PersistsShadowAIClassification(t *testing.T) {
 	fixture := newCurrentUsageTestFixtureForHost(
 		t, applicationpolicy.ModeMonitor, applicationpolicy.IntentInherit,

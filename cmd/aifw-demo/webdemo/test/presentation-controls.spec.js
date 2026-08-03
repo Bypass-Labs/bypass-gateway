@@ -185,12 +185,21 @@ describe('presentation control contracts', () => {
     expect(api).toContain("policyJSON('/ai-instruction-retention', { method: 'PUT', body, requestKey })");
     expect(app).toContain('AI instruction audit retention');
     expect(app).toContain("policy?.ai_instruction_retention === 'hash_only'");
-    expect(app).toContain("policy.can_manage?Object.entries(AI_INSTRUCTION_RETENTION_INFO)");
+    expect(app).toContain('dev-policy-options retention');
+    expect(app).toContain("['redacted', 'd.dev.behavior.retention.redacted']");
+    expect(app).toContain("policy.can_manage?`<div class=\"rule-modebar dev-seg dev-policy-options retention\"");
     expect(app).toContain("kind:'ai_instruction_retention'");
     expect(app).toContain('preview_hash:preview.preview_hash,confirmed:true');
     expect(app).toContain('Retry identical publication');
     expect(app).toContain("event.action === 'policy.ai_instruction_retention'");
     expect(app).toContain("<div class=\"drawer-k\">${t('d.ph.ai_instruction_retention')}</div>");
+  });
+
+  test('tenant-wide rule behavior is configured with device policy, not inside the Rules catalog', () => {
+    expect(app).toContain('d.dev.behavior.rules.use_each');
+    expect(app).toContain('dev-policy-options rule-actions');
+    expect(app).not.toContain('id="ruleOverrideHeading"');
+    expect(app).not.toContain('id="aiInstructionRetentionHeading"');
   });
 
   test('managed rules expose configured and effective behavior without raw detector patterns', () => {
