@@ -1255,7 +1255,18 @@
   .dev-seg{margin-bottom:0;}
   .rule-modebar.dev-seg:not(.dev-traffic-opts){display:inline-grid;grid-template-columns:repeat(2,minmax(80px,1fr));align-self:center;flex:none;}
   .dev-traffic-opts{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:0;flex:1;min-width:280px;max-width:520px;}
+  .dev-policy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px;}
+  .dev-policy-setting{min-width:0;display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2);}
+  .dev-policy-setting.override-active{box-shadow:inset 3px 0 0 var(--monitored);}
+  .dev-policy-setting-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
+  .dev-policy-setting h3{font-size:13px;margin:0 0 4px;}
+  .dev-policy-setting p{font-size:12px;color:var(--text-2);line-height:1.5;margin:0;}
+  .rule-modebar.dev-seg.dev-policy-options{display:grid;align-self:stretch;width:100%;max-width:none;margin-top:auto;}
+  .rule-modebar.dev-seg.dev-policy-options.rule-actions{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .rule-modebar.dev-seg.dev-policy-options.retention{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .dev-policy-readonly{margin-top:auto;padding-top:10px;border-top:1px solid var(--border);font-size:12px;color:var(--text-2);}
   @media(max-width:600px){.dev-traffic-row{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px;}.dev-traffic-os{min-width:0;}.dev-traffic-opts{grid-template-columns:minmax(0,1fr);width:100%;min-width:0;max-width:none;}.dev-traffic-opts .rule-modebar-btn{min-height:44px;text-align:left;white-space:normal;}.rule-modebar.dev-seg:not(.dev-traffic-opts){align-self:stretch;}}
+  @media(max-width:760px){.dev-policy-grid{grid-template-columns:minmax(0,1fr);}.rule-modebar.dev-seg.dev-policy-options.rule-actions{grid-template-columns:minmax(0,1fr);}.dev-policy-options .rule-modebar-btn{text-align:left;white-space:normal;}}
   .sk{animation:sk-fade .18s ease;}
   @keyframes sk-fade{from{opacity:0}to{opacity:1}}
   @keyframes sk-sheen{to{transform:translateX(100%)}}
@@ -1990,6 +2001,13 @@
   .wc-sheet .kv .k{color:var(--muted);}
   .wc-sheet .kv .v{font-family:var(--mono);font-size:12.5px;word-break:break-word;}
   .wc-sheet .prompt-box{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13.5px;font-style:italic;white-space:pre-wrap;}
+  .activity-payloads{display:grid;gap:12px;}
+  .activity-payload{min-width:0;border:1px solid var(--line);border-radius:11px;background:var(--surface);overflow:hidden;}
+  .activity-payload-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:11px 13px;border-bottom:1px solid var(--line);background:var(--surface-2);}
+  .activity-payload-head strong{display:block;color:var(--ink);font:600 12.5px/1.35 var(--sans);}
+  .activity-payload-head span{display:block;margin-top:3px;color:var(--muted);font-size:11px;line-height:1.4;}
+  .activity-payload-kind{flex:none;margin-top:1px;padding:3px 6px;border:1px solid var(--line);border-radius:5px;color:var(--muted);font:600 9.5px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;}
+  .activity-payload pre{max-height:340px;margin:0;padding:13px 14px;overflow:auto;background:var(--surface);color:var(--ink);font:11.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;}
   .wc-sheet .rule-hit{border:1px solid var(--danger-bg);background:var(--blocked-bg);border-radius:10px;padding:12px 14px;font-size:13px;}
   .wc-sheet .rule-hit b{color:var(--blocked);}
   .wc-sheet .rule-hit .why{color:var(--muted);margin-top:4px;font-style:italic;}
@@ -2038,6 +2056,26 @@
   .wc-sheet .impact{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:var(--surface-2);}
   .wc-sheet .impact .row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:13px;}
   .wc-sheet .impact .row .v{font-family:var(--mono);font-weight:600;text-align:right;}
+  .policy-diff-ledger{display:flex;flex-direction:column;gap:14px;}
+  .policy-diff-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;background:var(--surface-2);font-size:12px;color:var(--muted);}
+  .policy-diff-summary strong{font-size:13px;color:var(--ink);}
+  .policy-diff-section{display:flex;flex-direction:column;gap:7px;}
+  .policy-diff-section h4{margin:0;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);}
+  .policy-diff-item{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);}
+  .policy-diff-item-head{display:flex;align-items:center;gap:8px;margin-bottom:7px;}
+  .policy-diff-item-head strong{min-width:0;flex:1;font-size:13px;overflow-wrap:anywhere;}
+  .policy-diff-kind{flex:none;border-radius:6px;padding:2px 7px;font-size:10.5px;font-weight:600;background:var(--surface-2);color:var(--muted);}
+  .policy-diff-kind.added{background:var(--allowed-bg);color:var(--allowed);}
+  .policy-diff-kind.removed{background:var(--blocked-bg);color:var(--blocked);}
+  .policy-diff-fields{display:flex;flex-direction:column;gap:6px;}
+  .policy-diff-field{display:grid;grid-template-columns:minmax(110px,.65fr) minmax(0,1fr);gap:10px;font-size:12px;align-items:start;}
+  .policy-diff-label{color:var(--muted);}
+  .policy-diff-values{display:flex;align-items:center;gap:7px;min-width:0;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px;}
+  .policy-diff-before{color:var(--muted);}
+  .policy-diff-arrow{color:var(--faint);}
+  .policy-diff-after{color:var(--ink);font-weight:600;}
+  .policy-diff-empty{padding:12px 14px;border:1px dashed var(--line-strong);border-radius:10px;color:var(--muted);font-size:12.5px;line-height:1.5;}
+  @media(max-width:520px){.policy-diff-summary{align-items:flex-start;flex-direction:column;}.policy-diff-field{grid-template-columns:minmax(0,1fr);gap:3px;}}
   .app-add-intro{margin:0 0 18px;color:var(--muted);font-size:13px;line-height:1.55;}
   .app-add-choices{display:grid;gap:8px;}
   .app-add-choice{display:grid;grid-template-columns:20px minmax(0,1fr);gap:2px 10px;align-items:start;width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;font:inherit;}
@@ -2778,6 +2816,7 @@ const i18n = {
     'd.dev.traffic.title':'Traffic routing','d.dev.traffic.desc':'What each managed client OS sends to the WebCook Gateway. <strong>AI traffic only</strong> covers known and registered AI destinations. <strong>All traffic</strong> also detects AI-generation requests on unregistered domains; ordinary web requests are not sent to organization Activity. <strong>All traffic + exclusions</strong> adds explicit bypasses for incompatible destinations.','d.dev.traffic.shadow_note':'Shadow AI coverage requires All traffic or All traffic + exclusions. A domain visit alone is never classified as AI usage.','d.dev.traffic.all':'All traffic','d.dev.traffic.ai_only':'AI traffic only','d.dev.traffic.exclusions':'All traffic + exclusions',
     'd.dev.excl.host':'Host','d.dev.excl.path':'Path contains','d.dev.excl.contains':'URL contains','d.dev.excl.regex':'URL regex','d.dev.excl.remove':'Remove exclusion {value}','d.dev.excl.empty':'No configured exclusions — eligible traffic follows the selected routing mode, while required WCF and control-plane infrastructure stays direct. Add a host, path, full-URL substring, or regex to send matching traffic direct from the {os} client.','d.dev.excl.match_type':'{os} exclusion match type','d.dev.excl.value':'{os} exclusion value','d.dev.excl.add':'Add exclusion',
     'd.dev.updates.title':'Client updates','d.dev.updates.desc':'Clients check signed release metadata and show a download notice when a newer installer is available. <strong>Manual installation</strong> — automatic fleet installation is not currently supported.','d.dev.updates.notify':'Notify only','d.dev.active.title':'Active immutable version','d.dev.active.desc':'Every successful application, rule, override, or rollback publication creates a new policy version. Historical versions remain inspectable.','d.dev.summary.apps':'Applications','d.dev.summary.rules':'Active rules','d.dev.unavailable':'Unavailable',
+    'd.dev.behavior.title':'Policy behavior','d.dev.behavior.desc':'Tenant-wide settings delivered to enrolled clients with each published policy version. Changes require an impact preview and create immutable history.','d.dev.behavior.rules.title':'Rule actions','d.dev.behavior.rules.configured':'Each active rule uses its own configured Monitor or Block action.','d.dev.behavior.rules.monitor':'Every compatible active rule is monitored, even when an individual rule is configured to block.','d.dev.behavior.rules.block':'Every compatible active rule blocks matching requests, even when an individual rule is configured to monitor.','d.dev.behavior.rules.use_each':'Use each rule','d.dev.behavior.rules.monitor_all':'Monitor all','d.dev.behavior.rules.block_all':'Block all','d.dev.behavior.retention.title':'AI instruction audit retention','d.dev.behavior.retention.desc':'Choose how AI-authored policy instructions are preserved in immutable audit history.','d.dev.behavior.retention.redacted':'Redacted text','d.dev.behavior.retention.hash_only':'Hash only','d.dev.behavior.retention.redacted_desc':'Keeps reviewable text after sensitive values are redacted.','d.dev.behavior.retention.hash_desc':'Keeps only a one-way hash; the original instruction cannot be reviewed or reconstructed.','d.dev.behavior.read_only':'Only policy managers can change this setting.',
     'd.dev.excl.added':'Exclusion added','d.dev.excl.add_fail':'Could not add exclusion — {error}','d.dev.excl.removed':'Exclusion removed','d.dev.excl.remove_fail':'Could not remove exclusion — {error}','d.dev.set_open':'Devices set to fail open','d.dev.set_closed':'Devices set to fail closed','d.dev.update_fail':'Could not update device behavior — {error}','d.dev.traffic.updated':'Traffic routing updated','d.dev.traffic.update_fail':'Could not update traffic routing — {error}','d.dev.load_fail':'Could not load the active policy',
     'd.audit.demo.title':'Sample audit history','d.audit.demo.desc':'Generated records make the demo workflow inspectable. They are sample data, not production evidence or a claim of backend chain verification.','d.audit.demo.badge':'Demo data','d.audit.records.title':'Recent audit records','d.audit.records.desc':'Requests, client policy delivery, and administrative activity recorded across the demo workspace.','d.audit.records.time':'Time','d.audit.records.event':'Event','d.audit.records.target':'Target','d.audit.records.actor':'Actor','d.audit.records.result':'Result','d.audit.result.recorded':'Recorded','d.audit.result.allowed':'Allowed','d.audit.result.blocked':'Blocked','d.audit.result.delivered':'Delivered','d.audit.result.verified':'Verified','d.audit.revisions.title':'Policy revisions','d.audit.revisions.desc':'Every publication is immutable. Restoring appends a new revision; history is never rewritten. Select a revision to inspect or restore.','d.audit.filter.all':'All','d.audit.filter.mode':'Mode changes','d.audit.filter.policy':'Policy changes','d.audit.filter.restores':'Restores','d.audit.stats.revisions':'Revisions','d.audit.stats.current':'Current','d.audit.stats.blocked_apps':'Blocked apps','d.audit.stats.restores':'Restores','d.audit.stats.records':'Records','d.audit.empty':'No revisions of this type','d.audit.empty.help':'Try another filter.',
     'd.audit.event.policy_delivered':'Policy delivered','d.audit.event.policy_delivered.detail':'Signed revision acknowledged by the client.','d.audit.event.request_allowed':'AI request evaluated','d.audit.event.request_allowed.detail':'Application and rule checks completed.','d.audit.event.request_blocked':'AI request blocked','d.audit.event.request_blocked.detail':'Credential protection rule matched.','d.audit.event.content_redacted':'Sensitive value replaced','d.audit.event.content_redacted.detail':'Content was processed before provider delivery.','d.audit.event.client_enrolled':'Client enrolled','d.audit.event.client_enrolled.detail':'Device identity and posture were registered.','d.audit.event.rule_match':'Rule match recorded','d.audit.event.rule_match.detail':'Prompt-injection detector produced evidence.','d.audit.event.app_evaluated':'Application policy evaluated','d.audit.event.app_evaluated.detail':'Claude matched the monitored application policy.','d.audit.event.model_checked':'Model access checked','d.audit.event.model_checked.detail':'The selected model was allowed for Engineering.','d.audit.event.health_reported':'Device health reported','d.audit.event.health_reported.detail':'Gateway and policy channels were healthy.','d.audit.event.snapshot_verified':'Policy snapshot verified','d.audit.event.snapshot_verified.detail':'The active signed snapshot passed validation.','d.audit.event.session_recorded':'Administrative session recorded','d.audit.event.session_recorded.detail':'Demo operator opened the policy console.','d.audit.event.export_created':'Audit export created','d.audit.event.export_created.detail':'A JSON evidence bundle was prepared.',
@@ -3046,6 +3085,7 @@ const i18n = {
     'd.fa.close': 'Close', 'd.fa.tokens_io': '{input} input tokens / {output} output tokens',
     'd.fa.capture_protocol': 'Capture protocol', 'd.fa.prompt_capture': 'Prompt capture', 'd.fa.response_capture': 'Response capture',
     'd.fa.capture_status.parsed': 'Captured', 'd.fa.capture_status.missing': 'Not captured', 'd.fa.capture_status.http_error': 'HTTP error',
+    'd.fa.capture_status.raw': 'Body captured; text not extracted',
     'd.fa.customer_reason.monitor_only': 'This request was monitored because application policy is in monitor-only mode.',
     'd.fa.customer_reason.allowlisted': 'This request was allowed because the application is on the allowlist.',
     'd.fa.customer_reason.not_allowlisted': 'This request was blocked because the application is not on the allowlist.',
@@ -3069,9 +3109,14 @@ const i18n = {
     'd.fa.policy_role':'Policy role', 'd.fa.request_limit':'Request limit', 'd.fa.daily_token_limit':'Daily token limit', 'd.fa.retry_after':'Retry after', 'd.fa.enforcement_point':'Enforcement point', 'd.fa.requests_per_minute':'{count} requests per minute', 'd.fa.request_per_minute':'1 request per minute', 'd.fa.tokens_per_day':'{count} tokens per day', 'd.fa.seconds':'{count} seconds',
     'd.fa.local_block_before':'Blocked locally by the {source} before this request reached {provider}.', 'd.fa.role_evidence_notice':'Reported by the enrolled client. The gateway verified the referenced policy and bundle metadata.', 'd.fa.legacy_role_notice':'This older client record did not include structured role and limit fields. The recorded reason is the available evidence.', 'd.fa.no_rules_role_budget':'No content or security rule matched. The enrolled client blocked this request because its role budget stopped it.', 'd.fa.no_rules_application':'No content or security rule matched. Application policy made the blocking decision.',
     'd.fa.user_prompt': 'User Prompt', 'd.fa.ai_response': 'AI Response',
+    'd.fa.raw_payloads': 'Captured payloads', 'd.fa.raw_request': 'Request body', 'd.fa.raw_response': 'Response body',
+    'd.fa.raw_request_hint': 'Structured prompt extraction was unavailable, so the client-captured request is shown here.',
+    'd.fa.raw_response_hint': 'Structured response extraction was unavailable, so the client-captured response is shown here.',
+    'd.fa.raw_json': 'JSON', 'd.fa.raw_text': 'Raw text', 'd.fa.raw_truncated': 'The client truncated this payload at its capture limit.',
     'd.pm.monitor_only':'Monitor-only', 'd.pm.allowlist':'Allowlist', 'd.pm.denylist':'Denylist',
     'd.air.redacted':'Redacted instruction', 'd.air.hash_only':'Hash only',
     'd.ph.app_history':'Application policy history', 'd.ph.rule_history':'Rule policy history', 'd.ph.version_history':'Policy version history', 'd.ph.history_subtitle':'Immutable publications and audit context', 'd.ph.loading_history':'Loading policy history…', 'd.ph.inspect':'Inspect', 'd.ph.no_matching_publications':'No matching policy publications were found.', 'd.ph.retry_history':'Retry history', 'd.ph.revision_title':'Policy revision {revision}', 'd.ph.immutable_snapshot':'Immutable historical snapshot', 'd.ph.loading_version':'Loading version…', 'd.ph.historical_policy':'Historical policy', 'd.ph.no_summary':'No summary recorded.', 'd.ph.status':'Status', 'd.ph.current_published_revision':'current published revision', 'd.ph.historical_published_revision':'historical published revision', 'd.ph.current_published_version':'Current published version', 'd.ph.effective_scope':'Effective scope', 'd.ph.scope_applications':'applications', 'd.ph.scope_rules':'rules', 'd.ph.application_mode':'Application mode', 'd.ph.version_inspected':'Version inspected', 'd.ph.rule_override':'Rule override', 'd.ph.configured_per_rule':'Configured per rule', 'd.ph.ai_instruction_retention':'AI instruction retention', 'd.ph.change_evidence':'Change evidence', 'd.ph.tech_detail':'Technical detail', 'd.ph.immutable_provenance':'Immutable provenance', 'd.ph.actor_audit_id':'Actor audit ID', 'd.ph.correlation_id':'Correlation ID', 'd.ph.source_screen':'Source screen', 'd.ph.published_at':'Published at', 'd.ph.json_snapshot':'Policy JSON snapshot', 'd.ph.preview_restore':'Preview restore', 'd.ph.compared_with_active':'Compared with active revision {revision}', 'd.ph.current_active_policy':'This is the currently active policy.', 'd.ph.apps_added_since':'Apps added since', 'd.ph.apps_removed_since':'Apps removed since', 'd.ph.apps_changed_since':'Apps changed since', 'd.ph.rules_added_since':'Rules added since', 'd.ph.rules_removed_since':'Rules removed since', 'd.ph.rules_changed_since':'Rules changed since', 'd.ph.and_more':' and {n} more', 'd.ph.policy_change':'policy change',
+    'd.ph.at_revision':'At this revision','d.ph.actor':'Actor','d.ph.diff.title':'Changes from r{from} to active r{to}','d.ph.diff.summary':'Effective changes: {n}','d.ph.diff.none':'No effective policy settings differ from the active revision. The revision may contain audit or publication metadata only.','d.ph.diff.global':'Tenant-wide settings','d.ph.diff.applications':'Applications','d.ph.diff.rules':'Rules','d.ph.diff.added':'Added','d.ph.diff.removed':'Removed','d.ph.diff.changed':'Changed','d.ph.diff.previous':'Previous state','d.ph.diff.current':'Current state','d.ph.diff.name':'Name','d.ph.diff.domain':'Domain','d.ph.diff.intent':'Configured intent','d.ph.diff.effective_state':'Effective state','d.ph.diff.category':'Category','d.ph.diff.version':'Rule version','d.ph.diff.status':'Status','d.ph.diff.configured_action':'Configured action','d.ph.diff.effective_action':'Effective action','d.ph.diff.severity':'Severity',
     'd.state.active':'active', 'd.state.allow':'allow', 'd.state.allowed':'allowed', 'd.state.block':'block', 'd.state.blocked':'blocked', 'd.state.disabled':'disabled', 'd.state.inherit':'inherit', 'd.state.monitor':'monitor', 'd.state.monitored':'monitored', 'd.state.observe':'monitor', 'd.state.observed':'monitored', 'd.state.pass':'pass', 'd.state.passed':'passed', 'd.state.pending':'pending', 'd.state.restricted':'allowed', 'd.state.skip':'skip', 'd.state.skipped':'skipped', 'd.state.unknown':'unknown', 'd.state.would_block':'monitored',
     // Roles view
     'd.ro.loading': 'Loading roles…', 'd.ro.empty': 'No roles configured.',
@@ -3237,6 +3282,7 @@ const i18n = {
     'd.dev.traffic.title':'Маршрутизация трафика','d.dev.traffic.desc':'Что каждая клиентская ОС отправляет в WebCook Gateway. <strong>Только ИИ-трафик</strong> охватывает известные и зарегистрированные ИИ-сервисы. <strong>Весь трафик</strong> также обнаруживает запросы к ИИ на незарегистрированных доменах; обычные веб-запросы не отправляются в «Активность» организации. <strong>Весь трафик с исключениями</strong> добавляет явные обходы для несовместимых адресов.','d.dev.traffic.shadow_note':'Для обнаружения теневого ИИ выберите «Весь трафик» или «Весь трафик с исключениями». Одно посещение домена никогда не считается использованием ИИ.','d.dev.traffic.all':'Весь трафик','d.dev.traffic.ai_only':'Только ИИ-трафик','d.dev.traffic.exclusions':'Весь трафик с исключениями',
     'd.dev.excl.host':'Хост','d.dev.excl.path':'Путь содержит','d.dev.excl.contains':'URL содержит','d.dev.excl.regex':'Регулярное выражение URL','d.dev.excl.remove':'Удалить исключение {value}','d.dev.excl.empty':'Исключения не заданы — подходящий трафик следует выбранному режиму, а обязательная инфраструктура WCF и плоскости управления идёт напрямую. Добавьте хост, путь, подстроку полного URL или регулярное выражение, чтобы совпавший трафик клиента {os} шёл напрямую.','d.dev.excl.match_type':'Тип совпадения исключения для {os}','d.dev.excl.value':'Значение исключения для {os}','d.dev.excl.add':'Добавить исключение',
     'd.dev.updates.title':'Обновления клиентов','d.dev.updates.desc':'Клиенты проверяют подписанные метаданные выпусков и показывают уведомление, когда доступен новый установщик. <strong>Ручная установка</strong> — автоматическая установка по всему парку пока не поддерживается.','d.dev.updates.notify':'Только уведомлять','d.dev.active.title':'Активная неизменяемая версия','d.dev.active.desc':'Каждая успешная публикация приложения, правила, переопределения или отката создаёт новую версию политики. Исторические версии остаются доступными для проверки.','d.dev.summary.apps':'Приложения','d.dev.summary.rules':'Активные правила','d.dev.unavailable':'Недоступно',
+    'd.dev.behavior.title':'Поведение политики','d.dev.behavior.desc':'Общие параметры тенанта доставляются подключённым клиентам с каждой опубликованной версией политики. Изменения проходят предпросмотр влияния и сохраняются в неизменяемой истории.','d.dev.behavior.rules.title':'Действия правил','d.dev.behavior.rules.configured':'Каждое активное правило использует собственное настроенное действие «Мониторинг» или «Блокировка».','d.dev.behavior.rules.monitor':'Все совместимые активные правила отслеживают запросы, даже если отдельное правило настроено на блокировку.','d.dev.behavior.rules.block':'Все совместимые активные правила блокируют совпавшие запросы, даже если отдельное правило настроено на мониторинг.','d.dev.behavior.rules.use_each':'По каждому правилу','d.dev.behavior.rules.monitor_all':'Все отслеживать','d.dev.behavior.rules.block_all':'Все блокировать','d.dev.behavior.retention.title':'Хранение инструкций ИИ для аудита','d.dev.behavior.retention.desc':'Выберите, как инструкции авторинга ИИ сохраняются в неизменяемой истории аудита.','d.dev.behavior.retention.redacted':'Редактированный текст','d.dev.behavior.retention.hash_only':'Только хэш','d.dev.behavior.retention.redacted_desc':'Сохраняет текст для проверки после маскирования чувствительных значений.','d.dev.behavior.retention.hash_desc':'Сохраняет только односторонний хэш; исходную инструкцию нельзя просмотреть или восстановить.','d.dev.behavior.read_only':'Изменять этот параметр могут только менеджеры политики.',
     'd.dev.excl.added':'Исключение добавлено','d.dev.excl.add_fail':'Не удалось добавить исключение — {error}','d.dev.excl.removed':'Исключение удалено','d.dev.excl.remove_fail':'Не удалось удалить исключение — {error}','d.dev.set_open':'Устройства пропускают запрос при неполной проверке','d.dev.set_closed':'Устройства блокируют запрос при неполной проверке','d.dev.update_fail':'Не удалось обновить поведение устройств — {error}','d.dev.traffic.updated':'Маршрутизация трафика обновлена','d.dev.traffic.update_fail':'Не удалось обновить маршрутизацию — {error}','d.dev.load_fail':'Не удалось загрузить активную политику',
     'd.audit.demo.title':'Пример истории аудита','d.audit.demo.desc':'Сгенерированные записи позволяют изучить демо-процесс. Это примеры данных, а не производственные доказательства или подтверждение серверной цепочки.','d.audit.demo.badge':'Демо-данные','d.audit.records.title':'Недавние аудит-записи','d.audit.records.desc':'Запросы, доставка политики клиентам и административные действия в демо-пространстве.','d.audit.records.time':'Время','d.audit.records.event':'Событие','d.audit.records.target':'Объект','d.audit.records.actor':'Инициатор','d.audit.records.result':'Результат','d.audit.result.recorded':'Записано','d.audit.result.allowed':'Разрешено','d.audit.result.blocked':'Заблокировано','d.audit.result.delivered':'Доставлено','d.audit.result.verified':'Проверено','d.audit.revisions.title':'Ревизии политики','d.audit.revisions.desc':'Каждая публикация неизменяема. Восстановление добавляет новую ревизию; история не переписывается. Выберите ревизию для просмотра или восстановления.','d.audit.filter.all':'Все','d.audit.filter.mode':'Смена режима','d.audit.filter.policy':'Изменения политики','d.audit.filter.restores':'Восстановления','d.audit.stats.revisions':'Ревизии','d.audit.stats.current':'Текущая','d.audit.stats.blocked_apps':'Заблокированные приложения','d.audit.stats.restores':'Восстановления','d.audit.stats.records':'Записи','d.audit.empty':'Нет ревизий этого типа','d.audit.empty.help':'Выберите другой фильтр.',
     'd.audit.event.policy_delivered':'Политика доставлена','d.audit.event.policy_delivered.detail':'Клиент подтвердил подписанную ревизию.','d.audit.event.request_allowed':'ИИ-запрос проверен','d.audit.event.request_allowed.detail':'Проверки приложения и правил завершены.','d.audit.event.request_blocked':'ИИ-запрос заблокирован','d.audit.event.request_blocked.detail':'Сработало правило защиты учётных данных.','d.audit.event.content_redacted':'Чувствительное значение заменено','d.audit.event.content_redacted.detail':'Содержимое обработано до отправки провайдеру.','d.audit.event.client_enrolled':'Клиент подключён','d.audit.event.client_enrolled.detail':'Идентификатор и состояние устройства зарегистрированы.','d.audit.event.rule_match':'Совпадение правила записано','d.audit.event.rule_match.detail':'Детектор инъекции промпта создал доказательство.','d.audit.event.app_evaluated':'Политика приложения проверена','d.audit.event.app_evaluated.detail':'Claude соответствует политике мониторинга приложения.','d.audit.event.model_checked':'Доступ к модели проверен','d.audit.event.model_checked.detail':'Выбранная модель разрешена для Engineering.','d.audit.event.health_reported':'Состояние устройства получено','d.audit.event.health_reported.detail':'Шлюз и каналы политики работают нормально.','d.audit.event.snapshot_verified':'Снимок политики проверен','d.audit.event.snapshot_verified.detail':'Активный подписанный снимок прошёл проверку.','d.audit.event.session_recorded':'Сеанс администратора записан','d.audit.event.session_recorded.detail':'Демо-оператор открыл консоль политики.','d.audit.event.export_created':'Экспорт аудита создан','d.audit.event.export_created.detail':'Подготовлен пакет доказательств JSON.',
@@ -3513,6 +3559,7 @@ const i18n = {
     'd.fa.close': 'Закрыть', 'd.fa.tokens_io': '{input} входных токенов / {output} выходных токенов',
     'd.fa.capture_protocol': 'Протокол захвата', 'd.fa.prompt_capture': 'Захват промпта', 'd.fa.response_capture': 'Захват ответа',
     'd.fa.capture_status.parsed': 'Захвачено', 'd.fa.capture_status.missing': 'Не захвачено', 'd.fa.capture_status.http_error': 'Ошибка HTTP',
+    'd.fa.capture_status.raw': 'Тело сохранено; текст не извлечён',
     'd.fa.customer_reason.monitor_only': 'Запрос отслеживался, потому что политика приложений работает в режиме только мониторинга.',
     'd.fa.customer_reason.allowlisted': 'Запрос разрешён, потому что приложение находится в списке разрешённых.',
     'd.fa.customer_reason.not_allowlisted': 'Запрос заблокирован, потому что приложения нет в списке разрешённых.',
@@ -3536,9 +3583,14 @@ const i18n = {
     'd.fa.policy_role':'Роль политики', 'd.fa.request_limit':'Лимит запросов', 'd.fa.daily_token_limit':'Дневной лимит токенов', 'd.fa.retry_after':'Повторить через', 'd.fa.enforcement_point':'Точка блокировки', 'd.fa.requests_per_minute':'{count} запросов в минуту', 'd.fa.request_per_minute':'1 запрос в минуту', 'd.fa.tokens_per_day':'{count} токенов в день', 'd.fa.seconds':'{count} секунд',
     'd.fa.local_block_before':'Локальная точка блокировки — {source}; запрос не был отправлен провайдеру {provider}.', 'd.fa.role_evidence_notice':'Данные переданы подключённым клиентом. Шлюз проверил ссылочные метаданные политики и bundle.', 'd.fa.legacy_role_notice':'Эта запись создана старой версией клиента и не содержит структурированных полей роли и лимита. Доступным подтверждением является записанная причина.', 'd.fa.no_rules_role_budget':'Правила содержимого и безопасности не сработали. Запрос заблокировал бюджет роли на подключённом клиенте.', 'd.fa.no_rules_application':'Правила содержимого и безопасности не сработали. Решение о блокировке приняла политика приложений.',
     'd.fa.user_prompt': 'Промпт пользователя', 'd.fa.ai_response': 'Ответ ИИ',
+    'd.fa.raw_payloads': 'Сохранённые данные', 'd.fa.raw_request': 'Тело запроса', 'd.fa.raw_response': 'Тело ответа',
+    'd.fa.raw_request_hint': 'Структурированный текст запроса извлечь не удалось, поэтому здесь показан запрос, сохранённый клиентом.',
+    'd.fa.raw_response_hint': 'Структурированный ответ извлечь не удалось, поэтому здесь показан ответ, сохранённый клиентом.',
+    'd.fa.raw_json': 'JSON', 'd.fa.raw_text': 'Исходный текст', 'd.fa.raw_truncated': 'Клиент обрезал эти данные по лимиту сохранения.',
     'd.pm.monitor_only':'Только мониторинг', 'd.pm.allowlist':'Разрешённые', 'd.pm.denylist':'Запрещённые',
     'd.air.redacted':'Редактированная инструкция', 'd.air.hash_only':'Только хэш',
     'd.ph.app_history':'История политики приложений', 'd.ph.rule_history':'История политики правил', 'd.ph.version_history':'История версий политики', 'd.ph.history_subtitle':'Неизменяемые публикации и контекст аудита', 'd.ph.loading_history':'Загрузка истории политики…', 'd.ph.inspect':'Проверить', 'd.ph.no_matching_publications':'Подходящие публикации политики не найдены.', 'd.ph.retry_history':'Повторить историю', 'd.ph.revision_title':'Ревизия политики {revision}', 'd.ph.immutable_snapshot':'Неизменяемый исторический снимок', 'd.ph.loading_version':'Загрузка версии…', 'd.ph.historical_policy':'Историческая политика', 'd.ph.no_summary':'Сводка не записана.', 'd.ph.status':'Статус', 'd.ph.current_published_revision':'текущая опубликованная ревизия', 'd.ph.historical_published_revision':'историческая опубликованная ревизия', 'd.ph.current_published_version':'Текущая опубликованная версия', 'd.ph.effective_scope':'Действующая область', 'd.ph.scope_applications':'приложений', 'd.ph.scope_rules':'правил', 'd.ph.application_mode':'Режим политики приложений', 'd.ph.version_inspected':'Просматриваемая версия', 'd.ph.rule_override':'Переопределение правил', 'd.ph.configured_per_rule':'Настроено по правилам', 'd.ph.ai_instruction_retention':'Хранение инструкций ИИ', 'd.ph.change_evidence':'Подтверждение изменений', 'd.ph.tech_detail':'Технические детали', 'd.ph.immutable_provenance':'Неизменяемое происхождение', 'd.ph.actor_audit_id':'Audit ID актора', 'd.ph.correlation_id':'ID корреляции', 'd.ph.source_screen':'Экран-источник', 'd.ph.published_at':'Опубликовано', 'd.ph.json_snapshot':'JSON-снимок политики', 'd.ph.preview_restore':'Предпросмотр восстановления', 'd.ph.compared_with_active':'Сравнение с активной ревизией {revision}', 'd.ph.current_active_policy':'Это текущая активная политика.', 'd.ph.apps_added_since':'Добавленные приложения', 'd.ph.apps_removed_since':'Удалённые приложения', 'd.ph.apps_changed_since':'Изменённые приложения', 'd.ph.rules_added_since':'Добавленные правила', 'd.ph.rules_removed_since':'Удалённые правила', 'd.ph.rules_changed_since':'Изменённые правила', 'd.ph.and_more':' и ещё {n}', 'd.ph.policy_change':'изменение политики',
+    'd.ph.at_revision':'В этой ревизии','d.ph.actor':'Автор','d.ph.diff.title':'Изменения от r{from} до активной r{to}','d.ph.diff.summary':'Эффективных изменений: {n}','d.ph.diff.none':'Эффективные параметры политики не отличаются от активной ревизии. Ревизия может содержать только метаданные аудита или публикации.','d.ph.diff.global':'Общие параметры тенанта','d.ph.diff.applications':'Приложения','d.ph.diff.rules':'Правила','d.ph.diff.added':'Добавлено','d.ph.diff.removed':'Удалено','d.ph.diff.changed':'Изменено','d.ph.diff.previous':'Предыдущее состояние','d.ph.diff.current':'Текущее состояние','d.ph.diff.name':'Название','d.ph.diff.domain':'Домен','d.ph.diff.intent':'Настроенное намерение','d.ph.diff.effective_state':'Эффективное состояние','d.ph.diff.category':'Категория','d.ph.diff.version':'Версия правила','d.ph.diff.status':'Статус','d.ph.diff.configured_action':'Настроенное действие','d.ph.diff.effective_action':'Эффективное действие','d.ph.diff.severity':'Важность',
     'd.state.active':'активно', 'd.state.allow':'разрешить', 'd.state.allowed':'разрешено', 'd.state.block':'блок', 'd.state.blocked':'заблокировано', 'd.state.disabled':'отключено', 'd.state.inherit':'наследовать', 'd.state.monitor':'монитор', 'd.state.monitored':'отслежено', 'd.state.observe':'монитор', 'd.state.observed':'отслежено', 'd.state.pass':'пропустить', 'd.state.passed':'пропущено', 'd.state.pending':'ожидает', 'd.state.restricted':'разрешено', 'd.state.skip':'пропуск', 'd.state.skipped':'пропущено', 'd.state.unknown':'неизвестно', 'd.state.would_block':'отслежено',
     // Roles view
     'd.ro.loading': 'Загрузка ролей…', 'd.ro.empty': 'Роли не настроены.',
@@ -6055,36 +6107,89 @@ window.openPolicyHistory = async (scope = 'all', trigger) => {
   }
 };
 
+function policyVersionDiffValue(field, value) {
+  if (value === undefined || value === null || String(value).trim() === '') return t('d.rk.d.none');
+  if (field === 'application_mode') return policyModeLabel(value);
+  if (field === 'rule_action_override') return value === 'configured' ? t('d.rk.d.configured') : localizedStateLabel(value);
+  if (field === 'ai_instruction_retention') return aiInstructionRetentionLabel(value);
+  if (['intent','effective_state','status','configured_action','effective_action','severity'].includes(field)) return localizedStateLabel(value);
+  return String(value).replace(/_/g,' ');
+}
+
+function policyVersionDiffData(historical, current) {
+  if (!historical || !current) return null;
+  const same = (left, right) => String(left ?? '') === String(right ?? '');
+  const globalSpecs = [
+    ['application_mode','d.ph.application_mode'],
+    ['rule_action_override','d.ph.rule_override'],
+    ['ai_instruction_retention','d.ph.ai_instruction_retention'],
+  ];
+  const global = globalSpecs.filter(([field])=>!same(
+    field === 'ai_instruction_retention' ? aiInstructionRetentionMode(historical) : historical[field],
+    field === 'ai_instruction_retention' ? aiInstructionRetentionMode(current) : current[field],
+  )).map(([field,label])=>({
+    field,
+    label:t(label),
+    before:policyVersionDiffValue(field,field === 'ai_instruction_retention' ? aiInstructionRetentionMode(historical) : historical[field] || (field === 'rule_action_override' ? 'configured' : '')),
+    after:policyVersionDiffValue(field,field === 'ai_instruction_retention' ? aiInstructionRetentionMode(current) : current[field] || (field === 'rule_action_override' ? 'configured' : '')),
+  }));
+  const compareCollection = (olderItems, newerItems, specs, summaryFields) => {
+    const identity = item => String(item?.id || item?.domain || item?.name || '').trim();
+    const older = new Map((Array.isArray(olderItems)?olderItems:[]).map(item=>[identity(item),item]).filter(([id])=>id));
+    const newer = new Map((Array.isArray(newerItems)?newerItems:[]).map(item=>[identity(item),item]).filter(([id])=>id));
+    const describe = (change, id, beforeRecord, afterRecord) => {
+      const record = afterRecord || beforeRecord || {};
+      const fields = change === 'changed'
+        ? specs.filter(([field])=>!same(beforeRecord?.[field],afterRecord?.[field]))
+        : specs.filter(([field])=>summaryFields.includes(field) && !same(record[field],''));
+      return {
+        id,
+        name:String(record.name || record.domain || record.id || id),
+        change,
+        fields:fields.map(([field,label])=>({
+          field,
+          label:t(label),
+          before:change === 'added' ? '' : policyVersionDiffValue(field,beforeRecord?.[field]),
+          after:change === 'removed' ? '' : policyVersionDiffValue(field,afterRecord?.[field]),
+        })),
+      };
+    };
+    const changes = [];
+    for (const [id,record] of newer) {
+      if (!older.has(id)) changes.push(describe('added',id,null,record));
+      else if (specs.some(([field])=>!same(older.get(id)?.[field],record[field]))) changes.push(describe('changed',id,older.get(id),record));
+    }
+    for (const [id,record] of older) if (!newer.has(id)) changes.push(describe('removed',id,record,null));
+    return changes;
+  };
+  const applications = compareCollection(historical.applications,current.applications,[
+    ['name','d.ph.diff.name'],['domain','d.ph.diff.domain'],['intent','d.ph.diff.intent'],
+    ['effective_state','d.ph.diff.effective_state'],['category','d.ph.diff.category'],
+  ],['domain','intent','effective_state']);
+  const rules = compareCollection(historical.rules,current.rules,[
+    ['name','d.ph.diff.name'],['version','d.ph.diff.version'],['status','d.ph.diff.status'],
+    ['configured_action','d.ph.diff.configured_action'],['effective_action','d.ph.diff.effective_action'],['severity','d.ph.diff.severity'],
+  ],['status','configured_action','effective_action']);
+  return {
+    from:Number(historical.revision)||0,
+    to:Number(current.revision)||0,
+    current:Number(historical.revision)===Number(current.revision),
+    global,applications,rules,
+    total:global.length+applications.length+rules.length,
+  };
+}
+
 function policyVersionComparisonMarkup(historical, current) {
-  if (!current) return '';
-  const changed = (older, newer, fields) => fields.some(field => String(older?.[field]??'') !== String(newer?.[field]??''));
-  const compareCollection = (olderItems, newerItems, fields) => {
-    const older = new Map((Array.isArray(olderItems)?olderItems:[]).map(item=>[item.id,item]));
-    const newer = new Map((Array.isArray(newerItems)?newerItems:[]).map(item=>[item.id,item]));
-    const added = [...newer.keys()].filter(id=>!older.has(id));
-    const removed = [...older.keys()].filter(id=>!newer.has(id));
-    const modified = [...older.keys()].filter(id=>newer.has(id)&&changed(older.get(id),newer.get(id),fields));
-    return { added, removed, modified };
-  };
-  const applications = compareCollection(historical.applications,current.applications,['domain','name','intent','effective_state','category']);
-  const rules = compareCollection(historical.rules,current.rules,['name','version','status','configured_action','effective_action','severity']);
-  const names = (ids, source) => {
-    const records = new Map([...(historical[source]||[]),...(current[source]||[])].map(item=>[item.id,item.name||item.id]));
-    return ids.length ? ids.slice(0,8).map(id=>esc(records.get(id)||id)).join(', ')+(ids.length>8?t('d.ph.and_more',{n:ids.length-8}):'') : t('d.rk.d.none');
-  };
-  const isCurrent = Number(historical.revision) === Number(current.revision);
-  return `<div class="drawer-section"><h4>${esc(t('d.ph.compared_with_active',{revision:Number(current.revision)||0}))}</h4>
-    ${isCurrent?`<p class="policy-note">${esc(t('d.ph.current_active_policy'))}</p>`:`<div class="drawer-kv">
-      <div class="drawer-k">${t('d.ph.application_mode')}</div><div class="drawer-v">${esc(policyModeLabel(historical.application_mode))} → ${esc(policyModeLabel(current.application_mode))}</div>
-      <div class="drawer-k">${t('d.ph.rule_override')}</div><div class="drawer-v">${esc(historical.rule_action_override ? localizedStateLabel(historical.rule_action_override) : t('d.rk.d.configured'))} → ${esc(current.rule_action_override ? localizedStateLabel(current.rule_action_override) : t('d.rk.d.configured'))}</div>
-      <div class="drawer-k">${t('d.ph.ai_instruction_retention')}</div><div class="drawer-v">${esc(aiInstructionRetentionLabel(aiInstructionRetentionMode(historical)))} → ${esc(aiInstructionRetentionLabel(aiInstructionRetentionMode(current)))}</div>
-      <div class="drawer-k">${t('d.ph.apps_added_since')}</div><div class="drawer-v">${names(applications.added,'applications')}</div>
-      <div class="drawer-k">${t('d.ph.apps_removed_since')}</div><div class="drawer-v">${names(applications.removed,'applications')}</div>
-      <div class="drawer-k">${t('d.ph.apps_changed_since')}</div><div class="drawer-v">${names(applications.modified,'applications')}</div>
-      <div class="drawer-k">${t('d.ph.rules_added_since')}</div><div class="drawer-v">${names(rules.added,'rules')}</div>
-      <div class="drawer-k">${t('d.ph.rules_removed_since')}</div><div class="drawer-v">${names(rules.removed,'rules')}</div>
-      <div class="drawer-k">${t('d.ph.rules_changed_since')}</div><div class="drawer-v">${names(rules.modified,'rules')}</div>
-    </div>`}
+  const diff = policyVersionDiffData(historical,current);
+  if (!diff) return '';
+  if (diff.current) return `<div class="d-sec"><h3>${esc(t('d.ph.diff.title',{from:diff.from,to:diff.to}))}</h3><div class="policy-diff-empty">${esc(t('d.ph.current_active_policy'))}</div></div>`;
+  const values = (field, change) => `<div class="policy-diff-field"><span class="policy-diff-label">${esc(field.label)}</span><span class="policy-diff-values">${change==='added'?'':`<span class="policy-diff-before">${esc(field.before)}</span>`}${change==='changed'?'<span class="policy-diff-arrow" aria-hidden="true">→</span>':''}${change==='removed'?'':`<span class="policy-diff-after">${esc(field.after)}</span>`}</span></div>`;
+  const item = change => `<div class="policy-diff-item"><div class="policy-diff-item-head"><strong>${esc(change.name)}</strong><span class="policy-diff-kind ${esc(change.change)}">${esc(t(`d.ph.diff.${change.change}`))}</span></div><div class="policy-diff-fields">${change.fields.map(field=>values(field,change.change)).join('')}</div></div>`;
+  const section = (title, changes) => changes.length ? `<div class="policy-diff-section"><h4>${esc(t(title))}</h4>${changes.map(item).join('')}</div>` : '';
+  const global = diff.global.length ? `<div class="policy-diff-section"><h4>${esc(t('d.ph.diff.global'))}</h4>${diff.global.map(field=>`<div class="policy-diff-item"><div class="policy-diff-fields">${values(field,'changed')}</div></div>`).join('')}</div>` : '';
+  return `<div class="d-sec policy-diff-ledger"><h3>${esc(t('d.ph.diff.title',{from:diff.from,to:diff.to}))}</h3>
+    <div class="policy-diff-summary"><strong>${esc(t('d.ph.diff.summary',{n:diff.total}))}</strong><span>r${diff.from} → r${diff.to}</span></div>
+    ${diff.total ? `${global}${section('d.ph.diff.applications',diff.applications)}${section('d.ph.diff.rules',diff.rules)}` : `<div class="policy-diff-empty">${esc(t('d.ph.diff.none'))}</div>`}
   </div>`;
 }
 
@@ -6450,8 +6555,6 @@ async function renderRulesView() {
     const active = rules.filter(rule=>rule.status==='active').length;
     const blocking = rules.filter(rule=>rule.effective_action==='block'&&rule.status==='active').length;
     const pending = rules.filter(rule=>rule.status==='pending_approval').length;
-    const instructionRetention = aiInstructionRetentionMode(policy);
-    const retentionInfo = AI_INSTRUCTION_RETENTION_INFO[instructionRetention];
     c.innerHTML = `
       <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
       <div class="rules-page-head">${pageHead({
@@ -6483,23 +6586,7 @@ async function renderRulesView() {
           <button type="button" class="btn" data-policy-rule-bulk="disable" aria-describedby="policyRuleSelectionCount" disabled onclick="wcRuleStageBulk('disable')"><span data-i18n="d.rk.disable">Disable</span></button>
         </div>`:''}
       </div>
-      <div class="rsk-rules rule-list${(policyRuleSelectMode||policyRuleSelection.size)?' selecting':''}" id="rlList">${renderGroupedRuleRows(rules, policy.can_manage||wcLocalWrites(policy.can_manage===true))}${rules.length?'':'<div class="rl-empty"><b>No rules match</b>Try clearing a filter.</div>'}</div>
-      <section class="policy-band ${policy.rule_action_override?'warning':''}" aria-labelledby="ruleOverrideHeading" style="margin-top:20px;">
-        <div class="policy-band-head">
-          <div><h2 id="ruleOverrideHeading">Tenant action override</h2><p>${policy.rule_action_override?`Active override: every compatible active rule is evaluated as ${esc(policy.rule_action_override)}. Fail-closed is a managed-pack default, not a lock.`:'No override. Each active rule uses its configured Monitor or Block action.'}</p></div>
-          <div class="policy-cell-actions">${policyStateMarkup(policy.rule_action_override||'configured')}
-            ${policy.can_manage?`<button class="btn" type="button" data-rule-override="monitor" aria-pressed="${policy.rule_action_override==='monitor'}" ${policy.rule_action_override==='monitor'?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Override Monitor</button><button class="btn" type="button" data-rule-override="block" aria-pressed="${policy.rule_action_override==='block'}" ${policy.rule_action_override==='block'?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Override Block</button>${policy.rule_action_override?'<button class="btn" type="button" data-rule-override="" onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Remove override</button>':''}`:''}
-          </div>
-        </div>
-      </section>
-      <section class="policy-band" aria-labelledby="aiInstructionRetentionHeading">
-        <div class="policy-band-head">
-          <div><h2 id="aiInstructionRetentionHeading">AI instruction audit retention</h2><p>${esc(retentionInfo.description)}</p></div>
-          <div class="policy-cell-actions" ${policy.can_manage?'role="group" aria-label="AI instruction retention mode"':''}>${policyStateMarkup(instructionRetention)}
-            ${policy.can_manage?Object.entries(AI_INSTRUCTION_RETENTION_INFO).map(([mode,info])=>`<button class="btn" type="button" data-ai-retention-mode="${mode}" aria-pressed="${instructionRetention===mode}" ${instructionRetention===mode?'disabled':''} onclick="previewAIInstructionRetention(this.dataset.aiRetentionMode,this)">Retain ${esc(info.label.toLowerCase())}</button>`).join(''):''}
-          </div>
-        </div>
-      </section>`;
+      <div class="rsk-rules rule-list${(policyRuleSelectMode||policyRuleSelection.size)?' selecting':''}" id="rlList">${renderGroupedRuleRows(rules, policy.can_manage||wcLocalWrites(policy.can_manage===true))}${rules.length?'':'<div class="rl-empty"><b>No rules match</b>Try clearing a filter.</div>'}</div>`;
     requestAnimationFrame(syncPolicyRuleSelectionControls);
     applyI18n();
     renderRuleStagingBar();
@@ -7643,7 +7730,7 @@ window.commitPendingRuleOverride=async()=>{
   try{
     const next=await setTenantRuleOverride(pendingPolicyCommit.request,pendingPolicyCommit.requestKey);
     pendingPolicyCommit=null;currentPolicyHead=next;setPolicyDrawerMutationBusy(false);closeDrawer();showToast('Tenant rule override published.');policyLive('Tenant rule override published.');refreshView();
-  }catch(error){setPolicyDrawerMutationBusy(false);const retry=policyMutationCanRetry(error);policyDrawerError(error,retry?'Retry uses the identical override request.':'');if(error?.code==='policy_version_conflict')document.getElementById('drawerFoot').innerHTML='<button class="btn" onclick="closeDrawer()">Cancel</button><button class="btn primary" onclick="closeDrawer();refreshCurrentView(\'rules\')">Reload and review</button>';else setPolicyButtonBusy(button,false);}
+  }catch(error){setPolicyDrawerMutationBusy(false);const retry=policyMutationCanRetry(error);policyDrawerError(error,retry?'Retry uses the identical override request.':'');if(error?.code==='policy_version_conflict')document.getElementById('drawerFoot').innerHTML='<button class="btn" onclick="closeDrawer()">Cancel</button><button class="btn primary" onclick="closeDrawer();refreshView()">Reload and review</button>';else setPolicyButtonBusy(button,false);}
 };
 
 window.previewAIInstructionRetention=async(mode,trigger)=>{
@@ -10421,7 +10508,17 @@ async function renderPolicies() {
   const effectiveMonitor = countPolicyRules(rules,'effective_action','monitor');
   const pendingReview = rules.filter(rule => rule.status === 'draft' || rule.status === 'pending_approval').length;
   const instructionRetention = aiInstructionRetentionMode(policy);
-  const retentionInfo = AI_INSTRUCTION_RETENTION_INFO[instructionRetention];
+  const ruleOverride = policy.rule_action_override === 'monitor' || policy.rule_action_override === 'block'
+    ? policy.rule_action_override
+    : '';
+  const ruleBehaviorDescription = t(ruleOverride === 'monitor'
+    ? 'd.dev.behavior.rules.monitor'
+    : ruleOverride === 'block'
+      ? 'd.dev.behavior.rules.block'
+      : 'd.dev.behavior.rules.configured');
+  const retentionDescription = t(instructionRetention === 'hash_only'
+    ? 'd.dev.behavior.retention.hash_desc'
+    : 'd.dev.behavior.retention.redacted_desc');
   const trafficModes = config.traffic_modes;
   const OS_LABELS = {windows:'Windows',macos:'macOS',linux:'Linux'};
   const OS_ICON = {
@@ -10482,6 +10579,36 @@ async function renderPolicies() {
             </div>
             ${trafficModes[os]==='all_plus_exclusions'?trafficExclusionsEditor(os):''}
           </div>`).join('')}
+      </div>
+    </section>
+    <section class="policy-band" aria-labelledby="devicePolicyBehaviorHeading">
+      <div class="policy-band-head"><div><h2 id="devicePolicyBehaviorHeading">${esc(t('d.dev.behavior.title'))}</h2><p>${esc(t('d.dev.behavior.desc'))}</p></div></div>
+      <div class="dev-policy-grid">
+        <section class="dev-policy-setting${ruleOverride?' override-active':''}" aria-labelledby="deviceRuleBehaviorHeading">
+          <div class="dev-policy-setting-head">
+            <div><h3 id="deviceRuleBehaviorHeading">${esc(t('d.dev.behavior.rules.title'))}</h3><p>${esc(ruleBehaviorDescription)}</p></div>
+            <span class="policy-state ${esc(ruleOverride||'configured')}">${esc(ruleOverride ? localizedStateLabel(ruleOverride) : t('d.rk.d.configured'))}</span>
+          </div>
+          ${policy.can_manage?`<div class="rule-modebar dev-seg dev-policy-options rule-actions" role="group" aria-label="${esc(t('d.dev.behavior.rules.title'))}">
+            ${[
+              ['', 'd.dev.behavior.rules.use_each'],
+              ['monitor', 'd.dev.behavior.rules.monitor_all'],
+              ['block', 'd.dev.behavior.rules.block_all'],
+            ].map(([mode,key])=>`<button type="button" class="rule-modebar-btn${ruleOverride===mode?' on':''}" data-rule-override="${mode}" aria-pressed="${ruleOverride===mode}" ${ruleOverride===mode?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">${esc(t(key))}</button>`).join('')}
+          </div>`:`<div class="dev-policy-readonly">${esc(t('d.dev.behavior.read_only'))}</div>`}
+        </section>
+        <section class="dev-policy-setting" aria-labelledby="deviceRetentionHeading">
+          <div class="dev-policy-setting-head">
+            <div><h3 id="deviceRetentionHeading">${esc(t('d.dev.behavior.retention.title'))}</h3><p>${esc(retentionDescription)}</p></div>
+            <span class="policy-state ${esc(instructionRetention)}">${esc(aiInstructionRetentionLabel(instructionRetention))}</span>
+          </div>
+          ${policy.can_manage?`<div class="rule-modebar dev-seg dev-policy-options retention" role="group" aria-label="${esc(t('d.dev.behavior.retention.title'))}">
+            ${[
+              ['redacted', 'd.dev.behavior.retention.redacted'],
+              ['hash_only', 'd.dev.behavior.retention.hash_only'],
+            ].map(([mode,key])=>`<button type="button" class="rule-modebar-btn${instructionRetention===mode?' on':''}" data-ai-retention-mode="${mode}" aria-pressed="${instructionRetention===mode}" ${instructionRetention===mode?'disabled':''} onclick="previewAIInstructionRetention(this.dataset.aiRetentionMode,this)">${esc(t(key))}</button>`).join('')}
+          </div>`:`<div class="dev-policy-readonly">${esc(t('d.dev.behavior.read_only'))}</div>`}
+        </section>
       </div>
     </section>
     <section class="policy-band" aria-labelledby="clientUpdatesHeading">
@@ -10731,6 +10858,8 @@ function wcNormEvent(e,i){
     deviceId:e.device_id||'',
     person, user:person||e.device_id||'unknown', provider:e.provider||e.host||'—', model:e.model||'—',
     host:e.host||'', path:e.path||'', prompt:e.user_prompt||'', response:e.ai_response||'',
+    requestBody:e.request_body??'', responseBody:e.response_body??'',
+    requestBodyTruncated:!!e.request_body_truncated, responseBodyTruncated:!!e.response_body_truncated,
     captureProtocol:e.capture_protocol||'', captureRequestStatus:e.capture_request_status||'',
     captureResponseStatus:e.capture_response_status||'',
     rawVerdict:String(e.verdict||''), verdict:v.label, vcls:v.cls, status:Number(e.status_code)||0, latency:(Number(e.duration_ms)||0)/1000,
@@ -11380,6 +11509,34 @@ function wcSourceLabel(s){
   if (i18n[currentLang] && i18n[currentLang][key] !== undefined) return t(key);
   return {extension:'Web Browser',macos:'macOS client',windows:'Windows client',linux:'Linux client',unknown:'Unknown / legacy'}[String(s||'').toLowerCase()]||'Unknown / legacy';
 }
+function activityReadablePayload(raw){
+  if(raw===undefined||raw===null||raw==='') return null;
+  if(typeof raw!=='string'){
+    try{return {text:JSON.stringify(raw,null,2),isJSON:true};}catch(_){return {text:String(raw),isJSON:false};}
+  }
+  try{return {text:JSON.stringify(JSON.parse(raw),null,2),isJSON:true};}
+  catch(_){return {text:raw,isJSON:false};}
+}
+function activityPayloadCard(kind,raw,truncated){
+  const payload=activityReadablePayload(raw);
+  if(!payload) return '';
+  const request=kind==='request';
+  const label=t(request?'d.fa.raw_request':'d.fa.raw_response');
+  const hint=t(request?'d.fa.raw_request_hint':'d.fa.raw_response_hint');
+  const note=truncated?`${hint} ${t('d.fa.raw_truncated')}`:hint;
+  return `<article class="activity-payload" data-activity-raw-${kind} data-json-valid="${payload.isJSON?'true':'false'}">
+    <header class="activity-payload-head"><div><strong>${esc(label)}</strong><span>${esc(note)}</span></div><b class="activity-payload-kind">${esc(t(payload.isJSON?'d.fa.raw_json':'d.fa.raw_text'))}</b></header>
+    <pre>${esc(payload.text)}</pre>
+  </article>`;
+}
+function activityRawPayloadsMarkup(event){
+  const cards=[];
+  if(!event.prompt) cards.push(activityPayloadCard('request',event.requestBody,event.requestBodyTruncated));
+  if(!event.response) cards.push(activityPayloadCard('response',event.responseBody,event.responseBodyTruncated));
+  const visible=cards.filter(Boolean);
+  if(!visible.length) return '';
+  return `<div class="d-sec" data-activity-raw-payloads><h3>${esc(t('d.fa.raw_payloads'))}</h3><div class="activity-payloads">${visible.join('')}</div></div>`;
+}
 function wcOpenEvent(id){
   const e=wcState.activity.events.find(x=>x.id===id); if(!e) return;
   const ruleIdentities = activityContentRuleIDs(e).map(ruleID => activityRuleIdentity(e, ruleID));
@@ -11426,9 +11583,10 @@ function wcOpenEvent(id){
           <span class="k">${t('d.fa.tokens_detail')}</span><span class="v">${t('d.fa.tokens_io',{ input:wcNum(e.tokIn), output:wcNum(e.tokOut) })}</span>
           ${e.streaming?`<span class="k">${t('d.fa.streaming_lbl')}</span><span class="v">${t('d.fa.streaming_yes')}</span>`:''}
           ${e.captureProtocol?`<span class="k">${t('d.fa.capture_protocol')}</span><span class="v">${esc(captureProtocolLabel(e.captureProtocol))}</span>`:''}
-          ${e.captureRequestStatus?`<span class="k">${t('d.fa.prompt_capture')}</span><span class="v">${esc(captureStatusLabel(e.captureRequestStatus))}</span>`:''}
-          ${e.captureResponseStatus?`<span class="k">${t('d.fa.response_capture')}</span><span class="v">${esc(captureStatusLabel(e.captureResponseStatus))}</span>`:''}
+          ${e.captureRequestStatus?`<span class="k">${t('d.fa.prompt_capture')}</span><span class="v">${esc(e.captureRequestStatus==='missing'&&e.requestBody?t('d.fa.capture_status.raw'):captureStatusLabel(e.captureRequestStatus))}</span>`:''}
+          ${e.captureResponseStatus?`<span class="k">${t('d.fa.response_capture')}</span><span class="v">${esc(e.captureResponseStatus==='missing'&&e.responseBody?t('d.fa.capture_status.raw'):captureStatusLabel(e.captureResponseStatus))}</span>`:''}
         </div></div>
+        ${activityRawPayloadsMarkup(e)}
         ${ruleIdentities.length?`<div class="d-sec"><h3>${t('d.fa.rule_evaluation')}</h3><div class="kv"><span class="k">${t('d.fa.matched_rules')}</span><span class="v">${ruleIdentities.map(identity=>esc(identity.label||identity.id)).join('<br>')}</span></div></div>`
           :`<div class="d-sec"><h3>${t('d.fa.rule_evaluation')}</h3><div class="kv"><span class="k">${t('d.fa.matched_rules')}</span><span class="v">${esc(activityNoRuleMatchText(cause))}</span></div></div>`}
         ${activityPolicyComparisonMarkup(e)}
@@ -12588,19 +12746,23 @@ async function wcAuditInspect(rev){
   wcSheet({title:`Policy revision r${rev}`,badge:Number(cur.revision)===rev?'<span class="badge b-Active">current</span>':'',body,foot});
   try{
     const res=await getTenantPolicyVersion(rev); const pol=res&&res.policy?res.policy:{}; const ev=(res&&res.event)||events.find(x=>Number(x.revision)===rev)||{};
-    const mode=pol.application_mode||wcAuditMode(ev); const curMode=wcState.audit.policy?wcState.audit.policy.application_mode:'';
+    const snapshot={...pol,revision:Number(pol.revision)||rev};
+    const mode=snapshot.application_mode||wcAuditMode(ev);
     body.innerHTML=`
-      <div class="d-sec"><h3>Snapshot</h3><div class="kv">
-        <span class="k">Version</span><span class="v">${esc(ev.version||pol.version||'')}</span>
-        <span class="k">Mode</span><span class="v">${esc(String(mode||'').replace('_',' ')||'—')}</span>
-        <span class="k">Applications</span><span class="v">${(pol.applications||[]).length}</span>
-        <span class="k">Rules</span><span class="v">${(pol.rules||[]).length}</span>
-        <span class="k">Actor</span><span class="v">${esc((ev.details&&ev.details.actor_email)||ev.actor_id||'—')}</span>
-        <span class="k">When</span><span class="v">${esc(fmtTime(ev.created_at))}</span>
-        ${ev.summary?`<span class="k">Summary</span><span class="v">${esc(ev.summary)}</span>`:''}
+      <div class="d-sec"><h3>${esc(t('d.ph.at_revision'))}</h3><div class="kv">
+        <span class="k">${esc(t('d.ph.version_inspected'))}</span><span class="v">${esc(ev.version||snapshot.version||'—')}</span>
+        <span class="k">${esc(t('d.ph.published_at'))}</span><span class="v">${esc(ev.created_at?fmtTime(ev.created_at):'—')}</span>
+        <span class="k">${esc(t('d.ph.actor'))}</span><span class="v">${esc((ev.details&&ev.details.actor_email)||ev.actor_id||'—')}</span>
+        <span class="k">${esc(t('d.ph.rule_override'))}</span><span class="v">${esc(snapshot.rule_action_override?localizedStateLabel(snapshot.rule_action_override):t('d.ph.configured_per_rule'))}</span>
+        <span class="k">${esc(t('d.ph.ai_instruction_retention'))}</span><span class="v">${esc(aiInstructionRetentionLabel(aiInstructionRetentionMode(snapshot)))}</span>
+        ${ev.summary?`<span class="k">${esc(t('d.ph.change_evidence'))}</span><span class="v">${esc(ev.summary)}</span>`:''}
       </div></div>
-      ${Number(cur.revision)===rev?'<p class="subtle">This is the active revision.</p>':`<div class="d-sec"><h3>Compared with active r${Number(cur.revision)||0}</h3><div class="kv">
-        <span class="k">Mode</span><span class="v">${esc(String(mode||'').replace('_',' ')||'—')} → ${esc(String(curMode||'').replace('_',' ')||'—')}</span></div></div>`}`;
+      <div class="policy-summary" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <div><span>${esc(t('d.ph.application_mode'))}</span><strong>${esc(policyModeLabel(mode))}</strong></div>
+        <div><span>${esc(t('d.ph.scope_applications'))}</span><strong>${(snapshot.applications||[]).length}</strong></div>
+        <div><span>${esc(t('d.ph.scope_rules'))}</span><strong>${(snapshot.rules||[]).length}</strong></div>
+      </div>
+      ${policyVersionComparisonMarkup(snapshot,wcState.audit.policy)}`;
     if(Number(cur.revision)!==rev && wcState.audit.policy && wcState.audit.policy.can_manage){
       const restoreBtn=wcMkBtn(`Restore as r${(Number(cur.revision)||0)+1}`,'accent',()=>wcAuditRestore(rev));
       document.getElementById('wcSheetFoot').appendChild(restoreBtn);
