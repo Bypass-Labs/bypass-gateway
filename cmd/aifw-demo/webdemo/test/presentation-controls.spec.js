@@ -265,7 +265,8 @@ describe('presentation control contracts', () => {
     expect(app).toContain("actFilters.rule_outcome || actFilters.search");
     expect(app).toContain('ev.rule_outcomes?.length');
     expect(app).toContain('activityRuleOutcomesMarkup(ev)');
-    expect(app).toContain("esc(outcome.rule_id || '—')");
+    expect(app).toContain('activityRuleIdentity(event, outcome.rule_id)');
+    expect(app).toContain("esc(identity.id || '—')");
     expect(app).toContain('localizedStateMarkup(outcome.configured_action)');
     expect(app).toContain('localizedStateMarkup(outcome.effective_action)');
     expect(app).toContain('localizedStateMarkup(outcome.outcome)');

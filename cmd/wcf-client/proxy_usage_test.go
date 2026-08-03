@@ -372,10 +372,14 @@ func TestReportUsageFallsBackOnlyForLegacyUnknownFieldResponse(t *testing.T) {
 	}}
 	entry := RequestEntry{
 		RequestID: "de305d54-75b4-431b-adb2-eb6b9e546014", Provider: "OpenAI", Host: "api.openai.com",
+		StatusCode: http.StatusTooManyRequests, Verdict: "block",
+		Detection:     "Role \"analyst\" allows 1 AI generation request per minute; retry in 60 seconds",
 		PolicyVersion: "pv_7_0123456789abcdef", BundleVersion: "pb_0123456789abcdef0123456789abcdef",
 		ApplicationPolicyVersion: "pv_7_0123456789abcdef.apps_0123456789ab",
 		ApplicationID:            "openai", ApplicationIntent: "block", ApplicationDisposition: "monitor",
 		ApplicationReason: "application_monitor_only", MatchedRules: []string{"application-policy", "managed-rule-engine"},
+		QuotaRole: "analyst", QuotaReasonCode: "role_rate_limit_exceeded",
+		QuotaRequestsPerMin: 1, QuotaTokensPerDay: 100000, QuotaRetryAfterSecs: 60,
 	}
 	for index := 0; index < maxClientRuleEvidence; index++ {
 		entry.RuleOutcomes = append(entry.RuleOutcomes, PolicyRuleOutcome{RuleID: fmt.Sprintf("rule-%02d", index)})
@@ -397,6 +401,12 @@ func TestReportUsageFallsBackOnlyForLegacyUnknownFieldResponse(t *testing.T) {
 		first["application_policy_version"] == nil {
 		t.Fatalf("first request did not use the current schema: %+v", first)
 	}
+	roleBudget, ok := first["role_budget"].(map[string]any)
+	if !ok || roleBudget["role"] != "analyst" || roleBudget["reason_code"] != "role_rate_limit_exceeded" ||
+		roleBudget["requests_per_minute"] != float64(1) || roleBudget["tokens_per_day"] != float64(100000) ||
+		roleBudget["retry_after_seconds"] != float64(60) {
+		t.Fatalf("current role-budget evidence = %#v", first["role_budget"])
+	}
 	firstMatched, _ := first["matched_rules"].([]any)
 	secondMatched, _ := second["matched_rules"].([]any)
 	secondOutcomes, _ := second["rule_outcomes"].([]any)
@@ -407,7 +417,7 @@ func TestReportUsageFallsBackOnlyForLegacyUnknownFieldResponse(t *testing.T) {
 	for _, field := range []string{
 		"usage_schema_version", "source", "application_policy_version", "application_id",
 		"application_intent", "application_disposition", "application_reason", "capture_protocol",
-		"capture_request_status", "capture_response_status",
+		"capture_request_status", "capture_response_status", "role_budget",
 	} {
 		if _, exists := second[field]; exists {
 			t.Fatalf("legacy fallback retained %q: %+v", field, second)
@@ -509,10 +519,9 @@ func TestCurrentUsageMatchedRulesOmitsLegacyRoleAndQuotaMarkers(t *testing.T) {
 	if matched := currentUsageMatchedRules(entry); len(matched) != 0 {
 		t.Fatalf("legacy role/quota marker entered current managed/custom evidence: %+v", matched)
 	}
-	// This is intentional until usage schema v3 has a structured, signed
-	// role_evidence object. Treating a role name as a managed/custom rule would
-	// make the production gateway reject it (and accepting arbitrary pseudo-
-	// rules would weaken evidence validation).
+	// Role-budget evidence has its own structured field. Treating a role name as
+	// a managed/custom rule would make the gateway reject it (and accepting
+	// arbitrary pseudo-rules would weaken evidence validation).
 }
 
 func TestRecordRuntimeRuleVerdictsKeepsUnavailableVerdictWithoutUnsignedMatch(t *testing.T) {

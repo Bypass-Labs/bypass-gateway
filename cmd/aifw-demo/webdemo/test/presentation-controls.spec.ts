@@ -1336,6 +1336,82 @@ test.describe('presentation-safe controls', () => {
     await expect(sheet).toContainText('Not captured');
   });
 
+  test('blocked Windows requests identify role-budget enforcement without inventing a matched rule', async ({ page }) => {
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status:200,
+      contentType:'application/json',
+      body:JSON.stringify({
+        events:[
+          {
+            request_id:'role-budget-structured', timestamp:new Date().toISOString(), username:'stepan',
+            device_id:'wcf-test-windows', source:'windows', provider:'Anthropic', model:'claude-opus-5',
+            host:'api.anthropic.com', path:'/v1/messages', verdict:'block', status_code:429,
+            detection:'Role "analyst" allows 1 AI generation request per minute; retry in 60 seconds',
+            policy_version:'pv-role-budget', bundle_version:'pb-role-budget',
+            evidence_trust:'client_reported_policy_verified', matched_rules:[], rule_outcomes:[],
+            role_budget:{
+              role:'analyst', reason_code:'role_rate_limit_exceeded', requests_per_minute:1,
+              tokens_per_day:100000, retry_after_seconds:60,
+            },
+          },
+          {
+            request_id:'role-budget-legacy', timestamp:new Date(Date.now()-1000).toISOString(), username:'stepan',
+            device_id:'wcf-test-windows', source:'windows', provider:'Anthropic', model:'claude-opus-5',
+            host:'api.anthropic.com', path:'/v1/messages', verdict:'block', status_code:429,
+            detection:'Role "restricted" has used its daily token budget (100000/100000 tokens); access resets at 00:00 UTC',
+            policy_version:'pv-role-budget', bundle_version:'pb-role-budget',
+            evidence_trust:'client_reported_policy_verified', matched_rules:[], rule_outcomes:[],
+          },
+        ],
+        matched_total:2, buffer_limit:1000, history_scope:'current_gateway_process',
+      }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=activity');
+    await page.locator('[data-id="role-budget-structured"]').click();
+    let sheet=page.locator('#wcSheet');
+    const cause=sheet.locator('[data-activity-decision-cause]');
+    await expect(cause).toContainText('Request-rate limit reached');
+    await expect(cause).toContainText('Role "analyst" allows 1 AI generation request per minute');
+    await expect(cause).toContainText('Policy role');
+    await expect(cause).toContainText('analyst');
+    await expect(cause).toContainText('1 request per minute');
+    await expect(cause).toContainText('100,000 tokens per day');
+    await expect(cause).toContainText('60 seconds');
+    await expect(cause).toContainText('before this request reached Anthropic');
+    await expect(sheet).not.toContainText(/default policy/i);
+    await expect(page.locator('#wcSheetFoot').getByRole('button',{name:'Review role policy'})).toBeVisible();
+    await sheet.locator('[data-activity-technical] summary').click();
+    await expect(sheet).toContainText('Client response status');
+    await expect(sheet).toContainText('No content or security rule matched.');
+    await expect(sheet.locator('[data-activity-role-budget-evidence]')).toContainText('role_rate_limit_exceeded');
+    await page.locator('#wcSheetFoot').getByRole('button',{name:'Close',exact:true}).click();
+
+    await page.locator('[data-id="role-budget-legacy"]').click();
+    sheet=page.locator('#wcSheet');
+    await expect(sheet.locator('[data-activity-decision-cause]')).toContainText('Role budget blocked this request');
+    await expect(sheet.locator('[data-activity-decision-cause]')).toContainText('Role "restricted" has used its daily token budget');
+    await expect(sheet.locator('[data-activity-decision-cause]')).toContainText('older client record');
+    await expect(sheet).not.toContainText(/default policy/i);
+
+    await page.locator('#wcSheetFoot').getByRole('button',{name:'Close',exact:true}).click();
+    await page.setViewportSize({width:390,height:844});
+    await page.goto('/app?tenant=acme&view=activity&lang=ru');
+    await page.locator('[data-id="role-budget-legacy"]').click();
+    sheet=page.locator('#wcSheet');
+    await expect(sheet.locator('[data-activity-decision-cause]')).toContainText('Бюджет роли заблокировал запрос');
+    await expect(sheet.locator('[data-activity-decision-cause]')).toContainText('старой версией клиента');
+    const mobileBounds=await sheet.evaluate(element=>({
+      left:element.getBoundingClientRect().left,
+      right:element.getBoundingClientRect().right,
+      scrollWidth:element.scrollWidth,
+      clientWidth:element.clientWidth,
+    }));
+    expect(mobileBounds.left).toBeGreaterThanOrEqual(0);
+    expect(mobileBounds.right).toBeLessThanOrEqual(391);
+    expect(mobileBounds.scrollWidth).toBeLessThanOrEqual(mobileBounds.clientWidth+1);
+  });
+
   test('activity presents legacy simulation verdicts as one Monitored outcome', async ({ page }) => {
     await page.route('**/api/admin/activity*', route => route.fulfill({
       status:200,
@@ -1461,7 +1537,7 @@ test.describe('presentation-safe controls', () => {
         stagedPolicy: 'Current staged changes',
         stagedState: 'No staged policy changes',
         comparison: 'Current-policy comparison',
-        changed: 'Current policy changed since this request.',
+        changed: 'A different policy version is now published.',
         techProvenance: 'Technical provenance',
         appEvidence: 'Application policy evidence',
         requestTitle: 'Request',
@@ -1493,7 +1569,7 @@ test.describe('presentation-safe controls', () => {
         stagedPolicy: 'Текущие подготовленные изменения',
         stagedState: 'Нет подготовленных изменений политики',
         comparison: 'Сравнение с текущей политикой',
-        changed: 'С момента этого запроса текущая политика изменилась.',
+        changed: 'Сейчас опубликована другая версия политики.',
         techProvenance: 'Техническое происхождение',
         appEvidence: 'Сведения о политике приложений',
         requestTitle: 'Запрос',
@@ -1540,7 +1616,7 @@ test.describe('presentation-safe controls', () => {
       await expect(detail.locator('[data-activity-bundle-version]')).not.toBeVisible();
       await expect(primary).not.toContainText('audit-provenance-001');
       await expect(primary).not.toContainText('application_monitor_only');
-      await expect(primary).not.toContainText('rule-secret');
+      await expect(primary.locator('[data-activity-decision-cause]')).toContainText('rule-secret');
       await expect(primary).not.toContainText('client_reported_policy_verified');
       await expect(page.locator('#wcSheetFoot').getByRole('button', { name: locale.close, exact: true })).toBeVisible();
       await technical.locator('summary').click();

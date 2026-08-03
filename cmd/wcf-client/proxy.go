@@ -605,6 +605,10 @@ type RequestEntry struct {
 	// usage from the bounded fallback used by web-chat APIs that omit usage.
 	QuotaRole            string `json:"quota_role,omitempty"`
 	QuotaReason          string `json:"quota_reason,omitempty"`
+	QuotaReasonCode      string `json:"quota_reason_code,omitempty"`
+	QuotaRequestsPerMin  int    `json:"quota_requests_per_minute,omitempty"`
+	QuotaTokensPerDay    int    `json:"quota_tokens_per_day,omitempty"`
+	QuotaRetryAfterSecs  int64  `json:"quota_retry_after_seconds,omitempty"`
 	QuotaTokensCharged   int    `json:"quota_tokens_charged,omitempty"`
 	QuotaTokensEstimated bool   `json:"quota_tokens_estimated,omitempty"`
 
@@ -621,6 +625,39 @@ type RequestEntry struct {
 	ReqBodySize     int64             `json:"req_body_size,omitempty"`
 	RespHeaderSize  int64             `json:"resp_header_size,omitempty"`
 	RespBodySize    int64             `json:"resp_body_size,omitempty"`
+}
+
+type clientRoleBudgetEvidence struct {
+	Role              string `json:"role"`
+	ReasonCode        string `json:"reason_code"`
+	RequestsPerMinute int    `json:"requests_per_minute,omitempty"`
+	TokensPerDay      int    `json:"tokens_per_day,omitempty"`
+	RetryAfterSeconds int64  `json:"retry_after_seconds,omitempty"`
+}
+
+func applyRoleQuotaBlockEvidence(entry *RequestEntry, quota roleQuotaPolicy, block *roleQuotaBlock) {
+	if entry == nil || block == nil || block.Verdict == nil {
+		return
+	}
+	entry.QuotaRole = quota.Role
+	entry.QuotaReason = block.Verdict.Reason
+	entry.QuotaReasonCode = block.Verdict.Type
+	entry.QuotaRequestsPerMin = quota.RPM
+	entry.QuotaTokensPerDay = quota.TokensPerDay
+	entry.QuotaRetryAfterSecs = roundedUpSeconds(block.RetryAfter)
+}
+
+func usageRoleBudgetEvidence(entry RequestEntry) *clientRoleBudgetEvidence {
+	if entry.Verdict != "block" || entry.QuotaRole == "" || entry.QuotaReasonCode == "" {
+		return nil
+	}
+	return &clientRoleBudgetEvidence{
+		Role:              entry.QuotaRole,
+		ReasonCode:        entry.QuotaReasonCode,
+		RequestsPerMinute: entry.QuotaRequestsPerMin,
+		TokensPerDay:      entry.QuotaTokensPerDay,
+		RetryAfterSeconds: entry.QuotaRetryAfterSecs,
+	}
 }
 
 func applyClientRedaction(entry *RequestEntry, redaction *clientContentRedaction) {
@@ -1092,6 +1129,9 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 		if usesCurrentSchema {
 			payload["usage_schema_version"] = clientUsageSchemaVersion
 			payload["matched_rules"] = currentUsageMatchedRules(e)
+			if roleBudget := usageRoleBudgetEvidence(e); roleBudget != nil {
+				payload["role_budget"] = roleBudget
+			}
 			if protocol := captureProtocolForPath(e.Path); protocol != "" {
 				payload["capture_protocol"] = protocol
 				if e.UserPrompt != "" {
@@ -1905,7 +1945,6 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				quotaLease, quotaBlock = p.quota.AdmitRequest(p.cfg.Snapshot(), activeQuota, time.Now(), []byte(reqBodyFull))
 				if quotaBlock != nil {
 					v := quotaBlock.Verdict
-					appendMatchedRule(&localMatchedRules, v.Rule)
 					p.stats.Blocked.Add(1)
 					p.providers.Track(host, provider, false)
 					p.timeline.Record()
@@ -1924,8 +1963,8 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						Verdict: "block", Detection: v.Reason, MatchedRules: localMatchedRules,
 						PolicyVersion: v.PolicyVersion, BundleVersion: v.BundleVersion, RuleOutcomes: localRuleOutcomes,
 						RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
-						QuotaRole: activeQuota.Role, QuotaReason: v.Reason,
 					}
+					applyRoleQuotaBlockEvidence(&entry, activeQuota, quotaBlock)
 					applyApplicationEvidence(&entry, appEvidence)
 					applyClientRedaction(&entry, localRedaction)
 					p.recordDashboardRequest(entry)
@@ -2698,7 +2737,6 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			quotaLease, quotaBlock = p.quota.AdmitRequest(p.cfg.Snapshot(), activeQuota, time.Now(), []byte(reqBodyFull))
 			if quotaBlock != nil {
 				v := quotaBlock.Verdict
-				appendMatchedRule(&localMatchedRules, v.Rule)
 				p.stats.Blocked.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-WCF-Blocked", "true")
@@ -2711,8 +2749,8 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					Verdict: "block", Detection: v.Reason, MatchedRules: localMatchedRules,
 					PolicyVersion: v.PolicyVersion, BundleVersion: v.BundleVersion, RuleOutcomes: localRuleOutcomes,
 					RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
-					QuotaRole: activeQuota.Role, QuotaReason: v.Reason,
 				}
+				applyRoleQuotaBlockEvidence(&entry, activeQuota, quotaBlock)
 				applyApplicationEvidence(&entry, appEvidence)
 				applyClientRedaction(&entry, localRedaction)
 				p.recordDashboardRequest(entry)
