@@ -408,6 +408,10 @@ func TestAuditHashVersionMigrationPreservesHistoricalEvidence(t *testing.T) {
 		"ADD COLUMN hash_version SMALLINT NOT NULL DEFAULT 1",
 		"CHECK (hash_version IN (1, 2))",
 		"historical rows are version 1",
+		"CREATE TRIGGER audit_records_reject_row_mutation",
+		"BEFORE UPDATE OR DELETE ON audit_records",
+		"CREATE TRIGGER audit_records_reject_truncate",
+		"BEFORE TRUNCATE ON audit_records",
 	} {
 		if !strings.Contains(up, statement) {
 			t.Fatalf("migration 43 Up is missing %q", statement)
@@ -415,8 +419,9 @@ func TestAuditHashVersionMigrationPreservesHistoricalEvidence(t *testing.T) {
 	}
 	lock := strings.Index(down, "LOCK TABLE audit_records")
 	guard := strings.Index(down, "migration 43 downgrade refused")
+	dropTrigger := strings.Index(down, "DROP TRIGGER IF EXISTS audit_records_reject_truncate")
 	drop := strings.Index(down, "DROP COLUMN IF EXISTS hash_version")
-	if lock < 0 || guard < 0 || drop < 0 || lock > guard || guard > drop {
+	if lock < 0 || guard < 0 || dropTrigger < 0 || drop < 0 || lock > guard || guard > dropTrigger || dropTrigger > drop {
 		t.Fatal("migration 43 Down must lock writes, protect versioned evidence, then drop the column")
 	}
 }
