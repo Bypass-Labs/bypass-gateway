@@ -35,16 +35,21 @@
     "https://*.you.com/*",
     "https://dashboard.cohere.com/*",
     "https://openrouter.ai/*",
+    "https://kimi.com/*",
+    "https://*.kimi.com/*",
     "https://api.openai.com/*",
     "https://api.anthropic.com/*",
     "https://bridge.claudeusercontent.com/*",
     "https://generativelanguage.googleapis.com/*",
     "https://api.perplexity.ai/*",
+    "https://api.deepseek.com/*",
     "https://api.x.ai/*",
     "https://api.groq.com/*",
     "https://api.mistral.ai/*",
     "https://api.cohere.ai/*",
     "https://api.openrouter.ai/*",
+    "https://api.poe.com/*",
+    "https://api.moonshot.ai/*",
     "http://localhost/*",
     "http://127.0.0.1/*",
     "http://[::1]/*"
@@ -81,7 +86,9 @@
         "https://you.com/*",
         "https://*.you.com/*",
         "https://dashboard.cohere.com/*",
-        "https://openrouter.ai/*"
+        "https://openrouter.ai/*",
+        "https://kimi.com/*",
+        "https://*.kimi.com/*"
       ],
       "js": ["dist/content/bootstrap.js"],
       "run_at": "document_idle"

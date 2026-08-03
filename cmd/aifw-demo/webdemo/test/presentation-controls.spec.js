@@ -196,7 +196,7 @@ describe('presentation control contracts', () => {
   test('managed rules expose configured and effective behavior without raw detector patterns', () => {
     expect(app).toContain('data-rule-id="${esc(rule.id)}"');
     // Reskin cards open the detail dialog via a data attribute, never an interpolated id.
-    expect(app).toContain('openPolicyRuleDetails(this.dataset.rule,this)');
+    expect(app).toContain("wcRuleRowClick(event,this.closest('.rlr').dataset.rule)");
     expect(app).toContain('window.openPolicyRuleDetails = (id, trigger, editMode) =>');
     // The detail shows the effective action inline: an editable Monitor|Block
     // segment (staged like the list) or a read-only action chip.
@@ -220,9 +220,11 @@ describe('presentation control contracts', () => {
 
   test('managed rule details preserve dialog keyboard behavior and fit mobile screens', () => {
     expect(app).toContain('<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">');
-    // Reskin rule card is a keyboard-activatable button that announces it opens the details dialog.
-    expect(app).toContain('role="button" tabindex="0" aria-haspopup="dialog"');
-    expect(app).toContain("if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}");
+    // The rule name and detail affordance are native buttons; action/status
+    // controls remain independent instead of being nested inside a fake button.
+    expect(app).toContain('<button type="button" class="rname" aria-haspopup="dialog"');
+    expect(app).toContain('<button type="button" class="go" aria-label="${esc(tr(\'d.fp.details\'))}"');
+    expect(app).toContain("wcRuleRowClick(event,this.closest('.rlr').dataset.rule)");
     expect(app).toContain('trapModalFocus(event, modal);');
     expect(app).toContain("if (event.key === 'Escape')");
     expect(app).toContain('if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();');
@@ -283,6 +285,10 @@ describe('presentation control contracts', () => {
     expect(app).toContain("catalog_version:e.catalog_version||''");
     expect(app).toContain("bundle_version:e.bundle_version||''");
     expect(app).toContain("current_policy_version:currentPolicyHead?.version||''");
+    expect(app).toContain("captureProtocol:e.capture_protocol||''");
+    expect(app).toContain("'d.fa.capture_protocol': 'Capture protocol'");
+    expect(app).toContain("'d.fa.capture_protocol': 'Протокол захвата'");
+    expect(app).toContain('captureStatusLabel(e.captureResponseStatus)');
     expect(app).toContain('activityPolicyComparisonMarkup(e)');
     expect(app).toContain("t('d.fa.app_policy_evidence')");
     expect(app).toContain('localizedStateLabel(intent)');
@@ -448,7 +454,7 @@ describe('presentation control contracts', () => {
     // Reskinned rule cards carry the id on data-rule and read it back via dataset —
     // no backend id is interpolated into an executable onclick/onkeydown string.
     expect(app).toContain('data-rule="${esc(rule.id)}"');
-    expect(app).toContain('openPolicyRuleDetails(this.dataset.rule,this)');
+    expect(app).toContain("wcRuleRowClick(event,this.closest('.rlr').dataset.rule)");
     expect(app).toContain('data-device-id="${esc(did)}"');
     expect(app).toContain('onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)"');
     expect(app).toContain('data-provider="${esc(p)}"');
@@ -983,9 +989,9 @@ describe('rules bulk-select mode contracts', () => {
     expect(app).toContain('${policy.can_manage&&policyRuleSelectMode?`<div class="rl-selrow">');
     // Desktop reflows between a 7-column view grid and an 8-column select grid,
     // so hiding the checkbox never shifts the remaining cells.
-    expect(app).toContain('.rsk-rules .rlr{grid-template-columns:minmax(0,1fr) 150px 82px 72px 96px 88px 16px;');
-    expect(app).toContain('.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}');
-    expect(app).toContain('.rsk-rules.selecting .dt-head:not(.dt-pol){grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}');
+    expect(app).toContain('.rsk-rules .rlr{grid-template-columns:minmax(280px,1fr) 156px 86px 70px 110px 156px 18px;');
+    expect(app).toContain('.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(280px,1fr) 156px 86px 70px 110px 156px 18px;}');
+    expect(app).toContain('.rsk-rules.selecting .dt-head:not(.dt-pol){grid-template-columns:28px minmax(280px,1fr) 156px 86px 70px 110px 156px 18px;}');
     expect(app).toContain('.rsk-rules.selecting .rchk{display:grid;grid-area:auto;}');
     expect(app).toContain('if(!policyRuleSelectMode&&policyRuleSelection.size){ policyRuleSelectMode=true;');
     expect(app).toContain('if(policyRuleSelectMode||policyRuleSelection.size){ wcRuleSelToggle(id); return; }');

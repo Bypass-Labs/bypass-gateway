@@ -65,6 +65,11 @@ export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext
       ai_response: msg.ai_response,
     } : {}),
     streaming: msg.streaming,
+    ...(msg.capture_protocol ? {
+      capture_protocol: msg.capture_protocol,
+      capture_request_status: msg.capture_request_status,
+      capture_response_status: msg.capture_response_status,
+    } : {}),
     verdict: context.policyEvidence?.verdict ?? 'allow',
     detection: context.policyEvidence?.detection ?? '',
     matched_rules: context.policyEvidence?.matchedRules ?? [],

@@ -284,6 +284,35 @@ func TestAdminActivityPreservesAndFiltersClientSource(t *testing.T) {
 	}
 }
 
+func TestAdminActivityExposesSanitizedCaptureHealth(t *testing.T) {
+	store := NewFleetStore()
+	if err := store.SeedActivityEvents([]UsageEvent{{
+		RequestID: "00000000-0000-4000-8000-000000000003", DeviceID: "capture-device",
+		TenantID: "tenant-capture", Source: "extension", Timestamp: time.Unix(3, 0).UTC(),
+		Provider: "OpenAI", CaptureProtocol: "openai_responses",
+		CaptureRequestStatus: "parsed", CaptureResponseStatus: "missing",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	server := &demoServer{rt: &demoRuntime{fleetStore: store}}
+	request := httptest.NewRequest(http.MethodGet, "/api/admin/activity?tenant_id=tenant-capture&limit=25", nil)
+	response := httptest.NewRecorder()
+	server.handleAdminActivity(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Events []UsageEvent `json:"events"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Events) != 1 || body.Events[0].CaptureProtocol != "openai_responses" ||
+		body.Events[0].CaptureRequestStatus != "parsed" || body.Events[0].CaptureResponseStatus != "missing" {
+		t.Fatalf("activity capture health = %+v", body.Events)
+	}
+}
+
 func TestActivitySearchMatchesEveryDisplayedRuleEvidenceField(t *testing.T) {
 	store := NewFleetStore()
 	if err := store.SeedActivityEvents([]UsageEvent{

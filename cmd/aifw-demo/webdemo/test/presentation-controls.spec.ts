@@ -710,9 +710,10 @@ test.describe('presentation-safe controls', () => {
       await expect(row.locator('.rdesc')).toHaveText('Detect direct instruction override attempts.');
       await expect(row.locator('.cAction')).toContainText('Block');
       await expect(row.locator('.cSev')).toHaveText('High');
-      await expect(row.locator('.cPri')).toContainText('P');
+      await expect(row.locator('.cPri')).toHaveText('—');
       await expect(row.locator('.m')).toContainText('0 matches');
-      await expect(row.locator('.rtgl')).toContainText('ON');
+      await expect(row.locator('.rtgl')).toContainText('Enabled');
+      await expect(row.locator('.rtgl')).toContainText('Disabled');
 
       const measurement = await page.evaluate(() => {
         const inspect = (element: HTMLElement) => {
@@ -802,7 +803,7 @@ test.describe('presentation-safe controls', () => {
       await page.locator('#drawer .drawer-close').click();
 
       await expect(row.locator('.go')).toContainText('Details');
-      await row.click();
+      await row.locator('.rname').click();
       await expect(page.locator('#drawerTitle')).toHaveText('Ignore-prior-instructions override');
       await expect(page.locator('#drawerBody .rd-strip')).toContainText('High');
       await expect(page.locator('#drawerBody .rd-strip')).toContainText('Block');
@@ -810,6 +811,32 @@ test.describe('presentation-safe controls', () => {
       await expect(page.locator('#drawerBody')).toContainText('Recent activity');
       await page.locator('#drawer .drawer-close').click();
     }
+  });
+
+  test('rules use readable category groups and full lifecycle labels', async ({ page }) => {
+    await page.goto('/app?tenant=acme&view=rules');
+    const row=page.locator('.rlr[data-rule="R-EN-PI-001"]');
+    await expect(page.locator('.group-head .gcount')).toHaveText('1 rule');
+    await expect(row.locator('.rule-id')).toHaveText('R-EN-PI-001');
+    await expect(row.locator('.rule-source')).toHaveText('Managed');
+    await expect(row.locator('.rtgl')).toContainText('Enabled');
+    await expect(row.locator('.rtgl')).toContainText('Disabled');
+
+    const typography=await row.evaluate(element => ({
+      name:getComputedStyle(element.querySelector('.rname b')!).fontFamily,
+      action:getComputedStyle(element.querySelector('.cAction button')!).fontFamily,
+      identifier:getComputedStyle(element.querySelector('.rule-id')!).fontFamily,
+    }));
+    expect(typography.name).toContain('IBM Plex Sans');
+    expect(typography.action).toContain('IBM Plex Sans');
+    expect(typography.identifier).toContain('IBM Plex Mono');
+
+    const collapse=page.getByRole('button',{name:'Collapse groups'});
+    await collapse.click();
+    await expect(page.getByRole('button',{name:'Expand groups'})).toBeVisible();
+    await expect(row).toBeHidden();
+    await page.getByRole('button',{name:'Expand groups'}).click();
+    await expect(row).toBeVisible();
   });
 
   test('overview composes complete metrics, chart, and review cards on phones', async ({ page }) => {
@@ -1278,6 +1305,7 @@ test.describe('presentation-safe controls', () => {
           request_id:'activity-desktop-fields', timestamp:new Date().toISOString(), username:'analyst@acme.test',
           source:'extension', provider:'api.openai.com', model:'gpt-test', verdict:'allow', status_code:200,
           duration_ms:1400, input_tokens:8, output_tokens:13, streaming:true,
+          capture_protocol:'openai_responses', capture_request_status:'parsed', capture_response_status:'missing',
         }],
         matched_total:1, buffer_limit:1000, history_scope:'current_gateway_process',
       }),
@@ -1292,12 +1320,20 @@ test.describe('presentation-safe controls', () => {
     await expect(row).not.toContainText('HTTP 200');
     await expect(row).not.toContainText('1.4s');
     await expect(row).not.toContainText('21 tok');
+    await expect(row).not.toContainText('OpenAI Responses');
+    await expect(row).not.toContainText('Not captured');
     await row.click();
     const sheet=page.locator('#wcSheet');
     await expect(sheet).toContainText('HTTP status');
     await expect(sheet).toContainText('1.4 seconds');
     await expect(sheet).toContainText('8 input tokens / 13 output tokens');
     await expect(sheet).toContainText('Yes (SSE)');
+    await expect(sheet).toContainText('Capture protocol');
+    await expect(sheet).toContainText('OpenAI Responses');
+    await expect(sheet).toContainText('Prompt capture');
+    await expect(sheet).toContainText('Captured');
+    await expect(sheet).toContainText('Response capture');
+    await expect(sheet).toContainText('Not captured');
   });
 
   test('activity presents legacy simulation verdicts as one Monitored outcome', async ({ page }) => {
@@ -2578,7 +2614,7 @@ test.describe('presentation-safe controls', () => {
     const row = page.locator('.rlr[data-rule="R-EN-PI-001"]');
     await expect(row.locator('.cAction button')).toHaveCount(2);
     await expect(row.locator('.rtgl button')).toHaveCount(2);
-    await row.click();
+    await row.locator('.rname').click();
     await expect(page.locator('#drawerFoot').getByRole('button', {name:'Edit', exact:true})).toBeVisible();
     await expect(page.locator('#drawerFoot').getByRole('button', {name:'Disable', exact:true})).toBeVisible();
     await page.locator('#drawerFoot').getByRole('button', {name:'Edit', exact:true}).click();
@@ -2649,7 +2685,7 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=rules');
-    await page.locator('.rlr[data-rule="R-EN-PI-001"]').click();
+    await page.locator('.rlr[data-rule="R-EN-PI-001"] .rname').click();
     await expect(page.getByRole('button', {name:'View related activity'})).toBeVisible();
     await page.getByRole('button', {name:'View related activity'}).click();
     await expect(page).toHaveURL(/view=activity/);
@@ -3380,13 +3416,13 @@ test.describe('presentation-safe controls', () => {
     await expect(newRule).toBeFocused();
 
     const rule = page.locator('.rlr[data-rule="R-EN-PI-001"]');
-    await rule.click();
+    await rule.locator('.rname').click();
     await expect(drawer).toHaveClass(/open/);
     await expect(drawer.locator('.drawer-close')).toBeFocused();
     expect(await page.locator('.layout').evaluate(element => (element as HTMLElement).inert)).toBe(true);
     await page.keyboard.press('Escape');
     await expect(drawer).not.toHaveClass(/open/);
-    await expect(rule).toBeFocused();
+    await expect(rule.locator('.rname')).toBeFocused();
 
     await page.route('**/api/admin/activity*', route => route.fulfill({
       status: 200,
@@ -3426,7 +3462,7 @@ test.describe('presentation-safe controls', () => {
     const rule = page.locator('.rlr[data-rule="R-EN-PI-001"]');
     await expect(rule).toBeVisible();
     await expect(rule).toContainText('R-EN-PI-001');
-    await rule.focus();
+    await rule.locator('.rname').focus();
     await page.keyboard.press('Enter');
 
     const drawer = page.locator('#drawer');
@@ -3447,10 +3483,10 @@ test.describe('presentation-safe controls', () => {
     await expect(drawer.getByRole('separator', { name:'Resize side panel' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(drawer).not.toHaveClass(/open/);
-    await expect(rule).toBeFocused();
+    await expect(rule.locator('.rname')).toBeFocused();
 
     await page.setViewportSize({ width: 384, height: 824 });
-    await rule.focus();
+    await rule.locator('.rname').focus();
     await page.keyboard.press(' ');
     await expect(drawer).toHaveClass(/open/);
     const dimensions = await drawer.evaluate(element => ({
@@ -3463,7 +3499,7 @@ test.describe('presentation-safe controls', () => {
     expect(dimensions.right).toBe(dimensions.viewport);
     expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewport + 1);
     await page.keyboard.press('Escape');
-    await expect(rule).toBeFocused();
+    await expect(rule.locator('.rname')).toBeFocused();
   });
 
   test('384px dashboard header and activity cards remain usable without overlap', async ({ page }) => {
@@ -3595,8 +3631,8 @@ test.describe('presentation-safe controls', () => {
     await expect(retention.locator('button[aria-pressed="true"]')).toHaveCount(1);
 
     const lifecycle = page.locator('.rlr[data-rule="manual-monitor-1"] .rstatus');
-    const enabled = lifecycle.getByRole('button', { name: 'ON' });
-    const disabled = lifecycle.getByRole('button', { name: 'OFF' });
+    const enabled = lifecycle.getByRole('button', { name: 'Enabled' });
+    const disabled = lifecycle.getByRole('button', { name: 'Disabled' });
     await expect(lifecycle).toHaveAttribute('aria-label', 'Status');
     await expect(enabled).toHaveAttribute('aria-pressed', 'true');
     await expect(disabled).toHaveAttribute('aria-pressed', 'false');
@@ -4768,7 +4804,7 @@ test.describe('presentation-safe controls', () => {
     await page.goto('/app?tenant=acme&view=rules');
     const rule = page.locator('.rlr').first();
     await expect(rule).toHaveAttribute('data-rule', hostileRuleID);
-    await rule.click();
+    await rule.locator('.rname').click();
     expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
 
     await page.goto('/app?tenant=acme&view=apps');
@@ -6062,6 +6098,26 @@ test.describe('presentation-safe controls', () => {
     expect(decisionLoads).toBe(0);
   });
 
+  test('demo audit chain exposes labeled sample history without claiming production verification', async ({ page }) => {
+    await page.route('**/api/dashboard/chain/status*', route => route.fulfill({
+      status:200,
+      contentType:'application/json',
+      body:JSON.stringify({ verified:false, message:'Verification unavailable in demo mode' }),
+    }));
+
+    await page.goto('/app?tenant=meridian&demo=1&view=chain');
+    await expect(page.getByRole('heading', { name:'Audit chain', exact:true })).toBeVisible();
+    await expect(page.getByRole('heading', { name:'Sample audit history', exact:true })).toBeVisible();
+    await expect(page.getByText('Demo data', { exact:true })).toBeVisible();
+    await expect(page.locator('[data-audit-record]')).toHaveCount(12);
+    await expect(page.locator('.audit-records')).toContainText('Policy delivered');
+    await expect(page.locator('.audit-records')).toContainText('AI request blocked');
+    await expect(page.locator('#wcAuditRoot')).toContainText('They are sample data, not production evidence');
+    await expect(page.locator('#wcAuditVTitle')).toHaveCount(0);
+    await expect(page.locator('#wcReverify')).toHaveCount(0);
+    await expect(page.locator('.widget .an-stat').last()).toContainText('12');
+  });
+
   test('user aggregates paginate the complete process buffer', async ({ page }) => {
     const activityQueries: Array<{ limit: number; offset: number }> = [];
     await page.route('**/api/admin/activity*', route => {
@@ -6591,7 +6647,7 @@ test.describe('presentation-safe controls', () => {
     const rule = page.locator('.rlr[data-rule="R-EN-PI-001"]');
     await expect(rule).toBeVisible();
     await expectNoOverflow('rules');
-    await rule.click();
+    await rule.locator('.rname').click();
     await expect(page.locator('#drawer')).toHaveClass(/open/);
     await expectNoOverflow('rule drawer');
     await page.keyboard.press('Escape');
@@ -7081,6 +7137,55 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('.ph-meta')).toContainText('июл');
     await expect(page.locator('.ph-meta')).not.toContainText('Jul');
     await expect(page.locator('.dev-traffic-opts').first().getByRole('button')).toHaveText(['Весь трафик','Только ИИ-трафик','Весь трафик с исключениями']);
+  });
+
+  test('demo device configuration edits persist locally and reset without server writes', async ({ page }) => {
+    let deviceWrites = 0;
+    await page.route('**/api/admin/policy**', route => {
+      const request=route.request();
+      if(new URL(request.url()).pathname!=='/api/admin/policy'||request.method()!=='GET') return route.fallback();
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+        revision:1,version:'policy-demo-r1',application_mode:'monitor_only',
+        application_counts:{allowed:15,blocked:0,monitored:0,prepared_allow:0,prepared_block:0},
+        applications:[],rules:[],rule_action_override:'',ai_instruction_retention:'redacted',can_manage:false,
+        updated_at:'2026-08-02T18:00:00Z',
+      })});
+    });
+    await page.route('**/api/admin/device-config**', route => {
+      if(route.request().method()!=='GET') deviceWrites++;
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+        fail_open:true,
+        traffic_modes:{windows:'ai_only',macos:'ai_only',linux:'ai_only'},
+        traffic_exclusions:{windows:[],macos:[],linux:[]},
+      })});
+    });
+
+    await page.goto('/app?tenant=meridian&demo=1&view=policies');
+    await expect(page.getByText('Demo workspace — changes are stored locally in this browser.')).toBeVisible();
+    await expect(page.getByRole('button',{name:'Reset demo settings'})).toBeVisible();
+    const failSafe=page.getByRole('group',{name:'Device fail-safe behavior'});
+    await failSafe.getByRole('button',{name:'Fail closed'}).click();
+    await expect(failSafe.getByRole('button',{name:'Fail closed'})).toHaveAttribute('aria-pressed','true');
+
+    const windows=page.locator('.dev-traffic-row',{hasText:'Windows'});
+    await windows.getByRole('button',{name:'All traffic + exclusions'}).click();
+    await expect(windows.locator('input')).toBeVisible();
+    await windows.locator('input').fill('internal.example.com');
+    await windows.getByRole('button',{name:'Add exclusion'}).click();
+    await expect(windows.locator('code')).toHaveText('internal.example.com');
+    expect(deviceWrites).toBe(0);
+
+    const saved=await page.evaluate(() => JSON.parse(localStorage.getItem('wc-device-config-meridian')||'{}'));
+    expect(saved).toMatchObject({fail_open:false,traffic_modes:{windows:'all_plus_exclusions'}});
+    await page.reload();
+    await expect(page.getByRole('group',{name:'Device fail-safe behavior'}).getByRole('button',{name:'Fail closed'})).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('.dev-traffic-row',{hasText:'Windows'}).locator('code')).toHaveText('internal.example.com');
+
+    await page.getByRole('button',{name:'Reset demo settings'}).click();
+    await expect(page.getByRole('group',{name:'Device fail-safe behavior'}).getByRole('button',{name:'Fail open'})).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('.dev-traffic-row',{hasText:'Windows'}).getByRole('button',{name:'AI traffic only'})).toHaveAttribute('aria-pressed','true');
+    expect(await page.evaluate(() => localStorage.getItem('wc-device-config-meridian'))).toBeNull();
+    expect(deviceWrites).toBe(0);
   });
 
 });
