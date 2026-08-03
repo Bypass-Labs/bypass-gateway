@@ -30,7 +30,7 @@ func TestPolicySyncRefreshesExpiredToken(t *testing.T) {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"policies":[{"name":"analyst","mode":"block"}]}`))
+			_, _ = w.Write([]byte(`{"policies":[{"name":"analyst","mode":"block"}],"assigned_role":"analyst"}`))
 		default:
 			t.Errorf("unexpected path %s", r.URL.Path)
 		}

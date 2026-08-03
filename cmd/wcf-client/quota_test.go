@@ -54,6 +54,19 @@ func TestEffectiveRoleQuotaEnforcesMonitorRoleAndLeavesZerosUnlimited(t *testing
 	}
 }
 
+func TestEffectiveRoleQuotaDoesNotInferRoleForUnassignedDevice(t *testing.T) {
+	pe := &PolicyEnforcer{
+		roles: []ClientRole{
+			{Name: "hr", Mode: "block", RPM: 3, TokensDay: 30000},
+			{Name: "engineering", Mode: "monitor", RPM: 30, TokensDay: 100000},
+		},
+		policyVersion: "pv_1", bundleVersion: "pb_1",
+	}
+	if got := pe.EffectiveRoleQuota(); got.active() || got.Role != "" {
+		t.Fatalf("unassigned device received synthetic role quota: %+v", got)
+	}
+}
+
 func TestRoleQuotaRPMPersistsAsTokenBucket(t *testing.T) {
 	path := filepath.Join(t.TempDir(), roleQuotaStateFile)
 	now := time.Date(2026, 7, 14, 12, 0, 0, 0, time.UTC)

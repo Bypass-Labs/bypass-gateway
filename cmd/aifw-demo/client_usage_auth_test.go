@@ -1023,6 +1023,16 @@ func TestClientPoliciesAcceptsTenantBearerToken(t *testing.T) {
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusOK, res.Body.String())
 	}
+	var payload struct {
+		Policies     []adminRoleDTO `json:"policies"`
+		AssignedRole string         `json:"assigned_role"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.AssignedRole != "" || len(payload.Policies) != 0 {
+		t.Fatalf("unassigned device inherited role policies: %+v", payload)
+	}
 }
 
 func TestSensorBundleRequiresBearerToken(t *testing.T) {
@@ -1255,8 +1265,8 @@ func TestSensorBundleAcceptsDeviceBearerToken(t *testing.T) {
 	if len(payload.CompiledRules.Regex) == 0 || len(payload.CompiledRules.Combos) == 0 {
 		t.Fatalf("compiled rule bundle is incomplete: %+v", payload.CompiledRules)
 	}
-	if len(payload.Roles) != 1 || payload.Roles[0].Name != "tenant-browser-role" || !payload.Roles[0].Sensitive {
-		t.Fatalf("bundle roles are not tenant-scoped: %+v", payload.Roles)
+	if payload.AssignedRole != "" || len(payload.Roles) != 0 {
+		t.Fatalf("unassigned browser inherited tenant roles: assigned=%q roles=%+v", payload.AssignedRole, payload.Roles)
 	}
 	goConfusables := normalizer.Confusables()
 	if !payload.Normalizer.Lowercase || len(payload.Normalizer.Confusables) != len(goConfusables) {

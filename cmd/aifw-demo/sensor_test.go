@@ -175,6 +175,51 @@ func TestSensorBundlePublishesCompleteUnlockedPackWithRoleExclusionsDisabled(t *
 	}
 }
 
+func TestSensorBundleDoesNotApplyRoleExclusionsWithoutAssignment(t *testing.T) {
+	server, org := newClientUsageAuthTestServer(t)
+	server.rt.roleMgr = &roleManager{tenantRoles: map[string][]policy.Role{
+		org.TenantID: {{
+			Name: "engineering",
+			Perms: policy.Permissions{
+				ExcludedRules:      []string{"R-EN-PE-001"},
+				ExcludedCategories: []string{"PI"},
+			},
+		}},
+	}}
+	registerTokenTestDevice(t, server, org, "device-unassigned")
+	token, err := server.rt.orgSigner.SignDevice("user@example.com", org.TenantID, []string{"user"}, "device-unassigned")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/v1/sensor/bundle?app_id="+org.AppID, nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response := httptest.NewRecorder()
+	server.handleSensorBundle(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	var envelope sensorBundleResp
+	if err := json.NewDecoder(response.Body).Decode(&envelope); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := base64.StdEncoding.DecodeString(envelope.SignedPayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload sensorBundlePayload
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.AssignedRole != "" || len(payload.Roles) != 0 {
+		t.Fatalf("unassigned browser inherited role state: assigned=%q roles=%+v", payload.AssignedRole, payload.Roles)
+	}
+	for _, control := range payload.ManagedRules {
+		if (control.ID == "R-EN-PE-001" || control.ID == "R-EN-PI-001") && control.Status != ruleStatusActive {
+			t.Fatalf("unassigned browser inherited role exclusion for %s: %+v", control.ID, control)
+		}
+	}
+}
+
 func sensorPolicyEvidence(t *testing.T, server *demoServer, domain string) sensorEvent {
 	t.Helper()
 	snapshot, err := server.rt.policyStore.Snapshot(t.Context(), "sensor-tenant")
