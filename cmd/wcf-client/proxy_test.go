@@ -330,6 +330,86 @@ func TestExtractUserPrompt_TopLevelPrompt(t *testing.T) {
 	}
 }
 
+func TestExtractUserPrompt_OpenAIResponsesAndCohere(t *testing.T) {
+	responses := []byte(`{"input":[{"role":"developer","content":"hidden instruction"},{"role":"user","content":[{"type":"input_text","text":"customer Responses prompt"}]}]}`)
+	if got := extractUserPrompt(responses); got != "customer Responses prompt" {
+		t.Fatalf("Responses prompt = %q", got)
+	}
+	if got := extractUserPrompt([]byte(`{"message":"customer Cohere prompt"}`)); got != "customer Cohere prompt" {
+		t.Fatalf("Cohere prompt = %q", got)
+	}
+}
+
+func TestExtractAIResponse_OpenAIContentArraysAndCohere(t *testing.T) {
+	chat := []byte(`{"choices":[{"message":{"content":[{"type":"text","text":"array "},{"type":"output_text","text":"reply"}]}}]}`)
+	if got := extractAIResponse(chat); got != "array reply" {
+		t.Fatalf("Chat Completions content array = %q", got)
+	}
+	cohereV1 := []byte(`{"text":"Cohere v1 reply"}`)
+	if got := extractAIResponse(cohereV1); got != "Cohere v1 reply" {
+		t.Fatalf("Cohere v1 response = %q", got)
+	}
+	cohereV2 := []byte(`{"message":{"role":"assistant","content":[{"type":"text","text":"Cohere v2 reply"}]}}`)
+	if got := extractAIResponse(cohereV2); got != "Cohere v2 reply" {
+		t.Fatalf("Cohere v2 response = %q", got)
+	}
+}
+
+func TestGeminiInteractionsCapture(t *testing.T) {
+	body := []byte(`{"model":"gemini-3.6-flash","input":"Gemini interaction prompt"}`)
+	if got := extractUserPrompt(body); got != "Gemini interaction prompt" {
+		t.Fatalf("Gemini interaction prompt = %q", got)
+	}
+	response := []byte(`{"steps":[{"type":"user_input","content":[{"type":"text","text":"copy"}]},{"type":"model_output","content":[{"type":"text","text":"Gemini interaction reply"}]}],"usage":{"total_input_tokens":16,"total_output_tokens":6,"total_tokens":22}}`)
+	if got := extractAIResponse(response); got != "Gemini interaction reply" {
+		t.Fatalf("Gemini interaction response = %q", got)
+	}
+	input, output, total := extractTokenUsage(response)
+	if input != 16 || output != 6 || total != 22 {
+		t.Fatalf("Gemini interaction usage = (%d, %d, %d)", input, output, total)
+	}
+	stream := []byte(`data: {"event_type":"interaction.completed","interaction":` + string(response) + `}` + "\n")
+	if got := reassembleSSE(stream); got != "Gemini interaction reply" {
+		t.Fatalf("Gemini interaction SSE = %q", got)
+	}
+	input, output, total = extractTokenUsage(stream)
+	if input != 16 || output != 6 || total != 22 {
+		t.Fatalf("Gemini interaction SSE usage = (%d, %d, %d)", input, output, total)
+	}
+}
+
+func TestReassembleSSE_OpenAIResponsesAndCohere(t *testing.T) {
+	responses := strings.Join([]string{
+		`data:{"type":"response.output_text.delta","delta":"Responses "}`,
+		`data: {"type":"response.output_text.delta","delta":"stream"}`,
+		`data: {"type":"response.completed","response":{"output":[{"type":"message","content":[{"type":"output_text","text":"Responses final"}]}]}}`,
+		`data: [DONE]`,
+	}, "\r\n")
+	if got := reassembleSSE([]byte(responses)); got != "Responses final" {
+		t.Fatalf("Responses SSE = %q", got)
+	}
+
+	cohere := strings.Join([]string{
+		`data: {"type":"content-delta","delta":{"message":{"content":{"text":"Cohere "}}}}`,
+		`data:{"type":"content-delta","delta":{"message":{"content":{"text":"stream"}}}}`,
+	}, "\n")
+	if got := reassembleSSE([]byte(cohere)); got != "Cohere stream" {
+		t.Fatalf("Cohere SSE = %q", got)
+	}
+}
+
+func TestExtractTokenUsage_OpenAIResponsesEventAndCohere(t *testing.T) {
+	responses := []byte(`data: {"type":"response.completed","response":{"usage":{"input_tokens":21,"output_tokens":8}}}` + "\n")
+	input, output, total := extractTokenUsage(responses)
+	if input != 21 || output != 8 || total != 29 {
+		t.Fatalf("Responses usage = (%d, %d, %d)", input, output, total)
+	}
+	input, output, total = extractTokenUsage([]byte(`{"usage":{"billed_units":{"input_tokens":9,"output_tokens":4}}}`))
+	if input != 9 || output != 4 || total != 13 {
+		t.Fatalf("Cohere usage = (%d, %d, %d)", input, output, total)
+	}
+}
+
 func TestConversationPathRecognizesGenerationWithoutMutations(t *testing.T) {
 	for _, path := range []string{
 		"/api/organizations/o/chat_conversations/c/completion",
@@ -337,6 +417,8 @@ func TestConversationPathRecognizesGenerationWithoutMutations(t *testing.T) {
 		"/v1/messages",
 		"/backend-api/conversation",
 		"/v1/models/gemini:streamGenerateContent",
+		"/v1/sonar",
+		"/v1beta/interactions",
 	} {
 		if !isConversationPath(path) {
 			t.Errorf("generation path %q was not recognized", path)
@@ -351,6 +433,24 @@ func TestConversationPathRecognizesGenerationWithoutMutations(t *testing.T) {
 	} {
 		if isConversationPath(path) {
 			t.Errorf("non-generation path %q was recognized as a conversation", path)
+		}
+	}
+}
+
+func TestCaptureProtocolForPath(t *testing.T) {
+	tests := map[string]string{
+		"/gateway/openai/v1/chat/completions":                  "openai_chat_completions",
+		"/v1/responses":                                        "openai_responses",
+		"/anthropic/v1/messages":                               "anthropic_messages",
+		"/v1/sonar":                                            "perplexity_sonar",
+		"/v1beta2/interactions":                                "gemini_interactions",
+		"/v1beta/models/gemini:streamGenerateContent":          "gemini_generate_content",
+		"/api/organizations/o/chat_conversations/c/completion": "claude_web",
+		"/v1/messages/count_tokens":                            "",
+	}
+	for path, want := range tests {
+		if got := captureProtocolForPath(path); got != want {
+			t.Errorf("captureProtocolForPath(%q) = %q, want %q", path, got, want)
 		}
 	}
 }

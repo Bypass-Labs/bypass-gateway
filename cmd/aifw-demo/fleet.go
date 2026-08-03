@@ -81,6 +81,9 @@ type UsageEvent struct {
 	UserPrompt               string                        `json:"user_prompt,omitempty"`
 	AIResponse               string                        `json:"ai_response,omitempty"`
 	Streaming                bool                          `json:"streaming,omitempty"`
+	CaptureProtocol          string                        `json:"capture_protocol,omitempty"`
+	CaptureRequestStatus     string                        `json:"capture_request_status,omitempty"`
+	CaptureResponseStatus    string                        `json:"capture_response_status,omitempty"`
 	Verdict                  string                        `json:"verdict,omitempty"`
 	Detection                string                        `json:"detection,omitempty"`
 	ContentHandling          string                        `json:"content_handling,omitempty"`
@@ -1363,6 +1366,9 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		UserPrompt               string                         `json:"user_prompt,omitempty"`
 		AIResponse               string                         `json:"ai_response,omitempty"`
 		Streaming                bool                           `json:"streaming,omitempty"`
+		CaptureProtocol          string                         `json:"capture_protocol,omitempty"`
+		CaptureRequestStatus     string                         `json:"capture_request_status,omitempty"`
+		CaptureResponseStatus    string                         `json:"capture_response_status,omitempty"`
 		Verdict                  string                         `json:"verdict,omitempty"`
 		Detection                string                         `json:"detection,omitempty"`
 		ContentHandling          string                         `json:"content_handling,omitempty"`
@@ -1429,6 +1435,9 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	req.Username = strings.TrimSpace(req.Username)
 	req.Version = strings.TrimSpace(req.Version)
 	req.Detection = strings.TrimSpace(req.Detection)
+	req.CaptureProtocol = strings.TrimSpace(strings.ToLower(req.CaptureProtocol))
+	req.CaptureRequestStatus = strings.TrimSpace(strings.ToLower(req.CaptureRequestStatus))
+	req.CaptureResponseStatus = strings.TrimSpace(strings.ToLower(req.CaptureResponseStatus))
 	req.PolicyVersion = strings.TrimSpace(req.PolicyVersion)
 	req.BundleVersion = strings.TrimSpace(req.BundleVersion)
 	source, err := normalizeClientUsageSource(req.UsageSchemaVersion, req.Source)
@@ -1451,6 +1460,10 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		len(req.Hostname) > 255 || len(req.Username) > 320 || len(req.Version) > 64 || len(req.Detection) > 512 ||
 		len(req.PolicyVersion) > 128 || len(req.BundleVersion) > 128 {
 		writeJSON(w, 400, map[string]string{"error": "usage field too long"})
+		return
+	}
+	if err := validateCaptureHealth(req.CaptureProtocol, req.CaptureRequestStatus, req.CaptureResponseStatus); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	normalizedHost, err := normalizeToolDomain(req.Host)
@@ -1609,37 +1622,40 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		aiResponse = truncateUsageContent(req.AIResponse)
 	}
 	ev := UsageEvent{
-		UsageSchemaVersion:  req.UsageSchemaVersion,
-		RequestID:           requestID,
-		DeviceID:            req.DeviceID,
-		Hostname:            req.Hostname,
-		Username:            req.Username,
-		TenantID:            rec.TenantID,
-		Source:              source,
-		Timestamp:           time.Now(),
-		Version:             req.Version,
-		Provider:            req.Provider,
-		Model:               req.Model,
-		Host:                req.Host,
-		Path:                req.Path,
-		StatusCode:          req.StatusCode,
-		DurationMs:          req.DurationMs,
-		InputTokens:         req.InputTokens,
-		OutputTokens:        req.OutputTokens,
-		TotalTokens:         req.TotalTokens,
-		UserPrompt:          userPrompt,
-		AIResponse:          aiResponse,
-		Streaming:           req.Streaming,
-		Verdict:             req.Verdict,
-		Detection:           req.Detection,
-		ContentHandling:     req.ContentHandling,
-		RedactionCount:      req.RedactionCount,
-		RedactionCategories: append([]string(nil), req.RedactionCategories...),
-		MatchedRules:        req.MatchedRules,
-		PolicyVersion:       req.PolicyVersion,
-		BundleVersion:       req.BundleVersion,
-		RuleOutcomes:        req.RuleOutcomes,
-		EvidenceTrust:       usageEvidenceTrust(req.PolicyVersion),
+		UsageSchemaVersion:    req.UsageSchemaVersion,
+		RequestID:             requestID,
+		DeviceID:              req.DeviceID,
+		Hostname:              req.Hostname,
+		Username:              req.Username,
+		TenantID:              rec.TenantID,
+		Source:                source,
+		Timestamp:             time.Now(),
+		Version:               req.Version,
+		Provider:              req.Provider,
+		Model:                 req.Model,
+		Host:                  req.Host,
+		Path:                  req.Path,
+		StatusCode:            req.StatusCode,
+		DurationMs:            req.DurationMs,
+		InputTokens:           req.InputTokens,
+		OutputTokens:          req.OutputTokens,
+		TotalTokens:           req.TotalTokens,
+		UserPrompt:            userPrompt,
+		AIResponse:            aiResponse,
+		Streaming:             req.Streaming,
+		CaptureProtocol:       req.CaptureProtocol,
+		CaptureRequestStatus:  req.CaptureRequestStatus,
+		CaptureResponseStatus: req.CaptureResponseStatus,
+		Verdict:               req.Verdict,
+		Detection:             req.Detection,
+		ContentHandling:       req.ContentHandling,
+		RedactionCount:        req.RedactionCount,
+		RedactionCategories:   append([]string(nil), req.RedactionCategories...),
+		MatchedRules:          req.MatchedRules,
+		PolicyVersion:         req.PolicyVersion,
+		BundleVersion:         req.BundleVersion,
+		RuleOutcomes:          req.RuleOutcomes,
+		EvidenceTrust:         usageEvidenceTrust(req.PolicyVersion),
 	}
 	if applicationEvidence != nil {
 		ev.ApplicationPolicyVersion = applicationEvidence.PolicyVersion
@@ -1721,6 +1737,29 @@ func validReportedUsageVerdict(verdict string) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+func validateCaptureHealth(protocol, requestStatus, responseStatus string) error {
+	if protocol == "" && requestStatus == "" && responseStatus == "" {
+		return nil
+	}
+	if protocol == "" || requestStatus == "" || responseStatus == "" || len(protocol) > 64 {
+		return errors.New("incomplete capture health")
+	}
+	for _, char := range protocol {
+		if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '_' {
+			return errors.New("invalid capture protocol")
+		}
+	}
+	if requestStatus != "parsed" && requestStatus != "missing" {
+		return errors.New("invalid capture request status")
+	}
+	switch responseStatus {
+	case "parsed", "missing", "http_error":
+		return nil
+	default:
+		return errors.New("invalid capture response status")
 	}
 }
 
@@ -2513,6 +2552,7 @@ var builtinTools = []MonitoredTool{
 	{ID: "aistudio", Domain: "aistudio.google.com", Name: "AI Studio", Category: "sanctioned", IsBuiltin: true},
 	{ID: "cohere", Domain: "dashboard.cohere.com", Name: "Cohere", Category: "sanctioned", IsBuiltin: true},
 	{ID: "openrouter", Domain: "openrouter.ai", Name: "OpenRouter", Category: "unsanctioned", IsBuiltin: true},
+	{ID: "kimi", Domain: "kimi.com", Name: "Kimi", Category: "unsanctioned", IsBuiltin: true},
 }
 
 var (

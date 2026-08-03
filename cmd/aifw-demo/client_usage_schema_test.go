@@ -194,6 +194,36 @@ func TestClientUsageSchema2AcceptsApplicationOnlyMonitorAndPersistsLinuxSource(t
 	}
 }
 
+func TestClientUsageSchema2PersistsSanitizedCaptureHealth(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(t, "", "")
+	fixture.payload["capture_protocol"] = "openai_responses"
+	fixture.payload["capture_request_status"] = "parsed"
+	fixture.payload["capture_response_status"] = "missing"
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || events[0].CaptureProtocol != "openai_responses" ||
+		events[0].CaptureRequestStatus != "parsed" || events[0].CaptureResponseStatus != "missing" {
+		t.Fatalf("capture health event = %+v", events)
+	}
+
+	for _, mutate := range []func(map[string]any){
+		func(payload map[string]any) { payload["capture_protocol"] = "OpenAI Responses" },
+		func(payload map[string]any) { delete(payload, "capture_request_status") },
+		func(payload map[string]any) { payload["capture_response_status"] = "unknown" },
+	} {
+		invalid := newCurrentUsageTestFixture(t, "", "")
+		invalid.payload["capture_protocol"] = "openai_responses"
+		invalid.payload["capture_request_status"] = "parsed"
+		invalid.payload["capture_response_status"] = "parsed"
+		mutate(invalid.payload)
+		if res := postCurrentUsageTestFixture(t, invalid); res.Code != http.StatusBadRequest {
+			t.Fatalf("invalid capture health status = %d body=%s", res.Code, res.Body.String())
+		}
+	}
+}
+
 func TestClientUsageSchema2AcceptsApplicationAndManagedEvidence(t *testing.T) {
 	fixture := newCurrentUsageTestFixture(t, "", "", "R-EN-PE-001")
 	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {

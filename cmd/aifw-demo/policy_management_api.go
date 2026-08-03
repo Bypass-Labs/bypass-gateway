@@ -152,11 +152,14 @@ var builtinApplicationAliases = map[string][]string{
 	"claude":     {"api.anthropic.com", "bridge.claudeusercontent.com", "platform.claude.com"},
 	"gemini":     {"generativelanguage.googleapis.com"},
 	"perplexity": {"api.perplexity.ai"},
+	"deepseek":   {"api.deepseek.com"},
 	"grok":       {"api.x.ai", "x.ai"},
 	"groq":       {"api.groq.com"},
 	"mistral":    {"api.mistral.ai"},
 	"cohere":     {"api.cohere.ai"},
 	"openrouter": {"api.openrouter.ai"},
+	"poe":        {"api.poe.com"},
+	"kimi":       {"api.moonshot.ai"},
 }
 
 func policyCorrelationID(r *http.Request) string {
