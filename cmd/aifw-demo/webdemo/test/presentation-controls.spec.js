@@ -852,6 +852,19 @@ describe('page header / side panel / button consistency contracts', () => {
     expect(fz243).not.toContain('id: Прозрачность');
   });
 
+  test('the public demo ships populated, clearly labelled compliance sample data without a database', () => {
+    expect(app).toContain('const WC_DEMO_COMPLIANCE_BLUEPRINTS=Object.freeze({');
+    for (const framework of ['soc2','hipaa','gdpr','pcidss','iso27001','152fz','243fz','aiethics']) {
+      expect(app, framework).toMatch(new RegExp(`(?:^|\\n)  ['"]?${framework}['"]?:\\[`));
+    }
+    expect(app).toContain("if(!isRealOrg){\n    const data=wcDemoComplianceData();");
+    expect(app).toContain('data-demo-compliance');
+    expect(app).toContain("'d.comp.sample_badge':'Sample data'");
+    expect(app).toContain("'d.comp.sample_source':'Generated examples for this demo workspace — not compliance evidence.'");
+    expect(app).not.toContain('data-compliance-unavailable');
+    expect(app).not.toContain('Compliance evidence needs the demo database');
+  });
+
   test('WebCook sheets use a green primary (not dark ink) and reserve the dark treatment for read-only Done', () => {
     // The primary inside .wc/.wc-sheet is the accent green, not the near-black ink.
     expect(app).toContain('.wc .btn.primary,.wc-sheet .btn.primary,.wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:#fff;border-color:var(--accent);}');

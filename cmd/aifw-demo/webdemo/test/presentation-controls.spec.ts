@@ -1799,22 +1799,10 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#drawer')).not.toHaveClass(/open/);
   });
 
-  test('switching from EN to RU refreshes the compliance framework tabs and requests', async ({ page }) => {
-    const requestedFrameworks: string[] = [];
-    await page.route('**/api/dashboard/compliance/**', route => {
-      const framework = new URL(route.request().url()).pathname.split('/').pop() || 'soc2';
-      requestedFrameworks.push(framework);
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          framework,
-          controls: [{
-            id: `${framework}-control`, title: `${framework} control`, description: 'Verified evidence',
-            status: 'satisfied', evidence_items: [{ count: 1 }],
-          }],
-        }),
-      });
+  test('switching from EN to RU refreshes the populated demo compliance frameworks locally', async ({ page }) => {
+    let dashboardRequests = 0;
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.startsWith('/api/dashboard/')) dashboardRequests++;
     });
 
     const renderedFrameworks = () => page.locator('#wcCompRoot [data-fw]').evaluateAll(
@@ -1822,6 +1810,9 @@ test.describe('presentation-safe controls', () => {
     );
     await page.goto('/app?tenant=meridian&demo=1&view=compliance');
     await expect.poll(renderedFrameworks).toEqual(['soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001']);
+    await expect(page.locator('[data-demo-compliance]')).toBeVisible();
+    await expect(page.locator('[data-demo-sample-label]')).toHaveText('Sample data');
+    await expect(page.locator('#wcCompRoot .crow')).toHaveCount(6);
 
     await page.getByRole('group', { name: 'Dashboard language' })
       .getByRole('button', { name: 'RU', exact: true }).click();
@@ -1831,13 +1822,14 @@ test.describe('presentation-safe controls', () => {
     await expect.poll(renderedFrameworks).toEqual([
       'soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001', '152fz', '243fz', 'aiethics',
     ]);
-    await expect.poll(() => requestedFrameworks.filter(framework =>
-      ['152fz', '243fz', 'aiethics'].includes(framework),
-    )).toEqual(['152fz', '243fz', 'aiethics']);
+    await page.locator('[data-fw="152fz"]').click();
+    await expect(page.locator('#wcCompRoot .crow')).toHaveCount(5);
+    await expect(page.locator('[data-demo-sample-label]')).toHaveText('Пример данных');
     await expect(page.locator('#wcCompRoot .an-stats .k')).toHaveText(['Контроли', 'Выполнено', 'Частично', 'Нет доказательств', 'Совпадения']);
     await expect(page.locator('#wcCompRoot .dt-head.dt-ctrl')).toContainText('ID контроля');
     await expect(page.locator('#wcCompRoot .dt-head.dt-ctrl')).toContainText('Доказательства');
     await expect(page.locator('#wcCompRoot .crow').first()).toContainText('Выполнено');
+    expect(dashboardRequests).toBe(0);
   });
 
   test('compliance and audit evidence recompose into complete phone cards', async ({ page }) => {
@@ -1895,7 +1887,7 @@ test.describe('presentation-safe controls', () => {
 
     for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
-      await page.goto('/app?view=compliance');
+      await page.goto('/app?tenant=acme&view=compliance');
       await expect(page.getByRole('heading', { name: 'Compliance', exact: true })).toBeVisible();
 
       const compRoot = page.locator('#wcCompRoot');
@@ -1903,7 +1895,7 @@ test.describe('presentation-safe controls', () => {
       await expect(frameworks.getByRole('button')).toHaveText(['SOC 2' + '1/3', 'HIPAA' + '1/3', 'GDPR' + '1/3', 'PCI DSS' + '1/3', 'ISO 27001' + '1/3']);
       const readiness = compRoot.locator('.widget .an-stats');
       await expect(readiness.locator('.k')).toHaveText(['Controls', 'Satisfied', 'Partial', 'No evidence', 'Matches']);
-      await expect(page.getByRole('button', { name: 'Evidence PDF →' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Evidence PDF', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'OSCAL export' })).toBeVisible();
 
       const control = compRoot.locator('.crow[data-ctrl="CC6.1"]');
@@ -1970,7 +1962,7 @@ test.describe('presentation-safe controls', () => {
       await expect(compSheet).toContainText('Gateway requests · enrolled clients · audit chain');
       await page.keyboard.press('Escape');
 
-      await page.goto('/app?view=chain');
+      await page.goto('/app?tenant=acme&view=chain');
       await expect(page.getByRole('heading', { name: 'Audit chain', exact: true })).toBeVisible();
       await expect(page.locator('.chain-ok')).toContainText('Chain integrity verified');
       const auditRoot = page.locator('#wcAuditRoot');
@@ -5934,7 +5926,7 @@ test.describe('presentation-safe controls', () => {
     expect(dashboardRequests).toBe(0);
   });
 
-  test('demo Compliance explains missing durable storage without rendering or requesting an error state', async ({ page }) => {
+  test('demo Compliance stays fully populated when durable dashboard storage is disabled', async ({ page }) => {
     await page.addInitScript(() => {
       (globalThis as typeof globalThis & { __AIFW_DEMO_CAPABILITIES__?: { dashboard:boolean } }).__AIFW_DEMO_CAPABILITIES__ = Object.freeze({ dashboard:false });
     });
@@ -5943,12 +5935,27 @@ test.describe('presentation-safe controls', () => {
       if (new URL(request.url()).pathname.startsWith('/api/dashboard/')) dashboardRequests++;
     });
 
+    await page.setViewportSize({ width:390, height:844 });
     await page.goto('/app?tenant=meridian&demo=1&view=compliance&lang=ru');
 
     await expect(page.getByRole('heading', { name:'Соответствие', exact:true })).toBeVisible();
-    await expect(page.locator('[data-compliance-unavailable]')).toContainText('Для доказательств соответствия нужна база данных демо');
+    await expect(page.locator('[data-demo-compliance]')).toBeVisible();
+    await expect(page.locator('[data-demo-sample-label]')).toHaveText('Пример данных');
+    await expect(page.locator('[data-fw]')).toHaveCount(8);
+    await expect(page.locator('#wcCompRoot .crow')).toHaveCount(6);
+    await expect(page.locator('#wcCompRoot .an-stat .v')).toHaveText(['6', '5', '1', '0', '5 908']);
+    await expect(page.getByRole('button', { name:'Скачать пример JSON', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Скачать пример OSCAL', exact:true })).toBeVisible();
+    const evidenceDownloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name:'Скачать пример JSON', exact:true }).click();
+    expect((await evidenceDownloadPromise).suggestedFilename()).toBe('webcook-demo-soc2-evidence.json');
+    const oscalDownloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name:'Скачать пример OSCAL', exact:true }).click();
+    expect((await oscalDownloadPromise).suggestedFilename()).toBe('webcook-demo-soc2-oscal.json');
     await expect(page.locator('[data-admin-error="compliance"]')).toHaveCount(0);
     await expect(page.getByRole('button', { name:'Повторить', exact:true })).toHaveCount(0);
+    const width = await page.evaluate(() => ({ viewport:document.documentElement.clientWidth, document:document.documentElement.scrollWidth }));
+    expect(width.document).toBeLessThanOrEqual(width.viewport + 1);
     expect(dashboardRequests).toBe(0);
   });
 
