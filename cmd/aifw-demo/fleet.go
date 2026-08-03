@@ -1835,7 +1835,7 @@ func validateShadowAIUsage(
 ) error {
 	if !shadowAI {
 		if reason != "" || (schemaVersion == clientUsageSchemaVersion && strings.EqualFold(provider, shadowAIProviderLabel)) {
-			return errors.New("Shadow AI provider requires explicit classification evidence")
+			return errors.New("shadow AI provider requires explicit classification evidence")
 		}
 		return nil
 	}
