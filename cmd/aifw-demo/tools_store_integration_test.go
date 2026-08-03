@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/aifw/aifw/internal/applicationpolicy"
 	"github.com/aifw/aifw/internal/store/migrate"
 )
 
@@ -179,6 +180,41 @@ func TestPGToolsStoreConcurrentDuplicateDomain(t *testing.T) {
 	}
 	if successes != 1 || duplicates != workers-1 {
 		t.Fatalf("successes/duplicates = %d/%d", successes, duplicates)
+	}
+}
+
+func TestPGToolsStorePreservesLegacyCustomToolWhenCatalogAddsBuiltinDomain(t *testing.T) {
+	store, db := newPGToolsTestStore(t)
+	ctx := context.Background()
+	const legacyID = "legacy-kimi"
+	if _, err := db.Exec(`INSERT INTO demo.monitored_tools
+		(tenant_id, id, domain, name, category, added_by)
+		VALUES ('tenant-a', $1, 'kimi.com', 'Tenant Kimi', 'sanctioned', 'admin@example.com')`, legacyID); err != nil {
+		t.Fatal(err)
+	}
+
+	tools, err := store.List(ctx, "tenant-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tools) != len(builtinTools) {
+		t.Fatalf("legacy-compatible tool count = %d, want %d", len(tools), len(builtinTools))
+	}
+	var sawLegacy, sawBuiltin bool
+	for _, tool := range tools {
+		sawLegacy = sawLegacy || tool.ID == legacyID
+		sawBuiltin = sawBuiltin || tool.ID == "kimi"
+	}
+	if !sawLegacy || sawBuiltin {
+		t.Fatalf("PostgreSQL catalog did not preserve the legacy identity: %+v", tools)
+	}
+
+	document := defaultTenantPolicyDocument()
+	document.ApplicationIntents[legacyID] = applicationpolicy.IntentAllow
+	if _, err := applicationSnapshot(tenantPolicySnapshot{
+		TenantID: "tenant-a", Version: "pv_1_legacy", Document: document,
+	}, tools); err != nil {
+		t.Fatalf("legacy application policy remained invalid: %v", err)
 	}
 }
 

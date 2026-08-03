@@ -2614,6 +2614,14 @@ func (ts *ToolsStore) List(ctx context.Context, tenantID string) ([]MonitoredToo
 
 	out := make([]MonitoredTool, 0, len(builtinTools)+len(custom))
 	for _, builtin := range builtinTools {
+		if builtinToolShadowedByCustomDomain(builtin, custom) {
+			// Built-in catalogs can grow after a tenant has already registered the
+			// same service. Preserve that tenant-owned identity because immutable
+			// policy history and active rules may reference its stable ID. New
+			// writes still reject built-in collisions, so this is an upgrade-only
+			// compatibility path rather than permission to create duplicates.
+			continue
+		}
 		tool := materializeBuiltinTool(builtin, tenantID, overrides[builtin.ID])
 		out = append(out, tool)
 	}
@@ -3242,21 +3250,37 @@ func builtinToolByID(toolID string) (MonitoredTool, bool) {
 	return MonitoredTool{}, false
 }
 
-func isBuiltinToolDomain(domain string) bool {
-	for _, tool := range builtinTools {
-		if tool.Domain == domain {
+func builtinToolShadowedByCustomDomain(builtin MonitoredTool, custom []MonitoredTool) bool {
+	for _, tool := range custom {
+		if toolDomainConflictsWithBuiltin(tool.Domain, builtin) {
 			return true
 		}
-		for _, alias := range builtinApplicationAliases[tool.ID] {
-			if alias == domain {
-				return true
-			}
+	}
+	return false
+}
+
+func toolDomainConflictsWithBuiltin(domain string, builtin MonitoredTool) bool {
+	if builtin.Domain == domain {
+		return true
+	}
+	for _, alias := range builtinApplicationAliases[builtin.ID] {
+		if alias == domain {
+			return true
 		}
-		for _, dependency := range builtinApplicationDependencies[tool.ID] {
-			if dependency.Domain == domain || strings.HasSuffix(domain, "."+dependency.Domain) ||
-				strings.HasSuffix(dependency.Domain, "."+domain) {
-				return true
-			}
+	}
+	for _, dependency := range builtinApplicationDependencies[builtin.ID] {
+		if dependency.Domain == domain || strings.HasSuffix(domain, "."+dependency.Domain) ||
+			strings.HasSuffix(dependency.Domain, "."+domain) {
+			return true
+		}
+	}
+	return false
+}
+
+func isBuiltinToolDomain(domain string) bool {
+	for _, tool := range builtinTools {
+		if toolDomainConflictsWithBuiltin(domain, tool) {
+			return true
 		}
 	}
 	return false
