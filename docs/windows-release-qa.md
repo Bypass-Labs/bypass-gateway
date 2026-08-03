@@ -1,6 +1,6 @@
 # Windows release QA on GitHub
 
-The `Windows release QA` workflow runs on a fresh GitHub-hosted Windows VM after every successful `Release` workflow. It can also be started manually with a release workflow run ID.
+The `Windows release QA` workflow runs on a fresh GitHub-hosted Windows VM after every successful tag-push `Release` candidate workflow. Publication-only dispatches do not run QA because they reuse the candidate artifacts and do not upload another `windows-artifacts` bundle. QA can also be started manually with the candidate workflow run ID.
 
 ## Codex remediation agent authentication
 
