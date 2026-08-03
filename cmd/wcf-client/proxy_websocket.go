@@ -1238,12 +1238,11 @@ func (session *webSocketPolicySession) evaluateMessage(opcode byte, payload []by
 			lease, block := session.proxy.quota.AdmitRequest(session.proxy.cfg.Snapshot(), quota, time.Now(), decision.payload)
 			if block != nil {
 				verdict := block.Verdict
-				appendMatchedRule(&decision.entry.MatchedRules, verdict.Rule)
 				decision.entry.Action = "blocked"
 				decision.entry.StatusCode = block.StatusCode
 				decision.entry.Verdict = "block"
 				decision.entry.Detection = verdict.Reason
-				decision.entry.QuotaReason = verdict.Reason
+				applyRoleQuotaBlockEvidence(&decision.entry, quota, block)
 				decision.blocked = true
 				return decision
 			}

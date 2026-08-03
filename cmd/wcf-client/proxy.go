@@ -585,6 +585,8 @@ type RequestEntry struct {
 	ApplicationDisposition   string               `json:"application_disposition,omitempty"`
 	ApplicationReason        string               `json:"application_reason,omitempty"`
 	ApplicationPolicyVersion string               `json:"application_policy_version,omitempty"`
+	ShadowAI                 bool                 `json:"shadow_ai,omitempty"`
+	ShadowAIReason           string               `json:"shadow_ai_reason,omitempty"`
 	RequestID                string               `json:"request_id,omitempty"`
 	Model                    string               `json:"model,omitempty"`
 	RequestBody              string               `json:"request_body,omitempty"`
@@ -605,6 +607,10 @@ type RequestEntry struct {
 	// usage from the bounded fallback used by web-chat APIs that omit usage.
 	QuotaRole            string `json:"quota_role,omitempty"`
 	QuotaReason          string `json:"quota_reason,omitempty"`
+	QuotaReasonCode      string `json:"quota_reason_code,omitempty"`
+	QuotaRequestsPerMin  int    `json:"quota_requests_per_minute,omitempty"`
+	QuotaTokensPerDay    int    `json:"quota_tokens_per_day,omitempty"`
+	QuotaRetryAfterSecs  int64  `json:"quota_retry_after_seconds,omitempty"`
 	QuotaTokensCharged   int    `json:"quota_tokens_charged,omitempty"`
 	QuotaTokensEstimated bool   `json:"quota_tokens_estimated,omitempty"`
 
@@ -621,6 +627,39 @@ type RequestEntry struct {
 	ReqBodySize     int64             `json:"req_body_size,omitempty"`
 	RespHeaderSize  int64             `json:"resp_header_size,omitempty"`
 	RespBodySize    int64             `json:"resp_body_size,omitempty"`
+}
+
+type clientRoleBudgetEvidence struct {
+	Role              string `json:"role"`
+	ReasonCode        string `json:"reason_code"`
+	RequestsPerMinute int    `json:"requests_per_minute,omitempty"`
+	TokensPerDay      int    `json:"tokens_per_day,omitempty"`
+	RetryAfterSeconds int64  `json:"retry_after_seconds,omitempty"`
+}
+
+func applyRoleQuotaBlockEvidence(entry *RequestEntry, quota roleQuotaPolicy, block *roleQuotaBlock) {
+	if entry == nil || block == nil || block.Verdict == nil {
+		return
+	}
+	entry.QuotaRole = quota.Role
+	entry.QuotaReason = block.Verdict.Reason
+	entry.QuotaReasonCode = block.Verdict.Type
+	entry.QuotaRequestsPerMin = quota.RPM
+	entry.QuotaTokensPerDay = quota.TokensPerDay
+	entry.QuotaRetryAfterSecs = roundedUpSeconds(block.RetryAfter)
+}
+
+func usageRoleBudgetEvidence(entry RequestEntry) *clientRoleBudgetEvidence {
+	if entry.Verdict != "block" || entry.QuotaRole == "" || entry.QuotaReasonCode == "" {
+		return nil
+	}
+	return &clientRoleBudgetEvidence{
+		Role:              entry.QuotaRole,
+		ReasonCode:        entry.QuotaReasonCode,
+		RequestsPerMinute: entry.QuotaRequestsPerMin,
+		TokensPerDay:      entry.QuotaTokensPerDay,
+		RetryAfterSeconds: entry.QuotaRetryAfterSecs,
+	}
 }
 
 func applyClientRedaction(entry *RequestEntry, redaction *clientContentRedaction) {
@@ -927,6 +966,7 @@ func (p *Proxy) recordCompletedDashboardActivity(entry RequestEntry) {
 }
 
 func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
+	classifyShadowAIRequest(&entry)
 	if !p.dashboardRequestRelevant(entry) {
 		return
 	}
@@ -936,6 +976,7 @@ func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
 }
 
 func (p *Proxy) beginDashboardRequest(entry RequestEntry) string {
+	classifyShadowAIRequest(&entry)
 	if !p.dashboardRequestRelevant(entry) {
 		return ""
 	}
@@ -944,6 +985,7 @@ func (p *Proxy) beginDashboardRequest(entry RequestEntry) string {
 }
 
 func (p *Proxy) completeDashboardRequest(handle string, entry RequestEntry) {
+	classifyShadowAIRequest(&entry)
 	if handle == "" {
 		p.recordDashboardRequest(entry)
 		return
@@ -1008,7 +1050,51 @@ func goSafe(task string, fn func()) {
 const (
 	clientUsageSchemaVersion         = 2
 	unlistedApplicationUsageProvider = "unlisted-application"
+	shadowAIUsageProvider            = "Shadow AI"
+	shadowAIUnregisteredReason       = "unregistered_ai_application"
 )
+
+// classifyShadowAIRequest promotes only structured generation traffic from an
+// otherwise unknown destination. Broad routing modes decrypt many ordinary web
+// requests; a host visit, a JSON response, or a prompt-shaped field on its own
+// must never become organization AI telemetry.
+func classifyShadowAIRequest(entry *RequestEntry) {
+	if entry == nil || strings.TrimSpace(entry.Provider) != "" ||
+		strings.TrimSpace(entry.ApplicationID) != "" || entry.ShadowAI {
+		return
+	}
+	switch strings.ToUpper(strings.TrimSpace(entry.Method)) {
+	case http.MethodPost, http.MethodPut, http.MethodPatch:
+	default:
+		return
+	}
+	protocol := captureProtocolForPath(entry.Path)
+	if protocol == "" {
+		return
+	}
+	prompt := strings.TrimSpace(entry.UserPrompt)
+	if prompt == "" {
+		prompt = strings.TrimSpace(extractUserPrompt([]byte(entry.RequestBody)))
+	}
+	if prompt == "" {
+		return
+	}
+	entry.Provider = shadowAIUsageProvider
+	entry.ShadowAI = true
+	entry.ShadowAIReason = shadowAIUnregisteredReason
+	entry.UserPrompt = prompt
+	entry.IsConversation = true
+}
+
+func captureProtocolForUsage(entry RequestEntry) string {
+	protocol := captureProtocolForPath(entry.Path)
+	if entry.ShadowAI && protocol == "cohere_chat" {
+		// /chat is a common custom web-app endpoint. It is Cohere-specific only
+		// when the destination itself was identified as Cohere.
+		return "generic_web_chat"
+	}
+	return protocol
+}
 
 func usageReportProvider(entry RequestEntry) string {
 	if provider := strings.TrimSpace(entry.Provider); provider != "" {
@@ -1028,6 +1114,13 @@ func usageReportProvider(entry RequestEntry) string {
 }
 
 func (p *Proxy) reportUsageAsync(e RequestEntry) {
+	classifyShadowAIRequest(&e)
+	// Shadow classification is a current-schema claim. An unsynchronized
+	// client has no signed application snapshot against which the gateway can
+	// interpret "unregistered", so retain it locally until policy is ready.
+	if e.ShadowAI && strings.TrimSpace(e.PolicyVersion) == "" {
+		return
+	}
 	if !usageReportRelevant(e) {
 		return
 	}
@@ -1092,7 +1185,14 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 		if usesCurrentSchema {
 			payload["usage_schema_version"] = clientUsageSchemaVersion
 			payload["matched_rules"] = currentUsageMatchedRules(e)
-			if protocol := captureProtocolForPath(e.Path); protocol != "" {
+			if e.ShadowAI {
+				payload["shadow_ai"] = true
+				payload["shadow_ai_reason"] = e.ShadowAIReason
+			}
+			if roleBudget := usageRoleBudgetEvidence(e); roleBudget != nil {
+				payload["role_budget"] = roleBudget
+			}
+			if protocol := captureProtocolForUsage(e); protocol != "" {
 				payload["capture_protocol"] = protocol
 				if e.UserPrompt != "" {
 					payload["capture_request_status"] = "parsed"
@@ -1905,7 +2005,6 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				quotaLease, quotaBlock = p.quota.AdmitRequest(p.cfg.Snapshot(), activeQuota, time.Now(), []byte(reqBodyFull))
 				if quotaBlock != nil {
 					v := quotaBlock.Verdict
-					appendMatchedRule(&localMatchedRules, v.Rule)
 					p.stats.Blocked.Add(1)
 					p.providers.Track(host, provider, false)
 					p.timeline.Record()
@@ -1924,8 +2023,8 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						Verdict: "block", Detection: v.Reason, MatchedRules: localMatchedRules,
 						PolicyVersion: v.PolicyVersion, BundleVersion: v.BundleVersion, RuleOutcomes: localRuleOutcomes,
 						RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
-						QuotaRole: activeQuota.Role, QuotaReason: v.Reason,
 					}
+					applyRoleQuotaBlockEvidence(&entry, activeQuota, quotaBlock)
 					applyApplicationEvidence(&entry, appEvidence)
 					applyClientRedaction(&entry, localRedaction)
 					p.recordDashboardRequest(entry)
@@ -2698,7 +2797,6 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			quotaLease, quotaBlock = p.quota.AdmitRequest(p.cfg.Snapshot(), activeQuota, time.Now(), []byte(reqBodyFull))
 			if quotaBlock != nil {
 				v := quotaBlock.Verdict
-				appendMatchedRule(&localMatchedRules, v.Rule)
 				p.stats.Blocked.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-WCF-Blocked", "true")
@@ -2711,8 +2809,8 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					Verdict: "block", Detection: v.Reason, MatchedRules: localMatchedRules,
 					PolicyVersion: v.PolicyVersion, BundleVersion: v.BundleVersion, RuleOutcomes: localRuleOutcomes,
 					RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
-					QuotaRole: activeQuota.Role, QuotaReason: v.Reason,
 				}
+				applyRoleQuotaBlockEvidence(&entry, activeQuota, quotaBlock)
 				applyApplicationEvidence(&entry, appEvidence)
 				applyClientRedaction(&entry, localRedaction)
 				p.recordDashboardRequest(entry)

@@ -604,7 +604,10 @@ func TestHandleHTTPRoleRPMBlocksBeforeSecondUpstreamCall(t *testing.T) {
 		t.Fatalf("upstream calls = %d, want 1", got)
 	}
 	entries := proxy.RecentRequests(1)
-	if len(entries) != 1 || entries[0].Verdict != "block" || entries[0].QuotaRole != "it" || !strings.Contains(entries[0].QuotaReason, "retry") {
+	if len(entries) != 1 || entries[0].Verdict != "block" || entries[0].QuotaRole != "it" ||
+		entries[0].QuotaReasonCode != "role_rate_limit_exceeded" || entries[0].QuotaRequestsPerMin != 1 ||
+		entries[0].QuotaRetryAfterSecs <= 0 || len(entries[0].MatchedRules) != 0 ||
+		!strings.Contains(entries[0].QuotaReason, "retry") {
 		t.Fatalf("quota block request log = %+v", entries)
 	}
 }
