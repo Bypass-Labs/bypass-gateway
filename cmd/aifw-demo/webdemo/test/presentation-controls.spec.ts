@@ -1278,6 +1278,7 @@ test.describe('presentation-safe controls', () => {
           request_id:'activity-desktop-fields', timestamp:new Date().toISOString(), username:'analyst@acme.test',
           source:'extension', provider:'api.openai.com', model:'gpt-test', verdict:'allow', status_code:200,
           duration_ms:1400, input_tokens:8, output_tokens:13, streaming:true,
+          capture_protocol:'openai_responses', capture_request_status:'parsed', capture_response_status:'missing',
         }],
         matched_total:1, buffer_limit:1000, history_scope:'current_gateway_process',
       }),
@@ -1292,12 +1293,20 @@ test.describe('presentation-safe controls', () => {
     await expect(row).not.toContainText('HTTP 200');
     await expect(row).not.toContainText('1.4s');
     await expect(row).not.toContainText('21 tok');
+    await expect(row).not.toContainText('OpenAI Responses');
+    await expect(row).not.toContainText('Not captured');
     await row.click();
     const sheet=page.locator('#wcSheet');
     await expect(sheet).toContainText('HTTP status');
     await expect(sheet).toContainText('1.4 seconds');
     await expect(sheet).toContainText('8 input tokens / 13 output tokens');
     await expect(sheet).toContainText('Yes (SSE)');
+    await expect(sheet).toContainText('Capture protocol');
+    await expect(sheet).toContainText('OpenAI Responses');
+    await expect(sheet).toContainText('Prompt capture');
+    await expect(sheet).toContainText('Captured');
+    await expect(sheet).toContainText('Response capture');
+    await expect(sheet).toContainText('Not captured');
   });
 
   test('activity presents legacy simulation verdicts as one Monitored outcome', async ({ page }) => {

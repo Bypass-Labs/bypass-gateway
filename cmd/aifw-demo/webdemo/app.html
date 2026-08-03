@@ -2987,6 +2987,8 @@ const i18n = {
     'd.fa.sensitive_value': '{count} sensitive value · {categories}', 'd.fa.sensitive_values': '{count} sensitive values · {categories}',
     'd.fa.rule_evaluation': 'Rule evaluation', 'd.fa.no_matched_rules': 'None — default policy ({verdict})',
     'd.fa.close': 'Close', 'd.fa.tokens_io': '{input} input tokens / {output} output tokens',
+    'd.fa.capture_protocol': 'Capture protocol', 'd.fa.prompt_capture': 'Prompt capture', 'd.fa.response_capture': 'Response capture',
+    'd.fa.capture_status.parsed': 'Captured', 'd.fa.capture_status.missing': 'Not captured', 'd.fa.capture_status.http_error': 'HTTP error',
     'd.fa.customer_reason.monitor_only': 'This request was monitored because application policy is in monitor-only mode.',
     'd.fa.customer_reason.allowlisted': 'This request was allowed because the application is on the allowlist.',
     'd.fa.customer_reason.not_allowlisted': 'This request was blocked because the application is not on the allowlist.',
@@ -3445,6 +3447,8 @@ const i18n = {
     'd.fa.sensitive_value': 'Чувствительное значение: {count} · {categories}', 'd.fa.sensitive_values': 'Чувствительных значений: {count} · {categories}',
     'd.fa.rule_evaluation': 'Проверка правил', 'd.fa.no_matched_rules': 'Нет — политика по умолчанию ({verdict})',
     'd.fa.close': 'Закрыть', 'd.fa.tokens_io': '{input} входных токенов / {output} выходных токенов',
+    'd.fa.capture_protocol': 'Протокол захвата', 'd.fa.prompt_capture': 'Захват промпта', 'd.fa.response_capture': 'Захват ответа',
+    'd.fa.capture_status.parsed': 'Захвачено', 'd.fa.capture_status.missing': 'Не захвачено', 'd.fa.capture_status.http_error': 'Ошибка HTTP',
     'd.fa.customer_reason.monitor_only': 'Запрос отслеживался, потому что политика приложений работает в режиме только мониторинга.',
     'd.fa.customer_reason.allowlisted': 'Запрос разрешён, потому что приложение находится в списке разрешённых.',
     'd.fa.customer_reason.not_allowlisted': 'Запрос заблокирован, потому что приложения нет в списке разрешённых.',
@@ -9714,12 +9718,14 @@ function clearActivityFilters() {
 window.clearActivityFilters = clearActivityFilters;
 
 function downloadActivityCSV(events) {
-  const hdr = ['Time','User','Source','Provider','Model','Status','Duration (ms)','Tokens In','Tokens Out','Verdict','Rule Outcomes','Evidence Trust','Policy Version','Streaming','Prompt','Response'];
+  const hdr = ['Time','User','Source','Provider','Model','Status','Duration (ms)','Tokens In','Tokens Out','Verdict','Rule Outcomes','Evidence Trust','Policy Version','Streaming','Capture Protocol','Prompt Capture','Response Capture','Prompt','Response'];
   const rows = events.map(ev => [
     ev.timestamp, ev.username||ev.hostname||'', wcSourceLabel(ev.source), ev.provider||'', ev.model||'',
     ev.status_code||'', ev.duration_ms||'', ev.input_tokens||'', ev.output_tokens||'',
     ev.verdict||'', (ev.rule_outcomes||[]).map(outcome=>`${outcome.rule_id}:${outcome.configured_action}->${outcome.effective_action}:${outcome.outcome}`).join('; '),
-    activityEvidenceTrust(ev).value, ev.policy_version||'', ev.streaming?'yes':'no', (ev.user_prompt||'').replace(/[\r\n]+/g,' ').substring(0,500), (ev.ai_response||'').replace(/[\r\n]+/g,' ').substring(0,500)
+    activityEvidenceTrust(ev).value, ev.policy_version||'', ev.streaming?'yes':'no',
+    ev.capture_protocol||'', ev.capture_request_status||'', ev.capture_response_status||'',
+    (ev.user_prompt||'').replace(/[\r\n]+/g,' ').substring(0,500), (ev.ai_response||'').replace(/[\r\n]+/g,' ').substring(0,500)
   ]);
   const csv = [hdr,...rows].map(r => r.map(c => '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
   const blob = new Blob([csv], {type:'text/csv'});
@@ -9941,7 +9947,7 @@ async function renderActivity() {
       : `<div class="act-list">${events.map((ev, idx) => {
         const hasApplicationEvidence = ev.application_policy_version || ev.application_id ||
           ev.application_disposition || ev.application_reason || ev.bundle_version || ev.policy_version;
-        const hasDetail = ev.user_prompt || ev.ai_response || ev.device_id || ev.host || ev.path ||
+        const hasDetail = ev.user_prompt || ev.ai_response || ev.device_id || ev.host || ev.path || ev.capture_protocol ||
           ev.matched_rules?.length || ev.rule_outcomes?.length || ev.evidence_trust ||
           hasApplicationEvidence;
         const detId = 'act-det-' + idx;
@@ -9985,6 +9991,9 @@ async function renderActivity() {
             ${ev.duration_ms ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.duration')}</span><span>${ev.duration_ms}ms</span></div>` : ''}
             ${tokTotal ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.tokens_detail')}</span><span>${fmtNum(tokIn)} in / ${fmtNum(tokOut)} out</span></div>` : ''}
             ${ev.streaming ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.streaming_lbl')}</span><span>${t('d.fa.streaming_yes')}</span></div>` : ''}
+            ${ev.capture_protocol ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.capture_protocol')}</span><span>${esc(captureProtocolLabel(ev.capture_protocol))}</span></div>` : ''}
+            ${ev.capture_request_status ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.prompt_capture')}</span><span>${esc(captureStatusLabel(ev.capture_request_status))}</span></div>` : ''}
+            ${ev.capture_response_status ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.response_capture')}</span><span>${esc(captureStatusLabel(ev.capture_response_status))}</span></div>` : ''}
             ${!ev.rule_outcomes?.length && ev.matched_rules?.length ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.matched_rules')}</span><span>${ev.matched_rules.map(r=>esc(r)).join(', ')}</span></div>` : ''}
           </div>
           ${activityRuleOutcomesMarkup(ev)}
@@ -10381,6 +10390,22 @@ function wcAppName(p){
   const base=k.replace(/^www\./,'').split('.')[0];
   return base?base.charAt(0).toUpperCase()+base.slice(1):(p||'—');
 }
+const CAPTURE_PROTOCOL_LABELS={
+  openai_chat_completions:'OpenAI Chat Completions',openai_responses:'OpenAI Responses',
+  anthropic_messages:'Anthropic Messages',gemini_generate_content:'Gemini GenerateContent',
+  gemini_interactions:'Gemini Interactions',cohere_chat:'Cohere Chat',perplexity_sonar:'Perplexity Sonar',
+  chatgpt_web:'ChatGPT web',claude_web:'Claude web',gemini_web:'Gemini web',deepseek_web:'DeepSeek web',
+  grok_web:'Grok web',you_web:'You.com web',generic_web_chat:'Web chat',deepseek_legacy:'DeepSeek legacy'
+};
+function captureProtocolLabel(raw){
+  const value=String(raw||'').toLowerCase();
+  return CAPTURE_PROTOCOL_LABELS[value]||value.replace(/_/g,' ');
+}
+function captureStatusLabel(raw){
+  const value=String(raw||'').toLowerCase();
+  const key='d.fa.capture_status.'+value;
+  return i18n[currentLang]&&i18n[currentLang][key]!==undefined?t(key):(raw||'—');
+}
 function wcVerdict(raw){
   const v=String(raw||'').toLowerCase();
   if(v==='block'||v==='blocked') return {label:t('d.outcome.blocked'),cls:'Blocked'};
@@ -10405,6 +10430,8 @@ function wcNormEvent(e,i){
     deviceId:e.device_id||'',
     person, user:person||e.device_id||'unknown', provider:e.provider||e.host||'—', model:e.model||'—',
     host:e.host||'', path:e.path||'', prompt:e.user_prompt||'', response:e.ai_response||'',
+    captureProtocol:e.capture_protocol||'', captureRequestStatus:e.capture_request_status||'',
+    captureResponseStatus:e.capture_response_status||'',
     rawVerdict:String(e.verdict||''), verdict:v.label, vcls:v.cls, status:Number(e.status_code)||0, latency:(Number(e.duration_ms)||0)/1000,
     tokIn:Number(e.input_tokens)||0, tokOut:Number(e.output_tokens)||0,
     tokens:Number(e.total_tokens)||((Number(e.input_tokens)||0)+(Number(e.output_tokens)||0)),
@@ -11096,6 +11123,9 @@ function wcOpenEvent(id){
           <span class="k">${t('d.fa.tokens_detail')}</span><span class="v">${t('d.fa.tokens_io',{ input:wcNum(e.tokIn), output:wcNum(e.tokOut) })}</span>
           ${redactionDetail?`<span class="k">${t('d.fa.content_handling')}</span><span class="v">${esc(redactionDetail)}</span>`:''}
           ${e.streaming?`<span class="k">${t('d.fa.streaming_lbl')}</span><span class="v">${t('d.fa.streaming_yes')}</span>`:''}
+          ${e.captureProtocol?`<span class="k">${t('d.fa.capture_protocol')}</span><span class="v">${esc(captureProtocolLabel(e.captureProtocol))}</span>`:''}
+          ${e.captureRequestStatus?`<span class="k">${t('d.fa.prompt_capture')}</span><span class="v">${esc(captureStatusLabel(e.captureRequestStatus))}</span>`:''}
+          ${e.captureResponseStatus?`<span class="k">${t('d.fa.response_capture')}</span><span class="v">${esc(captureStatusLabel(e.captureResponseStatus))}</span>`:''}
         </div></div>
         ${rule?`<div class="d-sec"><h3>${t('d.fa.rule_evaluation')}</h3><div class="rule-hit"><b>${esc(rule)}</b> → ${esc(localizedStateLabel(e.verdict))}${e.detection?`<div class="why">${esc(e.detection)}</div>`:''}</div></div>`
           :`<div class="d-sec"><h3>${t('d.fa.rule_evaluation')}</h3><div class="kv"><span class="k">${t('d.fa.matched_rules')}</span><span class="v">${esc(t('d.fa.no_matched_rules',{ verdict:localizedStateLabel(e.verdict) }))}</span></div></div>`}

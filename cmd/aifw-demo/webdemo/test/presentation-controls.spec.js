@@ -283,6 +283,10 @@ describe('presentation control contracts', () => {
     expect(app).toContain("catalog_version:e.catalog_version||''");
     expect(app).toContain("bundle_version:e.bundle_version||''");
     expect(app).toContain("current_policy_version:currentPolicyHead?.version||''");
+    expect(app).toContain("captureProtocol:e.capture_protocol||''");
+    expect(app).toContain("'d.fa.capture_protocol': 'Capture protocol'");
+    expect(app).toContain("'d.fa.capture_protocol': 'Протокол захвата'");
+    expect(app).toContain('captureStatusLabel(e.captureResponseStatus)');
     expect(app).toContain('activityPolicyComparisonMarkup(e)');
     expect(app).toContain("t('d.fa.app_policy_evidence')");
     expect(app).toContain('localizedStateLabel(intent)');
