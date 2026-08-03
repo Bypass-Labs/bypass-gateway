@@ -2,13 +2,14 @@
 
 import {
   BUILTIN_BROWSER_DOMAINS,
+  BUILTIN_CONNECTOR_DOMAINS,
   BUILTIN_PROTOCOL_DOMAINS,
 } from './provider-capture.js';
 
 export const AI_DOMAINS = BUILTIN_BROWSER_DOMAINS;
 
 export const PACKAGED_APPLICATION_DOMAINS = [
-  ...new Set([...AI_DOMAINS, ...BUILTIN_PROTOCOL_DOMAINS]),
+  ...new Set([...AI_DOMAINS, ...BUILTIN_PROTOCOL_DOMAINS, ...BUILTIN_CONNECTOR_DOMAINS]),
 ].sort();
 
 export const API_PATHS = {

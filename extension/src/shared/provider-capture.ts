@@ -25,6 +25,7 @@ export interface ProviderCaptureContract {
   applicationDomain: string;
   browserDomains: readonly string[];
   protocolDomains: readonly string[];
+  connectorDomains?: readonly string[];
   browserQualification: BrowserCaptureQualification;
   protocols: readonly CaptureProtocol[];
 }
@@ -39,7 +40,7 @@ export const PROVIDER_CAPTURE_CONTRACTS = [
   {
     id: 'claude', name: 'Claude', applicationDomain: 'claude.ai',
     browserDomains: ['claude.ai', 'platform.claude.com'],
-    protocolDomains: ['api.anthropic.com', 'bridge.claudeusercontent.com'],
+    protocolDomains: ['api.anthropic.com'], connectorDomains: ['bridge.claudeusercontent.com'],
     browserQualification: 'fixture_verified',
     protocols: ['claude_web', 'anthropic_messages'],
   },
@@ -109,7 +110,7 @@ export const PROVIDER_CAPTURE_CONTRACTS = [
   },
   {
     id: 'openrouter', name: 'OpenRouter', applicationDomain: 'openrouter.ai',
-    browserDomains: ['openrouter.ai'], protocolDomains: ['api.openrouter.ai'],
+    browserDomains: ['openrouter.ai'], protocolDomains: ['openrouter.ai', 'api.openrouter.ai'],
     browserQualification: 'transport_pending',
     protocols: ['openai_chat_completions', 'openai_responses', 'anthropic_messages'],
   },
@@ -126,4 +127,9 @@ export const BUILTIN_BROWSER_DOMAINS = [...new Set(
 
 export const BUILTIN_PROTOCOL_DOMAINS = [...new Set(
   PROVIDER_CAPTURE_CONTRACTS.flatMap(provider => provider.protocolDomains),
+)].sort();
+
+export const BUILTIN_CONNECTOR_DOMAINS = [...new Set(
+  PROVIDER_CAPTURE_CONTRACTS.flatMap(provider =>
+    'connectorDomains' in provider ? provider.connectorDomains : []),
 )].sort();
