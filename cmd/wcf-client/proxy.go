@@ -585,6 +585,8 @@ type RequestEntry struct {
 	ApplicationDisposition   string               `json:"application_disposition,omitempty"`
 	ApplicationReason        string               `json:"application_reason,omitempty"`
 	ApplicationPolicyVersion string               `json:"application_policy_version,omitempty"`
+	ShadowAI                 bool                 `json:"shadow_ai,omitempty"`
+	ShadowAIReason           string               `json:"shadow_ai_reason,omitempty"`
 	RequestID                string               `json:"request_id,omitempty"`
 	Model                    string               `json:"model,omitempty"`
 	RequestBody              string               `json:"request_body,omitempty"`
@@ -964,6 +966,7 @@ func (p *Proxy) recordCompletedDashboardActivity(entry RequestEntry) {
 }
 
 func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
+	classifyShadowAIRequest(&entry)
 	if !p.dashboardRequestRelevant(entry) {
 		return
 	}
@@ -973,6 +976,7 @@ func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
 }
 
 func (p *Proxy) beginDashboardRequest(entry RequestEntry) string {
+	classifyShadowAIRequest(&entry)
 	if !p.dashboardRequestRelevant(entry) {
 		return ""
 	}
@@ -981,6 +985,7 @@ func (p *Proxy) beginDashboardRequest(entry RequestEntry) string {
 }
 
 func (p *Proxy) completeDashboardRequest(handle string, entry RequestEntry) {
+	classifyShadowAIRequest(&entry)
 	if handle == "" {
 		p.recordDashboardRequest(entry)
 		return
@@ -1045,7 +1050,51 @@ func goSafe(task string, fn func()) {
 const (
 	clientUsageSchemaVersion         = 2
 	unlistedApplicationUsageProvider = "unlisted-application"
+	shadowAIUsageProvider            = "Shadow AI"
+	shadowAIUnregisteredReason       = "unregistered_ai_application"
 )
+
+// classifyShadowAIRequest promotes only structured generation traffic from an
+// otherwise unknown destination. Broad routing modes decrypt many ordinary web
+// requests; a host visit, a JSON response, or a prompt-shaped field on its own
+// must never become organization AI telemetry.
+func classifyShadowAIRequest(entry *RequestEntry) {
+	if entry == nil || strings.TrimSpace(entry.Provider) != "" ||
+		strings.TrimSpace(entry.ApplicationID) != "" || entry.ShadowAI {
+		return
+	}
+	switch strings.ToUpper(strings.TrimSpace(entry.Method)) {
+	case http.MethodPost, http.MethodPut, http.MethodPatch:
+	default:
+		return
+	}
+	protocol := captureProtocolForPath(entry.Path)
+	if protocol == "" {
+		return
+	}
+	prompt := strings.TrimSpace(entry.UserPrompt)
+	if prompt == "" {
+		prompt = strings.TrimSpace(extractUserPrompt([]byte(entry.RequestBody)))
+	}
+	if prompt == "" {
+		return
+	}
+	entry.Provider = shadowAIUsageProvider
+	entry.ShadowAI = true
+	entry.ShadowAIReason = shadowAIUnregisteredReason
+	entry.UserPrompt = prompt
+	entry.IsConversation = true
+}
+
+func captureProtocolForUsage(entry RequestEntry) string {
+	protocol := captureProtocolForPath(entry.Path)
+	if entry.ShadowAI && protocol == "cohere_chat" {
+		// /chat is a common custom web-app endpoint. It is Cohere-specific only
+		// when the destination itself was identified as Cohere.
+		return "generic_web_chat"
+	}
+	return protocol
+}
 
 func usageReportProvider(entry RequestEntry) string {
 	if provider := strings.TrimSpace(entry.Provider); provider != "" {
@@ -1065,6 +1114,13 @@ func usageReportProvider(entry RequestEntry) string {
 }
 
 func (p *Proxy) reportUsageAsync(e RequestEntry) {
+	classifyShadowAIRequest(&e)
+	// Shadow classification is a current-schema claim. An unsynchronized
+	// client has no signed application snapshot against which the gateway can
+	// interpret "unregistered", so retain it locally until policy is ready.
+	if e.ShadowAI && strings.TrimSpace(e.PolicyVersion) == "" {
+		return
+	}
 	if !usageReportRelevant(e) {
 		return
 	}
@@ -1129,10 +1185,14 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 		if usesCurrentSchema {
 			payload["usage_schema_version"] = clientUsageSchemaVersion
 			payload["matched_rules"] = currentUsageMatchedRules(e)
+			if e.ShadowAI {
+				payload["shadow_ai"] = true
+				payload["shadow_ai_reason"] = e.ShadowAIReason
+			}
 			if roleBudget := usageRoleBudgetEvidence(e); roleBudget != nil {
 				payload["role_budget"] = roleBudget
 			}
-			if protocol := captureProtocolForPath(e.Path); protocol != "" {
+			if protocol := captureProtocolForUsage(e); protocol != "" {
 				payload["capture_protocol"] = protocol
 				if e.UserPrompt != "" {
 					payload["capture_request_status"] = "parsed"

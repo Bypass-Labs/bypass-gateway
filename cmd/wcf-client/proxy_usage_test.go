@@ -124,6 +124,43 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 	}
 }
 
+func TestReportUsageClassifiesNoorStyleShadowAI(t *testing.T) {
+	received := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode usage: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		received <- payload
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	proxy := NewProxy(&Config{
+		Mode: "org", TenantURL: server.URL, AppID: "app-id", DeviceID: "device-123",
+		AuthToken: "access-token", path: filepath.Join(t.TempDir(), "config.json"),
+	}, nil)
+	proxy.reportUsageAsync(RequestEntry{
+		RequestID: uuid.NewString(), Host: "noor-internal-ai.pages.dev", Method: http.MethodPost, Path: "/api/chat",
+		StatusCode: http.StatusOK, PolicyVersion: "pv_7_0123456789abcdef", BundleVersion: "pb_0123456789abcdef",
+		RequestBody: `{"messages":[{"role":"user","content":"hello from Noor"}]}`,
+		AIResponse:  "hello", Verdict: "observe",
+	})
+
+	select {
+	case payload := <-received:
+		if payload["provider"] != shadowAIUsageProvider || payload["shadow_ai"] != true ||
+			payload["shadow_ai_reason"] != shadowAIUnregisteredReason ||
+			payload["capture_protocol"] != "generic_web_chat" || payload["capture_request_status"] != "parsed" {
+			t.Fatalf("shadow AI payload = %+v", payload)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("shadow AI usage report was not sent")
+	}
+}
+
 func TestReportUsageWithoutPolicyStillSendsDesktopSource(t *testing.T) {
 	received := make(chan map[string]any, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

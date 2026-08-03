@@ -224,6 +224,65 @@ func TestClientUsageSchema2PersistsSanitizedCaptureHealth(t *testing.T) {
 	}
 }
 
+func TestClientUsageSchema2PersistsShadowAIClassification(t *testing.T) {
+	fixture := newCurrentUsageTestFixtureForHost(
+		t, applicationpolicy.ModeMonitor, applicationpolicy.IntentInherit,
+		"noor-internal-ai.pages.dev", shadowAIProviderLabel,
+	)
+	if fixture.applicationDecision.ServiceID != "" || fixture.applicationDecision.Disposition != applicationpolicy.DispositionMonitor {
+		t.Fatalf("shadow fixture application decision = %+v", fixture.applicationDecision)
+	}
+	fixture.payload["path"] = "/api/chat"
+	fixture.payload["user_prompt"] = "What is the capital of Japan?"
+	fixture.payload["capture_protocol"] = "generic_web_chat"
+	fixture.payload["capture_request_status"] = "parsed"
+	fixture.payload["capture_response_status"] = "parsed"
+	fixture.payload["shadow_ai"] = true
+	fixture.payload["shadow_ai_reason"] = shadowAIUnregisteredReason
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || !events[0].ShadowAI || events[0].ShadowAIReason != shadowAIUnregisteredReason ||
+		events[0].Provider != shadowAIProviderLabel || events[0].Host != "noor-internal-ai.pages.dev" ||
+		events[0].CaptureProtocol != "generic_web_chat" || events[0].ApplicationID != "" {
+		t.Fatalf("shadow AI Activity event = %+v", events)
+	}
+}
+
+func TestClientUsageSchema2RejectsMalformedShadowAIClassification(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{name: "missing explicit flag", mutate: func(payload map[string]any) { delete(payload, "shadow_ai") }},
+		{name: "browser source", mutate: func(payload map[string]any) { payload["source"] = "extension" }},
+		{name: "missing prompt", mutate: func(payload map[string]any) { delete(payload, "user_prompt") }},
+		{name: "unparsed prompt", mutate: func(payload map[string]any) { payload["capture_request_status"] = "missing" }},
+		{name: "unknown protocol", mutate: func(payload map[string]any) { payload["capture_protocol"] = "custom_json" }},
+		{name: "wrong reason", mutate: func(payload map[string]any) { payload["shadow_ai_reason"] = "unknown_host" }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newCurrentUsageTestFixtureForHost(
+				t, applicationpolicy.ModeMonitor, applicationpolicy.IntentInherit,
+				"noor-internal-ai.pages.dev", shadowAIProviderLabel,
+			)
+			fixture.payload["path"] = "/api/chat"
+			fixture.payload["user_prompt"] = "hello"
+			fixture.payload["capture_protocol"] = "generic_web_chat"
+			fixture.payload["capture_request_status"] = "parsed"
+			fixture.payload["capture_response_status"] = "parsed"
+			fixture.payload["shadow_ai"] = true
+			fixture.payload["shadow_ai_reason"] = shadowAIUnregisteredReason
+			tc.mutate(fixture.payload)
+			if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 body=%s", res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
 func TestClientUsageSchema2PersistsStructuredRoleBudgetBlockEvidence(t *testing.T) {
 	fixture := newCurrentUsageTestFixture(t, "", "")
 	fixture.payload["status_code"] = http.StatusTooManyRequests

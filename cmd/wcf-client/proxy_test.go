@@ -75,6 +75,42 @@ func TestDashboardActivityExcludesSuccessfulNonAIProxyTraffic(t *testing.T) {
 	}
 }
 
+func TestClassifyShadowAIRequestRequiresStructuredGenerationEvidence(t *testing.T) {
+	shadow := RequestEntry{
+		Host: "noor-internal-ai.pages.dev", Method: http.MethodPost, Path: "/api/chat",
+		RequestBody: `{"messages":[{"role":"user","content":"What is the capital of Japan?"}]}`,
+	}
+	classifyShadowAIRequest(&shadow)
+	if !shadow.ShadowAI || shadow.Provider != shadowAIUsageProvider ||
+		shadow.ShadowAIReason != shadowAIUnregisteredReason || shadow.UserPrompt == "" ||
+		captureProtocolForUsage(shadow) != "generic_web_chat" {
+		t.Fatalf("Noor-style request classification = %+v", shadow)
+	}
+
+	for name, entry := range map[string]RequestEntry{
+		"known provider": {
+			Provider: "OpenAI", Host: "api.openai.com", Method: http.MethodPost, Path: "/v1/chat/completions",
+			RequestBody: `{"messages":[{"role":"user","content":"hello"}]}`,
+		},
+		"registered custom app": {
+			ApplicationID: "internal-copilot", Host: "ai.example.test", Method: http.MethodPost, Path: "/api/chat",
+			RequestBody: `{"messages":[{"role":"user","content":"hello"}]}`,
+		},
+		"ordinary json mutation": {
+			Host: "crm.example.test", Method: http.MethodPost, Path: "/api/analytics",
+			RequestBody: `{"messages":[{"role":"user","content":"button opened"}]}`,
+		},
+		"page visit": {Host: "noor-internal-ai.pages.dev", Method: http.MethodGet, Path: "/"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			classifyShadowAIRequest(&entry)
+			if entry.ShadowAI || entry.Provider == shadowAIUsageProvider {
+				t.Fatalf("false positive classification = %+v", entry)
+			}
+		})
+	}
+}
+
 func TestMonitorCoverageRetainsUnknownWebTrafficWithoutPromotingAIActivity(t *testing.T) {
 	bundle := validDesktopPolicyBundle()
 	bundle.ApplicationPolicy.Mode = applicationpolicy.ModeMonitor

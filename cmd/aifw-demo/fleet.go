@@ -100,6 +100,8 @@ type UsageEvent struct {
 	ApplicationReason        string                        `json:"application_reason,omitempty"`
 	RuleOutcomes             []runtimeRuleOutcome          `json:"rule_outcomes,omitempty"`
 	RoleBudget               *clientRoleBudgetEvidence     `json:"role_budget,omitempty"`
+	ShadowAI                 bool                          `json:"shadow_ai,omitempty"`
+	ShadowAIReason           string                        `json:"shadow_ai_reason,omitempty"`
 	EvidenceTrust            string                        `json:"evidence_trust,omitempty"`
 }
 
@@ -1393,6 +1395,8 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		ApplicationReason        *string                        `json:"application_reason,omitempty"`
 		RuleOutcomes             []runtimeRuleOutcome           `json:"rule_outcomes,omitempty"`
 		RoleBudget               *clientRoleBudgetEvidence      `json:"role_budget,omitempty"`
+		ShadowAI                 bool                           `json:"shadow_ai,omitempty"`
+		ShadowAIReason           string                         `json:"shadow_ai_reason,omitempty"`
 		EvidenceProof            *evidenceProof                 `json:"evidence_proof,omitempty"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxClientUsageBodyBytes)
@@ -1445,6 +1449,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	req.Username = strings.TrimSpace(req.Username)
 	req.Version = strings.TrimSpace(req.Version)
 	req.Detection = strings.TrimSpace(req.Detection)
+	req.ShadowAIReason = strings.TrimSpace(strings.ToLower(req.ShadowAIReason))
 	req.CaptureProtocol = strings.TrimSpace(strings.ToLower(req.CaptureProtocol))
 	req.CaptureRequestStatus = strings.TrimSpace(strings.ToLower(req.CaptureRequestStatus))
 	req.CaptureResponseStatus = strings.TrimSpace(strings.ToLower(req.CaptureResponseStatus))
@@ -1468,8 +1473,15 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	req.Source = source
 	if req.Provider == "" || len(req.Provider) > 64 || len(req.Model) > 128 || len(req.Path) > 2048 ||
 		len(req.Hostname) > 255 || len(req.Username) > 320 || len(req.Version) > 64 || len(req.Detection) > 512 ||
-		len(req.PolicyVersion) > 128 || len(req.BundleVersion) > 128 {
+		len(req.PolicyVersion) > 128 || len(req.BundleVersion) > 128 || len(req.ShadowAIReason) > 64 {
 		writeJSON(w, 400, map[string]string{"error": "usage field too long"})
+		return
+	}
+	if err := validateShadowAIUsage(
+		req.UsageSchemaVersion, req.Source, req.Provider, req.ApplicationID,
+		req.ShadowAI, req.ShadowAIReason, req.CaptureProtocol, req.CaptureRequestStatus, req.UserPrompt,
+	); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "invalid_shadow_ai_evidence"})
 		return
 	}
 	if err := validateCaptureHealth(req.CaptureProtocol, req.CaptureRequestStatus, req.CaptureResponseStatus); err != nil {
@@ -1673,6 +1685,8 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		BundleVersion:         req.BundleVersion,
 		RuleOutcomes:          req.RuleOutcomes,
 		RoleBudget:            req.RoleBudget,
+		ShadowAI:              req.ShadowAI,
+		ShadowAIReason:        req.ShadowAIReason,
 		EvidenceTrust:         usageEvidenceTrust(req.PolicyVersion),
 	}
 	if applicationEvidence != nil {
@@ -1805,6 +1819,48 @@ func normalizeClientRoleBudgetEvidence(
 		return errors.New("invalid role_budget reason_code")
 	}
 	return nil
+}
+
+const (
+	shadowAIProviderLabel      = "Shadow AI"
+	shadowAIUnregisteredReason = "unregistered_ai_application"
+)
+
+func validateShadowAIUsage(
+	schemaVersion int,
+	source, provider string,
+	applicationID *string,
+	shadowAI bool,
+	reason, captureProtocol, captureRequestStatus, userPrompt string,
+) error {
+	if !shadowAI {
+		if reason != "" || (schemaVersion == clientUsageSchemaVersion && strings.EqualFold(provider, shadowAIProviderLabel)) {
+			return errors.New("Shadow AI provider requires explicit classification evidence")
+		}
+		return nil
+	}
+	if schemaVersion != clientUsageSchemaVersion {
+		return errors.New("shadow_ai requires usage_schema_version=2")
+	}
+	if source != "windows" && source != "macos" && source != "linux" {
+		return errors.New("shadow_ai requires a desktop client source")
+	}
+	if provider != shadowAIProviderLabel || reason != shadowAIUnregisteredReason {
+		return errors.New("invalid shadow_ai classification")
+	}
+	if applicationID != nil && strings.TrimSpace(*applicationID) != "" {
+		return errors.New("shadow_ai cannot identify a registered application")
+	}
+	if strings.TrimSpace(userPrompt) == "" || captureRequestStatus != "parsed" {
+		return errors.New("shadow_ai requires a parsed user prompt")
+	}
+	switch captureProtocol {
+	case "openai_chat_completions", "openai_responses", "anthropic_messages",
+		"gemini_generate_content", "gemini_interactions", "perplexity_sonar", "generic_web_chat":
+		return nil
+	default:
+		return errors.New("shadow_ai requires a recognized generation protocol")
+	}
 }
 
 func validateCaptureHealth(protocol, requestStatus, responseStatus string) error {

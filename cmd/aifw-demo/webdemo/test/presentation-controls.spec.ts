@@ -1605,8 +1605,8 @@ test.describe('presentation-safe controls', () => {
       const primary = detail.locator('[data-activity-primary]');
       const technical = detail.locator('[data-activity-technical]');
       await expect(page.locator('#wcSheetTitle')).toHaveText(locale.requestTitle);
-      await expect(primary).toContainText(locale.decision);
-      await expect(primary.locator('.kv')).toContainText(locale.decisionValue);
+      await expect(primary.locator('.activity-context-grid')).toContainText(locale.source);
+      await expect(primary.locator('.activity-context-grid')).toContainText('OpenAI');
       await expect(primary).toContainText(locale.customerReason);
       await expect(detail).toContainText(locale.source);
       await expect(technical).not.toHaveAttribute('open', '');
@@ -1855,7 +1855,7 @@ test.describe('presentation-safe controls', () => {
     await expect(staged).toContainText('Unavailable');
   });
 
-  test('view-only policies keep Create rule from event disabled with an explicit explanation', async ({ page }) => {
+  test('allowed requests expose no irrelevant rule-creation action', async ({ page }) => {
     await page.route('**/api/admin/policy*', route => {
       const request = route.request();
       if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy') return route.fallback();
@@ -1903,12 +1903,66 @@ test.describe('presentation-safe controls', () => {
 
     await page.goto('/app?tenant=acme&view=activity');
     await page.locator('#wcRows .card[data-id="event-view-only-001"]').click();
-    const disabledHint = page.locator('[data-activity-create-rule-disabled]');
-    await expect(disabledHint).toContainText('Only policy managers can create a rule from this event.');
-    const disabledButton = page.getByRole('button', { name: 'Create rule from event', exact: true });
-    await expect(disabledButton).toBeDisabled();
+    await expect(page.locator('[data-activity-create-rule-disabled]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Create rule from event', exact: true })).toHaveCount(0);
+    await expect(page.locator('#wcSheetFoot').getByRole('button', { name: 'Close', exact: true })).toHaveClass(/done/);
     await expect(page.locator('#wcSheet')).toHaveClass(/open/);
     await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+  });
+
+  test('Shadow AI is identified without becoming a fourth request verdict', async ({ page }) => {
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events: [{
+          request_id: 'shadow-noor-001',
+          timestamp: '2026-08-03T17:15:00Z',
+          username: 'stepan',
+          device_id: 'wcf_windows_test',
+          source: 'windows',
+          provider: 'Shadow AI',
+          host: 'noor-internal-ai.pages.dev',
+          path: '/api/chat',
+          status_code: 200,
+          duration_ms: 420,
+          verdict: 'monitor',
+          user_prompt: 'What is the capital of Japan?',
+          ai_response: 'Tokyo',
+          capture_protocol: 'generic_web_chat',
+          capture_request_status: 'parsed',
+          capture_response_status: 'parsed',
+          shadow_ai: true,
+          shadow_ai_reason: 'unregistered_ai_application',
+          application_disposition: 'monitor',
+          application_reason: 'application_monitor_only',
+        }],
+        all_total: 1,
+        matched_total: 1,
+      }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=activity');
+    const row = page.locator('#wcRows .card[data-id="shadow-noor-001"]');
+    await expect(row.locator('.app')).toContainText('Shadow AI');
+    await expect(row.locator('.badge-wrap')).toHaveText('Monitored');
+    await row.click();
+
+    const detail = page.locator('#wcSheetBody');
+    const primary = detail.locator('[data-activity-primary]');
+    await expect(primary.locator('[data-activity-shadow-ai]')).toContainText('Shadow AI detected');
+    await expect(primary.locator('[data-activity-shadow-ai]')).toContainText('noor-internal-ai.pages.dev');
+    await expect(primary.locator('.activity-context-grid')).toContainText('Windows client');
+    await expect(primary.locator('.activity-context-grid')).toContainText('Shadow AI');
+    await expect(page.locator('#wcSheetFoot').getByRole('button', { name: 'Review applications', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Create rule from event', exact: true })).toHaveCount(0);
+
+    const technical = detail.locator('[data-activity-technical]');
+    await expect(technical).not.toHaveAttribute('open', '');
+    await technical.locator('summary').click();
+    await expect(detail.locator('[data-audit-request-id]')).toHaveText('shadow-noor-001');
+    await expect(technical).toContainText('noor-internal-ai.pages.dev/api/chat');
+    await expect(technical).not.toContainText('Windows client');
   });
 
   test('switching from EN to RU refreshes the populated demo compliance frameworks locally', async ({ page }) => {
@@ -7144,8 +7198,9 @@ test.describe('presentation-safe controls', () => {
       await expect(page.getByRole('heading', { name: 'Device configuration' })).toBeVisible();
       await expect(page.locator('.ph-meta')).toContainText(policyVersion);
       await expect(page.getByRole('heading', { name: 'Device fail-safe behavior' }).locator('..')).toContainText('cannot be completely inspected');
-      await expect(page.getByRole('heading', { name: 'Traffic routing' }).locator('..')).toContainText('except required WCF and control-plane infrastructure');
-      await expect(page.getByRole('heading', { name: 'Traffic routing' }).locator('..')).toContainText('host, path, full-URL substring, and regex matches');
+      await expect(page.getByRole('heading', { name: 'Traffic routing' }).locator('..')).toContainText('detects AI-generation requests on unregistered domains');
+      await expect(page.getByRole('heading', { name: 'Traffic routing' }).locator('..')).toContainText('ordinary web requests are not sent to organization Activity');
+      await expect(page.locator('.dev-shadow-note')).toContainText('Shadow AI coverage requires All traffic');
       await expect(page.locator('.dev-excl-empty')).toContainText('required WCF and control-plane infrastructure stays direct');
       await expect(page.getByRole('heading', { name: 'Client updates' }).locator('..')).toContainText('signed release metadata');
       await expect(page.getByRole('heading', { name: 'Client updates' }).locator('..')).toContainText('automatic fleet installation is not currently supported');
@@ -7182,7 +7237,7 @@ test.describe('presentation-safe controls', () => {
           viewportWidth,
           documentScrollWidth: document.documentElement.scrollWidth,
           choices: [...document.querySelectorAll('.dev-traffic-opts .rule-modebar-btn')].map(inspect),
-          explanatoryCopy: [...document.querySelectorAll('.policy-band p')].map(inspect),
+          explanatoryCopy: [...document.querySelectorAll('.policy-band p, .dev-shadow-note')].map(inspect),
           version: inspect(document.querySelector('.ph-meta')!),
           metrics: [...document.querySelectorAll('.policy-summary strong')].map(inspect),
         };
