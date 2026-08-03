@@ -1297,6 +1297,8 @@ test.describe('presentation-safe controls', () => {
 
   test('desktop activity separates source and application and keeps technical metrics in details', async ({ page }) => {
     await page.setViewportSize({ width:1440, height:900 });
+    const requestBody={model:'gpt-test',input:[{role:'user',content:[{type:'input_text',text:'Explain this account'}]}]};
+    const responseBody={id:'resp_test',output:[{role:'assistant',content:[{type:'output_text',text:'Account details'}]}]};
     await page.route('**/api/admin/activity*', route => route.fulfill({
       status:200,
       contentType:'application/json',
@@ -1305,7 +1307,8 @@ test.describe('presentation-safe controls', () => {
           request_id:'activity-desktop-fields', timestamp:new Date().toISOString(), username:'analyst@acme.test',
           source:'extension', provider:'api.openai.com', model:'gpt-test', verdict:'allow', status_code:200,
           duration_ms:1400, input_tokens:8, output_tokens:13, streaming:true,
-          capture_protocol:'openai_responses', capture_request_status:'parsed', capture_response_status:'missing',
+          capture_protocol:'openai_responses', capture_request_status:'missing', capture_response_status:'missing',
+          request_body:JSON.stringify(requestBody), response_body:JSON.stringify(responseBody),
         }],
         matched_total:1, buffer_limit:1000, history_scope:'current_gateway_process',
       }),
@@ -1331,9 +1334,26 @@ test.describe('presentation-safe controls', () => {
     await expect(sheet).toContainText('Capture protocol');
     await expect(sheet).toContainText('OpenAI Responses');
     await expect(sheet).toContainText('Prompt capture');
-    await expect(sheet).toContainText('Captured');
     await expect(sheet).toContainText('Response capture');
-    await expect(sheet).toContainText('Not captured');
+    await expect(sheet.getByText('Body captured; text not extracted',{exact:true})).toHaveCount(2);
+    const technical=sheet.locator('[data-activity-technical]');
+    await expect(technical).not.toHaveAttribute('open','');
+    await technical.locator('summary').click();
+    const rawPayloads=technical.locator('[data-activity-raw-payloads]');
+    await expect(rawPayloads).toBeVisible();
+    const rawRequest=rawPayloads.locator('[data-activity-raw-request]');
+    const rawResponse=rawPayloads.locator('[data-activity-raw-response]');
+    await expect(rawRequest).toHaveAttribute('data-json-valid','true');
+    await expect(rawResponse).toHaveAttribute('data-json-valid','true');
+    await expect(rawRequest).toContainText('Structured prompt extraction was unavailable');
+    await expect(rawResponse).toContainText('Structured response extraction was unavailable');
+    await expect(rawRequest.locator('pre')).toHaveText(JSON.stringify(requestBody,null,2));
+    await expect(rawResponse.locator('pre')).toHaveText(JSON.stringify(responseBody,null,2));
+    const payloadBounds=await rawPayloads.evaluate(element=>({
+      scrollWidth:element.scrollWidth,
+      clientWidth:element.clientWidth,
+    }));
+    expect(payloadBounds.scrollWidth).toBeLessThanOrEqual(payloadBounds.clientWidth+1);
   });
 
   test('blocked Windows requests identify role-budget enforcement without inventing a matched rule', async ({ page }) => {
@@ -3755,11 +3775,12 @@ test.describe('presentation-safe controls', () => {
         body: JSON.stringify({ revision: 7, version: 'policy-v7', total: 1, rules: [editableRule] }),
       });
     });
-    await page.goto('/app?tenant=acme&view=rules');
-    const retention = page.getByRole('group', { name: 'AI instruction retention mode' });
+    await page.goto('/app?tenant=acme&view=policies');
+    const retention = page.getByRole('group', { name: 'AI instruction audit retention' });
     await expect(retention).toBeVisible();
     await expect(retention.locator('button[aria-pressed="true"]')).toHaveCount(1);
 
+    await page.goto('/app?tenant=acme&view=rules');
     const lifecycle = page.locator('.rlr[data-rule="manual-monitor-1"] .rstatus');
     const enabled = lifecycle.getByRole('button', { name: 'Enabled' });
     const disabled = lifecycle.getByRole('button', { name: 'Disabled' });
@@ -4392,7 +4413,11 @@ test.describe('presentation-safe controls', () => {
       }
     });
     await page.goto('/app?view=rules');
-    await page.getByRole('button', { name:'Override Block' }).click();
+    await expect(page.getByRole('heading', { name:'Tenant action override' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name:'AI instruction audit retention' })).toHaveCount(0);
+    await page.goto('/app?view=policies');
+    await expect(page.getByRole('heading', { name:'Policy behavior' })).toBeVisible();
+    await page.getByRole('button', { name:'Block all' }).click();
     await expect(page.getByText('Review tenant override.')).toBeVisible();
     await page.getByRole('button', { name:'Publish override' }).click();
     await expect.poll(() => writes.length).toBe(1);
@@ -4407,12 +4432,12 @@ test.describe('presentation-safe controls', () => {
         writes.push({body:request.postDataJSON() as Record<string,unknown>,key:request.headers()['idempotency-key']||''});
       }
     });
-    await page.goto('/app?tenant=acme&view=rules');
+    await page.goto('/app?tenant=acme&view=policies');
 
     await expect(page.getByRole('heading',{name:'AI instruction audit retention'})).toBeVisible();
-    await expect(page.getByText(/redacted form of each AI authoring instruction/)).toBeVisible();
-    await expect(page.getByRole('button',{name:'Retain redacted instruction'})).toBeDisabled();
-    await page.getByRole('button',{name:'Retain hash only'}).click();
+    await expect(page.getByText(/Keeps reviewable text after sensitive values are redacted/)).toBeVisible();
+    await expect(page.getByRole('button',{name:'Redacted text'})).toBeDisabled();
+    await page.getByRole('button',{name:'Hash only'}).click();
     await expect(page.getByRole('heading',{name:'Hash only retention'})).toBeVisible();
     await expect(page.getByText(/cannot be reconstructed or reviewed/)).toBeVisible();
     await page.getByRole('button',{name:'Publish retention mode'}).click();
@@ -4420,8 +4445,8 @@ test.describe('presentation-safe controls', () => {
     await expect.poll(()=>writes.length).toBe(1);
     expect(writes[0].body).toEqual({expected_revision:7,mode:'hash_only',preview_hash:'retention-preview-hash',confirmed:true});
     expect(writes[0].key).toMatch(/^policy-/);
-    await expect(page.getByRole('button',{name:'Retain hash only'})).toBeDisabled();
-    await expect(page.getByRole('region',{name:'AI instruction audit retention'}).getByText(/Only a one-way hash is retained/)).toBeVisible();
+    await expect(page.getByRole('button',{name:'Hash only'})).toBeDisabled();
+    await expect(page.getByRole('region',{name:'AI instruction audit retention'}).getByText(/Keeps only a one-way hash/)).toBeVisible();
   });
 
   test('view-only users see AI instruction retention state without mutation controls', async ({ page }) => {
@@ -4433,11 +4458,11 @@ test.describe('presentation-safe controls', () => {
         applications:[],rules:[],rule_action_override:'',ai_instruction_retention:'hash_only',can_manage:false,updated_at:'2026-07-13T10:00:00Z',
       })});
     });
-    await page.goto('/app?tenant=acme&view=rules');
+    await page.goto('/app?tenant=acme&view=policies');
 
     await expect(page.getByRole('heading',{name:'AI instruction audit retention'})).toBeVisible();
-    await expect(page.getByText(/Only a one-way hash is retained/)).toBeVisible();
-    await expect(page.getByRole('button',{name:/Retain (redacted instruction|hash only)/})).toHaveCount(0);
+    await expect(page.getByText(/original instruction cannot be reviewed or reconstructed/)).toBeVisible();
+    await expect(page.getByRole('button',{name:/(Redacted text|Hash only)/})).toHaveCount(0);
   });
 
   test('unknown retention outcome retries the identical body and request identifier', async ({ page }) => {
@@ -4463,8 +4488,8 @@ test.describe('presentation-safe controls', () => {
       }
       return route.fallback();
     });
-    await page.goto('/app?tenant=acme&view=rules');
-    await page.getByRole('button',{name:'Retain hash only'}).click();
+    await page.goto('/app?tenant=acme&view=policies');
+    await page.getByRole('button',{name:'Hash only'}).click();
     await page.getByRole('button',{name:'Publish retention mode'}).click();
 
     await expect(page.getByRole('alert')).toContainText('publication outcome is unknown');
@@ -4472,7 +4497,7 @@ test.describe('presentation-safe controls', () => {
     await page.getByRole('button',{name:'Retry identical publication'}).click();
     await expect.poll(()=>writes.length).toBe(2);
     expect(writes[1]).toEqual(writes[0]);
-    await expect(page.getByRole('button',{name:'Retain hash only'})).toBeDisabled();
+    await expect(page.getByRole('button',{name:'Hash only'})).toBeDisabled();
   });
 
   test('the active tenant override cannot be redundantly republished', async ({ page }) => {
@@ -4483,10 +4508,10 @@ test.describe('presentation-safe controls', () => {
         applications:[], rules:[], rule_action_override:'monitor', can_manage:true, updated_at:'2026-07-13T10:00:00Z',
       }) });
     });
-    await page.goto('/app?tenant=acme&view=rules');
-    await expect(page.getByRole('button', { name:'Override Monitor' })).toBeDisabled();
-    await expect(page.getByRole('button', { name:'Override Monitor' })).toHaveAttribute('aria-pressed','true');
-    await expect(page.getByRole('button', { name:'Remove override' })).toBeEnabled();
+    await page.goto('/app?tenant=acme&view=policies');
+    await expect(page.getByRole('button', { name:'Monitor all' })).toBeDisabled();
+    await expect(page.getByRole('button', { name:'Monitor all' })).toHaveAttribute('aria-pressed','true');
+    await expect(page.getByRole('button', { name:'Use each rule' })).toBeEnabled();
   });
 
   test('real-tenant managed rules mark hit and precision telemetry unavailable', async ({ page }) => {
@@ -6226,6 +6251,46 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('.chain-ok')).toContainText('Chain integrity verified');
     expect(chainLoads).toBe(2);
     expect(decisionLoads).toBe(0);
+  });
+
+  test('policy revision drawer shows only concrete changes from the selected revision', async ({ page }) => {
+    const historicalPolicy = {
+      revision:6, version:'policy-v6', application_mode:'denylist', rule_action_override:'monitor', ai_instruction_retention:'redacted',
+      applications:[{
+        id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', category:'sanctioned',
+        intent:'block', effective_state:'block',
+      }],
+      rules:[policyRuleFixture({
+        id:'R-EN-PI-001', name:'Ignore-prior-instructions override', version:1,
+        configured_action:'monitor', effective_action:'monitor', status:'active', severity:'high',
+      })],
+    };
+    await page.route('**/api/admin/policy/history*', route => route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({ events:[
+        { revision:7, version:'policy-v7', action:'policy.rule_override', summary:'Removed the tenant override.', actor_id:'actor-test', created_at:'2026-07-14T10:00:00Z' },
+        { revision:6, version:'policy-v6', action:'policy.application_change', summary:'Published the previous policy.', actor_id:'actor-test', created_at:'2026-07-13T10:00:00Z' },
+      ] }),
+    }));
+    await page.route('**/api/admin/policy/version*', route => route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({
+        policy:historicalPolicy,
+        event:{ revision:6, version:'policy-v6', summary:'Published the previous policy.', actor_id:'actor-test', created_at:'2026-07-13T10:00:00Z' },
+      }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=chain');
+    await page.locator('button[data-rev="6"]').click();
+    const sheet = page.locator('#wcSheet');
+    await expect(sheet.getByRole('heading', { name:'Policy revision r6' })).toBeVisible();
+    await expect(sheet).toContainText('Changes from r6 to active r7');
+    await expect(sheet).toContainText('Effective changes: 3');
+    await expect(sheet).toContainText('Rule override');
+    await expect(sheet).toContainText('ChatGPT');
+    await expect(sheet).toContainText('Configured intent');
+    await expect(sheet).toContainText('Ignore-prior-instructions override');
+    await expect(sheet).toContainText('Configured action');
+    await expect(sheet.locator('.policy-diff-kind.changed')).toHaveCount(2);
+    await expect(sheet).not.toContainText('Denylist → Denylist');
   });
 
   test('demo audit chain exposes labeled sample history without claiming production verification', async ({ page }) => {
