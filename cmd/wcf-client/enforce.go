@@ -991,15 +991,6 @@ func firstClientPIIRole(roles []ClientRole, include func(string) bool) *ClientRo
 	return nil
 }
 
-func firstClientPIIRoleForPolicy(roles []ClientRole, piiPolicy string) *ClientRole {
-	for i := range roles {
-		if roles[i].PIIPolicy == piiPolicy {
-			return &roles[i]
-		}
-	}
-	return nil
-}
-
 func firstAssignedClientPIIRoleForPolicy(roles []ClientRole, assignedRole, piiPolicy string) *ClientRole {
 	assignedRole = strings.TrimSpace(assignedRole)
 	if assignedRole == "" {
