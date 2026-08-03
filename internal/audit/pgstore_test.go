@@ -6,10 +6,12 @@ import (
 	"crypto/rand"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -30,9 +32,26 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(func() { pool.Close() })
 
-	// Clean slate for each test run.
-	if _, err := pool.Exec(ctx, `DELETE FROM audit_records`); err != nil {
-		t.Fatalf("truncate audit_records: %v", err)
+	// Test cleanup is an explicit owner-only maintenance transaction. Production
+	// application SQL cannot disable the append-only audit triggers.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	for _, statement := range []string{
+		`ALTER TABLE audit_records DISABLE TRIGGER audit_records_reject_row_mutation`,
+		`ALTER TABLE audit_records DISABLE TRIGGER audit_records_reject_truncate`,
+		`DELETE FROM audit_records`,
+		`ALTER TABLE audit_records ENABLE TRIGGER audit_records_reject_truncate`,
+		`ALTER TABLE audit_records ENABLE TRIGGER audit_records_reject_row_mutation`,
+	} {
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			t.Fatalf("audit test cleanup %q: %v", statement, err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
 	}
 	return pool
 }
@@ -199,9 +218,23 @@ func TestPGAuditStore_RuleOutcomesAreQueryableAndHashProtected(t *testing.T) {
 		t.Fatalf("untampered rule outcome chain failed at %s", result.BrokenAtID)
 	}
 
-	if _, err := pool.Exec(ctx, `UPDATE audit_records
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	if _, err := tx.Exec(ctx, `ALTER TABLE audit_records DISABLE TRIGGER audit_records_reject_row_mutation`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE audit_records
 		SET rule_outcomes = jsonb_set(rule_outcomes, '{0,override_applied}', 'false'::jsonb)
 		WHERE id=$1`, record.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `ALTER TABLE audit_records ENABLE TRIGGER audit_records_reject_row_mutation`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 	tampered, _, err := store.QueryRecords(ctx, RecordQuery{Tenant: record.Tenant, Limit: 10})
@@ -228,6 +261,42 @@ func TestPGAuditStore_DiagnoseRecordIsSanitized(t *testing.T) {
 	}
 	if !diagnostic.Verified || diagnostic.RecordID != record.ID || diagnostic.HashVersion != CurrentHashVersion {
 		t.Fatalf("unexpected diagnostic: %+v", diagnostic)
+	}
+}
+
+func TestPGAuditStore_RejectsPostInsertMutation(t *testing.T) {
+	pool := testPool(t)
+	store := NewPGAuditStore(pool)
+	ctx := context.Background()
+	record := makeTestRecord("immutable-audit-tenant", "allow", time.Now().UTC())
+	if err := store.InsertBatch(ctx, []Record{record}); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, statement := range map[string]string{
+		"update":   `UPDATE audit_records SET role='changed' WHERE id=$1`,
+		"delete":   `DELETE FROM audit_records WHERE id=$1`,
+		"truncate": `TRUNCATE audit_records`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var args []any
+			if name != "truncate" {
+				args = append(args, record.ID)
+			}
+			_, err := pool.Exec(ctx, statement, args...)
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "55000" || !strings.Contains(pgErr.Message, "append-only") {
+				t.Fatalf("mutation error = %v, want append-only SQLSTATE 55000", err)
+			}
+		})
+	}
+
+	_, total, err := store.QueryRecords(ctx, RecordQuery{Tenant: record.Tenant, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 {
+		t.Fatalf("record count after rejected mutations = %d, want 1", total)
 	}
 }
 
