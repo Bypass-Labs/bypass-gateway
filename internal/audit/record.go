@@ -6,8 +6,22 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"time"
 )
+
+const (
+	// LegacyHashVersion is the canonical representation used by records
+	// written before the representation was explicitly versioned.
+	LegacyHashVersion = 1
+	// CurrentHashVersion is used for every newly persisted audit record.
+	CurrentHashVersion = 2
+)
+
+// ErrUnsupportedHashVersion means the record names a canonical hash format
+// this binary cannot safely reproduce.
+var ErrUnsupportedHashVersion = errors.New("unsupported audit hash version")
 
 // Record is a single audit entry for one gateway request decision.
 type Record struct {
@@ -32,6 +46,7 @@ type Record struct {
 	VerdictSource         string          `json:"verdict_source"`
 	VerdictReasonCode     string          `json:"verdict_reason_code"`
 	LatencyMs             int             `json:"latency_ms"`
+	HashVersion           int             `json:"hash_version,omitempty"`
 	PrevHash              []byte          `json:"-"`
 	ThisHash              []byte          `json:"-"`
 }
@@ -71,11 +86,38 @@ type RoleStats struct {
 
 // canonicalForm is the private struct used for deterministic JSON serialisation.
 // Fields are in alphabetical order by JSON tag to guarantee field ordering.
-type canonicalForm struct {
+type canonicalFormV1 struct {
 	AuthMethod            string          `json:"auth_method"`
 	CatalogVersion        string          `json:"catalog_version"`
 	DetectionRulesMatched []string        `json:"detection_rules_matched"`
 	DetectionVerdict      string          `json:"detection_verdict"`
+	ID                    string          `json:"id"`
+	IdentityHMAC          string          `json:"identity_hmac"`
+	LatencyMs             int             `json:"latency_ms"`
+	Model                 string          `json:"model"`
+	PolicyVersion         string          `json:"policy_version"`
+	Role                  string          `json:"role"`
+	RuleOutcomes          []RuleOutcome   `json:"rule_outcomes,omitempty"`
+	SessionID             string          `json:"session_id"`
+	SourceIPHMAC          string          `json:"source_ip_hmac"`
+	Tenant                string          `json:"tenant"`
+	ToolCallsEmitted      []ToolCallEntry `json:"tool_calls_emitted"`
+	ToolsRequested        []string        `json:"tools_requested"`
+	ToolsStripped         []string        `json:"tools_stripped"`
+	Ts                    string          `json:"ts"`
+	Verdict               string          `json:"verdict"`
+	VerdictReasonCode     string          `json:"verdict_reason_code"`
+	VerdictSource         string          `json:"verdict_source"`
+}
+
+// canonicalFormV2 binds the canonical representation to an explicit format
+// version. Keep fields ordered alphabetically by JSON tag.
+type canonicalFormV2 struct {
+	AuthMethod            string          `json:"auth_method"`
+	CatalogVersion        string          `json:"catalog_version"`
+	DetectionRulesMatched []string        `json:"detection_rules_matched"`
+	DetectionVerdict      string          `json:"detection_verdict"`
+	HashVersion           int             `json:"hash_version"`
 	ID                    string          `json:"id"`
 	IdentityHMAC          string          `json:"identity_hmac"`
 	LatencyMs             int             `json:"latency_ms"`
@@ -109,10 +151,21 @@ func entries(e []ToolCallEntry) []ToolCallEntry {
 	return e
 }
 
-// CanonicalJSON returns deterministic JSON for r, excluding PrevHash and ThisHash.
-// Byte slices are hex-encoded; timestamps are RFC3339Nano UTC; nil slices become [].
+// EffectiveHashVersion returns the canonical format used by r. Zero means a
+// transient record that has not been persisted yet and therefore uses the
+// current format. Rows loaded from storage always carry an explicit version.
+func (r Record) EffectiveHashVersion() int {
+	if r.HashVersion == 0 {
+		return CurrentHashVersion
+	}
+	return r.HashVersion
+}
+
+// CanonicalJSON returns deterministic, versioned JSON for r, excluding
+// PrevHash and ThisHash. Byte slices are hex-encoded; timestamps are
+// RFC3339Nano UTC; nil slices become [].
 func (r Record) CanonicalJSON() ([]byte, error) {
-	cf := canonicalForm{
+	legacy := canonicalFormV1{
 		AuthMethod:            r.AuthMethod,
 		CatalogVersion:        r.CatalogVersion,
 		DetectionRulesMatched: strs(r.DetectionRulesMatched),
@@ -135,7 +188,39 @@ func (r Record) CanonicalJSON() ([]byte, error) {
 		VerdictReasonCode:     r.VerdictReasonCode,
 		VerdictSource:         r.VerdictSource,
 	}
-	return json.Marshal(cf)
+	switch version := r.EffectiveHashVersion(); version {
+	case LegacyHashVersion:
+		// This must remain byte-for-byte identical to the historical canonical
+		// representation. In particular, it has no hash_version member.
+		return json.Marshal(legacy)
+	case CurrentHashVersion:
+		return json.Marshal(canonicalFormV2{
+			AuthMethod:            legacy.AuthMethod,
+			CatalogVersion:        legacy.CatalogVersion,
+			DetectionRulesMatched: legacy.DetectionRulesMatched,
+			DetectionVerdict:      legacy.DetectionVerdict,
+			HashVersion:           CurrentHashVersion,
+			ID:                    legacy.ID,
+			IdentityHMAC:          legacy.IdentityHMAC,
+			LatencyMs:             legacy.LatencyMs,
+			Model:                 legacy.Model,
+			PolicyVersion:         legacy.PolicyVersion,
+			Role:                  legacy.Role,
+			RuleOutcomes:          legacy.RuleOutcomes,
+			SessionID:             legacy.SessionID,
+			SourceIPHMAC:          legacy.SourceIPHMAC,
+			Tenant:                legacy.Tenant,
+			ToolCallsEmitted:      legacy.ToolCallsEmitted,
+			ToolsRequested:        legacy.ToolsRequested,
+			ToolsStripped:         legacy.ToolsStripped,
+			Ts:                    legacy.Ts,
+			Verdict:               legacy.Verdict,
+			VerdictReasonCode:     legacy.VerdictReasonCode,
+			VerdictSource:         legacy.VerdictSource,
+		})
+	default:
+		return nil, fmt.Errorf("%w: %d", ErrUnsupportedHashVersion, version)
+	}
 }
 
 func ruleOutcomes(outcomes []RuleOutcome) []RuleOutcome {
