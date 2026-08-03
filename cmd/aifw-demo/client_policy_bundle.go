@@ -440,23 +440,22 @@ func clientRoleWireDTOs(dtos []adminRoleDTO) []clientRoleDTO {
 }
 
 func (s *demoServer) clientRolePolicies(tenantID, assignedRole string) ([]adminRoleDTO, error) {
+	assignedRole = strings.TrimSpace(assignedRole)
+	if assignedRole == "" {
+		// An absent assignment is an explicit policy state. Do not make the
+		// device a member of every tenant role by returning the role catalog.
+		return []adminRoleDTO{}, nil
+	}
 	s.rt.roleMgr.mu.RLock()
 	defer s.rt.roleMgr.mu.RUnlock()
 	tenantRoles := s.rt.roleMgr.getRolesForTenant(tenantID)
 	if len(tenantRoles) == 0 {
 		return nil, errors.New("tenant has no policy roles configured")
 	}
-	if assignedRole != "" {
-		for i := range tenantRoles {
-			if tenantRoles[i].Name == assignedRole {
-				return []adminRoleDTO{roleToDTO(&tenantRoles[i])}, nil
-			}
-		}
-		return nil, errors.New("assigned policy role is unavailable")
-	}
-	result := make([]adminRoleDTO, len(tenantRoles))
 	for i := range tenantRoles {
-		result[i] = roleToDTO(&tenantRoles[i])
+		if tenantRoles[i].Name == assignedRole {
+			return []adminRoleDTO{roleToDTO(&tenantRoles[i])}, nil
+		}
 	}
-	return result, nil
+	return nil, errors.New("assigned policy role is unavailable")
 }

@@ -69,7 +69,7 @@ func TestClientPolicyBundleV2ReturnsAtomicEnforcementSnapshot(t *testing.T) {
 	managedPack := builtin.MustLoad()
 	if bundle.SchemaVersion != 2 || bundle.PolicyVersion == "" || !validClientBundleVersion(bundle.BundleVersion) || bundle.ApplicationPolicy.Mode != applicationpolicy.ModeAllowlist ||
 		len(bundle.ApplicationPolicy.Services) != len(builtinTools) || len(bundle.CustomRules) != 1 || len(bundle.ManagedRules) != len(managedPack.Rules)+len(managedPack.Combos) ||
-		bundle.ManagedRulePackVersion != managedPack.Version || len(bundle.Policies) == 0 || bundle.EvidenceProof == nil {
+		bundle.ManagedRulePackVersion != managedPack.Version || bundle.AssignedRole != "" || len(bundle.Policies) != 0 || bundle.EvidenceProof == nil {
 		t.Fatalf("bundle=%+v", bundle)
 	}
 	formerFailClosedFound := false
