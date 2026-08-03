@@ -224,6 +224,138 @@ func TestClientUsageSchema2PersistsSanitizedCaptureHealth(t *testing.T) {
 	}
 }
 
+func TestClientUsageSchema2PersistsShadowAIClassification(t *testing.T) {
+	fixture := newCurrentUsageTestFixtureForHost(
+		t, applicationpolicy.ModeMonitor, applicationpolicy.IntentInherit,
+		"noor-internal-ai.pages.dev", shadowAIProviderLabel,
+	)
+	if fixture.applicationDecision.ServiceID != "" || fixture.applicationDecision.Disposition != applicationpolicy.DispositionMonitor {
+		t.Fatalf("shadow fixture application decision = %+v", fixture.applicationDecision)
+	}
+	fixture.payload["path"] = "/api/chat"
+	fixture.payload["user_prompt"] = "What is the capital of Japan?"
+	fixture.payload["capture_protocol"] = "generic_web_chat"
+	fixture.payload["capture_request_status"] = "parsed"
+	fixture.payload["capture_response_status"] = "parsed"
+	fixture.payload["shadow_ai"] = true
+	fixture.payload["shadow_ai_reason"] = shadowAIUnregisteredReason
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || !events[0].ShadowAI || events[0].ShadowAIReason != shadowAIUnregisteredReason ||
+		events[0].Provider != shadowAIProviderLabel || events[0].Host != "noor-internal-ai.pages.dev" ||
+		events[0].CaptureProtocol != "generic_web_chat" || events[0].ApplicationID != "" {
+		t.Fatalf("shadow AI Activity event = %+v", events)
+	}
+}
+
+func TestClientUsageSchema2RejectsMalformedShadowAIClassification(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{name: "missing explicit flag", mutate: func(payload map[string]any) { delete(payload, "shadow_ai") }},
+		{name: "browser source", mutate: func(payload map[string]any) { payload["source"] = "extension" }},
+		{name: "missing prompt", mutate: func(payload map[string]any) { delete(payload, "user_prompt") }},
+		{name: "unparsed prompt", mutate: func(payload map[string]any) { payload["capture_request_status"] = "missing" }},
+		{name: "unknown protocol", mutate: func(payload map[string]any) { payload["capture_protocol"] = "custom_json" }},
+		{name: "wrong reason", mutate: func(payload map[string]any) { payload["shadow_ai_reason"] = "unknown_host" }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newCurrentUsageTestFixtureForHost(
+				t, applicationpolicy.ModeMonitor, applicationpolicy.IntentInherit,
+				"noor-internal-ai.pages.dev", shadowAIProviderLabel,
+			)
+			fixture.payload["path"] = "/api/chat"
+			fixture.payload["user_prompt"] = "hello"
+			fixture.payload["capture_protocol"] = "generic_web_chat"
+			fixture.payload["capture_request_status"] = "parsed"
+			fixture.payload["capture_response_status"] = "parsed"
+			fixture.payload["shadow_ai"] = true
+			fixture.payload["shadow_ai_reason"] = shadowAIUnregisteredReason
+			tc.mutate(fixture.payload)
+			if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 body=%s", res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
+func TestClientUsageSchema2PersistsStructuredRoleBudgetBlockEvidence(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(t, "", "")
+	fixture.payload["status_code"] = http.StatusTooManyRequests
+	fixture.payload["verdict"] = "block"
+	fixture.payload["detection"] = `Role "analyst" allows 1 AI generation request per minute; retry in 60 seconds`
+	fixture.payload["role_budget"] = clientRoleBudgetEvidence{
+		Role: "analyst", ReasonCode: "role_rate_limit_exceeded",
+		RequestsPerMinute: 1, TokensPerDay: 100000, RetryAfterSeconds: 60,
+	}
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || events[0].RoleBudget == nil || events[0].RoleBudget.Role != "analyst" ||
+		events[0].RoleBudget.ReasonCode != "role_rate_limit_exceeded" ||
+		events[0].RoleBudget.RequestsPerMinute != 1 || events[0].RoleBudget.TokensPerDay != 100000 ||
+		events[0].RoleBudget.RetryAfterSeconds != 60 || len(events[0].RuleOutcomes) != 0 ||
+		events[0].EvidenceTrust != verifiedPolicyEvidenceTrust {
+		t.Fatalf("role-budget Activity event = %+v", events)
+	}
+}
+
+func TestClientUsageSchema2RejectsMalformedRoleBudgetEvidence(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{name: "unknown reason", mutate: func(payload map[string]any) {
+			payload["role_budget"].(map[string]any)["reason_code"] = "some_other_limit"
+		}},
+		{name: "missing role", mutate: func(payload map[string]any) {
+			payload["role_budget"].(map[string]any)["role"] = ""
+		}},
+		{name: "rate without limit", mutate: func(payload map[string]any) {
+			payload["role_budget"].(map[string]any)["requests_per_minute"] = 0
+		}},
+		{name: "rate without retry", mutate: func(payload map[string]any) {
+			payload["role_budget"].(map[string]any)["retry_after_seconds"] = 0
+		}},
+		{name: "wrong response status", mutate: func(payload map[string]any) {
+			payload["status_code"] = http.StatusForbidden
+		}},
+		{name: "not blocked", mutate: func(payload map[string]any) {
+			payload["verdict"] = "observe"
+		}},
+		{name: "browser source", mutate: func(payload map[string]any) {
+			payload["source"] = "extension"
+		}},
+		{name: "missing recorded reason", mutate: func(payload map[string]any) {
+			delete(payload, "detection")
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newCurrentUsageTestFixture(t, "", "")
+			fixture.payload["status_code"] = http.StatusTooManyRequests
+			fixture.payload["verdict"] = "block"
+			fixture.payload["detection"] = `Role "analyst" allows 1 AI generation request per minute; retry in 60 seconds`
+			fixture.payload["role_budget"] = map[string]any{
+				"role": "analyst", "reason_code": "role_rate_limit_exceeded",
+				"requests_per_minute": 1, "tokens_per_day": 100000, "retry_after_seconds": 60,
+			}
+			tc.mutate(fixture.payload)
+			if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 body=%s", res.Code, res.Body.String())
+			}
+			if events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10); len(events) != 0 {
+				t.Fatalf("invalid role-budget evidence reached Activity: %+v", events)
+			}
+		})
+	}
+}
+
 func TestClientUsageSchema2AcceptsApplicationAndManagedEvidence(t *testing.T) {
 	fixture := newCurrentUsageTestFixture(t, "", "", "R-EN-PE-001")
 	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {

@@ -1546,7 +1546,9 @@ func TestWebSocketRoleQuotaCannotBeBypassedWithinUpgradedSession(t *testing.T) {
 		}
 	}
 	entry := awaitWebSocketMessageEntry(t, proxy, "blocked")
-	if entry.QuotaRole != "analyst" || !strings.Contains(entry.Detection, "1 AI generation request") {
+	if entry.QuotaRole != "analyst" || entry.QuotaReasonCode != "role_rate_limit_exceeded" ||
+		entry.QuotaRequestsPerMin != 1 || entry.QuotaRetryAfterSecs <= 0 || len(entry.MatchedRules) != 0 ||
+		!strings.Contains(entry.Detection, "1 AI generation request") {
 		t.Fatalf("quota block evidence = %+v", entry)
 	}
 }

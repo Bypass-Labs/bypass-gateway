@@ -99,7 +99,18 @@ type UsageEvent struct {
 	ApplicationDisposition   applicationpolicy.Disposition `json:"application_disposition,omitempty"`
 	ApplicationReason        string                        `json:"application_reason,omitempty"`
 	RuleOutcomes             []runtimeRuleOutcome          `json:"rule_outcomes,omitempty"`
+	RoleBudget               *clientRoleBudgetEvidence     `json:"role_budget,omitempty"`
+	ShadowAI                 bool                          `json:"shadow_ai,omitempty"`
+	ShadowAIReason           string                        `json:"shadow_ai_reason,omitempty"`
 	EvidenceTrust            string                        `json:"evidence_trust,omitempty"`
+}
+
+type clientRoleBudgetEvidence struct {
+	Role              string `json:"role"`
+	ReasonCode        string `json:"reason_code"`
+	RequestsPerMinute int    `json:"requests_per_minute,omitempty"`
+	TokensPerDay      int    `json:"tokens_per_day,omitempty"`
+	RetryAfterSeconds int64  `json:"retry_after_seconds,omitempty"`
 }
 
 // FleetStore stores fleet devices and usage events in PG or memory.
@@ -1383,6 +1394,9 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		ApplicationDisposition   *applicationpolicy.Disposition `json:"application_disposition,omitempty"`
 		ApplicationReason        *string                        `json:"application_reason,omitempty"`
 		RuleOutcomes             []runtimeRuleOutcome           `json:"rule_outcomes,omitempty"`
+		RoleBudget               *clientRoleBudgetEvidence      `json:"role_budget,omitempty"`
+		ShadowAI                 bool                           `json:"shadow_ai,omitempty"`
+		ShadowAIReason           string                         `json:"shadow_ai_reason,omitempty"`
 		EvidenceProof            *evidenceProof                 `json:"evidence_proof,omitempty"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxClientUsageBodyBytes)
@@ -1435,6 +1449,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	req.Username = strings.TrimSpace(req.Username)
 	req.Version = strings.TrimSpace(req.Version)
 	req.Detection = strings.TrimSpace(req.Detection)
+	req.ShadowAIReason = strings.TrimSpace(strings.ToLower(req.ShadowAIReason))
 	req.CaptureProtocol = strings.TrimSpace(strings.ToLower(req.CaptureProtocol))
 	req.CaptureRequestStatus = strings.TrimSpace(strings.ToLower(req.CaptureRequestStatus))
 	req.CaptureResponseStatus = strings.TrimSpace(strings.ToLower(req.CaptureResponseStatus))
@@ -1458,8 +1473,15 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	req.Source = source
 	if req.Provider == "" || len(req.Provider) > 64 || len(req.Model) > 128 || len(req.Path) > 2048 ||
 		len(req.Hostname) > 255 || len(req.Username) > 320 || len(req.Version) > 64 || len(req.Detection) > 512 ||
-		len(req.PolicyVersion) > 128 || len(req.BundleVersion) > 128 {
+		len(req.PolicyVersion) > 128 || len(req.BundleVersion) > 128 || len(req.ShadowAIReason) > 64 {
 		writeJSON(w, 400, map[string]string{"error": "usage field too long"})
+		return
+	}
+	if err := validateShadowAIUsage(
+		req.UsageSchemaVersion, req.Source, req.Provider, req.ApplicationID,
+		req.ShadowAI, req.ShadowAIReason, req.CaptureProtocol, req.CaptureRequestStatus, req.UserPrompt,
+	); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "invalid_shadow_ai_evidence"})
 		return
 	}
 	if err := validateCaptureHealth(req.CaptureProtocol, req.CaptureRequestStatus, req.CaptureResponseStatus); err != nil {
@@ -1539,6 +1561,13 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.TotalTokens == 0 && (req.InputTokens != 0 || req.OutputTokens != 0) {
 		req.TotalTokens = req.InputTokens + req.OutputTokens
+	}
+	if err := normalizeClientRoleBudgetEvidence(
+		req.UsageSchemaVersion, req.Source, req.Verdict, req.StatusCode,
+		req.PolicyVersion, req.BundleVersion, req.Detection, req.RoleBudget,
+	); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "invalid_role_budget_evidence"})
+		return
 	}
 
 	// Resolve tenant from app_id.
@@ -1655,6 +1684,9 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		PolicyVersion:         req.PolicyVersion,
 		BundleVersion:         req.BundleVersion,
 		RuleOutcomes:          req.RuleOutcomes,
+		RoleBudget:            req.RoleBudget,
+		ShadowAI:              req.ShadowAI,
+		ShadowAIReason:        req.ShadowAIReason,
 		EvidenceTrust:         usageEvidenceTrust(req.PolicyVersion),
 	}
 	if applicationEvidence != nil {
@@ -1737,6 +1769,97 @@ func validReportedUsageVerdict(verdict string) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+func normalizeClientRoleBudgetEvidence(
+	schemaVersion int,
+	source, verdict string,
+	statusCode int,
+	policyVersion, bundleVersion, detection string,
+	evidence *clientRoleBudgetEvidence,
+) error {
+	if evidence == nil {
+		return nil
+	}
+	if schemaVersion != clientUsageSchemaVersion {
+		return errors.New("role_budget requires usage_schema_version=2")
+	}
+	if source != "windows" && source != "macos" && source != "linux" {
+		return errors.New("role_budget requires a desktop client source")
+	}
+	if verdict != "block" || policyVersion == "" || bundleVersion == "" || detection == "" {
+		return errors.New("role_budget requires a blocked request with policy and reason evidence")
+	}
+	evidence.Role = strings.TrimSpace(evidence.Role)
+	evidence.ReasonCode = strings.ToLower(strings.TrimSpace(evidence.ReasonCode))
+	if evidence.Role == "" || len(evidence.Role) > 128 || containsControlRune(evidence.Role) {
+		return errors.New("invalid role_budget role")
+	}
+	if evidence.RequestsPerMinute < 0 || evidence.RequestsPerMinute > 1_000_000 ||
+		evidence.TokensPerDay < 0 || evidence.TokensPerDay > 1_000_000_000 ||
+		evidence.RetryAfterSeconds < 0 || evidence.RetryAfterSeconds > 3600 {
+		return errors.New("invalid role_budget limits")
+	}
+	switch evidence.ReasonCode {
+	case "role_rate_limit_exceeded":
+		if statusCode != http.StatusTooManyRequests || evidence.RequestsPerMinute == 0 || evidence.RetryAfterSeconds == 0 {
+			return errors.New("invalid request-rate role_budget evidence")
+		}
+	case "role_token_budget_exceeded":
+		if statusCode != http.StatusTooManyRequests || evidence.TokensPerDay == 0 || evidence.RetryAfterSeconds != 0 {
+			return errors.New("invalid daily-token role_budget evidence")
+		}
+	case "role_quota_unavailable":
+		if statusCode != http.StatusServiceUnavailable ||
+			(evidence.RequestsPerMinute == 0 && evidence.TokensPerDay == 0) || evidence.RetryAfterSeconds != 0 {
+			return errors.New("invalid unavailable role_budget evidence")
+		}
+	default:
+		return errors.New("invalid role_budget reason_code")
+	}
+	return nil
+}
+
+const (
+	shadowAIProviderLabel      = "Shadow AI"
+	shadowAIUnregisteredReason = "unregistered_ai_application"
+)
+
+func validateShadowAIUsage(
+	schemaVersion int,
+	source, provider string,
+	applicationID *string,
+	shadowAI bool,
+	reason, captureProtocol, captureRequestStatus, userPrompt string,
+) error {
+	if !shadowAI {
+		if reason != "" || (schemaVersion == clientUsageSchemaVersion && strings.EqualFold(provider, shadowAIProviderLabel)) {
+			return errors.New("shadow AI provider requires explicit classification evidence")
+		}
+		return nil
+	}
+	if schemaVersion != clientUsageSchemaVersion {
+		return errors.New("shadow_ai requires usage_schema_version=2")
+	}
+	if source != "windows" && source != "macos" && source != "linux" {
+		return errors.New("shadow_ai requires a desktop client source")
+	}
+	if provider != shadowAIProviderLabel || reason != shadowAIUnregisteredReason {
+		return errors.New("invalid shadow_ai classification")
+	}
+	if applicationID != nil && strings.TrimSpace(*applicationID) != "" {
+		return errors.New("shadow_ai cannot identify a registered application")
+	}
+	if strings.TrimSpace(userPrompt) == "" || captureRequestStatus != "parsed" {
+		return errors.New("shadow_ai requires a parsed user prompt")
+	}
+	switch captureProtocol {
+	case "openai_chat_completions", "openai_responses", "anthropic_messages",
+		"gemini_generate_content", "gemini_interactions", "perplexity_sonar", "generic_web_chat":
+		return nil
+	default:
+		return errors.New("shadow_ai requires a recognized generation protocol")
 	}
 }
 
