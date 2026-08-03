@@ -194,7 +194,8 @@ func TestAllowedApplicationReportsCurrentDesktopSchemaWithoutObservation(t *test
 		t.Fatalf("Allow decision = %+v policy=%q bundle=%q", verdict, policyVersion, bundleVersion)
 	}
 	entry := RequestEntry{
-		RequestID: uuid.NewString(), Provider: "OpenAI", Host: "example.ai", StatusCode: http.StatusOK,
+		RequestID: uuid.NewString(), Provider: "OpenAI", Host: "example.ai", Path: "/v1/responses",
+		StatusCode: http.StatusOK, UserPrompt: "customer prompt", AIResponse: "model response",
 	}
 	applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, enforcer.EvidenceProof(policyVersion, bundleVersion)))
 	if entry.PolicyVersion != bundle.PolicyVersion || entry.BundleVersion != bundle.BundleVersion ||
@@ -208,6 +209,10 @@ func TestAllowedApplicationReportsCurrentDesktopSchemaWithoutObservation(t *test
 		if payload["usage_schema_version"] != float64(clientUsageSchemaVersion) || payload["source"] != desktopUsageSource() ||
 			payload["policy_version"] != bundle.PolicyVersion || payload["bundle_version"] != bundle.BundleVersion {
 			t.Fatalf("allowed usage did not use current desktop schema: %+v", payload)
+		}
+		if payload["capture_protocol"] != "openai_responses" ||
+			payload["capture_request_status"] != "parsed" || payload["capture_response_status"] != "parsed" {
+			t.Fatalf("allowed usage capture health = %+v", payload)
 		}
 		matched, ok := payload["matched_rules"].([]any)
 		if !ok || len(matched) != 0 {
@@ -401,7 +406,8 @@ func TestReportUsageFallsBackOnlyForLegacyUnknownFieldResponse(t *testing.T) {
 	}
 	for _, field := range []string{
 		"usage_schema_version", "source", "application_policy_version", "application_id",
-		"application_intent", "application_disposition", "application_reason",
+		"application_intent", "application_disposition", "application_reason", "capture_protocol",
+		"capture_request_status", "capture_response_status",
 	} {
 		if _, exists := second[field]; exists {
 			t.Fatalf("legacy fallback retained %q: %+v", field, second)

@@ -8,6 +8,9 @@ export interface FetchHookMessage {
   status?: number;
   duration?: number;
   streaming?: boolean;
+  capture_protocol?: string;
+  capture_request_status?: 'parsed' | 'missing';
+  capture_response_status?: 'parsed' | 'missing' | 'http_error';
   tokens?: {
     input?: number;
     output?: number;

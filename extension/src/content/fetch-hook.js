@@ -6,20 +6,30 @@
   var currentScript = document.currentScript;
   var nonce = currentScript && currentScript.dataset ? currentScript.dataset.wcfNonce || '' : '';
   var targetOrigin = window.location.origin;
-  const AI_RE = [
-    /\/backend-api\/(?:f\/)?conversation(?:[?#]|$)/i, // ChatGPT web
-    /\/api\/.*\/(?:completion|chat|message)(?:[?#]|$)/i, // Claude, generic
-    /\/v1\/messages(?:\?|$|\/(?!(count_tokens|batches)(?:\/|$)))/i, // Claude Messages API
-    /\/v1\/chat\/completions/i,             // OpenAI API, Groq, Mistral
-    /\/v1beta.*:generate/i,                  // Gemini public API
-    /BardFrontendService\/StreamGenerate/i,  // Gemini web
-    /\/api\/chat/i,                          // Perplexity, generic
-    /\/v0\/chat\/completions/i,             // DeepSeek
-    /\/v1\/responses/i,                      // xAI/Grok API
-    /\/rest\/api\/.*\/conversation/i,      // Grok web
-    /\/api\/search/i,                        // You.com
+  const AI_ROUTES = [
+    { protocol:'chatgpt_web', pattern:/\/backend-api\/(?:f\/)?conversation(?:[?#]|$)/i },
+    { protocol:'deepseek_web', pattern:/\/api\/v0\/chat\/completion(?:[?#]|$)/i },
+    { protocol:'claude_web', pattern:/\/api\/.*\/(?:completion|chat|message)(?:[?#]|$)/i },
+    { protocol:'anthropic_messages', pattern:/\/v1\/messages(?:\?|$|\/(?!(count_tokens|batches)(?:\/|$)))/i },
+    { protocol:'openai_chat_completions', pattern:/\/chat\/completions(?:[?#]|$)/i },
+    { protocol:'gemini_generate_content', pattern:/\/v1beta.*:generate/i },
+    { protocol:'gemini_web', pattern:/BardFrontendService\/StreamGenerate/i },
+    { protocol:'cohere_chat', pattern:/\/v[12]\/chat(?:[?#]|$)/i },
+    { protocol:'openai_responses', pattern:/\/responses(?:[?#]|$)/i },
+    { protocol:'perplexity_sonar', pattern:/\/v1\/sonar(?:[?#]|$)/i },
+    { protocol:'gemini_interactions', pattern:/\/v1(?:beta\d*)?\/interactions(?:[?#]|$)/i },
+    { protocol:'grok_web', pattern:/\/rest\/api\/.*\/conversation/i },
+    { protocol:'you_web', pattern:/\/api\/search/i },
+    { protocol:'generic_web_chat', pattern:/\/api\/chat/i },
+    { protocol:'deepseek_legacy', pattern:/\/v0\/chat\/completions/i },
   ];
-  function isAI(u) { return AI_RE.some(function(r){return r.test(u)}); }
+  function captureProtocol(u) {
+    for (var i = 0; i < AI_ROUTES.length; i++) {
+      if (AI_ROUTES[i].pattern.test(u)) return AI_ROUTES[i].protocol;
+    }
+    return '';
+  }
+  function isAI(u) { return captureProtocol(u) !== ''; }
 
   function getModel(b) {
     try { return JSON.parse(b).model || ''; } catch(e) { return ''; }
@@ -29,15 +39,18 @@
     if (typeof content === 'string') return content;
     if (Array.isArray(content)) {
       return content
-        .filter(function(part) {
-          return part && typeof part === 'object' && part.type === 'text' && typeof part.text === 'string';
+        .map(function(part) {
+          if (typeof part === 'string') return part;
+          if (!part || typeof part !== 'object') return '';
+          if (['text', 'input_text', 'output_text'].indexOf(part.type) !== -1 &&
+              typeof part.text === 'string') return part.text;
+          return '';
         })
-        .map(function(part) { return part.text; })
         .join('');
     }
     if (content && typeof content === 'object') {
       if (typeof content.text === 'string') return content.text;
-      if (Array.isArray(content.parts)) return content.parts.join('');
+      if (Array.isArray(content.parts)) return content.parts.map(contentText).join('');
     }
     return '';
   }
@@ -46,6 +59,24 @@
     var text = contentText(prompt);
     if (text) return text;
     if (typeof prompt === 'string') return prompt;
+    return '';
+  }
+
+  function responsesInputText(input) {
+    if (typeof input === 'string') return input;
+    if (!Array.isArray(input)) return '';
+    for (var i = input.length - 1; i >= 0; i--) {
+      var item = input[i];
+      if (!item || typeof item !== 'object') continue;
+      var role = String(item.role || '').toLowerCase();
+      if (role && role !== 'user') continue;
+      var text = contentText(item.content);
+      if (!text && (!role || role === 'user') &&
+          ['text', 'input_text'].indexOf(item.type) !== -1 && typeof item.text === 'string') {
+        text = item.text;
+      }
+      if (text) return text;
+    }
     return '';
   }
 
@@ -94,6 +125,10 @@
           }
         }
       }
+      var input = responsesInputText(j.input);
+      if (input) return input.slice(0, 500);
+      // Cohere v1 Chat uses a top-level message for the current user turn.
+      if (typeof j.message === 'string' && j.message) return j.message.slice(0, 500);
       return '';
     } catch(e) { return ''; }
   }
@@ -155,18 +190,70 @@
     }
   }
 
+  function responseObjectText(response) {
+    if (!response || typeof response !== 'object') return '';
+    if (typeof response.output_text === 'string') return response.output_text;
+    if (!Array.isArray(response.output)) return '';
+    var text = '';
+    for (var i = 0; i < response.output.length; i++) {
+      var item = response.output[i];
+      if (!item || item.type !== 'message') continue;
+      text += contentText(item.content);
+    }
+    return text;
+  }
+
+  function interactionText(interaction) {
+    if (!interaction || typeof interaction !== 'object' || !Array.isArray(interaction.steps)) return '';
+    for (var i = interaction.steps.length - 1; i >= 0; i--) {
+      var step = interaction.steps[i];
+      if (!step || step.type !== 'model_output') continue;
+      var text = contentText(step.content);
+      if (text) return text;
+    }
+    return '';
+  }
+
+  function createProtocolStreamState() {
+    return { responsesText: '', cohereText: '' };
+  }
+
+  function retainProtocolStream(frame, state) {
+    if (!frame || typeof frame !== 'object') return;
+    if (frame.type === 'response.output_text.delta' && typeof frame.delta === 'string') {
+      state.responsesText = (state.responsesText + frame.delta).slice(0, 500);
+    }
+    if (frame.type === 'response.output_text.done' && typeof frame.text === 'string') {
+      state.responsesText = frame.text.slice(0, 500);
+    }
+    if (frame.type === 'response.completed') {
+      var completed = responseObjectText(frame.response);
+      if (completed) state.responsesText = completed.slice(0, 500);
+    }
+    if (frame.event_type === 'interaction.completed' || frame.type === 'interaction.completed') {
+      var interaction = interactionText(frame.interaction);
+      if (interaction) state.responsesText = interaction.slice(0, 500);
+    }
+    if (frame.type === 'content-delta' && frame.delta && frame.delta.message &&
+        frame.delta.message.content && typeof frame.delta.message.content.text === 'string') {
+      state.cohereText = (state.cohereText + frame.delta.message.content.text).slice(0, 500);
+    }
+  }
+
   function getResponse(t) {
     var ssePayloads = parseSSEPayloads(t);
     if (ssePayloads.length > 0) {
       var parts = [];
       var lastChatGPTMsg = '';
       var chatGPTDeltaState = createChatGPTDeltaState();
+      var protocolStreamState = createProtocolStreamState();
       for (var i = 0; i < ssePayloads.length; i++) {
         var d = ssePayloads[i];
         if (d === '[DONE]') break;
         try {
           var j = JSON.parse(d);
           retainChatGPTDelta(j, chatGPTDeltaState);
+          retainProtocolStream(j, protocolStreamState);
           // OpenAI API streaming format
           if (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content)
             parts.push(j.choices[0].delta.content);
@@ -183,14 +270,15 @@
       }
       // For ChatGPT web, the last message contains the full response
       var streaming = parts.join('');
-      return (streaming || chatGPTDeltaState.text || lastChatGPTMsg).slice(0, 500);
+      return (protocolStreamState.responsesText || protocolStreamState.cohereText || streaming ||
+        chatGPTDeltaState.text || lastChatGPTMsg).slice(0, 500);
     }
     var geminiWebResponse = getGeminiWebResponse(t);
     if (geminiWebResponse) return geminiWebResponse;
     try {
       var j = JSON.parse(t);
       if (j.choices && j.choices[0] && j.choices[0].message)
-        return String(j.choices[0].message.content || '').slice(0, 500);
+        return contentText(j.choices[0].message.content).slice(0, 500);
       // Claude non-streaming
       if (j.content && Array.isArray(j.content)) {
         return j.content.filter(function(b){return b.type==='text'}).map(function(b){return b.text}).join('').slice(0, 500);
@@ -203,6 +291,16 @@
       // Gemini: {candidates:[{content:{parts:[{text:"..."}]}}]}
       if (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts)
         return j.candidates[0].content.parts.filter(function(p){return p.text}).map(function(p){return p.text}).join('').slice(0, 500);
+      var responsesText = responseObjectText(j);
+      if (responsesText) return responsesText.slice(0, 500);
+      // Cohere v1 returns text; v2 returns message.content text blocks.
+      if (typeof j.text === 'string') return j.text.slice(0, 500);
+      if (j.message && j.message.content) {
+        var cohereText = contentText(j.message.content);
+        if (cohereText) return cohereText.slice(0, 500);
+      }
+      var interaction = interactionText(j);
+      if (interaction) return interaction.slice(0, 500);
     } catch(e) {}
     return '';
   }
@@ -227,11 +325,13 @@
       if (!usage || typeof usage !== 'object') return false;
       merged.input = Math.max(
         merged.input,
-        usage.prompt_tokens || usage.input_tokens || usage.promptTokenCount || 0
+        usage.prompt_tokens || usage.input_tokens || usage.promptTokenCount ||
+          usage.total_input_tokens || 0
       );
       merged.output = Math.max(
         merged.output,
-        usage.completion_tokens || usage.output_tokens || usage.candidatesTokenCount || 0
+        usage.completion_tokens || usage.output_tokens || usage.candidatesTokenCount ||
+          usage.total_output_tokens || 0
       );
       return merged.input > 0 || merged.output > 0;
     }
@@ -247,6 +347,10 @@
         found = mergeUsage(merged, j.message && j.message.usage) || found;
         found = mergeUsage(merged, j.usageMetadata) || found;
         found = mergeUsage(merged, j.x_groq && j.x_groq.usage) || found;
+        found = mergeUsage(merged, j.response && j.response.usage) || found;
+        found = mergeUsage(merged, j.interaction && j.interaction.usage) || found;
+        found = mergeUsage(merged, j.usage && j.usage.tokens) || found;
+        found = mergeUsage(merged, j.usage && j.usage.billed_units) || found;
       } catch(e) {}
     }
     return found ? merged : { input: 0, output: 0 };
@@ -292,25 +396,33 @@
   }
 
   function postTelemetry(data) {
+    var protocol = data.capture_protocol || '';
+    if (protocol) {
+      data.capture_request_status = data.prompt ? 'parsed' : 'missing';
+      data.capture_response_status = data.status < 200 || data.status >= 400
+        ? 'http_error'
+        : (data.response ? 'parsed' : 'missing');
+    }
     data.type = 'WCF_AI_REQUEST';
     data.nonce = nonce;
     window.postMessage(data, targetOrigin);
   }
 
-  function readResponse(resp, duration, url, body) {
+  function readResponse(resp, duration, url, body, protocol) {
     var ct = resp.headers.get('content-type') || '';
     var isStream = ct.indexOf('text/event-stream') !== -1;
     var reader = resp.body ? resp.body.getReader() : null;
     if (!reader) {
       postTelemetry({ url:url, status:resp.status, duration:duration,
         model:getModel(body), prompt:getPrompt(body), response:'', streaming:isStream,
-        tokens:{input:0,output:0} });
+        tokens:{input:0,output:0}, capture_protocol:protocol });
       return;
     }
 
     var chunks = [], size = 0, dec = new TextDecoder();
     var usageFrames = [], usageSize = 0, lineBuffer = '', droppingOversizedLine = false;
     var chatGPTDeltaState = createChatGPTDeltaState();
+    var protocolStreamState = createProtocolStreamState();
     var MAX_USAGE_LINE = 65536;
     function retainUsage(text) {
       var cursor = 0;
@@ -337,7 +449,11 @@
           var payload = line.slice(5);
           if (payload.charAt(0) === ' ') payload = payload.slice(1);
           if (payload !== '[DONE]') {
-            try { retainChatGPTDelta(JSON.parse(payload), chatGPTDeltaState); } catch(e) {}
+            try {
+              var frame = JSON.parse(payload);
+              retainChatGPTDelta(frame, chatGPTDeltaState);
+              retainProtocolStream(frame, protocolStreamState);
+            } catch(e) {}
           }
         }
         if (usageSize >= 65536 || line.indexOf('data:') !== 0) {
@@ -380,8 +496,9 @@
       var tokenText = usageFrames.length ? usageFrames.join('\n') : text;
       postTelemetry({ url:url, status:resp.status, duration:duration,
         model:getModel(body), prompt:getPrompt(body),
-        response:chatGPTDeltaState.text || getResponse(text),
-        streaming:isStream, tokens:getTokens(tokenText) });
+        response:chatGPTDeltaState.text || protocolStreamState.responsesText ||
+          protocolStreamState.cohereText || getResponse(text),
+        streaming:isStream, tokens:getTokens(tokenText), capture_protocol:protocol });
     }
     pump();
   }
@@ -393,7 +510,8 @@
     var url = typeof input === 'string' ? input : (input && input.url ? input.url : String(input || ''));
     var method = (init.method || (input && input.method) || 'GET').toUpperCase();
 
-    if (method !== 'POST' || !isAI(url)) return _fetch.apply(this, args);
+    var protocol = captureProtocol(url);
+    if (method !== 'POST' || !protocol) return _fetch.apply(this, args);
 
     var bodyPromise = captureRequestBody(input, init);
     var t0 = Date.now();
@@ -402,9 +520,9 @@
       var clone;
       try { clone = resp.clone(); } catch(e) { return resp; }
       bodyPromise.then(function(body) {
-        readResponse(clone, dur, url, body);
+        readResponse(clone, dur, url, body, protocol);
       }).catch(function() {
-        readResponse(clone, dur, url, '');
+        readResponse(clone, dur, url, '', protocol);
       });
       return resp;
     });
@@ -452,6 +570,7 @@
             response: getResponse(responseText),
             streaming: false,
             tokens: getTokens(responseText),
+            capture_protocol: captureProtocol(context.url),
           });
         }).catch(function() {
           postTelemetry({
@@ -463,6 +582,7 @@
             response: getResponse(responseText),
             streaming: false,
             tokens: getTokens(responseText),
+            capture_protocol: captureProtocol(context.url),
           });
         });
       }, { once: true });

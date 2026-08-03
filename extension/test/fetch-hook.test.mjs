@@ -22,6 +22,51 @@ function response() {
   });
 }
 
+function openAIResponsesResponse() {
+  return new Response(JSON.stringify({
+    id: 'resp_test',
+    output: [{
+      type: 'message',
+      role: 'assistant',
+      content: [{ type: 'output_text', text: 'Responses API reply' }],
+    }],
+    usage: { input_tokens: 13, output_tokens: 5, total_tokens: 18 },
+  }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function openAIResponsesStreamResponse() {
+  return new Response([
+    `data: ${JSON.stringify({ type: 'response.created', response: { id: 'resp_test' }, padding: 'x'.repeat(40_000) })}`,
+    'data: {"type":"response.output_text.delta","delta":"streamed "}',
+    'data: {"type":"response.output_text.delta","delta":"Responses reply"}',
+    'data: {"type":"response.completed","response":{"usage":{"input_tokens":21,"output_tokens":8}}}',
+    'data: [DONE]',
+    '',
+  ].join('\n'), {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream' },
+  });
+}
+
+function geminiInteractionResponse() {
+  return new Response(JSON.stringify({
+    id: 'int_test',
+    object: 'interaction',
+    status: 'completed',
+    steps: [
+      { type: 'user_input', content: [{ type: 'text', text: 'request copy' }] },
+      { type: 'model_output', content: [{ type: 'text', text: 'Gemini interaction reply' }] },
+    ],
+    usage: { total_input_tokens: 16, total_output_tokens: 6, total_tokens: 22 },
+  }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
 function geminiResponse() {
   return new Response(JSON.stringify({
     candidates: [{ content: { parts: [{ text: 'GEMINI-OK' }] } }],
@@ -336,6 +381,179 @@ test('captures string init bodies', async () => {
   assert.equal(message.model, 'gpt-test');
   assert.equal(message.prompt, 'hello string');
   assert.equal(message.response, 'done');
+});
+
+test('captures OpenAI-compatible Chat Completions on an arbitrary customer hostname', async () => {
+  const { fetch, messages } = installHook();
+  const url = 'https://llm.customer.example/gateway/openai/v1/chat/completions';
+
+  await fetch(url, { method: 'POST', body: payload('customer-host prompt') });
+
+  const { message } = await nextMessage(messages);
+  assert.equal(message.url, url);
+  assert.equal(message.prompt, 'customer-host prompt');
+  assert.equal(message.response, 'done');
+});
+
+test('captures OpenAI-compatible Chat Completions across provider base-path variants', async () => {
+  for (const url of [
+    'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    'https://api.x.ai/v1/chat/completions',
+    'https://api.groq.com/openai/v1/chat/completions',
+    'https://api.mistral.ai/v1/chat/completions',
+    'https://api.poe.com/v1/chat/completions',
+    'https://openrouter.ai/api/v1/chat/completions',
+    'https://api.deepseek.com/chat/completions',
+    'https://api.moonshot.ai/v1/chat/completions',
+  ]) {
+    const { fetch, messages } = installHook();
+    await fetch(url, { method: 'POST', body: payload('portable provider prompt') });
+    const { message } = await nextMessage(messages);
+    assert.equal(message.prompt, 'portable provider prompt', url);
+    assert.equal(message.response, 'done', url);
+    assert.equal(message.capture_protocol, 'openai_chat_completions', url);
+  }
+});
+
+test('captures the current Perplexity Sonar route with Chat Completions envelopes', async () => {
+  const { fetch, messages } = installHook();
+  await fetch('https://api.perplexity.ai/v1/sonar', {
+    method: 'POST',
+    body: payload('Perplexity Sonar prompt'),
+  });
+  const { message } = await nextMessage(messages);
+  assert.equal(message.prompt, 'Perplexity Sonar prompt');
+  assert.equal(message.response, 'done');
+});
+
+test('captures the current Gemini Interactions request, response, and usage', async () => {
+  const { fetch, messages } = installHook(async () => geminiInteractionResponse());
+  await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    method: 'POST',
+    body: JSON.stringify({ model: 'gemini-3.6-flash', input: 'Gemini interaction prompt' }),
+  });
+  const { message } = await nextMessage(messages);
+  assert.equal(message.prompt, 'Gemini interaction prompt');
+  assert.equal(message.response, 'Gemini interaction reply');
+  assert.equal(message.tokens.input, 16);
+  assert.equal(message.tokens.output, 6);
+});
+
+test('captures OpenAI Responses input/output on an arbitrary customer hostname', async () => {
+  const { fetch, messages } = installHook(async () => openAIResponsesResponse());
+  const url = 'https://llm.customer.example/compatible/v1/responses';
+
+  await fetch(url, {
+    method: 'POST',
+    body: JSON.stringify({
+      model: 'customer-model',
+      input: [
+        { role: 'developer', content: 'do not log as the user prompt' },
+        { role: 'user', content: [{ type: 'input_text', text: 'Responses customer prompt' }] },
+      ],
+    }),
+  });
+
+  const { message } = await nextMessage(messages);
+  assert.equal(message.prompt, 'Responses customer prompt');
+  assert.equal(message.response, 'Responses API reply');
+  assert.equal(message.capture_protocol, 'openai_responses');
+  assert.equal(message.capture_request_status, 'parsed');
+  assert.equal(message.capture_response_status, 'parsed');
+  assert.equal(message.tokens.input, 13);
+  assert.equal(message.tokens.output, 5);
+});
+
+test('captures OpenAI Responses across documented provider base URLs', async () => {
+  for (const url of [
+    'https://api.openai.com/v1/responses',
+    'https://api.x.ai/v1/responses',
+    'https://api.groq.com/openai/v1/responses',
+    'https://api.poe.com/v1/responses',
+    'https://openrouter.ai/api/v1/responses',
+    'https://api.deepseek.com/v1/responses',
+  ]) {
+    const { fetch, messages } = installHook(async () => openAIResponsesResponse());
+    await fetch(url, {
+      method: 'POST',
+      body: JSON.stringify({ model: 'provider-model', input: 'provider Responses prompt' }),
+    });
+    const { message } = await nextMessage(messages);
+    assert.equal(message.prompt, 'provider Responses prompt', url);
+    assert.equal(message.response, 'Responses API reply', url);
+    assert.equal(message.capture_protocol, 'openai_responses', url);
+  }
+});
+
+test('reports sanitized capture health for missing content and HTTP errors', async () => {
+  const missing = installHook(async () => new Response(null, { status: 204 }));
+  await missing.fetch('https://llm.customer.example/v1/chat/completions', {
+    method: 'POST', body: '{}',
+  });
+  const missingMessage = (await nextMessage(missing.messages)).message;
+  assert.equal(missingMessage.capture_request_status, 'missing');
+  assert.equal(missingMessage.capture_response_status, 'missing');
+
+  const failed = installHook(async () => new Response(JSON.stringify({ error: { message: 'rate limited' } }), {
+    status: 429,
+    headers: { 'content-type': 'application/json' },
+  }));
+  await failed.fetch('https://llm.customer.example/v1/responses', {
+    method: 'POST', body: JSON.stringify({ input: 'retry later' }),
+  });
+  const failedMessage = (await nextMessage(failed.messages)).message;
+  assert.equal(failedMessage.capture_request_status, 'parsed');
+  assert.equal(failedMessage.capture_response_status, 'http_error');
+});
+
+test('drains long OpenAI Responses streams through terminal text and usage', async () => {
+  const { fetch, messages } = installHook(async () => openAIResponsesStreamResponse());
+
+  await fetch('https://llm.customer.example/v1/responses', {
+    method: 'POST',
+    body: JSON.stringify({ model: 'customer-model', input: 'streamed customer prompt', stream: true }),
+  });
+
+  const { message } = await nextMessage(messages);
+  assert.equal(message.prompt, 'streamed customer prompt');
+  assert.equal(message.response, 'streamed Responses reply');
+  assert.equal(message.tokens.input, 21);
+  assert.equal(message.tokens.output, 8);
+});
+
+test('captures Cohere v1 chat request, response, and nested token usage', async () => {
+  const { fetch, messages } = installHook(async () => new Response(JSON.stringify({
+    text: 'Cohere reply',
+    meta: {},
+    usage: { billed_units: { input_tokens: 9, output_tokens: 4 } },
+  }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  }));
+
+  await fetch('https://api.cohere.ai/v1/chat', {
+    method: 'POST',
+    body: JSON.stringify({ model: 'command-r', message: 'Cohere customer prompt' }),
+  });
+
+  const { message } = await nextMessage(messages);
+  assert.equal(message.prompt, 'Cohere customer prompt');
+  assert.equal(message.response, 'Cohere reply');
+  assert.equal(message.tokens.input, 9);
+  assert.equal(message.tokens.output, 4);
+});
+
+test('captures the current DeepSeek web completion route', async () => {
+  const { fetch, messages } = installHook();
+
+  await fetch('https://chat.deepseek.com/api/v0/chat/completion', {
+    method: 'POST',
+    body: JSON.stringify({ model: 'deepseek-chat', prompt: 'DeepSeek web prompt' }),
+  });
+
+  const { message } = await nextMessage(messages);
+  assert.equal(message.prompt, 'DeepSeek web prompt');
+  assert.equal(message.capture_protocol, 'deepseek_web');
 });
 
 test('captures POST Request object bodies', async () => {

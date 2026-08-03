@@ -43,7 +43,11 @@ var aiHosts = map[string]bool{
 	"api.x.ai":                          true,
 	"grok.com":                          true,
 	"openrouter.ai":                     true,
+	"api.openrouter.ai":                 true,
 	"api.perplexity.ai":                 true,
+	"api.deepseek.com":                  true,
+	"api.poe.com":                       true,
+	"api.moonshot.ai":                   true,
 	"chatgpt.com":                       true,
 	"claude.ai":                         true,
 }
@@ -67,7 +71,11 @@ var aiProviders = map[string]string{
 	"api.x.ai":                          "xAI",
 	"grok.com":                          "Grok",
 	"openrouter.ai":                     "OpenRouter",
+	"api.openrouter.ai":                 "OpenRouter",
 	"api.perplexity.ai":                 "Perplexity",
+	"api.deepseek.com":                  "DeepSeek",
+	"api.poe.com":                       "Poe",
+	"api.moonshot.ai":                   "Kimi",
 	"chatgpt.com":                       "ChatGPT",
 	"claude.ai":                         "Claude",
 	"bridge.claudeusercontent.com":      "Claude",
@@ -1084,6 +1092,21 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 		if usesCurrentSchema {
 			payload["usage_schema_version"] = clientUsageSchemaVersion
 			payload["matched_rules"] = currentUsageMatchedRules(e)
+			if protocol := captureProtocolForPath(e.Path); protocol != "" {
+				payload["capture_protocol"] = protocol
+				if e.UserPrompt != "" {
+					payload["capture_request_status"] = "parsed"
+				} else {
+					payload["capture_request_status"] = "missing"
+				}
+				if e.StatusCode < http.StatusOK || e.StatusCode >= http.StatusBadRequest {
+					payload["capture_response_status"] = "http_error"
+				} else if e.AIResponse != "" {
+					payload["capture_response_status"] = "parsed"
+				} else {
+					payload["capture_response_status"] = "missing"
+				}
+			}
 			if e.ContentHandling != "" {
 				payload["content_handling"] = e.ContentHandling
 				payload["redaction_count"] = e.RedactionCount
@@ -3423,25 +3446,26 @@ func extractUserPrompt(body []byte) string {
 		}
 	}
 
-	// xAI /v1/responses format: {input: "..." } or {input: [{role:"user", content:"..."}]}
-	var xaiStr struct {
-		Input string `json:"input"`
+	// OpenAI-compatible Responses format. Reuse the enforcement decoder so
+	// string input, message content arrays, and input_text items have identical
+	// user-boundary semantics in policy evaluation and Activity logging.
+	var responses struct {
+		Input json.RawMessage `json:"input"`
 	}
-	if json.Unmarshal(body, &xaiStr) == nil && xaiStr.Input != "" {
-		return truncateStr(xaiStr.Input, 2000)
-	}
-	var xaiArr struct {
-		Input []struct {
-			Role    string `json:"role"`
-			Content string `json:"content"`
-		} `json:"input"`
-	}
-	if json.Unmarshal(body, &xaiArr) == nil && len(xaiArr.Input) > 0 {
-		for i := len(xaiArr.Input) - 1; i >= 0; i-- {
-			if xaiArr.Input[i].Role == "user" && xaiArr.Input[i].Content != "" {
-				return truncateStr(xaiArr.Input[i].Content, 2000)
-			}
+	if json.Unmarshal(body, &responses) == nil && len(responses.Input) > 0 {
+		var text strings.Builder
+		appendRuntimeRuleCurrentInput(&text, responses.Input)
+		if text.Len() > 0 {
+			return truncateStr(text.String(), 2000)
 		}
+	}
+
+	// Cohere v1 Chat uses a top-level message for the current user turn.
+	var cohere struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(body, &cohere) == nil && cohere.Message != "" {
+		return truncateStr(cohere.Message, 2000)
 	}
 
 	// Claude's browser API and several legacy completion APIs use a top-level
@@ -3480,12 +3504,14 @@ func extractAIResponse(body []byte) string {
 	var oai struct {
 		Choices []struct {
 			Message struct {
-				Content string `json:"content"`
+				Content json.RawMessage `json:"content"`
 			} `json:"message"`
 		} `json:"choices"`
 	}
-	if json.Unmarshal(body, &oai) == nil && len(oai.Choices) > 0 && oai.Choices[0].Message.Content != "" {
-		return truncateStr(oai.Choices[0].Message.Content, 4000)
+	if json.Unmarshal(body, &oai) == nil && len(oai.Choices) > 0 {
+		if text := extractResponseTextContent(oai.Choices[0].Message.Content); text != "" {
+			return truncateStr(text, 4000)
+		}
 	}
 	// Gemini format: {candidates: [{content: {parts: [{text:"..."}]}}]}
 	var gem struct {
@@ -3532,7 +3558,61 @@ func extractAIResponse(body []byte) string {
 			return truncateStr(sb.String(), 4000)
 		}
 	}
+	// Cohere v1: {text:"..."}; v2: {message:{content:[{type:"text",text:"..."}]}}.
+	var cohere struct {
+		Text    string `json:"text"`
+		Message struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(body, &cohere) == nil {
+		if cohere.Text != "" {
+			return truncateStr(cohere.Text, 4000)
+		}
+		if text := extractResponseTextContent(cohere.Message.Content); text != "" {
+			return truncateStr(text, 4000)
+		}
+	}
+	// Gemini Interactions: steps[].type=model_output with text content blocks.
+	var interaction struct {
+		Steps []struct {
+			Type    string          `json:"type"`
+			Content json.RawMessage `json:"content"`
+		} `json:"steps"`
+	}
+	if json.Unmarshal(body, &interaction) == nil {
+		for i := len(interaction.Steps) - 1; i >= 0; i-- {
+			if interaction.Steps[i].Type != "model_output" {
+				continue
+			}
+			if text := extractResponseTextContent(interaction.Steps[i].Content); text != "" {
+				return truncateStr(text, 4000)
+			}
+		}
+	}
 	return ""
+}
+
+func extractResponseTextContent(raw json.RawMessage) string {
+	var direct string
+	if json.Unmarshal(raw, &direct) == nil {
+		return direct
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &parts) != nil {
+		return ""
+	}
+	var text strings.Builder
+	for _, part := range parts {
+		switch strings.ToLower(strings.TrimSpace(part.Type)) {
+		case "text", "output_text":
+			text.WriteString(part.Text)
+		}
+	}
+	return text.String()
 }
 
 // extractTokenUsage pulls token counts from an API response body.
@@ -3583,10 +3663,16 @@ func parseTokenUsageJSON(body []byte) (input, output, total int) {
 				OutputTokens int `json:"output_tokens"`
 			} `json:"usage"`
 		} `json:"message"`
+		Response struct {
+			Usage struct {
+				InputTokens  int `json:"input_tokens"`
+				OutputTokens int `json:"output_tokens"`
+			} `json:"usage"`
+		} `json:"response"`
 	}
 	if json.Unmarshal(body, &ant) == nil {
-		input = max(ant.Usage.InputTokens, ant.Message.Usage.InputTokens)
-		output = max(ant.Usage.OutputTokens, ant.Message.Usage.OutputTokens)
+		input = max(ant.Usage.InputTokens, ant.Message.Usage.InputTokens, ant.Response.Usage.InputTokens)
+		output = max(ant.Usage.OutputTokens, ant.Message.Usage.OutputTokens, ant.Response.Usage.OutputTokens)
 		if input > 0 || output > 0 {
 			return input, output, input + output
 		}
@@ -3621,6 +3707,47 @@ func parseTokenUsageJSON(body []byte) (input, output, total int) {
 		}
 		return gem.UsageMetadata.PromptTokenCount, gem.UsageMetadata.CandidatesTokenCount, total
 	}
+	// Cohere v1/v2: usage.billed_units or usage.tokens.
+	var cohere struct {
+		Usage struct {
+			BilledUnits struct {
+				InputTokens  int `json:"input_tokens"`
+				OutputTokens int `json:"output_tokens"`
+			} `json:"billed_units"`
+			Tokens struct {
+				InputTokens  int `json:"input_tokens"`
+				OutputTokens int `json:"output_tokens"`
+			} `json:"tokens"`
+		} `json:"usage"`
+	}
+	if json.Unmarshal(body, &cohere) == nil {
+		input = max(cohere.Usage.BilledUnits.InputTokens, cohere.Usage.Tokens.InputTokens)
+		output = max(cohere.Usage.BilledUnits.OutputTokens, cohere.Usage.Tokens.OutputTokens)
+		if input > 0 || output > 0 {
+			return input, output, input + output
+		}
+	}
+	// Gemini Interactions uses total_input_tokens / total_output_tokens, and
+	// streaming completion events nest the usage under interaction.
+	type interactionUsage struct {
+		TotalInputTokens  int `json:"total_input_tokens"`
+		TotalOutputTokens int `json:"total_output_tokens"`
+		TotalTokens       int `json:"total_tokens"`
+	}
+	var interaction struct {
+		Usage       interactionUsage `json:"usage"`
+		Interaction struct {
+			Usage interactionUsage `json:"usage"`
+		} `json:"interaction"`
+	}
+	if json.Unmarshal(body, &interaction) == nil {
+		input = max(interaction.Usage.TotalInputTokens, interaction.Interaction.Usage.TotalInputTokens)
+		output = max(interaction.Usage.TotalOutputTokens, interaction.Interaction.Usage.TotalOutputTokens)
+		total = max(interaction.Usage.TotalTokens, interaction.Interaction.Usage.TotalTokens, input+output)
+		if input > 0 || output > 0 {
+			return input, output, total
+		}
+	}
 	return 0, 0, 0
 }
 
@@ -3642,6 +3769,8 @@ func isConversationPath(path string) bool {
 		"/completion",
 		"/suggestions/stream",
 		"/responses",
+		"/sonar",
+		"/interactions",
 		"/conversation",
 		"/generate",
 		":generatecontent",
@@ -3652,6 +3781,44 @@ func isConversationPath(path string) bool {
 		}
 	}
 	return false
+}
+
+func captureProtocolForPath(path string) string {
+	lowerPath := strings.ToLower(strings.TrimSpace(path))
+	if cut := strings.IndexAny(lowerPath, "?#"); cut >= 0 {
+		lowerPath = lowerPath[:cut]
+	}
+	lowerPath = strings.TrimSuffix(lowerPath, "/")
+	if isNonGenerationMutationPath(lowerPath) {
+		return ""
+	}
+	switch {
+	case strings.HasSuffix(lowerPath, "/chat/completions"):
+		return "openai_chat_completions"
+	case strings.HasSuffix(lowerPath, "/responses"):
+		return "openai_responses"
+	case strings.HasSuffix(lowerPath, "/messages"):
+		return "anthropic_messages"
+	case strings.HasSuffix(lowerPath, "/sonar"):
+		return "perplexity_sonar"
+	case strings.HasSuffix(lowerPath, "/interactions"):
+		return "gemini_interactions"
+	case strings.HasSuffix(lowerPath, ":generatecontent"),
+		strings.HasSuffix(lowerPath, ":streamgeneratecontent"):
+		return "gemini_generate_content"
+	case strings.HasSuffix(lowerPath, "/chat"):
+		return "cohere_chat"
+	case strings.Contains(lowerPath, "/backend-api/") && strings.HasSuffix(lowerPath, "/conversation"):
+		return "chatgpt_web"
+	case strings.Contains(lowerPath, "/chat_conversations/") && strings.HasSuffix(lowerPath, "/completion"):
+		return "claude_web"
+	case strings.HasSuffix(lowerPath, "/suggestions/stream"):
+		return "grok_web"
+	case isConversationPath(lowerPath):
+		return "generic_web_chat"
+	default:
+		return ""
+	}
 }
 
 func isNonGenerationMutationPath(path string) bool {
@@ -3742,14 +3909,17 @@ func readDecodedCapture(reader io.ReadCloser) ([]byte, bool) {
 // AI responses). It handles both OpenAI and Anthropic SSE formats.
 func reassembleSSE(data []byte) string {
 	var sb strings.Builder
+	var responsesText strings.Builder
+	var responsesFinal string
+	var cohereText strings.Builder
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	scanner.Buffer(make([]byte, 0, 256*1024), 256*1024) // SSE events can be large
 	for scanner.Scan() {
 		line := scanner.Text()
-		if !strings.HasPrefix(line, "data: ") {
+		if !strings.HasPrefix(line, "data:") {
 			continue
 		}
-		payload := line[6:]
+		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if payload == "[DONE]" {
 			break
 		}
@@ -3776,6 +3946,55 @@ func reassembleSSE(data []byte) string {
 			sb.WriteString(ant.Delta.Text)
 			continue
 		}
+		// OpenAI Responses streaming events.
+		var responses struct {
+			Type     string          `json:"type"`
+			Delta    string          `json:"delta"`
+			Text     string          `json:"text"`
+			Response json.RawMessage `json:"response"`
+		}
+		if json.Unmarshal([]byte(payload), &responses) == nil {
+			switch responses.Type {
+			case "response.output_text.delta":
+				responsesText.WriteString(responses.Delta)
+				continue
+			case "response.output_text.done":
+				responsesFinal = responses.Text
+				continue
+			case "response.completed":
+				if text := extractAIResponse(responses.Response); text != "" {
+					responsesFinal = text
+				}
+			}
+		}
+		// Gemini Interactions terminal streaming event.
+		var interaction struct {
+			EventType   string          `json:"event_type"`
+			Type        string          `json:"type"`
+			Interaction json.RawMessage `json:"interaction"`
+		}
+		if json.Unmarshal([]byte(payload), &interaction) == nil &&
+			(interaction.EventType == "interaction.completed" || interaction.Type == "interaction.completed") {
+			if text := extractAIResponse(interaction.Interaction); text != "" {
+				responsesFinal = text
+			}
+			continue
+		}
+		// Cohere v2 content-delta events.
+		var cohere struct {
+			Type  string `json:"type"`
+			Delta struct {
+				Message struct {
+					Content struct {
+						Text string `json:"text"`
+					} `json:"content"`
+				} `json:"message"`
+			} `json:"delta"`
+		}
+		if json.Unmarshal([]byte(payload), &cohere) == nil && cohere.Type == "content-delta" {
+			cohereText.WriteString(cohere.Delta.Message.Content.Text)
+			continue
+		}
 		// Try Gemini format: candidates[0].content.parts[0].text
 		var gem struct {
 			Candidates []struct {
@@ -3792,6 +4011,15 @@ func reassembleSSE(data []byte) string {
 			}
 			continue
 		}
+	}
+	if responsesFinal != "" {
+		return truncateStr(responsesFinal, maxBodyCapture)
+	}
+	if responsesText.Len() > 0 {
+		return truncateStr(responsesText.String(), maxBodyCapture)
+	}
+	if cohereText.Len() > 0 {
+		return truncateStr(cohereText.String(), maxBodyCapture)
 	}
 	return truncateStr(sb.String(), maxBodyCapture)
 }
