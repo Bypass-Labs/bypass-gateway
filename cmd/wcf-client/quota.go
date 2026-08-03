@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -40,10 +39,9 @@ func (q roleQuotaPolicy) active() bool {
 	return q.RPM > 0 || q.TokensPerDay > 0
 }
 
-// EffectiveRoleQuota returns the assigned role's enforced request and token
-// budgets. An unassigned device receives the strictest positive budget across
-// its effective roles, matching the existing most-restrictive role semantics.
-// Budget enforcement is independent of monitor/shadow content-policy modes.
+// EffectiveRoleQuota returns the explicitly assigned role's enforced request
+// and token budgets. No assignment means no role quota. Budget enforcement is
+// independent of monitor/shadow content-policy modes.
 func (pe *PolicyEnforcer) EffectiveRoleQuota() roleQuotaPolicy {
 	return pe.evaluationSnapshot().EffectiveRoleQuota()
 }
@@ -53,40 +51,19 @@ func (snapshot policyEvaluationSnapshot) EffectiveRoleQuota() roleQuotaPolicy {
 		PolicyVersion: snapshot.policyVersion,
 		BundleVersion: snapshot.bundleVersion,
 	}
-	if snapshot.assignedRole != "" {
-		for _, role := range snapshot.roles {
-			if role.Name == snapshot.assignedRole {
-				quota.Role = role.Name
-				quota.RPM = role.RPM
-				quota.TokensPerDay = role.TokensDay
-				return quota
-			}
-		}
+	assignedRole := strings.TrimSpace(snapshot.assignedRole)
+	if assignedRole == "" {
 		return roleQuotaPolicy{}
 	}
-
-	var names []string
 	for _, role := range snapshot.roles {
-		if role.RPM <= 0 && role.TokensDay <= 0 {
-			continue
-		}
-		names = append(names, role.Name)
-		if role.RPM > 0 && (quota.RPM == 0 || role.RPM < quota.RPM) {
+		if role.Name == assignedRole {
+			quota.Role = role.Name
 			quota.RPM = role.RPM
-		}
-		if role.TokensDay > 0 && (quota.TokensPerDay == 0 || role.TokensDay < quota.TokensPerDay) {
 			quota.TokensPerDay = role.TokensDay
+			return quota
 		}
 	}
-	if len(names) == 0 {
-		return roleQuotaPolicy{}
-	}
-	sort.Strings(names)
-	quota.Role = strings.Join(names, ", ")
-	if len(quota.Role) > 256 {
-		quota.Role = fmt.Sprintf("effective roles (%d)", len(names))
-	}
-	return quota
+	return roleQuotaPolicy{}
 }
 
 type roleQuotaScope struct {

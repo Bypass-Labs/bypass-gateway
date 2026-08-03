@@ -19,7 +19,7 @@ func TestPolicyEnforcerRespectsModeForModelAndPIIFindings(t *testing.T) {
 		{mode: "unexpected", wantBlocked: true, wantMode: "block"},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
-			pe := &PolicyEnforcer{roles: []ClientRole{{
+			pe := &PolicyEnforcer{assignedRole: "sensitive", roles: []ClientRole{{
 				Name: "sensitive", Mode: tc.mode, PIIPolicy: "block", ModelsAllow: []string{"gpt-4"},
 			}}}
 			modelVerdict := pe.EvaluateProvider("api.openai.com", "OpenAI", "gpt-5", path)
@@ -39,7 +39,7 @@ func TestPolicyEnforcerPrefersEnforcementOverObservation(t *testing.T) {
 		{Name: "observe", Mode: "monitor", PIIPolicy: "block", ModelsAllow: []string{"gpt-4"}},
 		{Name: "enforce", Mode: "block", PIIPolicy: "block", ModelsAllow: []string{"claude-*"}},
 	}
-	pe := &PolicyEnforcer{roles: roles}
+	pe := &PolicyEnforcer{assignedRole: "enforce", roles: roles}
 	if got := pe.EvaluateProvider("api.openai.com", "OpenAI", "mistral-large", "/v1/chat/completions"); got == nil || !got.Blocked || got.Rule != "enforce" {
 		t.Fatalf("model precedence = %+v", got)
 	}

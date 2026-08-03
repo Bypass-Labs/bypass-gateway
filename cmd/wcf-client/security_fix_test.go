@@ -52,6 +52,7 @@ func TestConfigRace(t *testing.T) {
 // non-empty models_allow list blocks a request whose model is undetermined.
 func TestEvaluateProviderFailClosedOnEmptyModel(t *testing.T) {
 	pe := &PolicyEnforcer{
+		assignedRole: "strict-policy",
 		roles: []ClientRole{
 			{
 				Name:        "strict-policy",
@@ -88,6 +89,7 @@ func TestEvaluateProviderFailClosedOnEmptyModel(t *testing.T) {
 
 	// A role with no models_allow should not block anything.
 	pe2 := &PolicyEnforcer{
+		assignedRole: "open-policy",
 		roles: []ClientRole{
 			{Name: "open-policy", Mode: "block", ModelsAllow: nil},
 		},

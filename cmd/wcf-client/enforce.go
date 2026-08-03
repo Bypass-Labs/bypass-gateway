@@ -592,8 +592,8 @@ func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, synce
 	}
 	pe.mu.Lock()
 	defer pe.mu.Unlock()
-	pe.roles = bundle.Policies
 	pe.assignedRole = strings.TrimSpace(bundle.AssignedRole)
+	pe.roles = explicitlyAssignedClientRoles(bundle.Policies, pe.assignedRole)
 	pe.policyVersion = bundle.PolicyVersion
 	pe.bundleVersion = bundle.BundleVersion
 	if bundle.EvidenceProof != nil {
@@ -634,8 +634,8 @@ func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) e
 	}
 	pe.mu.Lock()
 	defer pe.mu.Unlock()
-	pe.roles = body.Policies
 	pe.assignedRole = strings.TrimSpace(body.AssignedRole)
+	pe.roles = explicitlyAssignedClientRoles(body.Policies, pe.assignedRole)
 	pe.policyVersion = ""
 	pe.bundleVersion = ""
 	pe.applicationPolicy = applicationpolicy.Snapshot{}
@@ -654,6 +654,22 @@ func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) e
 	pe.lastSyncedAt = time.Now().UTC()
 	pe.policySource = "legacy_gateway"
 	return nil
+}
+
+// explicitlyAssignedClientRoles protects upgraded clients from older gateways
+// that returned the entire tenant role catalog when assigned_role was empty.
+// Role policies are effective only through an explicit device assignment.
+func explicitlyAssignedClientRoles(roles []ClientRole, assignedRole string) []ClientRole {
+	assignedRole = strings.TrimSpace(assignedRole)
+	if assignedRole == "" {
+		return []ClientRole{}
+	}
+	for i := range roles {
+		if roles[i].Name == assignedRole {
+			return []ClientRole{roles[i]}
+		}
+	}
+	return []ClientRole{}
 }
 
 func validateClientRoles(roles []ClientRole) error {
@@ -757,6 +773,9 @@ func (snapshot policyEvaluationSnapshot) EvaluateProvider(host, provider, model,
 	if verdict, unavailable := snapshot.unavailablePolicyVerdict(); unavailable {
 		return verdict
 	}
+	if strings.TrimSpace(snapshot.assignedRole) == "" {
+		return nil
+	}
 	// Enforcing roles take precedence. Empty/unknown modes fail closed, matching
 	// the gateway's enforcement adapter; monitor and shadow only observe.
 	if verdict := evaluateProviderRoles(snapshot.roles, func(mode string) bool {
@@ -849,6 +868,9 @@ func (snapshot policyEvaluationSnapshot) EvaluateContent(body string) *BlockVerd
 	if verdict, unavailable := snapshot.unavailablePolicyVerdict(); unavailable {
 		return verdict
 	}
+	if strings.TrimSpace(snapshot.assignedRole) == "" {
+		return nil
+	}
 	detection := detectClientPII(body)
 	if detection == nil {
 		return nil
@@ -912,9 +934,6 @@ func (snapshot policyEvaluationSnapshot) RedactRequestContent(host string, body 
 		return nil, errors.New(verdict.Reason)
 	}
 	role := firstAssignedClientPIIRoleForPolicy(snapshot.roles, snapshot.assignedRole, "redact")
-	if role == nil && strings.TrimSpace(snapshot.assignedRole) == "" {
-		role = firstClientPIIRoleForPolicy(snapshot.roles, "redact")
-	}
 	if role == nil || len(body) == 0 {
 		return nil, nil
 	}
