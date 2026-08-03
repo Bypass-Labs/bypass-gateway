@@ -6230,7 +6230,13 @@ test.describe('presentation-safe controls', () => {
     await page.route('**/api/dashboard/chain/status*', route => {
       chainLoads++;
       const result = chainLoads === 1
-        ? { verified: false, message: 'No audit records available for verification' }
+        ? {
+            verified: false,
+            message: 'Stored content hash does not match record 894c9db8-dd00-4b65-a548-0e49e604fcfa (hash format v1)',
+            failure_kind: 'content_hash_mismatch',
+            broken_record_id: '894c9db8-dd00-4b65-a548-0e49e604fcfa',
+            hash_version: 1,
+          }
         : { verified: true, message: 'All stored records verified' };
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(result) });
     });
@@ -6242,7 +6248,8 @@ test.describe('presentation-safe controls', () => {
     await page.goto('/app?tenant=acme&view=chain');
     await expect(page.getByRole('heading', { name: 'Audit chain', exact: true })).toBeVisible();
     await expect(page.locator('#wcAuditVTitle')).toHaveText('Chain not verified');
-    await expect(page.locator('#wcAuditVSub')).toHaveText('No audit records available for verification');
+    await expect(page.locator('#wcAuditVSub')).toHaveText('Record 894c9db8-dd00-4b65-a548-0e49e604fcfa has a stored content hash that does not match hash format v1. Verification does not modify evidence.');
+    await expect(page.locator('#wcReverify')).toHaveText('Run verification');
     await expect(page.locator('#wcAuditRoot')).not.toContainText('sha:');
     await expect(page.locator('#wcAuditRoot')).not.toContainText('Recent records');
     expect(decisionLoads).toBe(0);
@@ -6251,6 +6258,35 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('.chain-ok')).toContainText('Chain integrity verified');
     expect(chainLoads).toBe(2);
     expect(decisionLoads).toBe(0);
+  });
+
+  test('audit chain localizes failure metadata and keeps Russian metrics contained', async ({ page }) => {
+    await page.setViewportSize({ width:1280, height:800 });
+    await page.route('**/api/dashboard/chain/status*', route => route.fulfill({
+      status:200,
+      contentType:'application/json',
+      body:JSON.stringify({
+        verified:false,
+        message:'English server fallback must not be shown',
+        failure_kind:'content_hash_mismatch',
+        broken_record_id:'894c9db8-dd00-4b65-a548-0e49e604fcfa',
+        hash_version:1,
+      }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=chain&lang=ru');
+    await expect(page.locator('#wcAuditVTitle')).toHaveText('Цепочка не подтверждена');
+    await expect(page.locator('#wcAuditVSub')).toHaveText('Сохранённый хеш содержимого записи 894c9db8-dd00-4b65-a548-0e49e604fcfa не соответствует формату v1. Проверка не изменяет доказательства.');
+    await expect(page.locator('#wcReverify')).toHaveText('Запустить проверку');
+
+    const metricLabels = await page.locator('.audit-stats .an-stat .k').evaluateAll(elements => elements.map(element => ({
+      text:element.textContent?.trim(),
+      scrollWidth:(element as HTMLElement).scrollWidth,
+      clientWidth:(element as HTMLElement).clientWidth,
+    })));
+    for (const label of metricLabels) {
+      expect(label.scrollWidth, label.text).toBeLessThanOrEqual(label.clientWidth + 1);
+    }
   });
 
   test('policy revision drawer shows only concrete changes from the selected revision', async ({ page }) => {

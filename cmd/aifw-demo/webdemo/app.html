@@ -1618,6 +1618,8 @@
   .wc .an-stat .k{font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);white-space:nowrap;}
   .wc .an-stat .v{font-family:var(--mono);font-weight:600;font-size:20px;margin-top:1px;}
   .wc .an-stat .v.bad{color:var(--blocked);}
+  .wc .audit-stats .an-stat{min-width:0;}
+  .wc .audit-stats .an-stat .k{display:block;min-height:2.5em;line-height:1.25;white-space:normal;overflow-wrap:anywhere;}
   .wc .an-stat .delta{font-size:11px;font-family:var(--mono);font-weight:600;margin-top:1px;display:block;}
   .wc button.an-stat{cursor:pointer;background:none;border:0;border-right:1px solid var(--line);text-align:left;font-family:inherit;color:inherit;}
   .wc button.an-stat .k::after{content:" ›";color:var(--faint);}
@@ -1645,6 +1647,10 @@
   .wc .trow .tv{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap;text-align:right;min-width:58px;}
   .wc .trow .tv b{color:var(--ink);}
   @media(max-width:600px){
+    .wc .audit-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;}
+    .wc .audit-stats .an-stat{border-right:1px solid var(--line);border-bottom:1px solid var(--line);}
+    .wc .audit-stats .an-stat:nth-child(2n){border-right:0;}
+    .wc .audit-stats .an-stat:last-child{grid-column:1/-1;border-right:0;border-bottom:0;}
     .wc-overview .mode-banner,.wc-overview .mode-text,.wc-overview .mode-actions{min-width:0;}
     .wc-overview .mode-text{overflow-wrap:anywhere;}
     .wc-overview .mode-btn{min-width:0;min-height:44px;white-space:normal;}
@@ -3249,8 +3255,19 @@ const i18n = {
     'd.chain.title': 'Audit chain', 'd.chain.sub': 'Backend verification of the stored audit record chain.',
     'd.chain.verified': 'Chain integrity verified', 'd.chain.unverified': 'Chain not verified',
     'd.chain.no_detail': 'The backend returned no verification detail.',
-    'd.chain.reverify': 'Re-verify', 'd.chain.verifying': 'Verifying…',
+    'd.chain.reverify': 'Run verification', 'd.chain.verifying': 'Verifying…',
     'd.chain.note': 'This view reports only the backend verification result; record hashes are not exposed by this endpoint.',
+    'd.chain.issue.content_hash_mismatch': 'Record {id} has a stored content hash that does not match hash format v{version}. Verification does not modify evidence.',
+    'd.chain.issue.legacy_canonicalization_mismatch': 'Record {id} matches an older v1 representation but contains newer structured evidence. The record was preserved for investigation.',
+    'd.chain.issue.invalid_hash_length': 'Record {id} contains an invalid stored hash length. Verification does not modify evidence.',
+    'd.chain.issue.unsupported_hash_version': 'Record {id} uses hash format v{version}, which this server cannot verify.',
+    'd.chain.issue.hashing_error': 'The server could not reproduce the stored hash for record {id}.',
+    'd.chain.issue.wrong_tenant': 'Record {id} is linked to a different organization.',
+    'd.chain.issue.duplicate_hash': 'Record {id} duplicates another chain hash.',
+    'd.chain.issue.branch': 'The audit chain branches at record {id}.',
+    'd.chain.issue.disconnected': 'The audit chain contains a missing link or disconnected segment.',
+    'd.chain.issue.missing_genesis': 'The audit chain does not begin at the organization’s first record.',
+    'd.chain.issue.cycle': 'The audit chain contains a cycle.',
     // Common
     'd.connecting': 'Connecting…', 'd.assistant': 'Assistant',
     'd.last_30d': 'last 30 days',
@@ -3723,8 +3740,19 @@ const i18n = {
     'd.chain.title': 'Аудит-цепочка', 'd.chain.sub': 'Проверка цепочки сохранённых аудит-записей на стороне сервера.',
     'd.chain.verified': 'Целостность цепочки подтверждена', 'd.chain.unverified': 'Цепочка не подтверждена',
     'd.chain.no_detail': 'Сервер не вернул пояснение проверки.',
-    'd.chain.reverify': 'Проверить снова', 'd.chain.verifying': 'Проверка…',
+    'd.chain.reverify': 'Запустить проверку', 'd.chain.verifying': 'Проверка…',
     'd.chain.note': 'Это представление показывает только результат серверной проверки; хеши записей этот API не возвращает.',
+    'd.chain.issue.content_hash_mismatch': 'Сохранённый хеш содержимого записи {id} не соответствует формату v{version}. Проверка не изменяет доказательства.',
+    'd.chain.issue.legacy_canonicalization_mismatch': 'Запись {id} соответствует старому представлению v1, но содержит новые структурированные доказательства. Запись сохранена для расследования.',
+    'd.chain.issue.invalid_hash_length': 'В записи {id} сохранён хеш недопустимой длины. Проверка не изменяет доказательства.',
+    'd.chain.issue.unsupported_hash_version': 'Запись {id} использует формат хеша v{version}, который этот сервер не поддерживает.',
+    'd.chain.issue.hashing_error': 'Сервер не смог воспроизвести сохранённый хеш записи {id}.',
+    'd.chain.issue.wrong_tenant': 'Запись {id} связана с другой организацией.',
+    'd.chain.issue.duplicate_hash': 'Запись {id} повторяет другой хеш цепочки.',
+    'd.chain.issue.branch': 'Аудит-цепочка разветвляется на записи {id}.',
+    'd.chain.issue.disconnected': 'В аудит-цепочке отсутствует связь или есть отдельный сегмент.',
+    'd.chain.issue.missing_genesis': 'Аудит-цепочка начинается не с первой записи организации.',
+    'd.chain.issue.cycle': 'В аудит-цепочке обнаружен цикл.',
     // Common
     'd.connecting': 'Подключение…', 'd.assistant': 'Ассистент',
     'd.last_30d': 'за 30 дней',
@@ -8379,11 +8407,27 @@ window.generateReport = async (fw,format='pdf') => {
   } catch(e){if(el)el.innerHTML=`<div style="color:var(--danger-fg);font-size:13px;">Error: ${esc(String(e))}</div>`;}
 };
 
-function chainStatusCard(status) {
-  const verified = status?.verified === true;
-  const message = typeof status?.message === 'string' && status.message.trim()
+function chainStatusMessage(status) {
+  const kind = typeof status?.failure_kind === 'string' ? status.failure_kind : '';
+  const localized = new Set([
+    'content_hash_mismatch','legacy_canonicalization_mismatch','invalid_hash_length',
+    'unsupported_hash_version','hashing_error','wrong_tenant','duplicate_hash',
+    'branch','disconnected','missing_genesis','cycle',
+  ]);
+  if (localized.has(kind)) {
+    return t('d.chain.issue.'+kind, {
+      id: status?.broken_record_id || '—',
+      version: Number(status?.hash_version) || '—',
+    });
+  }
+  return typeof status?.message === 'string' && status.message.trim()
     ? status.message.trim()
     : t('d.chain.no_detail');
+}
+
+function chainStatusCard(status) {
+  const verified = status?.verified === true;
+  const message = chainStatusMessage(status);
   // Verified is the expected state — show only a quiet confirmation, no big
   // reassurance banner. The prominent alert is reserved for a real problem.
   if (verified) {
@@ -12717,9 +12761,9 @@ function wcAuditPaint(){
       : chain.verified
       ? `<div class="chain-ok" style="margin-top:6px"><span class="chain-ok-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg>${esc(t('d.chain.verified'))}</span><button class="btn sm" id="wcReverify">${esc(t('d.chain.reverify'))}</button></div>`
       : `<div class="notice bad" style="margin-top:6px"><h4 id="wcAuditVTitle">${esc(t('d.chain.unverified'))}</h4>
-      <p id="wcAuditVSub">${esc(chain.message||t('d.chain.no_detail'))}</p>
+      <p id="wcAuditVSub">${esc(chainStatusMessage(chain))}</p>
       <div class="acts"><button class="btn sm" id="wcReverify">${esc(t('d.chain.reverify'))}</button></div></div>`}
-    <div class="widget"><div class="an-stats">
+    <div class="widget"><div class="an-stats audit-stats">
       <div class="an-stat"><span class="k">${esc(t('d.audit.stats.revisions'))}</span><div class="v">${events.length}</div></div>
       <div class="an-stat"><span class="k">${esc(t('d.audit.stats.current'))}</span><div class="v">r${Number(cur.revision)||0}</div></div>
       <div class="an-stat"><span class="k">${esc(t('d.audit.stats.blocked_apps'))}</span><div class="v">${blockedApps}</div></div>

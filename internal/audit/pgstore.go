@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -112,7 +113,7 @@ func (s *PGAuditStore) insertCanonicalBatch(ctx context.Context, records []Recor
 			if prior.Tenant != r.Tenant {
 				return result, fmt.Errorf("audit pgstore: %w: duplicate record id %s spans tenants", ErrInvalidRecord, r.ID)
 			}
-			if !recordMatchesCanonicalReplay(r, prior.Ts, prior.SourceIPHMAC, prior.PrevHash, prior.ThisHash) {
+			if !recordMatchesCanonicalReplay(r, prior.Ts, prior.SourceIPHMAC, prior.PrevHash, prior.ThisHash, prior.HashVersion) {
 				return result, fmt.Errorf("audit pgstore: %w: duplicate record id %s has conflicting content", ErrInvalidRecord, r.ID)
 			}
 			continue
@@ -123,14 +124,15 @@ func (s *PGAuditStore) insertCanonicalBatch(ctx context.Context, records []Recor
 		// was lost, retrying the batch observes the durable row and succeeds.
 		var existingTenant string
 		var existingTs time.Time
+		var existingHashVersion int
 		var existingSourceIP, existingPrev, existingHash []byte
-		err := tx.QueryRow(ctx, `SELECT tenant, ts, source_ip_hmac, prev_hash, this_hash FROM audit_records WHERE id=$1`, r.ID).
-			Scan(&existingTenant, &existingTs, &existingSourceIP, &existingPrev, &existingHash)
+		err := tx.QueryRow(ctx, `SELECT tenant, ts, source_ip_hmac, prev_hash, this_hash, hash_version FROM audit_records WHERE id=$1`, r.ID).
+			Scan(&existingTenant, &existingTs, &existingSourceIP, &existingPrev, &existingHash, &existingHashVersion)
 		if err == nil {
 			if existingTenant != r.Tenant {
 				return result, fmt.Errorf("audit pgstore: record %s already belongs to tenant %s", r.ID, existingTenant)
 			}
-			if !recordMatchesCanonicalReplay(r, existingTs, existingSourceIP, existingPrev, existingHash) {
+			if !recordMatchesCanonicalReplay(r, existingTs, existingSourceIP, existingPrev, existingHash, existingHashVersion) {
 				return result, fmt.Errorf("audit pgstore: %w: replayed record id %s has conflicting content", ErrInvalidRecord, r.ID)
 			}
 			continue
@@ -146,6 +148,7 @@ func (s *PGAuditStore) insertCanonicalBatch(ctx context.Context, records []Recor
 		if r.ToolCallsEmitted == nil {
 			r.ToolCallsEmitted = []ToolCallEntry{}
 		}
+		r.HashVersion = CurrentHashVersion
 		// The database head is authoritative. Incoming hashes may have been
 		// computed by another process against a stale snapshot.
 		r.PrevHash = heads[r.Tenant]
@@ -176,21 +179,21 @@ func (s *PGAuditStore) insertCanonicalBatch(ctx context.Context, records []Recor
 				tools_requested, tools_stripped, tool_calls_emitted,
 				detection_verdict, detection_rules_matched, rule_outcomes,
 				verdict, verdict_source, verdict_reason_code,
-				latency_ms, prev_hash, this_hash
+				latency_ms, prev_hash, this_hash, hash_version
 			) VALUES (
 				$1,$2,$3,$4,$5,$6,
 				$7,$8,$9,$10,$11,
 				$12,$13,$14,
 				$15,$16,$17,
 				$18,$19,$20,
-				$21,$22,$23
+				$21,$22,$23,$24
 			)`,
 			r.ID, r.Ts, r.Tenant, r.IdentityHMAC, r.AuthMethod, r.SourceIPHMAC,
 			r.SessionID, r.Role, r.PolicyVersion, r.CatalogVersion, r.Model,
 			r.ToolsRequested, r.ToolsStripped, toolCalls,
 			r.DetectionVerdict, r.DetectionRulesMatched, ruleOutcomesJSON,
 			r.Verdict, r.VerdictSource, r.VerdictReasonCode,
-			r.LatencyMs, r.PrevHash, r.ThisHash,
+			r.LatencyMs, r.PrevHash, r.ThisHash, r.HashVersion,
 		)
 		if err != nil {
 			return result, fmt.Errorf("audit pgstore: insert record %s: %w", r.ID, err)
@@ -208,7 +211,7 @@ func (s *PGAuditStore) insertCanonicalBatch(ctx context.Context, records []Recor
 	return result, nil
 }
 
-func recordMatchesCanonicalReplay(record Record, ts time.Time, sourceIP, prevHash, thisHash []byte) bool {
+func recordMatchesCanonicalReplay(record Record, ts time.Time, sourceIP, prevHash, thisHash []byte, hashVersion int) bool {
 	// Timestamp and source IP describe the first accepted transport, not the
 	// logical event. Keep those canonical values when an acknowledgement is lost
 	// and the same stable event ID is retried over a later connection.
@@ -220,6 +223,7 @@ func recordMatchesCanonicalReplay(record Record, ts time.Time, sourceIP, prevHas
 	if record.ToolCallsEmitted == nil {
 		record.ToolCallsEmitted = []ToolCallEntry{}
 	}
+	record.HashVersion = hashVersion
 	record.PrevHash = prevHash
 	hash, err := record.ComputeHash()
 	return err == nil && bytes.Equal(hash, thisHash)
@@ -278,9 +282,91 @@ func (s *PGAuditStore) QueryRecords(ctx context.Context, q RecordQuery) ([]Recor
 	return queryRecords(ctx, s.pool, q)
 }
 
+// DiagnoseRecord returns a sanitized, record-level chain explanation. The
+// exact row is selected by tenant and UUID, and no canonical record contents or
+// complete hashes are included in the returned diagnostic.
+func (s *PGAuditStore) DiagnoseRecord(ctx context.Context, tenant, recordID string) (ChainRecordDiagnostic, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.readTimeout)
+	defer cancel()
+
+	row := s.pool.QueryRow(ctx, `
+		SELECT id, ts, tenant, identity_hmac, auth_method, source_ip_hmac,
+		       session_id, role, policy_version, catalog_version, model,
+		       tools_requested, tools_stripped, tool_calls_emitted,
+		       detection_verdict, detection_rules_matched, rule_outcomes,
+		       verdict, verdict_source, verdict_reason_code,
+		       latency_ms, prev_hash, this_hash, hash_version
+		FROM audit_records
+		WHERE tenant=$1 AND id=$2`, tenant, recordID)
+	record, err := scanAuditRecord(row)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ChainRecordDiagnostic{}, fmt.Errorf("audit pgstore: record %s: %w", recordID, pgx.ErrNoRows)
+		}
+		return ChainRecordDiagnostic{}, fmt.Errorf("audit pgstore: diagnose record %s: %w", recordID, err)
+	}
+
+	predecessorFound := len(record.PrevHash) == 0
+	if len(record.PrevHash) > 0 {
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM audit_records
+			WHERE tenant=$1 AND this_hash=$2 AND id<>$3
+		)`, tenant, record.PrevHash, record.ID).Scan(&predecessorFound); err != nil {
+			return ChainRecordDiagnostic{}, fmt.Errorf("audit pgstore: diagnose predecessor %s: %w", recordID, err)
+		}
+	}
+
+	var successorCount int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM audit_records
+		WHERE tenant=$1 AND prev_hash=$2 AND id<>$3`, tenant, record.ThisHash, record.ID).Scan(&successorCount); err != nil {
+		return ChainRecordDiagnostic{}, fmt.Errorf("audit pgstore: diagnose successors %s: %w", recordID, err)
+	}
+	return DiagnoseRecord(record, predecessorFound, successorCount), nil
+}
+
 type recordQueryExecutor interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
+type recordScanner interface {
+	Scan(...any) error
+}
+
+func scanAuditRecord(row recordScanner) (Record, error) {
+	var record Record
+	var toolCallsJSON, ruleOutcomesJSON []byte
+	var sessionID, model pgtype.Text
+	if err := row.Scan(
+		&record.ID, &record.Ts, &record.Tenant, &record.IdentityHMAC, &record.AuthMethod, &record.SourceIPHMAC,
+		&sessionID, &record.Role, &record.PolicyVersion, &record.CatalogVersion, &model,
+		&record.ToolsRequested, &record.ToolsStripped, &toolCallsJSON,
+		&record.DetectionVerdict, &record.DetectionRulesMatched, &ruleOutcomesJSON,
+		&record.Verdict, &record.VerdictSource, &record.VerdictReasonCode,
+		&record.LatencyMs, &record.PrevHash, &record.ThisHash, &record.HashVersion,
+	); err != nil {
+		return Record{}, err
+	}
+	if sessionID.Valid {
+		record.SessionID = sessionID.String
+	}
+	if model.Valid {
+		record.Model = model.String
+	}
+	// These JSON values are part of the canonical audit hash. Decode failures
+	// are corruption and must never be rendered as empty values.
+	if len(toolCallsJSON) > 0 {
+		if err := json.Unmarshal(toolCallsJSON, &record.ToolCallsEmitted); err != nil {
+			return Record{}, fmt.Errorf("unmarshal tool_calls_emitted for %s: %w", record.ID, err)
+		}
+	}
+	if len(ruleOutcomesJSON) > 0 {
+		if err := json.Unmarshal(ruleOutcomesJSON, &record.RuleOutcomes); err != nil {
+			return Record{}, fmt.Errorf("unmarshal rule_outcomes for %s: %w", record.ID, err)
+		}
+	}
+	return record, nil
 }
 
 // queryRecords runs one page against either the pool or a caller-owned
@@ -359,7 +445,7 @@ func queryRecords(ctx context.Context, db recordQueryExecutor, q RecordQuery) ([
 		       tools_requested, tools_stripped, tool_calls_emitted,
 		       detection_verdict, detection_rules_matched, rule_outcomes,
 		       verdict, verdict_source, verdict_reason_code,
-		       latency_ms, prev_hash, this_hash
+		       latency_ms, prev_hash, this_hash, hash_version
 		FROM audit_records
 		`+where+`
 		ORDER BY ts DESC, id DESC
@@ -372,30 +458,9 @@ func queryRecords(ctx context.Context, db recordQueryExecutor, q RecordQuery) ([
 
 	var out []Record
 	for rows.Next() {
-		var r Record
-		var toolCallsJSON, ruleOutcomesJSON []byte
-		if err := rows.Scan(
-			&r.ID, &r.Ts, &r.Tenant, &r.IdentityHMAC, &r.AuthMethod, &r.SourceIPHMAC,
-			&r.SessionID, &r.Role, &r.PolicyVersion, &r.CatalogVersion, &r.Model,
-			&r.ToolsRequested, &r.ToolsStripped, &toolCallsJSON,
-			&r.DetectionVerdict, &r.DetectionRulesMatched, &ruleOutcomesJSON,
-			&r.Verdict, &r.VerdictSource, &r.VerdictReasonCode,
-			&r.LatencyMs, &r.PrevHash, &r.ThisHash,
-		); err != nil {
+		r, err := scanAuditRecord(rows)
+		if err != nil {
 			return nil, 0, fmt.Errorf("audit pgstore: scan: %w", err)
-		}
-		// tool_calls_emitted is part of the canonical audit hash — a decode
-		// failure means the row is corrupt/tampered and must surface loudly,
-		// not silently render as an empty list.
-		if len(toolCallsJSON) > 0 {
-			if err := json.Unmarshal(toolCallsJSON, &r.ToolCallsEmitted); err != nil {
-				return nil, 0, fmt.Errorf("audit pgstore: unmarshal tool_calls_emitted for %s: %w", r.ID, err)
-			}
-		}
-		if len(ruleOutcomesJSON) > 0 {
-			if err := json.Unmarshal(ruleOutcomesJSON, &r.RuleOutcomes); err != nil {
-				return nil, 0, fmt.Errorf("audit pgstore: unmarshal rule_outcomes for %s: %w", r.ID, err)
-			}
 		}
 		out = append(out, r)
 	}
