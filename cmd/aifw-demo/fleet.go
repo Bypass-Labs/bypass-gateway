@@ -99,7 +99,16 @@ type UsageEvent struct {
 	ApplicationDisposition   applicationpolicy.Disposition `json:"application_disposition,omitempty"`
 	ApplicationReason        string                        `json:"application_reason,omitempty"`
 	RuleOutcomes             []runtimeRuleOutcome          `json:"rule_outcomes,omitempty"`
+	RoleBudget               *clientRoleBudgetEvidence     `json:"role_budget,omitempty"`
 	EvidenceTrust            string                        `json:"evidence_trust,omitempty"`
+}
+
+type clientRoleBudgetEvidence struct {
+	Role              string `json:"role"`
+	ReasonCode        string `json:"reason_code"`
+	RequestsPerMinute int    `json:"requests_per_minute,omitempty"`
+	TokensPerDay      int    `json:"tokens_per_day,omitempty"`
+	RetryAfterSeconds int64  `json:"retry_after_seconds,omitempty"`
 }
 
 // FleetStore stores fleet devices and usage events in PG or memory.
@@ -1383,6 +1392,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		ApplicationDisposition   *applicationpolicy.Disposition `json:"application_disposition,omitempty"`
 		ApplicationReason        *string                        `json:"application_reason,omitempty"`
 		RuleOutcomes             []runtimeRuleOutcome           `json:"rule_outcomes,omitempty"`
+		RoleBudget               *clientRoleBudgetEvidence      `json:"role_budget,omitempty"`
 		EvidenceProof            *evidenceProof                 `json:"evidence_proof,omitempty"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxClientUsageBodyBytes)
@@ -1540,6 +1550,13 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	if req.TotalTokens == 0 && (req.InputTokens != 0 || req.OutputTokens != 0) {
 		req.TotalTokens = req.InputTokens + req.OutputTokens
 	}
+	if err := normalizeClientRoleBudgetEvidence(
+		req.UsageSchemaVersion, req.Source, req.Verdict, req.StatusCode,
+		req.PolicyVersion, req.BundleVersion, req.Detection, req.RoleBudget,
+	); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "invalid_role_budget_evidence"})
+		return
+	}
 
 	// Resolve tenant from app_id.
 	rec, err := s.rt.orgRegistry.LookupByAppID(r.Context(), req.AppID)
@@ -1655,6 +1672,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		PolicyVersion:         req.PolicyVersion,
 		BundleVersion:         req.BundleVersion,
 		RuleOutcomes:          req.RuleOutcomes,
+		RoleBudget:            req.RoleBudget,
 		EvidenceTrust:         usageEvidenceTrust(req.PolicyVersion),
 	}
 	if applicationEvidence != nil {
@@ -1738,6 +1756,55 @@ func validReportedUsageVerdict(verdict string) bool {
 	default:
 		return false
 	}
+}
+
+func normalizeClientRoleBudgetEvidence(
+	schemaVersion int,
+	source, verdict string,
+	statusCode int,
+	policyVersion, bundleVersion, detection string,
+	evidence *clientRoleBudgetEvidence,
+) error {
+	if evidence == nil {
+		return nil
+	}
+	if schemaVersion != clientUsageSchemaVersion {
+		return errors.New("role_budget requires usage_schema_version=2")
+	}
+	if source != "windows" && source != "macos" && source != "linux" {
+		return errors.New("role_budget requires a desktop client source")
+	}
+	if verdict != "block" || policyVersion == "" || bundleVersion == "" || detection == "" {
+		return errors.New("role_budget requires a blocked request with policy and reason evidence")
+	}
+	evidence.Role = strings.TrimSpace(evidence.Role)
+	evidence.ReasonCode = strings.ToLower(strings.TrimSpace(evidence.ReasonCode))
+	if evidence.Role == "" || len(evidence.Role) > 128 || containsControlRune(evidence.Role) {
+		return errors.New("invalid role_budget role")
+	}
+	if evidence.RequestsPerMinute < 0 || evidence.RequestsPerMinute > 1_000_000 ||
+		evidence.TokensPerDay < 0 || evidence.TokensPerDay > 1_000_000_000 ||
+		evidence.RetryAfterSeconds < 0 || evidence.RetryAfterSeconds > 3600 {
+		return errors.New("invalid role_budget limits")
+	}
+	switch evidence.ReasonCode {
+	case "role_rate_limit_exceeded":
+		if statusCode != http.StatusTooManyRequests || evidence.RequestsPerMinute == 0 || evidence.RetryAfterSeconds == 0 {
+			return errors.New("invalid request-rate role_budget evidence")
+		}
+	case "role_token_budget_exceeded":
+		if statusCode != http.StatusTooManyRequests || evidence.TokensPerDay == 0 || evidence.RetryAfterSeconds != 0 {
+			return errors.New("invalid daily-token role_budget evidence")
+		}
+	case "role_quota_unavailable":
+		if statusCode != http.StatusServiceUnavailable ||
+			(evidence.RequestsPerMinute == 0 && evidence.TokensPerDay == 0) || evidence.RetryAfterSeconds != 0 {
+			return errors.New("invalid unavailable role_budget evidence")
+		}
+	default:
+		return errors.New("invalid role_budget reason_code")
+	}
+	return nil
 }
 
 func validateCaptureHealth(protocol, requestStatus, responseStatus string) error {
