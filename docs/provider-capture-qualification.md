@@ -38,7 +38,7 @@ catalog by tests.
 | OpenRouter | Web transport pending | OpenAI Chat Completions, Responses, and Anthropic Messages |
 | Kimi | Web transport pending | OpenAI-compatible Chat Completions |
 
-The public adapters follow current provider documentation: [OpenAI Responses](https://platform.openai.com/docs/api-reference/responses-streaming), [Gemini OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai), [Gemini Interactions](https://ai.google.dev/api/interactions-api), [Perplexity Sonar](https://docs.perplexity.ai/api-reference/sonar-post), [DeepSeek](https://api-docs.deepseek.com/), [xAI](https://docs.x.ai/developers/rest-api-reference/inference/chat), [Groq](https://console.groq.com/docs/openai), [Mistral](https://docs.mistral.ai/api), [Poe](https://creator.poe.com/docs/external-applications/openai-compatible-api), [Cohere](https://docs.cohere.com/v2/reference/chat), and [Kimi](https://platform.kimi.ai/docs/api/chat).
+The public adapters follow current provider documentation: [OpenAI Responses](https://platform.openai.com/docs/api-reference/responses-streaming), [Gemini OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai), [Gemini Interactions](https://ai.google.dev/api/interactions-api), [Perplexity Sonar](https://docs.perplexity.ai/api-reference/sonar-post), [DeepSeek](https://api-docs.deepseek.com/), [xAI](https://docs.x.ai/developers/rest-api-reference/inference/chat), [Groq](https://console.groq.com/docs/openai), [Mistral](https://docs.mistral.ai/api), [Poe](https://creator.poe.com/docs/external-applications/openai-compatible-api), [Cohere](https://docs.cohere.com/v2/reference/chat), [OpenRouter](https://openrouter.ai/docs/quickstart), and [Kimi](https://platform.kimi.ai/docs/api/chat).
 
 ## Reliability contract
 

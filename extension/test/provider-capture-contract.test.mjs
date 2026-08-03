@@ -17,11 +17,17 @@ const capture = await import(
 );
 const manifest = JSON.parse(await readFile(new URL('../manifest.json', import.meta.url), 'utf8'));
 const fleetSource = await readFile(new URL('../../cmd/aifw-demo/fleet.go', import.meta.url), 'utf8');
+const desktopProxySource = await readFile(new URL('../../cmd/wcf-client/proxy.go', import.meta.url), 'utf8');
 
 function backendBuiltins() {
   const block = fleetSource.match(/var builtinTools = \[\]MonitoredTool\{([\s\S]*?)\n\}/)?.[1] ?? '';
   return [...block.matchAll(/\{ID: "([^"]+)", Domain: "([^"]+)", Name: "([^"]+)"/g)]
     .map(([, id, domain, name]) => ({ id, domain, name }));
+}
+
+function goMapDomains(source, declaration) {
+  const block = source.match(new RegExp(`var ${declaration} = map\\[string\\](?:bool|string)\\{([\\s\\S]*?)\\n\\}`))?.[1] ?? '';
+  return new Set([...block.matchAll(/^\s*"([^"]+)":/gm)].map(([, domain]) => domain));
 }
 
 test('keeps the backend application catalog and capture contract in exact parity', () => {
@@ -48,6 +54,27 @@ test('ships host access for every declared protocol domain', () => {
     for (const domain of provider.protocolDomains) {
       assert.ok(permissions.has(`https://${domain}/*`),
         `${provider.id} protocol host permission for ${domain}`);
+    }
+  }
+});
+
+test('ships host access for every declared connector domain', () => {
+  const permissions = new Set(manifest.host_permissions);
+  for (const provider of capture.PROVIDER_CAPTURE_CONTRACTS) {
+    for (const domain of provider.connectorDomains ?? []) {
+      assert.ok(permissions.has(`https://${domain}/*`),
+        `${provider.id} connector host permission for ${domain}`);
+    }
+  }
+});
+
+test('routes every public protocol domain through the shared desktop client', () => {
+  const routed = goMapDomains(desktopProxySource, 'aiHosts');
+  const named = goMapDomains(desktopProxySource, 'aiProviders');
+  for (const provider of capture.PROVIDER_CAPTURE_CONTRACTS) {
+    for (const domain of provider.protocolDomains) {
+      assert.ok(routed.has(domain), `${provider.id} desktop routing for ${domain}`);
+      assert.ok(named.has(domain), `${provider.id} desktop provider name for ${domain}`);
     }
   }
 });
