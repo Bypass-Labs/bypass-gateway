@@ -1049,10 +1049,26 @@ func goSafe(task string, fn func()) {
 // usage telemetry. Only fires in org mode when a TenantURL is configured.
 const (
 	clientUsageSchemaVersion         = 2
+	maxUsageFallbackBodyRunes        = 8192
 	unlistedApplicationUsageProvider = "unlisted-application"
 	shadowAIUsageProvider            = "Shadow AI"
 	shadowAIUnregisteredReason       = "unregistered_ai_application"
 )
+
+// usageFallbackBody retains the client-captured wire body only when the
+// protocol-specific extractor could not produce the structured Activity
+// field. Keeping this as a bounded fallback avoids duplicating every prompt
+// and response in usage telemetry while still making parser gaps diagnosable.
+func usageFallbackBody(body, extracted string) (string, bool) {
+	if strings.TrimSpace(extracted) != "" || strings.TrimSpace(body) == "" {
+		return "", false
+	}
+	runes := []rune(body)
+	if len(runes) <= maxUsageFallbackBodyRunes {
+		return body, false
+	}
+	return string(runes[:maxUsageFallbackBodyRunes]), true
+}
 
 // classifyShadowAIRequest promotes only structured generation traffic from an
 // otherwise unknown destination. Broad routing modes decrypt many ordinary web
@@ -1198,13 +1214,31 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 					payload["capture_request_status"] = "parsed"
 				} else {
 					payload["capture_request_status"] = "missing"
+					if requestBody, truncated := usageFallbackBody(e.RequestBody, e.UserPrompt); requestBody != "" {
+						payload["request_body"] = requestBody
+						if truncated {
+							payload["request_body_truncated"] = true
+						}
+					}
 				}
 				if e.StatusCode < http.StatusOK || e.StatusCode >= http.StatusBadRequest {
 					payload["capture_response_status"] = "http_error"
+					if responseBody, truncated := usageFallbackBody(e.ResponseBody, e.AIResponse); responseBody != "" {
+						payload["response_body"] = responseBody
+						if truncated {
+							payload["response_body_truncated"] = true
+						}
+					}
 				} else if e.AIResponse != "" {
 					payload["capture_response_status"] = "parsed"
 				} else {
 					payload["capture_response_status"] = "missing"
+					if responseBody, truncated := usageFallbackBody(e.ResponseBody, e.AIResponse); responseBody != "" {
+						payload["response_body"] = responseBody
+						if truncated {
+							payload["response_body_truncated"] = true
+						}
+					}
 				}
 			}
 			if e.ContentHandling != "" {

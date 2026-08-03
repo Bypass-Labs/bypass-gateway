@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -121,6 +122,71 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("usage report was not sent")
+	}
+}
+
+func TestReportUsageSendsBoundedRawBodiesOnlyWhenStructuredCaptureIsUnavailable(t *testing.T) {
+	received := make(chan map[string]any, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode usage: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		received <- payload
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	proxy := NewProxy(&Config{
+		Mode: "org", TenantURL: server.URL, AppID: "app-id", DeviceID: "device-123",
+		AuthToken: "access-token", path: filepath.Join(t.TempDir(), "config.json"),
+	}, nil)
+	base := RequestEntry{
+		Provider: "OpenAI", Host: "api.openai.com", Path: "/v1/responses", StatusCode: http.StatusOK,
+		PolicyVersion: "pv_7_0123456789abcdef", BundleVersion: "pb_0123456789abcdef", Verdict: "allow",
+		RequestBody:  `{"input":[{"role":"user","content":[{"type":"input_text","text":"hello"}]}]}`,
+		ResponseBody: `{"output":[{"content":[{"type":"output_text","text":"hello back"}]}]}`,
+	}
+	base.RequestID = uuid.NewString()
+	proxy.reportUsageAsync(base)
+	structured := base
+	structured.RequestID = uuid.NewString()
+	structured.UserPrompt = "hello"
+	structured.AIResponse = "hello back"
+	proxy.reportUsageAsync(structured)
+
+	var rawPayload, structuredPayload map[string]any
+	for range 2 {
+		select {
+		case payload := <-received:
+			if payload["user_prompt"] == "hello" {
+				structuredPayload = payload
+			} else {
+				rawPayload = payload
+			}
+		case <-time.After(time.Second):
+			t.Fatal("usage report was not sent")
+		}
+	}
+	if rawPayload["request_body"] != base.RequestBody || rawPayload["response_body"] != base.ResponseBody {
+		t.Fatalf("raw fallback bodies = request %#v response %#v", rawPayload["request_body"], rawPayload["response_body"])
+	}
+	if rawPayload["capture_request_status"] != "missing" || rawPayload["capture_response_status"] != "missing" {
+		t.Fatalf("raw fallback capture status = %+v", rawPayload)
+	}
+	if _, exists := structuredPayload["request_body"]; exists {
+		t.Fatalf("structured payload duplicated request body: %+v", structuredPayload)
+	}
+	if _, exists := structuredPayload["response_body"]; exists {
+		t.Fatalf("structured payload duplicated response body: %+v", structuredPayload)
+	}
+
+	longBody := strings.Repeat("x", maxUsageFallbackBodyRunes+1)
+	got, truncated := usageFallbackBody(longBody, "")
+	if !truncated || len([]rune(got)) != maxUsageFallbackBodyRunes {
+		t.Fatalf("bounded fallback = %d runes, truncated=%v", len([]rune(got)), truncated)
 	}
 }
 
@@ -409,6 +475,7 @@ func TestReportUsageFallsBackOnlyForLegacyUnknownFieldResponse(t *testing.T) {
 	}}
 	entry := RequestEntry{
 		RequestID: "de305d54-75b4-431b-adb2-eb6b9e546014", Provider: "OpenAI", Host: "api.openai.com",
+		Path: "/v1/responses", RequestBody: `{}`, ResponseBody: `{}`,
 		StatusCode: http.StatusTooManyRequests, Verdict: "block",
 		Detection:     "Role \"analyst\" allows 1 AI generation request per minute; retry in 60 seconds",
 		PolicyVersion: "pv_7_0123456789abcdef", BundleVersion: "pb_0123456789abcdef0123456789abcdef",
@@ -438,6 +505,9 @@ func TestReportUsageFallsBackOnlyForLegacyUnknownFieldResponse(t *testing.T) {
 		first["application_policy_version"] == nil {
 		t.Fatalf("first request did not use the current schema: %+v", first)
 	}
+	if first["request_body"] != `{}` || first["response_body"] != `{}` {
+		t.Fatalf("current request omitted raw capture fallbacks: %+v", first)
+	}
 	roleBudget, ok := first["role_budget"].(map[string]any)
 	if !ok || roleBudget["role"] != "analyst" || roleBudget["reason_code"] != "role_rate_limit_exceeded" ||
 		roleBudget["requests_per_minute"] != float64(1) || roleBudget["tokens_per_day"] != float64(100000) ||
@@ -454,7 +524,8 @@ func TestReportUsageFallsBackOnlyForLegacyUnknownFieldResponse(t *testing.T) {
 	for _, field := range []string{
 		"usage_schema_version", "source", "application_policy_version", "application_id",
 		"application_intent", "application_disposition", "application_reason", "capture_protocol",
-		"capture_request_status", "capture_response_status", "role_budget",
+		"capture_request_status", "capture_response_status", "request_body", "response_body",
+		"request_body_truncated", "response_body_truncated", "role_budget",
 	} {
 		if _, exists := second[field]; exists {
 			t.Fatalf("legacy fallback retained %q: %+v", field, second)
