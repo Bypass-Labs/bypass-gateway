@@ -54,6 +54,18 @@ function Wait-ForHttp {
     }
 }
 
+function Convert-HttpContentToText {
+    param([AllowNull()][object]$Content)
+
+    # PowerShell 7 returns byte[] for application/x-ns-proxy-autoconfig.
+    # Comparing that array with -match tests each numeric byte instead of the
+    # PAC source, which made a valid shipped client fail this smoke test.
+    if ($Content -is [byte[]]) {
+        return [System.Text.Encoding]::UTF8.GetString($Content)
+    }
+    return [string]$Content
+}
+
 $client = $null
 try {
     Invoke-MsiExec @('/i', $msi.FullName, '/qn', '/norestart', '/l*v', $installLog)
@@ -91,10 +103,11 @@ try {
     $setup.Content | Out-File -Encoding utf8 $setupFile
 
     $pac = Wait-ForHttp 'http://127.0.0.1:18401/proxy.pac'
-    if ($pac.Content -notmatch 'FindProxyForURL') {
+    $pacText = Convert-HttpContentToText $pac.Content
+    $pacText | Out-File -Encoding utf8 $pacFile
+    if ($pacText -notmatch 'FindProxyForURL') {
         throw 'The local PAC endpoint did not return a valid proxy script'
     }
-    $pac.Content | Out-File -Encoding utf8 $pacFile
 
     if ($client.HasExited) {
         throw "The client exited unexpectedly with code $($client.ExitCode)"

@@ -1,14 +1,13 @@
 import { expect, test } from '@playwright/test';
 
 const publicPages = [
-  { path: '/', title: /WebCook Gateway/i },
+  { path: '/', title: /AI Gateway/i },
   { path: '/platform', title: /Platform/i },
   { path: '/security', title: /Security/i },
-  { path: '/byom', title: /Models|WebCook/i },
   { path: '/productivity', title: /Productivity/i },
   { path: '/cost-savings', title: /Cost/i },
-  { path: '/pricing', title: /Pricing/i },
-  { path: '/company', title: /Company/i },
+  { path: '/contact', title: /Contact/i },
+  { path: '/docs', title: /Documentation/i },
   { path: '/get-started', title: /Get Started/i },
   { path: '/login', title: /Sign in/i },
   { path: '/demo', title: /Demo|WebCook/i },
@@ -40,7 +39,7 @@ test('login exposes the required authentication and recovery controls', async ({
   await expect(page.getByLabel(/email/i)).toBeVisible();
   await expect(page.getByLabel(/password/i)).toBeVisible();
   await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
-  await expect(page.getByText(/forgot password/i)).toBeVisible();
+  await expect(page.getByRole('button', { name: /reset password/i })).toBeVisible();
 });
 test('download links return non-empty Windows and browser artifacts', async ({ request }) => {
   for (const path of ['/downloads/wcf-client.msi', '/downloads/wcf-sensor-chrome.zip']) {
