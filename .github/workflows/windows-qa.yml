@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: Release workflow run ID containing the windows-artifacts artifact
+        description: Candidate Release run ID containing the windows-artifacts artifact
         required: true
         type: string
       web_base_url:
@@ -28,7 +28,8 @@ jobs:
   windows-qa:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
     runs-on: windows-latest
     timeout-minutes: 35
     env:
