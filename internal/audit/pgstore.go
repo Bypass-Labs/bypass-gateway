@@ -289,13 +289,17 @@ func (s *PGAuditStore) DiagnoseRecord(ctx context.Context, tenant, recordID stri
 	ctx, cancel := context.WithTimeout(ctx, s.readTimeout)
 	defer cancel()
 
+	// Production diagnostics must be usable before migration 43 is applied.
+	// Converting the row to JSON lets a missing hash_version key fall back to
+	// legacy v1 without issuing a schema write or maintaining two query shapes.
 	row := s.pool.QueryRow(ctx, `
 		SELECT id, ts, tenant, identity_hmac, auth_method, source_ip_hmac,
 		       session_id, role, policy_version, catalog_version, model,
 		       tools_requested, tools_stripped, tool_calls_emitted,
 		       detection_verdict, detection_rules_matched, rule_outcomes,
 		       verdict, verdict_source, verdict_reason_code,
-		       latency_ms, prev_hash, this_hash, hash_version
+		       latency_ms, prev_hash, this_hash,
+		       COALESCE((to_jsonb(audit_records)->>'hash_version')::smallint, 1)
 		FROM audit_records
 		WHERE tenant=$1 AND id=$2`, tenant, recordID)
 	record, err := scanAuditRecord(row)
