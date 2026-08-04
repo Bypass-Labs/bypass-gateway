@@ -392,6 +392,7 @@ func (w *Writer) computeAndInsert(ctx context.Context, records []*Record) error 
 		if r.ToolCallsEmitted == nil {
 			r.ToolCallsEmitted = []ToolCallEntry{}
 		}
+		r.HashVersion = CurrentHashVersion
 		r.PrevHash = newHeads[r.Tenant]
 		h, err := r.ComputeHash()
 		if err != nil {
@@ -444,6 +445,7 @@ func cloneRecord(r *Record) *Record {
 	c.ToolsStripped = append([]string(nil), r.ToolsStripped...)
 	c.ToolCallsEmitted = append([]ToolCallEntry(nil), r.ToolCallsEmitted...)
 	c.DetectionRulesMatched = append([]string(nil), r.DetectionRulesMatched...)
+	c.RuleOutcomes = append([]RuleOutcome(nil), r.RuleOutcomes...)
 	c.PrevHash = append([]byte(nil), r.PrevHash...)
 	c.ThisHash = append([]byte(nil), r.ThisHash...)
 	return &c

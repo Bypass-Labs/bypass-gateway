@@ -370,6 +370,40 @@ func TestHandler_ChainStatus_PaginatesEntireChain(t *testing.T) {
 	}
 }
 
+func TestHandler_ChainStatusReturnsSanitizedFailureMetadata(t *testing.T) {
+	records := dashboardTestChain(3)
+	records[1].Role = "tampered"
+	store := &mockStore{records: records, total: len(records)}
+	h := newTestHandler(store)
+
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/dashboard/chain/status?tenant=acme&from=2026-01-01T00:00:00Z&to=2026-12-31T23:59:59Z", nil)
+	rec := httptest.NewRecorder()
+	h.handleChainStatus(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		Verified       bool                   `json:"verified"`
+		FailureKind    audit.ChainFailureKind `json:"failure_kind"`
+		BrokenRecordID string                 `json:"broken_record_id"`
+		HashVersion    int                    `json:"hash_version"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Verified || got.FailureKind != audit.ChainFailureContentHashMismatch ||
+		got.BrokenRecordID != records[1].ID || got.HashVersion != audit.CurrentHashVersion {
+		t.Fatalf("unexpected failure metadata: %+v", got)
+	}
+	for _, forbidden := range []string{"identity_hmac", "source_ip_hmac", "this_hash", "prev_hash"} {
+		if strings.Contains(rec.Body.String(), forbidden) {
+			t.Fatalf("chain status leaked %q: %s", forbidden, rec.Body.String())
+		}
+	}
+}
+
 func TestHandler_ChainStatusPrefersStableSnapshotScanner(t *testing.T) {
 	store := &snapshotMockStore{mockStore: &mockStore{}}
 	h := newTestHandler(store)

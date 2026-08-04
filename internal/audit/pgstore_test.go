@@ -6,10 +6,12 @@ import (
 	"crypto/rand"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -30,9 +32,26 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(func() { pool.Close() })
 
-	// Clean slate for each test run.
-	if _, err := pool.Exec(ctx, `DELETE FROM audit_records`); err != nil {
-		t.Fatalf("truncate audit_records: %v", err)
+	// Test cleanup is an explicit owner-only maintenance transaction. Production
+	// application SQL cannot disable the append-only audit triggers.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	for _, statement := range []string{
+		`ALTER TABLE audit_records DISABLE TRIGGER audit_records_reject_row_mutation`,
+		`ALTER TABLE audit_records DISABLE TRIGGER audit_records_reject_truncate`,
+		`DELETE FROM audit_records`,
+		`ALTER TABLE audit_records ENABLE TRIGGER audit_records_reject_truncate`,
+		`ALTER TABLE audit_records ENABLE TRIGGER audit_records_reject_row_mutation`,
+	} {
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			t.Fatalf("audit test cleanup %q: %v", statement, err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
 	}
 	return pool
 }
@@ -123,6 +142,9 @@ func TestPGAuditStore_InsertAndQuery(t *testing.T) {
 	byID := make(map[string]Record, len(recs))
 	for _, r := range recs {
 		byID[r.ID] = r
+		if r.HashVersion != CurrentHashVersion {
+			t.Fatalf("stored record %s hash version = %d, want %d", r.ID, r.HashVersion, CurrentHashVersion)
+		}
 	}
 	for i := 1; i < len(chained); i++ {
 		cur := byID[chained[i].ID]
@@ -196,9 +218,23 @@ func TestPGAuditStore_RuleOutcomesAreQueryableAndHashProtected(t *testing.T) {
 		t.Fatalf("untampered rule outcome chain failed at %s", result.BrokenAtID)
 	}
 
-	if _, err := pool.Exec(ctx, `UPDATE audit_records
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	if _, err := tx.Exec(ctx, `ALTER TABLE audit_records DISABLE TRIGGER audit_records_reject_row_mutation`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE audit_records
 		SET rule_outcomes = jsonb_set(rule_outcomes, '{0,override_applied}', 'false'::jsonb)
 		WHERE id=$1`, record.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `ALTER TABLE audit_records ENABLE TRIGGER audit_records_reject_row_mutation`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 	tampered, _, err := store.QueryRecords(ctx, RecordQuery{Tenant: record.Tenant, Limit: 10})
@@ -207,6 +243,157 @@ func TestPGAuditStore_RuleOutcomesAreQueryableAndHashProtected(t *testing.T) {
 	}
 	if result := (&Verifier{}).Verify(tampered); result.OK || result.BrokenAtID != record.ID {
 		t.Fatalf("tampered rule outcome was not detected: %+v", result)
+	}
+}
+
+func TestPGAuditStore_DiagnoseRecordIsSanitized(t *testing.T) {
+	pool := testPool(t)
+	store := NewPGAuditStore(pool)
+	ctx := context.Background()
+	record := makeTestRecord("diagnostic-tenant", "allow", time.Now().UTC())
+	if err := store.InsertBatch(ctx, []Record{record}); err != nil {
+		t.Fatal(err)
+	}
+
+	diagnostic, err := store.DiagnoseRecord(ctx, record.Tenant, record.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !diagnostic.Verified || diagnostic.RecordID != record.ID || diagnostic.HashVersion != CurrentHashVersion {
+		t.Fatalf("unexpected diagnostic: %+v", diagnostic)
+	}
+}
+
+func TestPGAuditStore_RejectsPostInsertMutation(t *testing.T) {
+	pool := testPool(t)
+	store := NewPGAuditStore(pool)
+	ctx := context.Background()
+	record := makeTestRecord("immutable-audit-tenant", "allow", time.Now().UTC())
+	if err := store.InsertBatch(ctx, []Record{record}); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, statement := range map[string]string{
+		"update":   `UPDATE audit_records SET role='changed' WHERE id=$1`,
+		"delete":   `DELETE FROM audit_records WHERE id=$1`,
+		"truncate": `TRUNCATE audit_records`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var args []any
+			if name != "truncate" {
+				args = append(args, record.ID)
+			}
+			_, err := pool.Exec(ctx, statement, args...)
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "55000" || !strings.Contains(pgErr.Message, "append-only") {
+				t.Fatalf("mutation error = %v, want append-only SQLSTATE 55000", err)
+			}
+		})
+	}
+
+	_, total, err := store.QueryRecords(ctx, RecordQuery{Tenant: record.Tenant, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 {
+		t.Fatalf("record count after rejected mutations = %d, want 1", total)
+	}
+}
+
+func TestPGAuditStore_ReadsNullableLegacySessionAndModel(t *testing.T) {
+	pool := testPool(t)
+	store := NewPGAuditStore(pool)
+	ctx := context.Background()
+	record := makeTestRecord("nullable-legacy-tenant", "allow", time.Now().UTC().Truncate(time.Microsecond))
+	record.HashVersion = LegacyHashVersion
+	record.ThisHash = mustRecordHash(t, record)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO audit_records (
+			id, ts, tenant, identity_hmac, auth_method, role, policy_version,
+			catalog_version, detection_verdict, verdict, verdict_source,
+			verdict_reason_code, this_hash
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+		record.ID, record.Ts, record.Tenant, record.IdentityHMAC, record.AuthMethod,
+		record.Role, record.PolicyVersion, record.CatalogVersion, record.DetectionVerdict,
+		record.Verdict, record.VerdictSource, record.VerdictReasonCode, record.ThisHash,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	records, total, err := store.QueryRecords(ctx, RecordQuery{Tenant: record.Tenant, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(records) != 1 || records[0].SessionID != "" || records[0].Model != "" {
+		t.Fatalf("nullable legacy row = %d/%+v", total, records)
+	}
+	diagnostic, err := store.DiagnoseRecord(ctx, record.Tenant, record.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !diagnostic.Verified {
+		t.Fatalf("nullable legacy row did not verify: %+v", diagnostic)
+	}
+}
+
+func TestPGAuditStore_ContinuesLegacyV1ChainWithCurrentV2Record(t *testing.T) {
+	pool := testPool(t)
+	store := NewPGAuditStore(pool)
+	ctx := context.Background()
+	tenant := "rolling-version-tenant"
+	legacy := makeTestRecord(tenant, "allow", time.Now().UTC().Add(-time.Second).Truncate(time.Microsecond))
+	legacy.HashVersion = LegacyHashVersion
+	legacy.ToolsRequested = []string{}
+	legacy.ToolsStripped = []string{}
+	legacy.ToolCallsEmitted = []ToolCallEntry{}
+	legacy.DetectionRulesMatched = []string{}
+	legacy.ThisHash = mustRecordHash(t, legacy)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO audit_records (
+			id, ts, tenant, identity_hmac, auth_method, source_ip_hmac,
+			session_id, role, policy_version, catalog_version, model,
+			tools_requested, tools_stripped, tool_calls_emitted,
+			detection_verdict, detection_rules_matched, rule_outcomes,
+			verdict, verdict_source, verdict_reason_code,
+			latency_ms, prev_hash, this_hash
+		) VALUES (
+			$1,$2,$3,$4,$5,$6,
+			$7,$8,$9,$10,$11,
+			$12,$13,$14,
+			$15,$16,$17,
+			$18,$19,$20,
+			$21,$22,$23
+		)`,
+		legacy.ID, legacy.Ts, legacy.Tenant, legacy.IdentityHMAC, legacy.AuthMethod, legacy.SourceIPHMAC,
+		legacy.SessionID, legacy.Role, legacy.PolicyVersion, legacy.CatalogVersion, legacy.Model,
+		legacy.ToolsRequested, legacy.ToolsStripped, []byte(`[]`),
+		legacy.DetectionVerdict, legacy.DetectionRulesMatched, []byte(`[]`),
+		legacy.Verdict, legacy.VerdictSource, legacy.VerdictReasonCode,
+		legacy.LatencyMs, legacy.PrevHash, legacy.ThisHash,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	current := makeTestRecord(tenant, "allow", time.Now().UTC())
+	if err := store.InsertBatch(ctx, []Record{current}); err != nil {
+		t.Fatal(err)
+	}
+	records, total, err := store.QueryRecords(ctx, RecordQuery{Tenant: tenant, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 {
+		t.Fatalf("total = %d, want 2", total)
+	}
+	ordered, ok := OrderRecordsByChain(records)
+	if !ok {
+		t.Fatalf("could not order mixed chain: %+v", records)
+	}
+	if ordered[0].HashVersion != LegacyHashVersion || ordered[1].HashVersion != CurrentHashVersion {
+		t.Fatalf("hash versions = %d -> %d", ordered[0].HashVersion, ordered[1].HashVersion)
+	}
+	if result := (&Verifier{}).Verify(ordered); !result.OK {
+		t.Fatalf("mixed persisted chain failed at %s", result.BrokenAtID)
 	}
 }
 
