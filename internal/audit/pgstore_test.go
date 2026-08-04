@@ -4,15 +4,18 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/aifw/aifw/internal/store/migrate"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 // testPool opens a pool for integration tests, skipping if AIFW_TEST_DATABASE_URL is unset.
@@ -261,6 +264,93 @@ func TestPGAuditStore_DiagnoseRecordIsSanitized(t *testing.T) {
 	}
 	if !diagnostic.Verified || diagnostic.RecordID != record.ID || diagnostic.HashVersion != CurrentHashVersion {
 		t.Fatalf("unexpected diagnostic: %+v", diagnostic)
+	}
+}
+
+func TestPGAuditStore_DiagnoseRecordReadsPreHashVersionSchema(t *testing.T) {
+	dsn := os.Getenv("AIFW_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("AIFW_TEST_DATABASE_URL not set")
+	}
+	pool := testPool(t)
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(4)
+	t.Cleanup(func() { _ = db.Close() })
+
+	ctx := context.Background()
+	if err := migrate.Down(ctx, db, 42); err != nil {
+		t.Fatalf("migrate to pre-hash-version schema: %v", err)
+	}
+
+	record := makeTestRecord("pre-version-diagnostic-tenant", "allow", time.Now().UTC().Truncate(time.Microsecond))
+	record.HashVersion = LegacyHashVersion
+	record.ToolsRequested = []string{}
+	record.ToolsStripped = []string{}
+	record.ToolCallsEmitted = []ToolCallEntry{}
+	record.DetectionRulesMatched = []string{}
+	record.RuleOutcomes = []RuleOutcome{}
+	record.ThisHash = mustRecordHash(t, record)
+	t.Cleanup(func() {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		tx, txErr := pool.Begin(cleanupCtx)
+		if txErr == nil {
+			_, txErr = tx.Exec(cleanupCtx, `ALTER TABLE audit_records DISABLE TRIGGER USER`)
+		}
+		if txErr == nil {
+			_, txErr = tx.Exec(cleanupCtx, `DELETE FROM audit_records WHERE id=$1`, record.ID)
+		}
+		if txErr == nil {
+			_, txErr = tx.Exec(cleanupCtx, `ALTER TABLE audit_records ENABLE TRIGGER USER`)
+		}
+		if txErr == nil {
+			txErr = tx.Commit(cleanupCtx)
+		} else if tx != nil {
+			_ = tx.Rollback(cleanupCtx)
+		}
+		if txErr != nil {
+			t.Errorf("clean pre-version diagnostic fixture: %v", txErr)
+		}
+		if upErr := migrate.Up(cleanupCtx, db, nil); upErr != nil {
+			t.Errorf("restore current audit schema: %v", upErr)
+		}
+	})
+
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO audit_records (
+			id, ts, tenant, identity_hmac, auth_method, source_ip_hmac,
+			session_id, role, policy_version, catalog_version, model,
+			tools_requested, tools_stripped, tool_calls_emitted,
+			detection_verdict, detection_rules_matched, rule_outcomes,
+			verdict, verdict_source, verdict_reason_code,
+			latency_ms, prev_hash, this_hash
+		) VALUES (
+			$1,$2,$3,$4,$5,$6,
+			$7,$8,$9,$10,$11,
+			$12,$13,$14,
+			$15,$16,$17,
+			$18,$19,$20,
+			$21,$22,$23
+		)`,
+		record.ID, record.Ts, record.Tenant, record.IdentityHMAC, record.AuthMethod, record.SourceIPHMAC,
+		record.SessionID, record.Role, record.PolicyVersion, record.CatalogVersion, record.Model,
+		record.ToolsRequested, record.ToolsStripped, []byte(`[]`),
+		record.DetectionVerdict, record.DetectionRulesMatched, []byte(`[]`),
+		record.Verdict, record.VerdictSource, record.VerdictReasonCode,
+		record.LatencyMs, record.PrevHash, record.ThisHash,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	diagnostic, err := NewPGAuditStore(pool).DiagnoseRecord(ctx, record.Tenant, record.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !diagnostic.Verified || diagnostic.HashVersion != LegacyHashVersion {
+		t.Fatalf("pre-version diagnostic = %+v", diagnostic)
 	}
 }
 
