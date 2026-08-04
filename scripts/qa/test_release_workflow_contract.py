@@ -381,6 +381,14 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             self.assertIn(required, self.macos_preflight)
 
     def test_macos_authority_gate_precedes_privileged_jobs(self) -> None:
+        publication_authority = self._job(
+            "authorize-macos-runner", "build-macos"
+        )
+        self.assertIn(
+            "vars.MACOS_RELEASE_ENABLED == 'true' && "
+            "vars.APPLE_SIGNING_ENABLED == 'true'",
+            publication_authority,
+        )
         authority = self._workflow_job(
             self.macos_privileged_workflow,
             "authorize-macos-runner",
