@@ -346,6 +346,11 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
     def test_macos_jobs_verify_and_scrub_the_persistent_runner(self) -> None:
         self.assertNotIn("brew install", self.macos_job)
         self.assertIn(
+            "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
+            self.macos_job,
+        )
+        self.assertIn("node-version: '20'", self.macos_job)
+        self.assertIn(
             "./scripts/qa/macos-runner-preflight.sh build",
             self.macos_job,
         )
