@@ -1,13 +1,18 @@
 package audit
 
-import "bytes"
+import (
+	"bytes"
+	"errors"
+)
 
 // VerifyResult holds the outcome of a chain verification pass.
 type VerifyResult struct {
-	OK         bool
-	BrokenAtID string
-	Expected   []byte
-	Got        []byte
+	OK          bool
+	BrokenAtID  string
+	FailureKind ChainFailureKind
+	HashVersion int
+	Expected    []byte
+	Got         []byte
 }
 
 // Verifier checks hash-chain integrity for a slice of Records.
@@ -82,9 +87,11 @@ func (v *Verifier) Verify(records []Record) VerifyResult {
 			prev := records[i-1].ThisHash
 			if !bytes.Equal(r.PrevHash, prev) {
 				return VerifyResult{
-					BrokenAtID: r.ID,
-					Expected:   prev,
-					Got:        r.PrevHash,
+					BrokenAtID:  r.ID,
+					FailureKind: ChainFailureDisconnected,
+					HashVersion: r.EffectiveHashVersion(),
+					Expected:    prev,
+					Got:         r.PrevHash,
 				}
 			}
 		}
@@ -92,13 +99,19 @@ func (v *Verifier) Verify(records []Record) VerifyResult {
 		// Recompute hash and compare to stored value.
 		computed, err := r.ComputeHash()
 		if err != nil {
-			return VerifyResult{BrokenAtID: r.ID}
+			kind := ChainFailureHashingError
+			if errors.Is(err, ErrUnsupportedHashVersion) {
+				kind = ChainFailureUnsupportedHashVersion
+			}
+			return VerifyResult{BrokenAtID: r.ID, FailureKind: kind, HashVersion: r.EffectiveHashVersion()}
 		}
 		if !bytes.Equal(computed, r.ThisHash) {
 			return VerifyResult{
-				BrokenAtID: r.ID,
-				Expected:   computed,
-				Got:        r.ThisHash,
+				BrokenAtID:  r.ID,
+				FailureKind: ChainFailureContentHashMismatch,
+				HashVersion: r.EffectiveHashVersion(),
+				Expected:    computed,
+				Got:         r.ThisHash,
 			}
 		}
 	}

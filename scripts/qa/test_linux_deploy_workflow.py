@@ -125,6 +125,9 @@ class LinuxDeployWorkflowTests(unittest.TestCase):
             "response_present",
             "usage_error_count",
             "AIFW_DEMO_CAPTURE_CONTENT",
+            "target_kind:",
+            "audit_chain",
+            "report diagnose-chain",
         ):
             self.assertIn(contract, self.diagnostics)
         for forbidden in (

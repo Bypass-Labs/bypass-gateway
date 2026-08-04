@@ -407,8 +407,11 @@ func (h *Handler) handleChainStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"verified": scan.Total > 0 && scan.OK,
-		"message":  scan.Message,
+		"verified":         scan.Total > 0 && scan.OK,
+		"message":          scan.Message,
+		"failure_kind":     scan.FailureKind,
+		"broken_record_id": scan.BrokenAtID,
+		"hash_version":     scan.HashVersion,
 	})
 }
 

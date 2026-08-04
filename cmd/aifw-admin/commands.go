@@ -20,6 +20,7 @@ import (
 	"github.com/aifw/aifw/internal/store/migrate"
 	"github.com/aifw/aifw/internal/store/pgstore"
 	"github.com/aifw/aifw/internal/store/seed"
+	"github.com/google/uuid"
 )
 
 // --- migrate ---
@@ -674,7 +675,7 @@ func runGDPRErase(ctx context.Context, logger *slog.Logger, gf globalFlags, args
 
 func runReport(ctx context.Context, logger *slog.Logger, gf globalFlags, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: aifw-admin report generate|verify-chain ...")
+		fmt.Fprintln(os.Stderr, "usage: aifw-admin report generate|verify-chain|diagnose-chain ...")
 		return 2
 	}
 	switch args[0] {
@@ -682,10 +683,55 @@ func runReport(ctx context.Context, logger *slog.Logger, gf globalFlags, args []
 		return runReportGenerate(ctx, logger, gf, args[1:])
 	case "verify-chain":
 		return runReportVerifyChain(ctx, logger, gf, args[1:])
+	case "diagnose-chain":
+		return runReportDiagnoseChain(ctx, logger, gf, args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown report subcommand %q\n", args[0])
 		return 2
 	}
+}
+
+func runReportDiagnoseChain(ctx context.Context, logger *slog.Logger, gf globalFlags, args []string) int {
+	fs := flag.NewFlagSet("report diagnose-chain", flag.ContinueOnError)
+	tenantID := fs.String("tenant", "", "exact tenant ID")
+	recordID := fs.String("record-id", "", "exact audit record UUID")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		return unexpectedArgs("report diagnose-chain", fs.Args())
+	}
+	*tenantID = strings.TrimSpace(*tenantID)
+	*recordID = strings.TrimSpace(*recordID)
+	if *tenantID == "" || len(*tenantID) > 128 || *recordID == "" {
+		fmt.Fprintln(os.Stderr, "--tenant and --record-id are required")
+		return 2
+	}
+	parsedRecordID, err := uuid.Parse(*recordID)
+	if err != nil || parsedRecordID.String() != strings.ToLower(*recordID) {
+		fmt.Fprintln(os.Stderr, "--record-id must be an exact UUID")
+		return 2
+	}
+
+	pg, err := openStore(ctx, gf, logger)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer pg.Close()
+
+	diagnostic, err := audit.NewPGAuditStore(pg.Pool()).DiagnoseRecord(ctx, *tenantID, *recordID)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "diagnose record:", err)
+		return 1
+	}
+	encoder := json.NewEncoder(os.Stdout)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(diagnostic); err != nil {
+		fmt.Fprintln(os.Stderr, "encode diagnostic:", err)
+		return 1
+	}
+	return 0
 }
 
 func runReportGenerate(ctx context.Context, logger *slog.Logger, gf globalFlags, args []string) int {

@@ -141,6 +141,19 @@ func TestReportDateRangeRejectedBeforeOpeningDatabase(t *testing.T) {
 	}
 }
 
+func TestReportDiagnoseChainRejectsUnsafeTargetBeforeOpeningDatabase(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	for _, args := range [][]string{
+		{"diagnose-chain", "--tenant", "tenant"},
+		{"diagnose-chain", "--tenant", "tenant", "--record-id", "not-a-uuid"},
+		{"diagnose-chain", "--tenant", "tenant", "--record-id", "894c9db8-dd00-4b65-a548-0e49e604fcfa", "ignored"},
+	} {
+		if got := runReport(context.Background(), logger, globalFlags{}, args); got != 2 {
+			t.Fatalf("runReport(%q) = %d, want 2", args, got)
+		}
+	}
+}
+
 func TestReportFormatRejectedBeforeOpeningDatabase(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	got := runReport(context.Background(), logger, globalFlags{}, []string{

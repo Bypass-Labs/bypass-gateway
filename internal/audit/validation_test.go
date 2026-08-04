@@ -26,6 +26,7 @@ func TestValidateRecord(t *testing.T) {
 		{name: "missing identity hmac", mutate: func(r *Record) { r.IdentityHMAC = nil }},
 		{name: "short identity hmac", mutate: func(r *Record) { r.IdentityHMAC = make([]byte, 31) }},
 		{name: "short source ip hmac", mutate: func(r *Record) { r.SourceIPHMAC = make([]byte, 31) }},
+		{name: "unsupported hash version", mutate: func(r *Record) { r.HashVersion = 99 }},
 		{name: "invalid rule id", mutate: func(r *Record) { r.RuleOutcomes[0].RuleID = " rule-1" }},
 		{name: "invalid rule version", mutate: func(r *Record) { r.RuleOutcomes[0].RuleVersion = "" }},
 		{name: "invalid configured action", mutate: func(r *Record) { r.RuleOutcomes[0].ConfiguredAction = "allow" }},
