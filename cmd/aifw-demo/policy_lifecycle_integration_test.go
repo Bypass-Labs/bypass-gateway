@@ -66,7 +66,11 @@ func cleanupPGPolicyLifecycleTenant(ctx context.Context, db *sql.DB, tenantID st
 		`ALTER TABLE demo.policy_versions DISABLE TRIGGER policy_versions_no_truncate`,
 		`ALTER TABLE demo.policy_rule_evidence DISABLE TRIGGER policy_rule_evidence_immutable`,
 		`ALTER TABLE demo.policy_rule_evidence DISABLE TRIGGER policy_rule_evidence_no_truncate`,
-		`ALTER TABLE audit_records DISABLE TRIGGER audit_records_reject_row_mutation`,
+		// Some lifecycle tests deliberately downgrade below migration 43 before
+		// cleanup. USER is valid whether or not the append-only triggers exist,
+		// while still limiting this owner-only maintenance window to non-system
+		// triggers on the audit table.
+		`ALTER TABLE audit_records DISABLE TRIGGER USER`,
 		`DELETE FROM demo.policy_rule_evidence WHERE tenant_id = $1`,
 		`DELETE FROM audit_records WHERE tenant = $1`,
 		`DELETE FROM demo.policy_idempotency WHERE tenant_id = $1`,
@@ -74,7 +78,7 @@ func cleanupPGPolicyLifecycleTenant(ctx context.Context, db *sql.DB, tenantID st
 		`DELETE FROM demo.policy_versions WHERE tenant_id = $1`,
 		`DELETE FROM public.audit_admin WHERE tenant_id = $1`,
 		`SET CONSTRAINTS ALL IMMEDIATE`,
-		`ALTER TABLE audit_records ENABLE TRIGGER audit_records_reject_row_mutation`,
+		`ALTER TABLE audit_records ENABLE TRIGGER USER`,
 		`ALTER TABLE demo.policy_rule_evidence ENABLE TRIGGER policy_rule_evidence_no_truncate`,
 		`ALTER TABLE demo.policy_rule_evidence ENABLE TRIGGER policy_rule_evidence_immutable`,
 		`ALTER TABLE demo.policy_versions ENABLE TRIGGER policy_versions_no_truncate`,
