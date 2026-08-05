@@ -744,6 +744,14 @@ export async function updateOrgGroupMembers(id, members) {
   return res.json();
 }
 
+export async function updateOrgGroupDevices(id, deviceIds) {
+  const res = await apiFetch('/api/admin/groups/devices?tenant_id=' + encodeURIComponent(TENANT) + '&id=' + encodeURIComponent(id), {
+    method: 'PUT',
+    body: JSON.stringify({ device_ids: Array.isArray(deviceIds) ? deviceIds : [] }),
+  });
+  return res.json();
+}
+
 export async function setDeviceTrafficMode(os, mode) {
   const res = await apiFetch('/api/admin/device-config?tenant_id=' + encodeURIComponent(TENANT), {
     method: 'PUT',
