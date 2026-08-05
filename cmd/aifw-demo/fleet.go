@@ -60,11 +60,15 @@ type FleetDevice struct {
 
 // UsageEvent is a single AI usage report from a client.
 type UsageEvent struct {
-	UsageSchemaVersion       int                           `json:"usage_schema_version,omitempty"`
-	RequestID                string                        `json:"request_id"`
-	DeviceID                 string                        `json:"device_id"`
-	Hostname                 string                        `json:"hostname"`
-	Username                 string                        `json:"username"`
+	UsageSchemaVersion int    `json:"usage_schema_version,omitempty"`
+	RequestID          string `json:"request_id"`
+	DeviceID           string `json:"device_id"`
+	Hostname           string `json:"hostname"`
+	Username           string `json:"username"`
+	// PolicyRole is the server-derived device role at event ingestion time.
+	// Keeping it on the immutable Activity record prevents later device-role
+	// changes from rewriting historical per-policy metrics in the browser.
+	PolicyRole               string                        `json:"policy_role,omitempty"`
 	TenantID                 string                        `json:"tenant_id"`
 	Source                   string                        `json:"source"` // extension | macos | windows | linux | unknown
 	Timestamp                time.Time                     `json:"timestamp"`
@@ -1369,6 +1373,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		DeviceID                 string                         `json:"device_id"`
 		Hostname                 string                         `json:"hostname"`
 		Username                 string                         `json:"username"`
+		PolicyRole               string                         `json:"policy_role,omitempty"`
 		AppID                    string                         `json:"app_id"`
 		Source                   string                         `json:"source,omitempty"`
 		Version                  string                         `json:"version,omitempty"`
@@ -1459,6 +1464,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	req.Model = strings.TrimSpace(req.Model)
 	req.Hostname = strings.TrimSpace(req.Hostname)
 	req.Username = strings.TrimSpace(req.Username)
+	req.PolicyRole = strings.TrimSpace(req.PolicyRole)
 	req.Version = strings.TrimSpace(req.Version)
 	req.Detection = strings.TrimSpace(req.Detection)
 	req.ShadowAIReason = strings.TrimSpace(strings.ToLower(req.ShadowAIReason))
@@ -1485,8 +1491,13 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	req.Source = source
 	if req.Provider == "" || len(req.Provider) > 64 || len(req.Model) > 128 || len(req.Path) > 2048 ||
 		len(req.Hostname) > 255 || len(req.Username) > 320 || len(req.Version) > 64 || len(req.Detection) > 512 ||
-		len(req.PolicyVersion) > 128 || len(req.BundleVersion) > 128 || len(req.ShadowAIReason) > 64 {
+		len(req.PolicyVersion) > 128 || len(req.BundleVersion) > 128 || len(req.PolicyRole) > 128 ||
+		containsControlRune(req.PolicyRole) || len(req.ShadowAIReason) > 64 {
 		writeJSON(w, 400, map[string]string{"error": "usage field too long"})
+		return
+	}
+	if req.PolicyRole != "" && (req.UsageSchemaVersion != clientUsageSchemaVersion || req.PolicyVersion == "" || req.BundleVersion == "") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_role requires current verified policy evidence", "code": "invalid_policy_evidence"})
 		return
 	}
 	if err := validateShadowAIUsage(
@@ -1616,6 +1627,15 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 401, map[string]string{"error": "unauthorized"})
 		return
 	}
+	currentPolicyRole, err := s.rt.fleetStore.GetDeviceRoleContext(r.Context(), rec.TenantID, req.DeviceID)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "device policy attribution unavailable"})
+		return
+	}
+	policyRole := ""
+	if req.PolicyRole != "" && req.PolicyRole == strings.TrimSpace(currentPolicyRole) {
+		policyRole = req.PolicyRole
+	}
 	if req.PolicyVersion == "" && (req.BundleVersion != "" || req.EvidenceProof != nil) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_version is required with policy evidence", "code": "invalid_policy_evidence"})
 		return
@@ -1685,6 +1705,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		DeviceID:              req.DeviceID,
 		Hostname:              req.Hostname,
 		Username:              req.Username,
+		PolicyRole:            strings.TrimSpace(policyRole),
 		TenantID:              rec.TenantID,
 		Source:                source,
 		Timestamp:             time.Now(),

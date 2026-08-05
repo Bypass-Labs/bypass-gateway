@@ -396,6 +396,42 @@ test.describe('presentation-safe controls', () => {
     await mockAPIs(page);
   });
 
+  test('policy metrics keep event-time attribution when a device changes groups', async ({ page }) => {
+    const roles = [
+      { name:'engineering', display_name:'Engineering', models_allow:['gemini'], tools_allow:[], tools_deny:[], scopes_allow:[], scopes_deny:[], topics_deny:[], mode:'block', pii_policy:'redact' },
+      { name:'finance', display_name:'Finance', models_allow:['gemini'], tools_allow:[], tools_deny:[], scopes_allow:[], scopes_deny:[], topics_deny:[], mode:'block', pii_policy:'redact' },
+    ];
+    await page.route('**/api/admin/roles*', route => route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify(roles),
+    }));
+    await page.route('**/api/dashboard/personas*', route => route.fulfill({
+      status:200, contentType:'application/json', body:'[]',
+    }));
+    await page.route('**/api/admin/devices*', route => route.fulfill({
+      status:200, contentType:'application/json',
+      body:JSON.stringify({devices:[{device_id:'device-1',username:'alex@example.com',assigned_role:'engineering'}]}),
+    }));
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({
+        matched_total:3, buffer_limit:1000, history_scope:'durable', events:[
+          {request_id:'new-engineering',device_id:'device-1',username:'alex@example.com',policy_role:'engineering',verdict:'allow',model:'gemini',timestamp:'2026-08-05T20:00:00Z'},
+          {request_id:'old-finance',device_id:'device-1',username:'alex@example.com',policy_role:'finance',verdict:'block',model:'gemini',timestamp:'2026-08-05T19:00:00Z'},
+          {request_id:'legacy-unattributed',device_id:'device-1',username:'alex@example.com',verdict:'block',model:'gemini',timestamp:'2026-08-05T18:00:00Z'},
+        ],
+      }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=roles');
+    const root = page.locator('#wcPolRoot');
+    await expect(root.locator('.an-stats .v')).toHaveText(['2', '0', '1', '1', '1']);
+    const engineering = root.locator('[data-team="engineering"]');
+    const finance = root.locator('[data-team="finance"]');
+    await expect(engineering).toContainText('1 members');
+    await expect(engineering.locator('.pden')).toHaveText('—');
+    await expect(finance).toContainText('0 members');
+    await expect(finance).toContainText('1 denied');
+  });
+
   test('manual groups assign and remove organization users while SSO membership stays read-only', async ({ page }) => {
     const writes: string[][] = [];
     const manualGroup: { id:string; name:string; source:string; policy:string; members:number; member_emails:string[]; sync:string } = {
