@@ -5155,10 +5155,10 @@ test.describe('presentation-safe controls', () => {
     await expect.poll(() => assignment).toEqual({ device_id: 'dev-1', tenant_id: 'acme', role: 'it' });
     const notice = page.locator('#deviceRoleClientSyncNotice');
     await expect(notice.getByRole('heading', { name: 'Client synchronization pending' })).toBeVisible();
-    await expect(notice).toContainText('Group it was assigned to alice-laptop.');
+    await expect(notice).toContainText('Policy role it was assigned to alice-laptop.');
     await expect(notice).toContainText('poll every 15 seconds');
     await expect(notice).toContainText('localhost:8401');
-    await expect(notice).toContainText('Group: it');
+    await expect(notice).toContainText('Role: it');
     await expect(page.locator('.sg-toast').filter({ hasText: 'Client synchronization is pending' })).toBeVisible();
 
     await notice.getByRole('button', { name: 'I confirmed the client updated' }).click();
