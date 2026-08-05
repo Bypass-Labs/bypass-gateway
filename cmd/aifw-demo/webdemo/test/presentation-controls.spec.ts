@@ -475,6 +475,12 @@ test.describe('presentation-safe controls', () => {
 
     await page.goto('/app?tenant=acme&view=users');
     await page.getByRole('button', { name:'Groups', exact:true }).click();
+    await expect(page.getByRole('button', { name:'New group', exact:true })).toBeVisible();
+    await expect(page.getByRole('textbox', { name:'Search groups', exact:true })).toBeVisible();
+    await expect(page.locator('.stat-row')).toContainText('manual + synced');
+    await expect(page.locator('.stat-row')).toContainText('from SSO');
+    await expect(page.locator('.stat-row')).toContainText('admin-defined');
+    await expect(page.locator('.stat-row')).toContainText('across all groups');
     await page.locator('[data-group-id="grp-0123456789ab"]').click();
     await expect(page.locator('#drawerBody')).toContainText('Finance');
     await page.getByRole('button', { name:'Change', exact:true }).click();
@@ -499,8 +505,18 @@ test.describe('presentation-safe controls', () => {
     await page.getByRole('group', { name:'Dashboard language' })
       .getByRole('button', { name:'RU', exact:true }).click();
     await page.getByRole('button', { name:'Группы', exact:true }).click();
+    await expect(page.getByRole('button', { name:'Новая группа', exact:true })).toBeVisible();
+    await expect(page.getByRole('textbox', { name:'Поиск групп', exact:true })).toBeVisible();
+    await expect(page.locator('.stat-row')).toContainText('ручные + синхронизированные');
+    await expect(page.locator('.stat-row')).toContainText('из SSO');
+    await expect(page.locator('.stat-row')).toContainText('Ручные');
+    await expect(page.locator('.stat-row')).toContainText('заданы администратором');
+    await expect(page.locator('.stat-row')).toContainText('во всех группах');
+    await expect(page.locator('#content')).not.toContainText('manual + synced');
     await page.locator('[data-group-id="grp-0123456789ab"]').click();
     await expect(page.getByRole('button', { name:'Изменить', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Изменить группу', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Удалить группу', exact:true })).toBeVisible();
     await expect(page.getByRole('button', { name:'Управлять устройствами', exact:true })).toBeVisible();
     await page.getByRole('button', { name:'Управлять устройствами', exact:true }).click();
     await expect(page.locator('#drawerSubtitle')).toContainText('зарегистрированные устройства');
@@ -508,7 +524,7 @@ test.describe('presentation-safe controls', () => {
 
     await page.getByRole('button', { name:'Close details', exact:true }).click();
     await page.locator('[data-group-id="entra-finance"]').click();
-    await expect(page.getByRole('button', { name:'Manage endpoints', exact:true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name:'Управлять устройствами', exact:true })).toHaveCount(0);
   });
 
   test('sensitive-definition preview matches runtime AND semantics and archived actions are terminal', async ({ page }) => {
