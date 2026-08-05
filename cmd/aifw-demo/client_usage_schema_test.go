@@ -224,6 +224,54 @@ func TestClientUsageSchema2PersistsSanitizedCaptureHealth(t *testing.T) {
 	}
 }
 
+func TestClientUsageSchema2PersistsLabeledGeminiTokenEstimates(t *testing.T) {
+	fixture := newCurrentUsageTestFixtureForHost(t, "", "", "gemini.google.com", "Gemini")
+	fixture.payload["path"] = "/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate"
+	fixture.payload["capture_protocol"] = "gemini_web"
+	fixture.payload["capture_request_status"] = "parsed"
+	fixture.payload["capture_response_status"] = "parsed"
+	fixture.payload["user_prompt"] = "2+2"
+	fixture.payload["ai_response"] = "4"
+	fixture.payload["input_tokens"] = 1
+	fixture.payload["output_tokens"] = 1
+	fixture.payload["total_tokens"] = 2
+	fixture.payload["token_usage_estimated"] = true
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || !events[0].TokenUsageEstimated || events[0].InputTokens != 1 ||
+		events[0].OutputTokens != 1 || events[0].TotalTokens != 2 {
+		t.Fatalf("Gemini estimated usage event = %+v", events)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{name: "wrong protocol", mutate: func(payload map[string]any) { payload["capture_protocol"] = "openai_responses" }},
+		{name: "zero tokens", mutate: func(payload map[string]any) {
+			payload["input_tokens"] = 0
+			payload["output_tokens"] = 0
+			payload["total_tokens"] = 0
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invalid := newCurrentUsageTestFixtureForHost(t, "", "", "gemini.google.com", "Gemini")
+			invalid.payload["capture_protocol"] = "gemini_web"
+			invalid.payload["capture_request_status"] = "parsed"
+			invalid.payload["capture_response_status"] = "parsed"
+			invalid.payload["input_tokens"] = 1
+			invalid.payload["total_tokens"] = 1
+			invalid.payload["token_usage_estimated"] = true
+			tc.mutate(invalid.payload)
+			if res := postCurrentUsageTestFixture(t, invalid); res.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 body=%s", res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
 func TestClientUsageSchema2PersistsRawBodiesOnlyAsStructuredCaptureFallback(t *testing.T) {
 	fixture := newCurrentUsageTestFixture(t, "", "")
 	fixture.payload["capture_protocol"] = "openai_responses"
