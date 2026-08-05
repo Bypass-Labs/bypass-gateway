@@ -3080,7 +3080,7 @@ const i18n = {
     // Activity detail labels
     'd.fa.device_id': 'Device ID', 'd.fa.source': 'Source', 'd.fa.source.extension':'Web Browser', 'd.fa.source.macos':'macOS client', 'd.fa.source.windows':'Windows client', 'd.fa.source.linux':'Linux client', 'd.fa.source.unknown':'Unknown / legacy', 'd.fa.model': 'Model', 'd.fa.host': 'Host',
     'd.fa.endpoint': 'Endpoint', 'd.fa.status': 'Status', 'd.fa.duration': 'Duration',
-    'd.fa.tokens_detail': 'Tokens', 'd.fa.streaming_lbl': 'Streaming', 'd.fa.streaming_yes': 'Yes (SSE)',
+    'd.fa.tokens_detail': 'Tokens', 'd.fa.tokens_estimated': 'Estimated from captured text', 'd.fa.streaming_lbl': 'Streaming', 'd.fa.streaming_yes': 'Yes (SSE)',
     'd.fa.request_title': 'Request', 'd.fa.decision': 'Decision', 'd.fa.request_context':'Request context', 'd.fa.transaction':'Transaction', 'd.fa.technical_details': 'Technical details',
     'd.fa.request_id': 'Request ID', 'd.fa.time': 'Time', 'd.fa.user': 'User', 'd.fa.application': 'Application',
     'd.fa.prompt_col': 'Prompt', 'd.fa.prompt_unavailable': 'Prompt unavailable', 'd.fa.verdict': 'Verdict',
@@ -3565,7 +3565,7 @@ const i18n = {
     // Activity detail labels
     'd.fa.device_id': 'ID устройства', 'd.fa.source': 'Источник', 'd.fa.source.extension':'Веб-браузер', 'd.fa.source.macos':'клиент macOS', 'd.fa.source.windows':'клиент Windows', 'd.fa.source.linux':'клиент Linux', 'd.fa.source.unknown':'Неизвестно / legacy', 'd.fa.model': 'Модель', 'd.fa.host': 'Хост',
     'd.fa.endpoint': 'Эндпоинт', 'd.fa.status': 'Статус', 'd.fa.duration': 'Длительность',
-    'd.fa.tokens_detail': 'Токены', 'd.fa.streaming_lbl': 'Потоковый', 'd.fa.streaming_yes': 'Да (SSE)',
+    'd.fa.tokens_detail': 'Токены', 'd.fa.tokens_estimated': 'Оценка по сохранённому тексту', 'd.fa.streaming_lbl': 'Потоковый', 'd.fa.streaming_yes': 'Да (SSE)',
     'd.fa.request_title': 'Запрос', 'd.fa.decision': 'Решение', 'd.fa.request_context':'Контекст запроса', 'd.fa.transaction':'Транзакция', 'd.fa.technical_details': 'Технические детали',
     'd.fa.request_id': 'ID запроса', 'd.fa.time': 'Время', 'd.fa.user': 'Пользователь', 'd.fa.application': 'Приложение',
     'd.fa.prompt_col': 'Промпт', 'd.fa.prompt_unavailable': 'Промпт недоступен', 'd.fa.verdict': 'Решение',
@@ -10348,7 +10348,7 @@ async function renderActivity() {
               <span class="latency-bar" style="background:${latColor};width:${Math.max(4,latPct*0.8)}px;opacity:.6;"></span>
               <span style="font-family:var(--font-mono);font-size:11px;">${ev.duration_ms>=1000?(ev.duration_ms/1000).toFixed(1)+'s':ev.duration_ms+'ms'}</span>
             </span>` : ''}
-            ${tokTotal ? `<span style="font-family:var(--font-mono);font-size:11px;white-space:nowrap;" title="Input: ${fmtNum(tokIn)} / Output: ${fmtNum(tokOut)}">${formatMetricCount(tokTotal,'token')}</span>` : ''}
+            ${tokTotal ? `<span style="font-family:var(--font-mono);font-size:11px;white-space:nowrap;" title="Input: ${fmtNum(tokIn)} / Output: ${fmtNum(tokOut)}${ev.token_usage_estimated?' · '+esc(t('d.fa.tokens_estimated')):''}">${formatMetricCount(tokTotal,'token')}${ev.token_usage_estimated?' ≈':''}</span>` : ''}
           </div>
           ${ev.user_prompt ? `<div class="act-ev-row3">"${esc(ev.user_prompt.substring(0,150))}"</div>` : ''}
         </div>
@@ -10361,7 +10361,7 @@ async function renderActivity() {
             ${ev.path ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.endpoint')}</span><code>${esc(ev.path)}</code></div>` : ''}
             ${ev.status_code ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.status')}</span><span>${ev.status_code}</span></div>` : ''}
             ${ev.duration_ms ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.duration')}</span><span>${ev.duration_ms}ms</span></div>` : ''}
-            ${tokTotal ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.tokens_detail')}</span><span>${fmtNum(tokIn)} in / ${fmtNum(tokOut)} out</span></div>` : ''}
+            ${tokTotal ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.tokens_detail')}</span><span>${fmtNum(tokIn)} in / ${fmtNum(tokOut)} out${ev.token_usage_estimated?' · '+esc(t('d.fa.tokens_estimated')):''}</span></div>` : ''}
             ${ev.streaming ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.streaming_lbl')}</span><span>${t('d.fa.streaming_yes')}</span></div>` : ''}
             ${ev.capture_protocol ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.capture_protocol')}</span><span>${esc(captureProtocolLabel(ev.capture_protocol))}</span></div>` : ''}
             ${ev.capture_request_status ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.prompt_capture')}</span><span>${esc(captureStatusLabel(ev.capture_request_status))}</span></div>` : ''}
@@ -10907,7 +10907,7 @@ function wcNormEvent(e,i){
     captureProtocol:e.capture_protocol||'', captureRequestStatus:e.capture_request_status||'',
     captureResponseStatus:e.capture_response_status||'',
     rawVerdict:String(e.verdict||''), verdict:v.label, vcls:v.cls, status:Number(e.status_code)||0, latency:(Number(e.duration_ms)||0)/1000,
-    tokIn:Number(e.input_tokens)||0, tokOut:Number(e.output_tokens)||0,
+    tokIn:Number(e.input_tokens)||0, tokOut:Number(e.output_tokens)||0, tokenUsageEstimated:!!e.token_usage_estimated,
     tokens:Number(e.total_tokens)||((Number(e.input_tokens)||0)+(Number(e.output_tokens)||0)),
     streaming:!!e.streaming, matched:Array.isArray(e.matched_rules)?e.matched_rules:[],
     ruleId:rr?rr.rule_id:'', ruleOutcome:rr?rr.outcome:'', detection:e.detection||'',
@@ -11624,7 +11624,7 @@ function wcOpenEvent(id){
           ${e.host?`<span class="k">${t('d.fa.endpoint')}</span><span class="v">${esc(e.host)}${e.path?esc(e.path):''}</span>`:''}
           <span class="k">${t(cause?.localResponse?'d.fa.client_response_status':'d.fa.http_status')}</span><span class="v">${e.status||'—'}</span>
           <span class="k">${t('d.fa.latency')}</span><span class="v">${formatMetricCount(e.latency.toFixed(1),'second')}</span>
-          <span class="k">${t('d.fa.tokens_detail')}</span><span class="v">${t('d.fa.tokens_io',{ input:wcNum(e.tokIn), output:wcNum(e.tokOut) })}</span>
+          <span class="k">${t('d.fa.tokens_detail')}</span><span class="v">${t('d.fa.tokens_io',{ input:wcNum(e.tokIn), output:wcNum(e.tokOut) })}${e.tokenUsageEstimated?' · '+esc(t('d.fa.tokens_estimated')):''}</span>
           ${e.streaming?`<span class="k">${t('d.fa.streaming_lbl')}</span><span class="v">${t('d.fa.streaming_yes')}</span>`:''}
           ${e.captureProtocol?`<span class="k">${t('d.fa.capture_protocol')}</span><span class="v">${esc(captureProtocolLabel(e.captureProtocol))}</span>`:''}
           ${e.captureRequestStatus?`<span class="k">${t('d.fa.prompt_capture')}</span><span class="v">${esc(e.captureRequestStatus==='missing'&&e.requestBody?t('d.fa.capture_status.raw'):captureStatusLabel(e.captureRequestStatus))}</span>`:''}

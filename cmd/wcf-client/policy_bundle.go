@@ -1210,13 +1210,27 @@ func extractRuntimeRuleScopedText(host, body string) ([]byte, bool) {
 	if body == "" || int64(len(body)) > maxInspectedRequestBody {
 		return nil, false
 	}
+	if runtimeRuleUsesGeminiWebPrompt(host) {
+		if prompt, recognized := extractGeminiWebPrompt([]byte(body)); recognized {
+			return prompt, true
+		}
+	}
 	var request runtimeRuleRequest
 	if json.Unmarshal([]byte(body), &request) != nil {
+		if runtimeRuleUsesGeminiWebPrompt(host) {
+			// This function is reached only for a route already classified as a
+			// generation request. An unknown Gemini browser envelope has no safe
+			// raw-body fallback because the form also contains provider metadata.
+			return nil, true
+		}
 		return nil, false
 	}
 	recognized := request.Messages != nil || request.Contents != nil ||
 		len(request.Input) > 0 || len(request.Message) > 0 || len(request.Prompt) > 0
 	if !recognized {
+		if runtimeRuleUsesGeminiWebPrompt(host) {
+			return nil, true
+		}
 		return nil, false
 	}
 	return extractRuntimeRuleUserText(host, body), true
@@ -1231,6 +1245,11 @@ func extractRuntimeRuleScopedText(host, body string) ([]byte, bool) {
 func extractRuntimeRuleUserText(host, body string) []byte {
 	if body == "" || int64(len(body)) > maxInspectedRequestBody {
 		return nil
+	}
+	if runtimeRuleUsesGeminiWebPrompt(host) {
+		if prompt, recognized := extractGeminiWebPrompt([]byte(body)); recognized {
+			return prompt
+		}
 	}
 	var request runtimeRuleRequest
 	if json.Unmarshal([]byte(body), &request) != nil {
@@ -1276,6 +1295,11 @@ func extractRuntimeRuleCurrentUserText(host, body string) []byte {
 	if body == "" || int64(len(body)) > maxInspectedRequestBody {
 		return nil
 	}
+	if runtimeRuleUsesGeminiWebPrompt(host) {
+		if prompt, recognized := extractGeminiWebPrompt([]byte(body)); recognized {
+			return prompt
+		}
+	}
 	var request runtimeRuleRequest
 	if json.Unmarshal([]byte(body), &request) != nil {
 		return nil
@@ -1319,6 +1343,11 @@ func extractRuntimeRuleCurrentUserText(host, body string) []byte {
 func runtimeRuleUsesGrokPrompt(host string) bool {
 	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
 	return host == "grok.com" || host == "api.x.ai"
+}
+
+func runtimeRuleUsesGeminiWebPrompt(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	return host == "gemini.google.com"
 }
 
 func runtimeRuleUsesCohereMessage(host string) bool {

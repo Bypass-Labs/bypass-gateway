@@ -190,6 +190,45 @@ func TestReportUsageSendsBoundedRawBodiesOnlyWhenStructuredCaptureIsUnavailable(
 	}
 }
 
+func TestReportUsageSendsGeminiWebCaptureAndEstimatedTokenEvidence(t *testing.T) {
+	received := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode usage: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		received <- payload
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	proxy := NewProxy(&Config{
+		Mode: "org", TenantURL: server.URL, AppID: "app-id", DeviceID: "device-123",
+		AuthToken: "access-token", path: filepath.Join(t.TempDir(), "config.json"),
+	}, nil)
+	proxy.reportUsageAsync(RequestEntry{
+		RequestID: uuid.NewString(), Provider: "Gemini", Host: "gemini.google.com",
+		Path:       "/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate",
+		StatusCode: http.StatusOK, PolicyVersion: "pv_7_0123456789abcdef", BundleVersion: "pb_0123456789abcdef",
+		UserPrompt: "2+2", AIResponse: "4", IsConversation: true,
+		InputTokens: 1, OutputTokens: 1, TotalTokens: 2, TokenUsageEstimated: true,
+	})
+
+	select {
+	case payload := <-received:
+		if payload["capture_protocol"] != "gemini_web" || payload["capture_request_status"] != "parsed" ||
+			payload["capture_response_status"] != "parsed" || payload["user_prompt"] != "2+2" ||
+			payload["ai_response"] != "4" || payload["token_usage_estimated"] != true ||
+			payload["input_tokens"] != float64(1) || payload["output_tokens"] != float64(1) {
+			t.Fatalf("Gemini usage payload = %+v", payload)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Gemini usage report was not sent")
+	}
+}
+
 func TestReportUsageClassifiesNoorStyleShadowAI(t *testing.T) {
 	received := make(chan map[string]any, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
