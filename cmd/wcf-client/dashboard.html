@@ -982,7 +982,7 @@ function renderDashboard(s) {
   }
 
   // Stats
-  document.getElementById('sFlagged').textContent = s.stats.blocked;
+  document.getElementById('sFlagged').textContent = typeof s.stats.flagged_requests === 'number' ? s.stats.flagged_requests : s.stats.blocked;
   document.getElementById('sUptime').textContent = formatUptime(s.uptime_seconds);
   var policyBand = document.getElementById('policySyncBand');
   var showPolicyBand = s.mode === 'org' && s.policy_sync_ready && !!s.policy_version && !!s.bundle_version;
