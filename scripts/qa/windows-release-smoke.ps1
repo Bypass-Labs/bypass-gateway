@@ -32,10 +32,20 @@ if ($env:REQUIRE_SIGNED_WINDOWS_BUILD -eq 'true' -and $signature.Status -ne 'Val
 }
 
 function Invoke-MsiExec {
-    param([string[]]$Arguments)
-    $process = Start-Process msiexec.exe -ArgumentList $Arguments -Wait -PassThru
+    param(
+        [string[]]$Arguments,
+        [string]$LogPath
+    )
+    $process = Start-Process msiexec.exe -ArgumentList $Arguments -PassThru
+    if (-not $process.WaitForExit(120000)) {
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        throw "msiexec exceeded the 120 second Windows QA limit; log: $LogPath"
+    }
     if ($process.ExitCode -notin @(0, 1641, 3010)) {
-        throw "msiexec failed with exit code $($process.ExitCode): $($Arguments -join ' ')"
+        if (Test-Path $LogPath) {
+            Get-Content $LogPath -Tail 200
+        }
+        throw "msiexec failed with exit code $($process.ExitCode); log: $LogPath"
     }
 }
 
@@ -68,7 +78,9 @@ function Convert-HttpContentToText {
 
 $client = $null
 try {
-    Invoke-MsiExec @('/i', $msi.FullName, '/qn', '/norestart', '/l*v', $installLog)
+    Invoke-MsiExec `
+        @('/i', $msi.FullName, '/qn', '/norestart', '/l*v', $installLog) `
+        $installLog
     $installed = $true
 
     $exe = Join-Path $env:ProgramFiles 'WCF/wcf-client.exe'
@@ -121,7 +133,9 @@ try {
     }
     Get-Process -Name 'wcf-client' -ErrorAction SilentlyContinue | Stop-Process -Force
     if ($installed) {
-        Invoke-MsiExec @('/x', $msi.FullName, '/qn', '/norestart', '/l*v', $uninstallLog)
+        Invoke-MsiExec `
+            @('/x', $msi.FullName, '/qn', '/norestart', '/l*v', $uninstallLog) `
+            $uninstallLog
         if (Test-Path (Join-Path $env:ProgramFiles 'WCF/wcf-client.exe')) {
             throw 'The client executable remained after uninstall'
         }

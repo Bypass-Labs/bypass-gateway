@@ -33,6 +33,9 @@ WINDOWS_PREFLIGHT_PATH = (
 WINDOWS_CLEANUP_PATH = (
     REPO_ROOT / "scripts" / "qa" / "scrub-persistent-windows-runner.ps1"
 )
+WINDOWS_POST_RELEASE_SMOKE_PATH = (
+    REPO_ROOT / "scripts" / "qa" / "windows-release-smoke.ps1"
+)
 
 
 class ReleaseWorkflowContractTests(unittest.TestCase):
@@ -76,6 +79,9 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         )
         cls.windows_preflight = WINDOWS_PREFLIGHT_PATH.read_text(encoding="utf-8")
         cls.windows_cleanup = WINDOWS_CLEANUP_PATH.read_text(encoding="utf-8")
+        cls.windows_post_release_smoke = WINDOWS_POST_RELEASE_SMOKE_PATH.read_text(
+            encoding="utf-8"
+        )
 
     @classmethod
     def _job(cls, name: str, next_name: str) -> str:
@@ -159,6 +165,18 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "signing-account-name:",
         ):
             self.assertNotIn(forbidden, self.windows_qualification_job)
+
+    def test_post_release_windows_msi_smoke_is_bounded(self) -> None:
+        for required in (
+            "$process.WaitForExit(120000)",
+            "Stop-Process -Id $process.Id -Force",
+            "msiexec exceeded the 120 second Windows QA limit",
+        ):
+            self.assertIn(required, self.windows_post_release_smoke)
+        self.assertNotIn(
+            "Start-Process msiexec.exe -ArgumentList $Arguments -Wait",
+            self.windows_post_release_smoke,
+        )
 
     def test_windows_signer_hands_off_exact_candidate_before_scrub(self) -> None:
         for required in (
