@@ -228,7 +228,7 @@ func (p *Proxy) recordWebSocketHandshakeFailure(host, provider, method, path str
 		if bundleVersion == "" {
 			bundleVersion = snapshot.bundleVersion
 		}
-		applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, snapshot.EvidenceProof()))
+		applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, snapshot.EvidenceProof(), snapshot.assignedRole))
 	}
 	p.stats.Blocked.Add(1)
 	if provider != "" {
@@ -1117,7 +1117,7 @@ func (session *webSocketPolicySession) evaluateMessage(opcode byte, payload []by
 	if bundleVersion == "" {
 		bundleVersion = snapshot.bundleVersion
 	}
-	appEvidence := applicationEvidenceWithIdentity(applicationVerdict, policyVersion, bundleVersion, snapshot.EvidenceProof())
+	appEvidence := applicationEvidenceWithIdentity(applicationVerdict, policyVersion, bundleVersion, snapshot.EvidenceProof(), snapshot.assignedRole)
 	entry.PolicyVersion = policyVersion
 	entry.BundleVersion = bundleVersion
 	entry.EvidenceProof = snapshot.EvidenceProof()
@@ -1306,7 +1306,7 @@ func (session *webSocketPolicySession) recordProtocolFailure(code uint16, reason
 		if bundleVersion == "" {
 			bundleVersion = snapshot.bundleVersion
 		}
-		applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, snapshot.EvidenceProof()))
+		applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, snapshot.EvidenceProof(), snapshot.assignedRole))
 	}
 	session.proxy.stats.Errors.Add(1)
 	if session.provider != "" {

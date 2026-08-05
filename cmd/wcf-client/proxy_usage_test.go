@@ -63,6 +63,7 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 		MatchedRules:             []string{"application-policy", "rule-1"},
 		PolicyVersion:            "pv_7_0123456789abcdef",
 		BundleVersion:            "pb_0123456789abcdef",
+		PolicyRole:               "engineering",
 		ApplicationPolicyVersion: "pv_7_0123456789abcdef.apps_0123456789ab",
 		ApplicationID:            "openai",
 		ApplicationIntent:        "block",
@@ -103,7 +104,7 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 			!ok || len(categories) != 1 || categories[0] != "Social Security number" {
 			t.Fatalf("redaction evidence = %+v", payload)
 		}
-		if payload["policy_version"] != "pv_7_0123456789abcdef" || payload["bundle_version"] != "pb_0123456789abcdef" {
+		if payload["policy_version"] != "pv_7_0123456789abcdef" || payload["bundle_version"] != "pb_0123456789abcdef" || payload["policy_role"] != "engineering" {
 			t.Fatalf("policy evidence versions = %+v", payload)
 		}
 		proof, ok := payload["evidence_proof"].(map[string]any)
@@ -340,8 +341,9 @@ func TestAllowedApplicationReportsCurrentDesktopSchemaWithoutObservation(t *test
 		RequestID: uuid.NewString(), Provider: "OpenAI", Host: "example.ai", Path: "/v1/responses",
 		StatusCode: http.StatusOK, UserPrompt: "customer prompt", AIResponse: "model response",
 	}
-	applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, enforcer.EvidenceProof(policyVersion, bundleVersion)))
+	applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, enforcer.EvidenceProof(policyVersion, bundleVersion), bundle.AssignedRole))
 	if entry.PolicyVersion != bundle.PolicyVersion || entry.BundleVersion != bundle.BundleVersion ||
+		entry.PolicyRole != bundle.AssignedRole ||
 		entry.ApplicationPolicyVersion != "" || entry.Verdict != "" || entry.Detection != "" || len(entry.MatchedRules) != 0 {
 		t.Fatalf("local Allow evidence contains an observation or lost identity: %+v", entry)
 	}
@@ -350,7 +352,7 @@ func TestAllowedApplicationReportsCurrentDesktopSchemaWithoutObservation(t *test
 	select {
 	case payload := <-received:
 		if payload["usage_schema_version"] != float64(clientUsageSchemaVersion) || payload["source"] != desktopUsageSource() ||
-			payload["policy_version"] != bundle.PolicyVersion || payload["bundle_version"] != bundle.BundleVersion {
+			payload["policy_version"] != bundle.PolicyVersion || payload["bundle_version"] != bundle.BundleVersion || payload["policy_role"] != bundle.AssignedRole {
 			t.Fatalf("allowed usage did not use current desktop schema: %+v", payload)
 		}
 		if payload["capture_protocol"] != "openai_responses" ||
