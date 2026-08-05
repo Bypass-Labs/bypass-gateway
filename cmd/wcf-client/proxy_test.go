@@ -909,7 +909,7 @@ func TestGrokSuggestionStreamMajorCardFollowsManagedMonitorWithAssignedHR(t *tes
 		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleMonitor)
 	}))
 
-	body := `{"prompt":"4000 0000 0000 0001","conversation_id":"1234567812345670"}`
+	body := `{"model":"grok-web","prompt":"4000 0000 0000 0001","conversation_id":"1234567812345670"}`
 	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/rest/suggestions/stream", strings.NewReader(body))
 	request.Host = "grok.com"
 	request.Header.Set("Content-Type", "application/json")
@@ -957,7 +957,7 @@ func TestGrokSuggestionStreamAssignedHRStillAppliesLegacyPIIBlock(t *testing.T) 
 		disableAllManagedRules(bundle)
 	}))
 
-	body := `{"prompt":"employee SSN 123-45-6789"}`
+	body := `{"model":"grok-web","prompt":"employee SSN 123-45-6789"}`
 	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/rest/suggestions/stream", strings.NewReader(body))
 	request.Host = "grok.com"
 	request.Header.Set("Content-Type", "application/json")
@@ -1003,6 +1003,7 @@ func TestDesktopProxyRedactsCurrentRequestBeforeForwarding(t *testing.T) {
 	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
 	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
 		bundle.AssignedRole = "analyst"
+		bundle.Policies[0].ModelsAllow = []string{"gpt-4o-mini"}
 		bundle.Policies[0].PIIPolicy = "redact"
 		disableAllManagedRules(bundle)
 	}))
@@ -1049,6 +1050,7 @@ func TestGrokSuggestionStreamMalformedPayloadKeepsFailClosedManagedInspection(t 
 	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
 	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
 		bundle.FailOpen = boolPtr(false)
+		bundle.AssignedRole = ""
 	}))
 
 	request := httptest.NewRequest(
@@ -1100,7 +1102,7 @@ func TestGrokSuggestionStreamUnknownEnvelopeDoesNotScanLuhnMetadata(t *testing.T
 	request := httptest.NewRequest(
 		http.MethodPost,
 		upstream.URL+"/rest/suggestions/stream",
-		strings.NewReader(`{"event":"generation","conversation_id":"4000000000000001","request_id":"1234567812345670"}`),
+		strings.NewReader(`{"model":"grok-web","event":"generation","conversation_id":"4000000000000001","request_id":"1234567812345670"}`),
 	)
 	request.Host = "grok.com"
 	request.Header.Set("Content-Type", "application/json")
@@ -1138,7 +1140,7 @@ func TestGrokSuggestionStreamExplicitEmptyPromptDoesNotFallThroughToHistory(t *t
 		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleBlock)
 	}))
 
-	body := `{"prompt":"","messages":[{"role":"user","content":"4000 0000 0000 0001"}]}`
+	body := `{"model":"grok-web","prompt":"","messages":[{"role":"user","content":"4000 0000 0000 0001"}]}`
 	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/rest/suggestions/stream", strings.NewReader(body))
 	request.Host = "grok.com"
 	request.Header.Set("Content-Type", "application/json")
@@ -1178,7 +1180,7 @@ func TestGrokSuggestionStreamFailClosedUnavailableOutranksCustomMonitor(t *testi
 	request := httptest.NewRequest(
 		http.MethodPost,
 		upstream.URL+"/rest/suggestions/stream",
-		strings.NewReader(`{"event":"generation","request_id":"1234567812345670"}`),
+		strings.NewReader(`{"model":"grok-web","event":"generation","request_id":"1234567812345670"}`),
 	)
 	request.Host = "grok.com"
 	request.Header.Set("Content-Type", "application/json")
@@ -1200,6 +1202,14 @@ func newScopedGrokHTTPTestEnforcer(t *testing.T, mutate func(*clientPolicyBundle
 	bundle := validDesktopPolicyBundle()
 	if mutate != nil {
 		mutate(&bundle)
+	}
+	// These tests isolate Grok prompt-boundary and content-rule behavior. Give
+	// each participating role an explicit test-model grant so empty-list
+	// deny-all semantics cannot mask the behavior under test.
+	for index := range bundle.Policies {
+		if len(bundle.Policies[index].ModelsAllow) == 0 {
+			bundle.Policies[index].ModelsAllow = []string{"grok-web"}
+		}
 	}
 	resealDesktopPolicyBundle(&bundle)
 	signDesktopTestBundle(&bundle)

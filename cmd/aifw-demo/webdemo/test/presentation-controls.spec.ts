@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request, type Route } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 async function serveCurrentDashboard(page: Page) {
@@ -379,6 +380,16 @@ async function waitForDashboardReady(page: Page) {
 }
 
 test.describe('presentation-safe controls', () => {
+  test('empty model allowlist copy consistently describes deny-all semantics', async () => {
+    const app = await readFile(join(process.cwd(), 'cmd/aifw-demo/webdemo/app.html'), 'utf8');
+    expect(app).toContain("'d.fp.models_all': 'Models: none allowed'");
+    expect(app).toContain('empty = none allowed');
+    expect(app).toContain("'d.fp.models_all': 'Модели: нет разрешённых'");
+    expect(app).toContain('пусто = ничего не разрешено');
+    expect(app).not.toContain('empty = all allowed');
+    expect(app).not.toContain('пусто = все');
+  });
+
   test.beforeEach(async ({ page }) => {
     await seedSession(page);
     await serveCurrentDashboard(page);
