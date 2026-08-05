@@ -228,7 +228,7 @@ func (p *Proxy) recordWebSocketHandshakeFailure(host, provider, method, path str
 		if bundleVersion == "" {
 			bundleVersion = snapshot.bundleVersion
 		}
-		applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, snapshot.EvidenceProof()))
+		applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, snapshot.EvidenceProof(), snapshot.assignedRole))
 	}
 	p.stats.Blocked.Add(1)
 	if provider != "" {
@@ -520,6 +520,7 @@ func (e *webSocketFrameError) Error() string { return e.Reason }
 
 type webSocketMessageDecision struct {
 	entry        RequestEntry
+	payload      []byte
 	blocked      bool
 	quotaLease   *roleQuotaLease
 	quotaActive  bool
@@ -894,7 +895,11 @@ func relayApprovedWebSocketMessage(upstream io.Writer, client io.Writer, session
 		_ = writeWebSocketClose(client, webSocketClosePolicy, closeReason(decision.entry.Detection), false)
 		return 0, true, nil
 	}
-	encoded, err := encodeWebSocketFrame(true, opcode, payload, true)
+	forwardPayload := payload
+	if decision.payload != nil {
+		forwardPayload = decision.payload
+	}
+	encoded, err := encodeWebSocketFrame(true, opcode, forwardPayload, true)
 	if err != nil {
 		session.finishMessage(decision, false, err)
 		return 0, true, err
@@ -1112,7 +1117,7 @@ func (session *webSocketPolicySession) evaluateMessage(opcode byte, payload []by
 	if bundleVersion == "" {
 		bundleVersion = snapshot.bundleVersion
 	}
-	appEvidence := applicationEvidenceWithIdentity(applicationVerdict, policyVersion, bundleVersion, snapshot.EvidenceProof())
+	appEvidence := applicationEvidenceWithIdentity(applicationVerdict, policyVersion, bundleVersion, snapshot.EvidenceProof(), snapshot.assignedRole)
 	entry.PolicyVersion = policyVersion
 	entry.BundleVersion = bundleVersion
 	entry.EvidenceProof = snapshot.EvidenceProof()
@@ -1190,6 +1195,23 @@ func (session *webSocketPolicySession) evaluateMessage(opcode byte, payload []by
 				recordObservedPolicy(verdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
 			}
 		}
+		redaction, err := snapshot.RedactRequestContent(session.host, payload)
+		if err != nil {
+			entry.Action = "blocked"
+			entry.StatusCode = http.StatusForbidden
+			entry.Verdict = "block"
+			entry.Detection = "Sensitive content could not be safely redacted"
+			return webSocketMessageDecision{entry: entry, blocked: true}
+		}
+		if redaction != nil {
+			payload = redaction.Body
+			entry.RequestBody = capturedBodyString(payload)
+			entry.UserPrompt = extractUserPrompt(payload)
+			entry.ReqBodySize = int64(len(payload))
+			entry.IsConversation = isConversationPath(session.path) && entry.UserPrompt != ""
+			appendMatchedRule(&entry.MatchedRules, redaction.Rule)
+			applyClientRedaction(&entry, redaction)
+		}
 	} else if contentInspection == webSocketContentUnavailable {
 		if verdict := recordRuntimeRuleVerdicts(
 			runtimeRuleInspectionUnavailable(snapshot.failOpen, snapshot.policyVersion, snapshot.bundleVersion),
@@ -1206,22 +1228,21 @@ func (session *webSocketPolicySession) evaluateMessage(opcode byte, payload []by
 	}
 
 	decision := webSocketMessageDecision{
-		entry: entry, sessionModel: modelSelection.value, commitModel: modelSelection.commit,
+		entry: entry, payload: payload, sessionModel: modelSelection.value, commitModel: modelSelection.commit,
 	}
 	if session.proxy.isRoleQuotaDestination(session.host) && inspectPromptContent {
 		quota := snapshot.EffectiveRoleQuota()
 		if quota.active() {
 			decision.quotaActive = true
 			decision.entry.QuotaRole = quota.Role
-			lease, block := session.proxy.quota.AdmitRequest(session.proxy.cfg.Snapshot(), quota, time.Now(), payload)
+			lease, block := session.proxy.quota.AdmitRequest(session.proxy.cfg.Snapshot(), quota, time.Now(), decision.payload)
 			if block != nil {
 				verdict := block.Verdict
-				appendMatchedRule(&decision.entry.MatchedRules, verdict.Rule)
 				decision.entry.Action = "blocked"
 				decision.entry.StatusCode = block.StatusCode
 				decision.entry.Verdict = "block"
 				decision.entry.Detection = verdict.Reason
-				decision.entry.QuotaReason = verdict.Reason
+				applyRoleQuotaBlockEvidence(&decision.entry, quota, block)
 				decision.blocked = true
 				return decision
 			}
@@ -1285,7 +1306,7 @@ func (session *webSocketPolicySession) recordProtocolFailure(code uint16, reason
 		if bundleVersion == "" {
 			bundleVersion = snapshot.bundleVersion
 		}
-		applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, snapshot.EvidenceProof()))
+		applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, snapshot.EvidenceProof(), snapshot.assignedRole))
 	}
 	session.proxy.stats.Errors.Add(1)
 	if session.provider != "" {

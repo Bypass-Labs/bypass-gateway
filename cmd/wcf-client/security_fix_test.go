@@ -48,10 +48,12 @@ func TestConfigRace(t *testing.T) {
 	wg.Wait()
 }
 
-// TestEvaluateProviderFailClosedOnEmptyModel verifies that a role with a
-// non-empty models_allow list blocks a request whose model is undetermined.
+// TestEvaluateProviderFailClosedOnEmptyModel verifies that an applicable role
+// always establishes a model rule. An empty models_allow is deny-all, matching
+// the server evaluator and OPA policy semantics.
 func TestEvaluateProviderFailClosedOnEmptyModel(t *testing.T) {
 	pe := &PolicyEnforcer{
+		assignedRole: "strict-policy",
 		roles: []ClientRole{
 			{
 				Name:        "strict-policy",
@@ -86,14 +88,24 @@ func TestEvaluateProviderFailClosedOnEmptyModel(t *testing.T) {
 		t.Fatalf("expected nil verdict for allowed model, got blocked: %q", verdict2.Reason)
 	}
 
-	// A role with no models_allow should not block anything.
+	// A role with no models_allow denies generation requests, whether the model
+	// was parsed or not.
 	pe2 := &PolicyEnforcer{
+		assignedRole: "deny-all-policy",
 		roles: []ClientRole{
-			{Name: "open-policy", Mode: "block", ModelsAllow: nil},
+			{Name: "deny-all-policy", Mode: "block", ModelsAllow: nil},
 		},
 	}
-	verdict3 := pe2.EvaluateProvider("api.openai.com", "OpenAI", "", "/v1/chat/completions")
-	if verdict3 != nil {
-		t.Fatalf("expected nil verdict for role with no models_allow, got: %q", verdict3.Reason)
+	for _, model := range []string{"", "gpt-4"} {
+		verdict3 := pe2.EvaluateProvider("api.openai.com", "OpenAI", model, "/v1/chat/completions")
+		if verdict3 == nil || !verdict3.Blocked || verdict3.Type != "model_denied" {
+			t.Fatalf("model %q: expected model_denied block for an empty models_allow, got: %#v", model, verdict3)
+		}
+	}
+
+	// Supporting endpoints without a generation model remain outside the model
+	// allowlist so deny-all does not break model discovery or application assets.
+	if v := pe2.EvaluateProvider("api.openai.com", "OpenAI", "", "/v1/models"); v != nil {
+		t.Fatalf("expected nil verdict for a non-generation endpoint under deny-all, got: %q", v.Reason)
 	}
 }

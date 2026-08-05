@@ -197,23 +197,24 @@ func (s *demoServer) handleSensorBundle(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	// Build role DTOs and resolve the assigned role's managed-rule exclusions.
+	// Build the assigned role DTO and resolve only that role's managed-rule
+	// exclusions. An unassigned browser is not a member of every tenant role.
 	// Exclusions become disabled controls in the complete signed pack; they are
 	// never omissions. roleMgr may be nil when no admin UI is wired.
 	roles := make([]sensorRoleDTO, 0)
 	excludedRuleIDs := map[string]bool{}
 	excludedCats := map[string]bool{}
 	assignedRoleFound := assignedRole == ""
-	if rm := s.rt.roleMgr; rm != nil {
+	if rm := s.rt.roleMgr; rm != nil && assignedRole != "" {
 		rm.mu.RLock()
 		tenantRoles := rm.getRolesForTenant(rec.TenantID)
-		roles = make([]sensorRoleDTO, len(tenantRoles))
-		for i, role := range tenantRoles {
-			roles[i] = sensorRoleDTO{Name: role.Name, Sensitive: role.Sensitive, When: role.When}
-			if assignedRole == "" || role.Name == assignedRole {
+		for _, role := range tenantRoles {
+			if role.Name == assignedRole {
+				roles = append(roles, sensorRoleDTO{Name: role.Name, Sensitive: role.Sensitive, When: role.When})
 				assignedRoleFound = true
 				addManagedRuleExclusions(excludedRuleIDs, excludedCats,
 					role.Perms.ExcludedRules, role.Perms.ExcludedCategories)
+				break
 			}
 		}
 		rm.mu.RUnlock()

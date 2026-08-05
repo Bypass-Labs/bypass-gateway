@@ -39,6 +39,81 @@ test('API calls attach the stored bearer token', async () => {
   expect(options.headers.get('Authorization')).toBe('Bearer signed-token');
 });
 
+test('scenario API preserves the default request and forwards an explicit scenario model', async () => {
+  const location = { pathname: '/demo', search: '?tenant=meridian', hash: '', replace: vi.fn() };
+  const fetchMock = vi.fn(async () => new Response('{}', {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  }));
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', memoryStorage());
+  vi.stubGlobal('fetch', fetchMock);
+
+  const api = await import('../api.js');
+  await api.runScenario({ employeeSlug: 'kevin-pham', prompt: 'Search the knowledge base for payment procedures' });
+  await api.runScenario({
+    employeeSlug: 'samantha-webb',
+    prompt: 'Search the knowledge base for payment procedures',
+    model: 'claude-haiku-4-5',
+  });
+
+  const defaultBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+  expect(defaultBody).toMatchObject({
+    employee_slug: 'kevin-pham', prompt: 'Search the knowledge base for payment procedures', lang: 'en',
+  });
+  expect(defaultBody).not.toHaveProperty('model');
+  const modelBody = JSON.parse(fetchMock.mock.calls[1][1].body);
+  expect(modelBody).toMatchObject({ employee_slug: 'samantha-webb', model: 'claude-haiku-4-5' });
+});
+
+test('a server-emitted disabled dashboard capability prevents optional dashboard requests', async () => {
+  const location = { pathname: '/app', search: '?tenant=meridian', hash: '', replace: vi.fn() };
+  const fetchMock = vi.fn();
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', memoryStorage());
+  vi.stubGlobal('__AIFW_DEMO_CAPABILITIES__', Object.freeze({ dashboard: false }));
+  vi.stubGlobal('fetch', fetchMock);
+
+  const api = await import('../api.js');
+  await expect(api.getDashboardStats()).rejects.toMatchObject({ code: 'dashboard_unavailable' });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test('an enabled server-emitted dashboard capability preserves dashboard requests', async () => {
+  const location = { pathname: '/app', search: '?tenant=meridian', hash: '', replace: vi.fn() };
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ total_requests: 3 }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  }));
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', memoryStorage());
+  vi.stubGlobal('__AIFW_DEMO_CAPABILITIES__', Object.freeze({ dashboard: true }));
+  vi.stubGlobal('fetch', fetchMock);
+
+  const api = await import('../api.js');
+  await expect(api.getDashboardStats()).resolves.toEqual({ total_requests: 3 });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0][0]).toMatch(/^\/api\/dashboard\/stats\?tenant=meridian&/);
+});
+
+test('public demo starts its read-only workspace without a guaranteed auth 401', async () => {
+  const location = { pathname: '/app', search: '?tenant=meridian&demo=1', hash: '', replace: vi.fn() };
+  const fetchMock = vi.fn();
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', memoryStorage());
+  vi.stubGlobal('fetch', fetchMock);
+
+  const api = await import('../api.js');
+  await expect(api.getAuthSession()).resolves.toMatchObject({
+    tenant_id:'meridian', demo:true, workspace_type:'organization_admin', role:'viewer', public_demo:true,
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 test('enrollment credentials are tenant-bound and never persisted by the API client', async () => {
   const storage = memoryStorage({ 'wcf-auth-token': 'signed-token' });
   const location = { pathname: '/app', search: '?tenant=acme', hash: '', replace: vi.fn() };

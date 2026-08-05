@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -56,9 +57,13 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 		StatusCode:               200,
 		Verdict:                  "would_block",
 		Detection:                "rule matched",
+		ContentHandling:          "redacted",
+		RedactionCount:           1,
+		RedactionCategories:      []string{"Social Security number"},
 		MatchedRules:             []string{"application-policy", "rule-1"},
 		PolicyVersion:            "pv_7_0123456789abcdef",
 		BundleVersion:            "pb_0123456789abcdef",
+		PolicyRole:               "engineering",
 		ApplicationPolicyVersion: "pv_7_0123456789abcdef.apps_0123456789ab",
 		ApplicationID:            "openai",
 		ApplicationIntent:        "block",
@@ -94,7 +99,12 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 		if payload["verdict"] != "would_block" || payload["detection"] != "rule matched" {
 			t.Fatalf("enforcement metadata = %+v", payload)
 		}
-		if payload["policy_version"] != "pv_7_0123456789abcdef" || payload["bundle_version"] != "pb_0123456789abcdef" {
+		categories, ok := payload["redaction_categories"].([]any)
+		if payload["content_handling"] != "redacted" || payload["redaction_count"] != float64(1) ||
+			!ok || len(categories) != 1 || categories[0] != "Social Security number" {
+			t.Fatalf("redaction evidence = %+v", payload)
+		}
+		if payload["policy_version"] != "pv_7_0123456789abcdef" || payload["bundle_version"] != "pb_0123456789abcdef" || payload["policy_role"] != "engineering" {
 			t.Fatalf("policy evidence versions = %+v", payload)
 		}
 		proof, ok := payload["evidence_proof"].(map[string]any)
@@ -113,6 +123,147 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("usage report was not sent")
+	}
+}
+
+func TestReportUsageSendsBoundedRawBodiesOnlyWhenStructuredCaptureIsUnavailable(t *testing.T) {
+	received := make(chan map[string]any, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode usage: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		received <- payload
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	proxy := NewProxy(&Config{
+		Mode: "org", TenantURL: server.URL, AppID: "app-id", DeviceID: "device-123",
+		AuthToken: "access-token", path: filepath.Join(t.TempDir(), "config.json"),
+	}, nil)
+	base := RequestEntry{
+		Provider: "OpenAI", Host: "api.openai.com", Path: "/v1/responses", StatusCode: http.StatusOK,
+		PolicyVersion: "pv_7_0123456789abcdef", BundleVersion: "pb_0123456789abcdef", Verdict: "allow",
+		RequestBody:  `{"input":[{"role":"user","content":[{"type":"input_text","text":"hello"}]}]}`,
+		ResponseBody: `{"output":[{"content":[{"type":"output_text","text":"hello back"}]}]}`,
+	}
+	base.RequestID = uuid.NewString()
+	proxy.reportUsageAsync(base)
+	structured := base
+	structured.RequestID = uuid.NewString()
+	structured.UserPrompt = "hello"
+	structured.AIResponse = "hello back"
+	proxy.reportUsageAsync(structured)
+
+	var rawPayload, structuredPayload map[string]any
+	for range 2 {
+		select {
+		case payload := <-received:
+			if payload["user_prompt"] == "hello" {
+				structuredPayload = payload
+			} else {
+				rawPayload = payload
+			}
+		case <-time.After(time.Second):
+			t.Fatal("usage report was not sent")
+		}
+	}
+	if rawPayload["request_body"] != base.RequestBody || rawPayload["response_body"] != base.ResponseBody {
+		t.Fatalf("raw fallback bodies = request %#v response %#v", rawPayload["request_body"], rawPayload["response_body"])
+	}
+	if rawPayload["capture_request_status"] != "missing" || rawPayload["capture_response_status"] != "missing" {
+		t.Fatalf("raw fallback capture status = %+v", rawPayload)
+	}
+	if _, exists := structuredPayload["request_body"]; exists {
+		t.Fatalf("structured payload duplicated request body: %+v", structuredPayload)
+	}
+	if _, exists := structuredPayload["response_body"]; exists {
+		t.Fatalf("structured payload duplicated response body: %+v", structuredPayload)
+	}
+
+	longBody := strings.Repeat("x", maxUsageFallbackBodyRunes+1)
+	got, truncated := usageFallbackBody(longBody, "")
+	if !truncated || len([]rune(got)) != maxUsageFallbackBodyRunes {
+		t.Fatalf("bounded fallback = %d runes, truncated=%v", len([]rune(got)), truncated)
+	}
+}
+
+func TestReportUsageSendsGeminiWebCaptureAndEstimatedTokenEvidence(t *testing.T) {
+	received := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode usage: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		received <- payload
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	proxy := NewProxy(&Config{
+		Mode: "org", TenantURL: server.URL, AppID: "app-id", DeviceID: "device-123",
+		AuthToken: "access-token", path: filepath.Join(t.TempDir(), "config.json"),
+	}, nil)
+	proxy.reportUsageAsync(RequestEntry{
+		RequestID: uuid.NewString(), Provider: "Gemini", Host: "gemini.google.com",
+		Path:       "/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate",
+		StatusCode: http.StatusOK, PolicyVersion: "pv_7_0123456789abcdef", BundleVersion: "pb_0123456789abcdef",
+		UserPrompt: "2+2", AIResponse: "4", IsConversation: true,
+		InputTokens: 1, OutputTokens: 1, TotalTokens: 2, TokenUsageEstimated: true,
+	})
+
+	select {
+	case payload := <-received:
+		if payload["capture_protocol"] != "gemini_web" || payload["capture_request_status"] != "parsed" ||
+			payload["capture_response_status"] != "parsed" || payload["user_prompt"] != "2+2" ||
+			payload["ai_response"] != "4" || payload["token_usage_estimated"] != true ||
+			payload["input_tokens"] != float64(1) || payload["output_tokens"] != float64(1) {
+			t.Fatalf("Gemini usage payload = %+v", payload)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Gemini usage report was not sent")
+	}
+}
+
+func TestReportUsageClassifiesNoorStyleShadowAI(t *testing.T) {
+	received := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode usage: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		received <- payload
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	proxy := NewProxy(&Config{
+		Mode: "org", TenantURL: server.URL, AppID: "app-id", DeviceID: "device-123",
+		AuthToken: "access-token", path: filepath.Join(t.TempDir(), "config.json"),
+	}, nil)
+	proxy.reportUsageAsync(RequestEntry{
+		RequestID: uuid.NewString(), Host: "noor-internal-ai.pages.dev", Method: http.MethodPost, Path: "/api/chat",
+		StatusCode: http.StatusOK, PolicyVersion: "pv_7_0123456789abcdef", BundleVersion: "pb_0123456789abcdef",
+		RequestBody: `{"messages":[{"role":"user","content":"hello from Noor"}]}`,
+		AIResponse:  "hello", Verdict: "observe",
+	})
+
+	select {
+	case payload := <-received:
+		if payload["provider"] != shadowAIUsageProvider || payload["shadow_ai"] != true ||
+			payload["shadow_ai_reason"] != shadowAIUnregisteredReason ||
+			payload["capture_protocol"] != "generic_web_chat" || payload["capture_request_status"] != "parsed" {
+			t.Fatalf("shadow AI payload = %+v", payload)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("shadow AI usage report was not sent")
 	}
 }
 
@@ -135,7 +286,8 @@ func TestReportUsageWithoutPolicyStillSendsDesktopSource(t *testing.T) {
 		AuthToken: "access-token", path: filepath.Join(t.TempDir(), "config.json"),
 	}}
 	proxy.reportUsageAsync(RequestEntry{
-		RequestID: uuid.NewString(), Provider: "OpenAI", Host: "api.openai.com", StatusCode: http.StatusOK,
+		RequestID: uuid.NewString(), Provider: "OpenAI", Host: "api.openai.com",
+		Method: http.MethodPost, Path: "/v1/chat/completions", UserPrompt: "hello", StatusCode: http.StatusOK,
 	})
 
 	select {
@@ -186,10 +338,12 @@ func TestAllowedApplicationReportsCurrentDesktopSchemaWithoutObservation(t *test
 		t.Fatalf("Allow decision = %+v policy=%q bundle=%q", verdict, policyVersion, bundleVersion)
 	}
 	entry := RequestEntry{
-		RequestID: uuid.NewString(), Provider: "OpenAI", Host: "example.ai", StatusCode: http.StatusOK,
+		RequestID: uuid.NewString(), Provider: "OpenAI", Host: "example.ai", Path: "/v1/responses",
+		StatusCode: http.StatusOK, UserPrompt: "customer prompt", AIResponse: "model response",
 	}
-	applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, enforcer.EvidenceProof(policyVersion, bundleVersion)))
+	applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(verdict, policyVersion, bundleVersion, enforcer.EvidenceProof(policyVersion, bundleVersion), bundle.AssignedRole))
 	if entry.PolicyVersion != bundle.PolicyVersion || entry.BundleVersion != bundle.BundleVersion ||
+		entry.PolicyRole != bundle.AssignedRole ||
 		entry.ApplicationPolicyVersion != "" || entry.Verdict != "" || entry.Detection != "" || len(entry.MatchedRules) != 0 {
 		t.Fatalf("local Allow evidence contains an observation or lost identity: %+v", entry)
 	}
@@ -198,8 +352,12 @@ func TestAllowedApplicationReportsCurrentDesktopSchemaWithoutObservation(t *test
 	select {
 	case payload := <-received:
 		if payload["usage_schema_version"] != float64(clientUsageSchemaVersion) || payload["source"] != desktopUsageSource() ||
-			payload["policy_version"] != bundle.PolicyVersion || payload["bundle_version"] != bundle.BundleVersion {
+			payload["policy_version"] != bundle.PolicyVersion || payload["bundle_version"] != bundle.BundleVersion || payload["policy_role"] != bundle.AssignedRole {
 			t.Fatalf("allowed usage did not use current desktop schema: %+v", payload)
+		}
+		if payload["capture_protocol"] != "openai_responses" ||
+			payload["capture_request_status"] != "parsed" || payload["capture_response_status"] != "parsed" {
+			t.Fatalf("allowed usage capture health = %+v", payload)
 		}
 		matched, ok := payload["matched_rules"].([]any)
 		if !ok || len(matched) != 0 {
@@ -359,10 +517,15 @@ func TestReportUsageFallsBackOnlyForLegacyUnknownFieldResponse(t *testing.T) {
 	}}
 	entry := RequestEntry{
 		RequestID: "de305d54-75b4-431b-adb2-eb6b9e546014", Provider: "OpenAI", Host: "api.openai.com",
+		Path: "/v1/responses", RequestBody: `{}`, ResponseBody: `{}`,
+		StatusCode: http.StatusTooManyRequests, Verdict: "block",
+		Detection:     "Role \"analyst\" allows 1 AI generation request per minute; retry in 60 seconds",
 		PolicyVersion: "pv_7_0123456789abcdef", BundleVersion: "pb_0123456789abcdef0123456789abcdef",
 		ApplicationPolicyVersion: "pv_7_0123456789abcdef.apps_0123456789ab",
 		ApplicationID:            "openai", ApplicationIntent: "block", ApplicationDisposition: "monitor",
 		ApplicationReason: "application_monitor_only", MatchedRules: []string{"application-policy", "managed-rule-engine"},
+		QuotaRole: "analyst", QuotaReasonCode: "role_rate_limit_exceeded",
+		QuotaRequestsPerMin: 1, QuotaTokensPerDay: 100000, QuotaRetryAfterSecs: 60,
 	}
 	for index := 0; index < maxClientRuleEvidence; index++ {
 		entry.RuleOutcomes = append(entry.RuleOutcomes, PolicyRuleOutcome{RuleID: fmt.Sprintf("rule-%02d", index)})
@@ -384,6 +547,15 @@ func TestReportUsageFallsBackOnlyForLegacyUnknownFieldResponse(t *testing.T) {
 		first["application_policy_version"] == nil {
 		t.Fatalf("first request did not use the current schema: %+v", first)
 	}
+	if first["request_body"] != `{}` || first["response_body"] != `{}` {
+		t.Fatalf("current request omitted raw capture fallbacks: %+v", first)
+	}
+	roleBudget, ok := first["role_budget"].(map[string]any)
+	if !ok || roleBudget["role"] != "analyst" || roleBudget["reason_code"] != "role_rate_limit_exceeded" ||
+		roleBudget["requests_per_minute"] != float64(1) || roleBudget["tokens_per_day"] != float64(100000) ||
+		roleBudget["retry_after_seconds"] != float64(60) {
+		t.Fatalf("current role-budget evidence = %#v", first["role_budget"])
+	}
 	firstMatched, _ := first["matched_rules"].([]any)
 	secondMatched, _ := second["matched_rules"].([]any)
 	secondOutcomes, _ := second["rule_outcomes"].([]any)
@@ -393,7 +565,9 @@ func TestReportUsageFallsBackOnlyForLegacyUnknownFieldResponse(t *testing.T) {
 	}
 	for _, field := range []string{
 		"usage_schema_version", "source", "application_policy_version", "application_id",
-		"application_intent", "application_disposition", "application_reason",
+		"application_intent", "application_disposition", "application_reason", "capture_protocol",
+		"capture_request_status", "capture_response_status", "request_body", "response_body",
+		"request_body_truncated", "response_body_truncated", "role_budget",
 	} {
 		if _, exists := second[field]; exists {
 			t.Fatalf("legacy fallback retained %q: %+v", field, second)
@@ -435,7 +609,8 @@ func TestReportUsageDoesNotDowngradePolicyRejections(t *testing.T) {
 				AuthToken: "access-token", path: filepath.Join(t.TempDir(), "config.json"),
 			}}
 			proxy.reportUsageAsync(RequestEntry{
-				Provider: "OpenAI", Host: "api.openai.com", PolicyVersion: "pv_7_0123456789abcdef",
+				Provider: "OpenAI", Host: "api.openai.com", Method: http.MethodPost,
+				Path: "/v1/chat/completions", UserPrompt: "hello", PolicyVersion: "pv_7_0123456789abcdef",
 				BundleVersion: "pb_0123456789abcdef0123456789abcdef",
 			})
 			select {
@@ -495,10 +670,9 @@ func TestCurrentUsageMatchedRulesOmitsLegacyRoleAndQuotaMarkers(t *testing.T) {
 	if matched := currentUsageMatchedRules(entry); len(matched) != 0 {
 		t.Fatalf("legacy role/quota marker entered current managed/custom evidence: %+v", matched)
 	}
-	// This is intentional until usage schema v3 has a structured, signed
-	// role_evidence object. Treating a role name as a managed/custom rule would
-	// make the production gateway reject it (and accepting arbitrary pseudo-
-	// rules would weaken evidence validation).
+	// Role-budget evidence has its own structured field. Treating a role name as
+	// a managed/custom rule would make the gateway reject it (and accepting
+	// arbitrary pseudo-rules would weaken evidence validation).
 }
 
 func TestRecordRuntimeRuleVerdictsKeepsUnavailableVerdictWithoutUnsignedMatch(t *testing.T) {

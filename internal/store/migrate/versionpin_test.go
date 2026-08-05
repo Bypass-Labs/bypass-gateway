@@ -395,6 +395,37 @@ func TestManualGroupMembershipMigrationIsDurableAndRollbackSafe(t *testing.T) {
 	}
 }
 
+func TestAuditHashVersionMigrationPreservesHistoricalEvidence(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0043_audit_hash_version.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 43 has no Down section")
+	}
+	for _, statement := range []string{
+		"ADD COLUMN hash_version SMALLINT NOT NULL DEFAULT 1",
+		"CHECK (hash_version IN (1, 2))",
+		"historical rows are version 1",
+		"CREATE TRIGGER audit_records_reject_row_mutation",
+		"BEFORE UPDATE OR DELETE ON audit_records",
+		"CREATE TRIGGER audit_records_reject_truncate",
+		"BEFORE TRUNCATE ON audit_records",
+	} {
+		if !strings.Contains(up, statement) {
+			t.Fatalf("migration 43 Up is missing %q", statement)
+		}
+	}
+	lock := strings.Index(down, "LOCK TABLE audit_records")
+	guard := strings.Index(down, "migration 43 downgrade refused")
+	dropTrigger := strings.Index(down, "DROP TRIGGER IF EXISTS audit_records_reject_truncate")
+	drop := strings.Index(down, "DROP COLUMN IF EXISTS hash_version")
+	if lock < 0 || guard < 0 || dropTrigger < 0 || drop < 0 || lock > guard || guard > dropTrigger || dropTrigger > drop {
+		t.Fatal("migration 43 Down must lock writes, protect versioned evidence, then drop the column")
+	}
+}
+
 func TestShippedFleetRevocationMigrationRemainsImmutable(t *testing.T) {
 	migration, err := fs.ReadFile(FS(), "sql/0025_fleet_device_revocation.sql")
 	if err != nil {

@@ -60,11 +60,15 @@ type FleetDevice struct {
 
 // UsageEvent is a single AI usage report from a client.
 type UsageEvent struct {
-	UsageSchemaVersion       int                           `json:"usage_schema_version,omitempty"`
-	RequestID                string                        `json:"request_id"`
-	DeviceID                 string                        `json:"device_id"`
-	Hostname                 string                        `json:"hostname"`
-	Username                 string                        `json:"username"`
+	UsageSchemaVersion int    `json:"usage_schema_version,omitempty"`
+	RequestID          string `json:"request_id"`
+	DeviceID           string `json:"device_id"`
+	Hostname           string `json:"hostname"`
+	Username           string `json:"username"`
+	// PolicyRole is the server-derived device role at event ingestion time.
+	// Keeping it on the immutable Activity record prevents later device-role
+	// changes from rewriting historical per-policy metrics in the browser.
+	PolicyRole               string                        `json:"policy_role,omitempty"`
 	TenantID                 string                        `json:"tenant_id"`
 	Source                   string                        `json:"source"` // extension | macos | windows | linux | unknown
 	Timestamp                time.Time                     `json:"timestamp"`
@@ -78,11 +82,22 @@ type UsageEvent struct {
 	InputTokens              int                           `json:"input_tokens,omitempty"`
 	OutputTokens             int                           `json:"output_tokens,omitempty"`
 	TotalTokens              int                           `json:"total_tokens,omitempty"`
+	TokenUsageEstimated      bool                          `json:"token_usage_estimated,omitempty"`
 	UserPrompt               string                        `json:"user_prompt,omitempty"`
 	AIResponse               string                        `json:"ai_response,omitempty"`
+	RequestBody              string                        `json:"request_body,omitempty"`
+	ResponseBody             string                        `json:"response_body,omitempty"`
+	RequestBodyTruncated     bool                          `json:"request_body_truncated,omitempty"`
+	ResponseBodyTruncated    bool                          `json:"response_body_truncated,omitempty"`
 	Streaming                bool                          `json:"streaming,omitempty"`
+	CaptureProtocol          string                        `json:"capture_protocol,omitempty"`
+	CaptureRequestStatus     string                        `json:"capture_request_status,omitempty"`
+	CaptureResponseStatus    string                        `json:"capture_response_status,omitempty"`
 	Verdict                  string                        `json:"verdict,omitempty"`
 	Detection                string                        `json:"detection,omitempty"`
+	ContentHandling          string                        `json:"content_handling,omitempty"`
+	RedactionCount           int                           `json:"redaction_count,omitempty"`
+	RedactionCategories      []string                      `json:"redaction_categories,omitempty"`
 	MatchedRules             []string                      `json:"matched_rules,omitempty"`
 	PolicyVersion            string                        `json:"policy_version,omitempty"`
 	CatalogVersion           string                        `json:"catalog_version,omitempty"`
@@ -93,7 +108,18 @@ type UsageEvent struct {
 	ApplicationDisposition   applicationpolicy.Disposition `json:"application_disposition,omitempty"`
 	ApplicationReason        string                        `json:"application_reason,omitempty"`
 	RuleOutcomes             []runtimeRuleOutcome          `json:"rule_outcomes,omitempty"`
+	RoleBudget               *clientRoleBudgetEvidence     `json:"role_budget,omitempty"`
+	ShadowAI                 bool                          `json:"shadow_ai,omitempty"`
+	ShadowAIReason           string                        `json:"shadow_ai_reason,omitempty"`
 	EvidenceTrust            string                        `json:"evidence_trust,omitempty"`
+}
+
+type clientRoleBudgetEvidence struct {
+	Role              string `json:"role"`
+	ReasonCode        string `json:"reason_code"`
+	RequestsPerMinute int    `json:"requests_per_minute,omitempty"`
+	TokensPerDay      int    `json:"tokens_per_day,omitempty"`
+	RetryAfterSeconds int64  `json:"retry_after_seconds,omitempty"`
 }
 
 // FleetStore stores fleet devices and usage events in PG or memory.
@@ -139,6 +165,8 @@ const verifiedPolicyEvidenceTrust = "client_reported_policy_verified"
 const maxMemoryUsageReceipts = 4096
 
 const maxUsageContentRunes = 4096
+
+const maxUsageFallbackBodyRunes = 8192
 
 const (
 	maxClientUsageBodyBytes        = 128 << 10
@@ -1345,6 +1373,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		DeviceID                 string                         `json:"device_id"`
 		Hostname                 string                         `json:"hostname"`
 		Username                 string                         `json:"username"`
+		PolicyRole               string                         `json:"policy_role,omitempty"`
 		AppID                    string                         `json:"app_id"`
 		Source                   string                         `json:"source,omitempty"`
 		Version                  string                         `json:"version,omitempty"`
@@ -1357,11 +1386,22 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		InputTokens              int                            `json:"input_tokens,omitempty"`
 		OutputTokens             int                            `json:"output_tokens,omitempty"`
 		TotalTokens              int                            `json:"total_tokens,omitempty"`
+		TokenUsageEstimated      bool                           `json:"token_usage_estimated,omitempty"`
 		UserPrompt               string                         `json:"user_prompt,omitempty"`
 		AIResponse               string                         `json:"ai_response,omitempty"`
+		RequestBody              string                         `json:"request_body,omitempty"`
+		ResponseBody             string                         `json:"response_body,omitempty"`
+		RequestBodyTruncated     bool                           `json:"request_body_truncated,omitempty"`
+		ResponseBodyTruncated    bool                           `json:"response_body_truncated,omitempty"`
 		Streaming                bool                           `json:"streaming,omitempty"`
+		CaptureProtocol          string                         `json:"capture_protocol,omitempty"`
+		CaptureRequestStatus     string                         `json:"capture_request_status,omitempty"`
+		CaptureResponseStatus    string                         `json:"capture_response_status,omitempty"`
 		Verdict                  string                         `json:"verdict,omitempty"`
 		Detection                string                         `json:"detection,omitempty"`
+		ContentHandling          string                         `json:"content_handling,omitempty"`
+		RedactionCount           int                            `json:"redaction_count,omitempty"`
+		RedactionCategories      []string                       `json:"redaction_categories,omitempty"`
 		MatchedRules             []string                       `json:"matched_rules,omitempty"`
 		PolicyVersion            string                         `json:"policy_version,omitempty"`
 		BundleVersion            string                         `json:"bundle_version,omitempty"`
@@ -1371,6 +1411,9 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		ApplicationDisposition   *applicationpolicy.Disposition `json:"application_disposition,omitempty"`
 		ApplicationReason        *string                        `json:"application_reason,omitempty"`
 		RuleOutcomes             []runtimeRuleOutcome           `json:"rule_outcomes,omitempty"`
+		RoleBudget               *clientRoleBudgetEvidence      `json:"role_budget,omitempty"`
+		ShadowAI                 bool                           `json:"shadow_ai,omitempty"`
+		ShadowAIReason           string                         `json:"shadow_ai_reason,omitempty"`
 		EvidenceProof            *evidenceProof                 `json:"evidence_proof,omitempty"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxClientUsageBodyBytes)
@@ -1391,6 +1434,24 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	req.AppID = strings.TrimSpace(req.AppID)
 	req.DeviceID = strings.TrimSpace(req.DeviceID)
+	req.ContentHandling = strings.TrimSpace(strings.ToLower(req.ContentHandling))
+	if req.ContentHandling != "" && req.ContentHandling != "redacted" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "content_handling must be redacted when present"})
+		return
+	}
+	if req.RedactionCount < 0 || req.RedactionCount > 10000 || len(req.RedactionCategories) > 16 ||
+		(req.ContentHandling == "redacted" && req.RedactionCount == 0) ||
+		(req.ContentHandling == "" && (req.RedactionCount != 0 || len(req.RedactionCategories) != 0)) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid redaction evidence"})
+		return
+	}
+	for i := range req.RedactionCategories {
+		req.RedactionCategories[i] = strings.TrimSpace(req.RedactionCategories[i])
+		if req.RedactionCategories[i] == "" || len(req.RedactionCategories[i]) > 64 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid redaction category"})
+			return
+		}
+	}
 	if req.AppID == "" {
 		writeJSON(w, 400, map[string]string{"error": "app_id is required"})
 		return
@@ -1403,8 +1464,13 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	req.Model = strings.TrimSpace(req.Model)
 	req.Hostname = strings.TrimSpace(req.Hostname)
 	req.Username = strings.TrimSpace(req.Username)
+	req.PolicyRole = strings.TrimSpace(req.PolicyRole)
 	req.Version = strings.TrimSpace(req.Version)
 	req.Detection = strings.TrimSpace(req.Detection)
+	req.ShadowAIReason = strings.TrimSpace(strings.ToLower(req.ShadowAIReason))
+	req.CaptureProtocol = strings.TrimSpace(strings.ToLower(req.CaptureProtocol))
+	req.CaptureRequestStatus = strings.TrimSpace(strings.ToLower(req.CaptureRequestStatus))
+	req.CaptureResponseStatus = strings.TrimSpace(strings.ToLower(req.CaptureResponseStatus))
 	req.PolicyVersion = strings.TrimSpace(req.PolicyVersion)
 	req.BundleVersion = strings.TrimSpace(req.BundleVersion)
 	source, err := normalizeClientUsageSource(req.UsageSchemaVersion, req.Source)
@@ -1425,8 +1491,34 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	req.Source = source
 	if req.Provider == "" || len(req.Provider) > 64 || len(req.Model) > 128 || len(req.Path) > 2048 ||
 		len(req.Hostname) > 255 || len(req.Username) > 320 || len(req.Version) > 64 || len(req.Detection) > 512 ||
-		len(req.PolicyVersion) > 128 || len(req.BundleVersion) > 128 {
+		len(req.PolicyVersion) > 128 || len(req.BundleVersion) > 128 || len(req.PolicyRole) > 128 ||
+		containsControlRune(req.PolicyRole) || len(req.ShadowAIReason) > 64 {
 		writeJSON(w, 400, map[string]string{"error": "usage field too long"})
+		return
+	}
+	if req.PolicyRole != "" && (req.UsageSchemaVersion != clientUsageSchemaVersion || req.PolicyVersion == "" || req.BundleVersion == "") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_role requires current verified policy evidence", "code": "invalid_policy_evidence"})
+		return
+	}
+	if err := validateShadowAIUsage(
+		req.UsageSchemaVersion, req.Source, req.Provider, req.ApplicationID,
+		req.ShadowAI, req.ShadowAIReason, req.CaptureProtocol, req.CaptureRequestStatus, req.UserPrompt,
+	); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "invalid_shadow_ai_evidence"})
+		return
+	}
+	if err := validateCaptureHealth(req.CaptureProtocol, req.CaptureRequestStatus, req.CaptureResponseStatus); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := validateUsageFallbackBodies(
+		req.UsageSchemaVersion,
+		req.UserPrompt, req.AIResponse,
+		req.RequestBody, req.ResponseBody,
+		req.RequestBodyTruncated, req.ResponseBodyTruncated,
+		req.CaptureRequestStatus, req.CaptureResponseStatus,
+	); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	normalizedHost, err := normalizeToolDomain(req.Host)
@@ -1503,6 +1595,18 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	if req.TotalTokens == 0 && (req.InputTokens != 0 || req.OutputTokens != 0) {
 		req.TotalTokens = req.InputTokens + req.OutputTokens
 	}
+	if req.TokenUsageEstimated && (req.UsageSchemaVersion != clientUsageSchemaVersion ||
+		req.CaptureProtocol != "gemini_web" || req.TotalTokens == 0) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid estimated token evidence"})
+		return
+	}
+	if err := normalizeClientRoleBudgetEvidence(
+		req.UsageSchemaVersion, req.Source, req.Verdict, req.StatusCode,
+		req.PolicyVersion, req.BundleVersion, req.Detection, req.RoleBudget,
+	); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "invalid_role_budget_evidence"})
+		return
+	}
 
 	// Resolve tenant from app_id.
 	rec, err := s.rt.orgRegistry.LookupByAppID(r.Context(), req.AppID)
@@ -1522,6 +1626,15 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 401, map[string]string{"error": "unauthorized"})
 		return
+	}
+	currentPolicyRole, err := s.rt.fleetStore.GetDeviceRoleContext(r.Context(), rec.TenantID, req.DeviceID)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "device policy attribution unavailable"})
+		return
+	}
+	policyRole := ""
+	if req.PolicyRole != "" && req.PolicyRole == strings.TrimSpace(currentPolicyRole) {
+		policyRole = req.PolicyRole
 	}
 	if req.PolicyVersion == "" && (req.BundleVersion != "" || req.EvidenceProof != nil) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_version is required with policy evidence", "code": "invalid_policy_evidence"})
@@ -1576,43 +1689,60 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userPrompt, aiResponse := "", ""
+	userPrompt, aiResponse, requestBody, responseBody := "", "", "", ""
 	// Conversation visibility is a core product capability. Capture content by
 	// default and retain an explicit emergency opt-out for deployments whose
 	// local policy requires metadata-only Activity records.
 	if conversationContentCaptureEnabled() {
 		userPrompt = truncateUsageContent(req.UserPrompt)
 		aiResponse = truncateUsageContent(req.AIResponse)
+		requestBody = truncateUsageFallbackBody(req.RequestBody)
+		responseBody = truncateUsageFallbackBody(req.ResponseBody)
 	}
 	ev := UsageEvent{
-		UsageSchemaVersion: req.UsageSchemaVersion,
-		RequestID:          requestID,
-		DeviceID:           req.DeviceID,
-		Hostname:           req.Hostname,
-		Username:           req.Username,
-		TenantID:           rec.TenantID,
-		Source:             source,
-		Timestamp:          time.Now(),
-		Version:            req.Version,
-		Provider:           req.Provider,
-		Model:              req.Model,
-		Host:               req.Host,
-		Path:               req.Path,
-		StatusCode:         req.StatusCode,
-		DurationMs:         req.DurationMs,
-		InputTokens:        req.InputTokens,
-		OutputTokens:       req.OutputTokens,
-		TotalTokens:        req.TotalTokens,
-		UserPrompt:         userPrompt,
-		AIResponse:         aiResponse,
-		Streaming:          req.Streaming,
-		Verdict:            req.Verdict,
-		Detection:          req.Detection,
-		MatchedRules:       req.MatchedRules,
-		PolicyVersion:      req.PolicyVersion,
-		BundleVersion:      req.BundleVersion,
-		RuleOutcomes:       req.RuleOutcomes,
-		EvidenceTrust:      usageEvidenceTrust(req.PolicyVersion),
+		UsageSchemaVersion:    req.UsageSchemaVersion,
+		RequestID:             requestID,
+		DeviceID:              req.DeviceID,
+		Hostname:              req.Hostname,
+		Username:              req.Username,
+		PolicyRole:            strings.TrimSpace(policyRole),
+		TenantID:              rec.TenantID,
+		Source:                source,
+		Timestamp:             time.Now(),
+		Version:               req.Version,
+		Provider:              req.Provider,
+		Model:                 req.Model,
+		Host:                  req.Host,
+		Path:                  req.Path,
+		StatusCode:            req.StatusCode,
+		DurationMs:            req.DurationMs,
+		InputTokens:           req.InputTokens,
+		OutputTokens:          req.OutputTokens,
+		TotalTokens:           req.TotalTokens,
+		TokenUsageEstimated:   req.TokenUsageEstimated,
+		UserPrompt:            userPrompt,
+		AIResponse:            aiResponse,
+		RequestBody:           requestBody,
+		ResponseBody:          responseBody,
+		RequestBodyTruncated:  requestBody != "" && req.RequestBodyTruncated,
+		ResponseBodyTruncated: responseBody != "" && req.ResponseBodyTruncated,
+		Streaming:             req.Streaming,
+		CaptureProtocol:       req.CaptureProtocol,
+		CaptureRequestStatus:  req.CaptureRequestStatus,
+		CaptureResponseStatus: req.CaptureResponseStatus,
+		Verdict:               req.Verdict,
+		Detection:             req.Detection,
+		ContentHandling:       req.ContentHandling,
+		RedactionCount:        req.RedactionCount,
+		RedactionCategories:   append([]string(nil), req.RedactionCategories...),
+		MatchedRules:          req.MatchedRules,
+		PolicyVersion:         req.PolicyVersion,
+		BundleVersion:         req.BundleVersion,
+		RuleOutcomes:          req.RuleOutcomes,
+		RoleBudget:            req.RoleBudget,
+		ShadowAI:              req.ShadowAI,
+		ShadowAIReason:        req.ShadowAIReason,
+		EvidenceTrust:         usageEvidenceTrust(req.PolicyVersion),
 	}
 	if applicationEvidence != nil {
 		ev.ApplicationPolicyVersion = applicationEvidence.PolicyVersion
@@ -1695,6 +1825,149 @@ func validReportedUsageVerdict(verdict string) bool {
 	default:
 		return false
 	}
+}
+
+func normalizeClientRoleBudgetEvidence(
+	schemaVersion int,
+	source, verdict string,
+	statusCode int,
+	policyVersion, bundleVersion, detection string,
+	evidence *clientRoleBudgetEvidence,
+) error {
+	if evidence == nil {
+		return nil
+	}
+	if schemaVersion != clientUsageSchemaVersion {
+		return errors.New("role_budget requires usage_schema_version=2")
+	}
+	if source != "windows" && source != "macos" && source != "linux" {
+		return errors.New("role_budget requires a desktop client source")
+	}
+	if verdict != "block" || policyVersion == "" || bundleVersion == "" || detection == "" {
+		return errors.New("role_budget requires a blocked request with policy and reason evidence")
+	}
+	evidence.Role = strings.TrimSpace(evidence.Role)
+	evidence.ReasonCode = strings.ToLower(strings.TrimSpace(evidence.ReasonCode))
+	if evidence.Role == "" || len(evidence.Role) > 128 || containsControlRune(evidence.Role) {
+		return errors.New("invalid role_budget role")
+	}
+	if evidence.RequestsPerMinute < 0 || evidence.RequestsPerMinute > 1_000_000 ||
+		evidence.TokensPerDay < 0 || evidence.TokensPerDay > 1_000_000_000 ||
+		evidence.RetryAfterSeconds < 0 || evidence.RetryAfterSeconds > 3600 {
+		return errors.New("invalid role_budget limits")
+	}
+	switch evidence.ReasonCode {
+	case "role_rate_limit_exceeded":
+		if statusCode != http.StatusTooManyRequests || evidence.RequestsPerMinute == 0 || evidence.RetryAfterSeconds == 0 {
+			return errors.New("invalid request-rate role_budget evidence")
+		}
+	case "role_token_budget_exceeded":
+		if statusCode != http.StatusTooManyRequests || evidence.TokensPerDay == 0 || evidence.RetryAfterSeconds != 0 {
+			return errors.New("invalid daily-token role_budget evidence")
+		}
+	case "role_quota_unavailable":
+		if statusCode != http.StatusServiceUnavailable ||
+			(evidence.RequestsPerMinute == 0 && evidence.TokensPerDay == 0) || evidence.RetryAfterSeconds != 0 {
+			return errors.New("invalid unavailable role_budget evidence")
+		}
+	default:
+		return errors.New("invalid role_budget reason_code")
+	}
+	return nil
+}
+
+const (
+	shadowAIProviderLabel      = "Shadow AI"
+	shadowAIUnregisteredReason = "unregistered_ai_application"
+)
+
+func validateShadowAIUsage(
+	schemaVersion int,
+	source, provider string,
+	applicationID *string,
+	shadowAI bool,
+	reason, captureProtocol, captureRequestStatus, userPrompt string,
+) error {
+	if !shadowAI {
+		if reason != "" || (schemaVersion == clientUsageSchemaVersion && strings.EqualFold(provider, shadowAIProviderLabel)) {
+			return errors.New("shadow AI provider requires explicit classification evidence")
+		}
+		return nil
+	}
+	if schemaVersion != clientUsageSchemaVersion {
+		return errors.New("shadow_ai requires usage_schema_version=2")
+	}
+	if source != "windows" && source != "macos" && source != "linux" {
+		return errors.New("shadow_ai requires a desktop client source")
+	}
+	if provider != shadowAIProviderLabel || reason != shadowAIUnregisteredReason {
+		return errors.New("invalid shadow_ai classification")
+	}
+	if applicationID != nil && strings.TrimSpace(*applicationID) != "" {
+		return errors.New("shadow_ai cannot identify a registered application")
+	}
+	if strings.TrimSpace(userPrompt) == "" || captureRequestStatus != "parsed" {
+		return errors.New("shadow_ai requires a parsed user prompt")
+	}
+	switch captureProtocol {
+	case "openai_chat_completions", "openai_responses", "anthropic_messages",
+		"gemini_generate_content", "gemini_interactions", "perplexity_sonar", "generic_web_chat":
+		return nil
+	default:
+		return errors.New("shadow_ai requires a recognized generation protocol")
+	}
+}
+
+func validateCaptureHealth(protocol, requestStatus, responseStatus string) error {
+	if protocol == "" && requestStatus == "" && responseStatus == "" {
+		return nil
+	}
+	if protocol == "" || requestStatus == "" || responseStatus == "" || len(protocol) > 64 {
+		return errors.New("incomplete capture health")
+	}
+	for _, char := range protocol {
+		if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '_' {
+			return errors.New("invalid capture protocol")
+		}
+	}
+	if requestStatus != "parsed" && requestStatus != "missing" {
+		return errors.New("invalid capture request status")
+	}
+	switch responseStatus {
+	case "parsed", "missing", "http_error":
+		return nil
+	default:
+		return errors.New("invalid capture response status")
+	}
+}
+
+func validateUsageFallbackBodies(
+	schemaVersion int,
+	userPrompt, aiResponse, requestBody, responseBody string,
+	requestTruncated, responseTruncated bool,
+	requestStatus, responseStatus string,
+) error {
+	hasRequest := strings.TrimSpace(requestBody) != ""
+	hasResponse := strings.TrimSpace(responseBody) != ""
+	if !hasRequest && !hasResponse && !requestTruncated && !responseTruncated {
+		return nil
+	}
+	if schemaVersion != clientUsageSchemaVersion {
+		return errors.New("raw usage bodies require usage_schema_version=2")
+	}
+	if (requestTruncated && !hasRequest) || (responseTruncated && !hasResponse) {
+		return errors.New("truncated raw usage body is missing")
+	}
+	if len([]rune(requestBody)) > maxUsageFallbackBodyRunes || len([]rune(responseBody)) > maxUsageFallbackBodyRunes {
+		return errors.New("raw usage body is too long")
+	}
+	if hasRequest && (strings.TrimSpace(userPrompt) != "" || requestStatus != "missing") {
+		return errors.New("request_body is only accepted when structured prompt extraction is unavailable")
+	}
+	if hasResponse && (strings.TrimSpace(aiResponse) != "" || (responseStatus != "missing" && responseStatus != "http_error")) {
+		return errors.New("response_body is only accepted when structured response extraction is unavailable")
+	}
+	return nil
 }
 
 func normalizeClientUsageSource(schemaVersion int, raw string) (string, error) {
@@ -2086,6 +2359,14 @@ func truncateUsageContent(value string) string {
 		return value
 	}
 	return string(runes[:maxUsageContentRunes])
+}
+
+func truncateUsageFallbackBody(value string) string {
+	runes := []rune(value)
+	if len(runes) <= maxUsageFallbackBodyRunes {
+		return value
+	}
+	return string(runes[:maxUsageFallbackBodyRunes])
 }
 
 // writeUsageAuditRecord bridges client usage events into the audit store so
@@ -2486,6 +2767,7 @@ var builtinTools = []MonitoredTool{
 	{ID: "aistudio", Domain: "aistudio.google.com", Name: "AI Studio", Category: "sanctioned", IsBuiltin: true},
 	{ID: "cohere", Domain: "dashboard.cohere.com", Name: "Cohere", Category: "sanctioned", IsBuiltin: true},
 	{ID: "openrouter", Domain: "openrouter.ai", Name: "OpenRouter", Category: "unsanctioned", IsBuiltin: true},
+	{ID: "kimi", Domain: "kimi.com", Name: "Kimi", Category: "unsanctioned", IsBuiltin: true},
 }
 
 var (
@@ -2547,6 +2829,14 @@ func (ts *ToolsStore) List(ctx context.Context, tenantID string) ([]MonitoredToo
 
 	out := make([]MonitoredTool, 0, len(builtinTools)+len(custom))
 	for _, builtin := range builtinTools {
+		if builtinToolShadowedByCustomDomain(builtin, custom) {
+			// Built-in catalogs can grow after a tenant has already registered the
+			// same service. Preserve that tenant-owned identity because immutable
+			// policy history and active rules may reference its stable ID. New
+			// writes still reject built-in collisions, so this is an upgrade-only
+			// compatibility path rather than permission to create duplicates.
+			continue
+		}
 		tool := materializeBuiltinTool(builtin, tenantID, overrides[builtin.ID])
 		out = append(out, tool)
 	}
@@ -3175,21 +3465,37 @@ func builtinToolByID(toolID string) (MonitoredTool, bool) {
 	return MonitoredTool{}, false
 }
 
-func isBuiltinToolDomain(domain string) bool {
-	for _, tool := range builtinTools {
-		if tool.Domain == domain {
+func builtinToolShadowedByCustomDomain(builtin MonitoredTool, custom []MonitoredTool) bool {
+	for _, tool := range custom {
+		if toolDomainConflictsWithBuiltin(tool.Domain, builtin) {
 			return true
 		}
-		for _, alias := range builtinApplicationAliases[tool.ID] {
-			if alias == domain {
-				return true
-			}
+	}
+	return false
+}
+
+func toolDomainConflictsWithBuiltin(domain string, builtin MonitoredTool) bool {
+	if builtin.Domain == domain {
+		return true
+	}
+	for _, alias := range builtinApplicationAliases[builtin.ID] {
+		if alias == domain {
+			return true
 		}
-		for _, dependency := range builtinApplicationDependencies[tool.ID] {
-			if dependency.Domain == domain || strings.HasSuffix(domain, "."+dependency.Domain) ||
-				strings.HasSuffix(dependency.Domain, "."+domain) {
-				return true
-			}
+	}
+	for _, dependency := range builtinApplicationDependencies[builtin.ID] {
+		if dependency.Domain == domain || strings.HasSuffix(domain, "."+dependency.Domain) ||
+			strings.HasSuffix(dependency.Domain, "."+domain) {
+			return true
+		}
+	}
+	return false
+}
+
+func isBuiltinToolDomain(domain string) bool {
+	for _, tool := range builtinTools {
+		if toolDomainConflictsWithBuiltin(domain, tool) {
+			return true
 		}
 	}
 	return false

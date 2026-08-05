@@ -54,6 +54,15 @@ func TestLoadDir_UnknownField(t *testing.T) {
 	}
 }
 
+func TestLoadDir_RejectsMultipleYAMLDocuments(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "a.yaml", validTenantYAML+"\n---\n"+validTenantYAML)
+	_, err := LoadDir(context.Background(), dir)
+	if err == nil || !strings.Contains(err.Error(), "multiple YAML documents") {
+		t.Errorf("want multiple-document error, got %v", err)
+	}
+}
+
 func TestLoadDir_ByteCap(t *testing.T) {
 	dir := t.TempDir()
 	big := validTenantYAML + strings.Repeat("# pad\n", (512<<10)/6+2)

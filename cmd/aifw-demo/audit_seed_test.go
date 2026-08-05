@@ -228,6 +228,7 @@ func TestLoadDemoAuditRecordsPreservesPersistedRuleOutcomesForVerification(t *te
 		VerdictSource:     "policy",
 		VerdictReasonCode: "monitored_rule_match",
 		LatencyMs:         18,
+		HashVersion:       audit.LegacyHashVersion,
 	}
 	if err := audit.ValidateRecord(&record); err != nil {
 		t.Fatalf("invalid production regression fixture: %v", err)
@@ -247,8 +248,8 @@ func TestLoadDemoAuditRecordsPreservesPersistedRuleOutcomesForVerification(t *te
 	}
 
 	rows := &demoAuditRowsStub{scan: func(dest ...any) error {
-		if len(dest) != 23 {
-			return fmt.Errorf("scan destinations = %d, want 23 including rule_outcomes", len(dest))
+		if len(dest) != 24 {
+			return fmt.Errorf("scan destinations = %d, want 24 including rule_outcomes and hash_version", len(dest))
 		}
 		*dest[0].(*string), *dest[1].(*time.Time), *dest[2].(*string) = record.ID, record.Ts, record.Tenant
 		*dest[3].(*[]byte), *dest[4].(*string), *dest[5].(*[]byte) = record.IdentityHMAC, record.AuthMethod, record.SourceIPHMAC
@@ -258,11 +259,12 @@ func TestLoadDemoAuditRecordsPreservesPersistedRuleOutcomesForVerification(t *te
 		*dest[14].(*string), *dest[15].(*[]string), *dest[16].(*[]byte) = record.DetectionVerdict, record.DetectionRulesMatched, ruleOutcomesJSON
 		*dest[17].(*string), *dest[18].(*string), *dest[19].(*string) = record.Verdict, record.VerdictSource, record.VerdictReasonCode
 		*dest[20].(*int), *dest[21].(*[]byte), *dest[22].(*[]byte) = record.LatencyMs, record.PrevHash, record.ThisHash
+		*dest[23].(*int) = record.HashVersion
 		return nil
 	}}
 	query := func(_ context.Context, statement string, args ...any) (demoAuditRecordRows, error) {
-		if !strings.Contains(statement, "detection_rules_matched, rule_outcomes") {
-			return nil, fmt.Errorf("audit query omitted persisted rule_outcomes")
+		if !strings.Contains(statement, "detection_rules_matched, rule_outcomes") || !strings.Contains(statement, "this_hash, hash_version") {
+			return nil, fmt.Errorf("audit query omitted persisted rule outcomes or hash version")
 		}
 		if len(args) != 1 || args[0] != record.Tenant {
 			return nil, fmt.Errorf("audit query args = %v", args)
@@ -277,8 +279,8 @@ func TestLoadDemoAuditRecordsPreservesPersistedRuleOutcomesForVerification(t *te
 	if !rows.closed {
 		t.Fatal("loadDemoAuditRecords did not close persisted rows")
 	}
-	if len(loaded) != 1 || !reflect.DeepEqual(loaded[0].RuleOutcomes, record.RuleOutcomes) {
-		t.Fatalf("loaded rule outcomes = %+v, want %+v", loaded, record.RuleOutcomes)
+	if len(loaded) != 1 || loaded[0].HashVersion != audit.LegacyHashVersion || !reflect.DeepEqual(loaded[0].RuleOutcomes, record.RuleOutcomes) {
+		t.Fatalf("loaded persisted version/outcomes = %+v, want v%d/%+v", loaded, audit.LegacyHashVersion, record.RuleOutcomes)
 	}
 	if _, err := validateDemoAuditChain(loaded); err != nil {
 		t.Fatalf("valid persisted schema-36 record failed verification: %v", err)

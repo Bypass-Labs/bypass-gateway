@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -53,6 +54,13 @@ func LoadDir(ctx context.Context, dir string) ([]*Tenant, error) {
 		dec.KnownFields(true)
 		if err := dec.Decode(&t); err != nil {
 			return nil, fmt.Errorf("tenant: decode %s: %w", p, err)
+		}
+		var extra any
+		if err := dec.Decode(&extra); err != io.EOF {
+			if err != nil {
+				return nil, fmt.Errorf("tenant: decode trailing content in %s: %w", p, err)
+			}
+			return nil, fmt.Errorf("tenant: %s contains multiple YAML documents", p)
 		}
 		tt := t
 		out = append(out, &tt)

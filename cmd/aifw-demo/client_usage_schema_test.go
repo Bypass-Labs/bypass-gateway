@@ -170,8 +170,47 @@ func postCurrentUsageTestFixture(t *testing.T, fixture currentUsageTestFixture) 
 	return res
 }
 
+func TestClientUsageStampsEventTimePolicyRole(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(t, applicationpolicy.ModeDenylist, applicationpolicy.IntentInherit)
+	if !fixture.server.rt.fleetStore.SetDeviceRole(fixture.tenantID, "device-123", "finance") {
+		t.Fatal("assign finance role")
+	}
+	fixture.payload["policy_role"] = "finance"
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("finance usage status = %d, body = %s", res.Code, res.Body.String())
+	}
+
+	if !fixture.server.rt.fleetStore.SetDeviceRole(fixture.tenantID, "device-123", "engineering") {
+		t.Fatal("assign engineering role")
+	}
+	fixture.payload["request_id"] = uuid.NewString()
+	fixture.payload["policy_role"] = "engineering"
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("engineering usage status = %d, body = %s", res.Code, res.Body.String())
+	}
+
+	// A client that has not yet synchronized the reassignment may still report
+	// its previous role. Keep the event, but do not guess its policy attribution.
+	fixture.payload["request_id"] = uuid.NewString()
+	fixture.payload["policy_role"] = "finance"
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("stale-role usage status = %d, body = %s", res.Code, res.Body.String())
+	}
+
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 3 {
+		t.Fatalf("activity count = %d, want 3", len(events))
+	}
+	if events[0].PolicyRole != "" || events[1].PolicyRole != "engineering" || events[2].PolicyRole != "finance" {
+		t.Fatalf("event-time policy roles = [%q, %q, %q], want [empty, engineering, finance]", events[0].PolicyRole, events[1].PolicyRole, events[2].PolicyRole)
+	}
+}
+
 func TestClientUsageSchema2AcceptsApplicationOnlyMonitorAndPersistsLinuxSource(t *testing.T) {
 	fixture := newCurrentUsageTestFixture(t, "", "")
+	fixture.payload["content_handling"] = "redacted"
+	fixture.payload["redaction_count"] = 1
+	fixture.payload["redaction_categories"] = []string{"Social Security number"}
 	if fixture.applicationDecision.Disposition != applicationpolicy.DispositionMonitor {
 		t.Fatalf("fixture application decision = %+v", fixture.applicationDecision)
 	}
@@ -183,9 +222,282 @@ func TestClientUsageSchema2AcceptsApplicationOnlyMonitorAndPersistsLinuxSource(t
 		events[0].ApplicationPolicyVersion != fixture.applicationPolicyVersion ||
 		events[0].ApplicationID != fixture.applicationDecision.ServiceID ||
 		events[0].ApplicationDisposition != fixture.applicationDecision.Disposition ||
+		events[0].ContentHandling != "redacted" || events[0].RedactionCount != 1 ||
+		len(events[0].RedactionCategories) != 1 || events[0].RedactionCategories[0] != "Social Security number" ||
 		len(events[0].MatchedRules) != 1 || events[0].MatchedRules[0] != applicationPolicyMatchedRuleID ||
 		len(events[0].RuleOutcomes) != 0 || events[0].EvidenceTrust != verifiedPolicyEvidenceTrust {
 		t.Fatalf("application-only Linux Activity event = %+v", events)
+	}
+}
+
+func TestClientUsageSchema2PersistsSanitizedCaptureHealth(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(t, "", "")
+	fixture.payload["capture_protocol"] = "openai_responses"
+	fixture.payload["capture_request_status"] = "parsed"
+	fixture.payload["capture_response_status"] = "missing"
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || events[0].CaptureProtocol != "openai_responses" ||
+		events[0].CaptureRequestStatus != "parsed" || events[0].CaptureResponseStatus != "missing" {
+		t.Fatalf("capture health event = %+v", events)
+	}
+
+	for _, mutate := range []func(map[string]any){
+		func(payload map[string]any) { payload["capture_protocol"] = "OpenAI Responses" },
+		func(payload map[string]any) { delete(payload, "capture_request_status") },
+		func(payload map[string]any) { payload["capture_response_status"] = "unknown" },
+	} {
+		invalid := newCurrentUsageTestFixture(t, "", "")
+		invalid.payload["capture_protocol"] = "openai_responses"
+		invalid.payload["capture_request_status"] = "parsed"
+		invalid.payload["capture_response_status"] = "parsed"
+		mutate(invalid.payload)
+		if res := postCurrentUsageTestFixture(t, invalid); res.Code != http.StatusBadRequest {
+			t.Fatalf("invalid capture health status = %d body=%s", res.Code, res.Body.String())
+		}
+	}
+}
+
+func TestClientUsageSchema2PersistsLabeledGeminiTokenEstimates(t *testing.T) {
+	fixture := newCurrentUsageTestFixtureForHost(t, "", "", "gemini.google.com", "Gemini")
+	fixture.payload["path"] = "/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate"
+	fixture.payload["capture_protocol"] = "gemini_web"
+	fixture.payload["capture_request_status"] = "parsed"
+	fixture.payload["capture_response_status"] = "parsed"
+	fixture.payload["user_prompt"] = "2+2"
+	fixture.payload["ai_response"] = "4"
+	fixture.payload["input_tokens"] = 1
+	fixture.payload["output_tokens"] = 1
+	fixture.payload["total_tokens"] = 2
+	fixture.payload["token_usage_estimated"] = true
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || !events[0].TokenUsageEstimated || events[0].InputTokens != 1 ||
+		events[0].OutputTokens != 1 || events[0].TotalTokens != 2 {
+		t.Fatalf("Gemini estimated usage event = %+v", events)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{name: "wrong protocol", mutate: func(payload map[string]any) { payload["capture_protocol"] = "openai_responses" }},
+		{name: "zero tokens", mutate: func(payload map[string]any) {
+			payload["input_tokens"] = 0
+			payload["output_tokens"] = 0
+			payload["total_tokens"] = 0
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invalid := newCurrentUsageTestFixtureForHost(t, "", "", "gemini.google.com", "Gemini")
+			invalid.payload["capture_protocol"] = "gemini_web"
+			invalid.payload["capture_request_status"] = "parsed"
+			invalid.payload["capture_response_status"] = "parsed"
+			invalid.payload["input_tokens"] = 1
+			invalid.payload["total_tokens"] = 1
+			invalid.payload["token_usage_estimated"] = true
+			tc.mutate(invalid.payload)
+			if res := postCurrentUsageTestFixture(t, invalid); res.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 body=%s", res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
+func TestClientUsageSchema2PersistsRawBodiesOnlyAsStructuredCaptureFallback(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(t, "", "")
+	fixture.payload["capture_protocol"] = "openai_responses"
+	fixture.payload["capture_request_status"] = "missing"
+	fixture.payload["capture_response_status"] = "missing"
+	fixture.payload["request_body"] = `{"input":[{"role":"user","content":"hello"}]}`
+	fixture.payload["response_body"] = `{"output":[{"content":"hello back"}]}`
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || events[0].RequestBody != fixture.payload["request_body"] ||
+		events[0].ResponseBody != fixture.payload["response_body"] {
+		t.Fatalf("raw fallback bodies = %+v", events)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{name: "duplicates structured prompt", mutate: func(payload map[string]any) { payload["user_prompt"] = "hello" }},
+		{name: "claims parsed request", mutate: func(payload map[string]any) { payload["capture_request_status"] = "parsed" }},
+		{name: "truncation without body", mutate: func(payload map[string]any) {
+			delete(payload, "request_body")
+			payload["request_body_truncated"] = true
+		}},
+		{name: "over capture limit", mutate: func(payload map[string]any) {
+			payload["request_body"] = strings.Repeat("x", maxUsageFallbackBodyRunes+1)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invalid := newCurrentUsageTestFixture(t, "", "")
+			invalid.payload["capture_protocol"] = "openai_responses"
+			invalid.payload["capture_request_status"] = "missing"
+			invalid.payload["capture_response_status"] = "missing"
+			invalid.payload["request_body"] = `{}`
+			tc.mutate(invalid.payload)
+			if res := postCurrentUsageTestFixture(t, invalid); res.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 body=%s", res.Code, res.Body.String())
+			}
+		})
+	}
+
+	t.Run("content capture opt out", func(t *testing.T) {
+		t.Setenv("AIFW_DEMO_CAPTURE_CONTENT", "0")
+		optedOut := newCurrentUsageTestFixture(t, "", "")
+		optedOut.payload["capture_protocol"] = "openai_responses"
+		optedOut.payload["capture_request_status"] = "missing"
+		optedOut.payload["capture_response_status"] = "missing"
+		optedOut.payload["request_body"] = `{"input":"private"}`
+		optedOut.payload["response_body"] = `{"output":"private"}`
+		if res := postCurrentUsageTestFixture(t, optedOut); res.Code != http.StatusOK {
+			t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+		}
+		events := optedOut.server.rt.fleetStore.RecentActivity(optedOut.tenantID, 10)
+		if len(events) != 1 || events[0].RequestBody != "" || events[0].ResponseBody != "" {
+			t.Fatalf("content opt-out retained raw bodies: %+v", events)
+		}
+	})
+}
+
+func TestClientUsageSchema2PersistsShadowAIClassification(t *testing.T) {
+	fixture := newCurrentUsageTestFixtureForHost(
+		t, applicationpolicy.ModeMonitor, applicationpolicy.IntentInherit,
+		"noor-internal-ai.pages.dev", shadowAIProviderLabel,
+	)
+	if fixture.applicationDecision.ServiceID != "" || fixture.applicationDecision.Disposition != applicationpolicy.DispositionMonitor {
+		t.Fatalf("shadow fixture application decision = %+v", fixture.applicationDecision)
+	}
+	fixture.payload["path"] = "/api/chat"
+	fixture.payload["user_prompt"] = "What is the capital of Japan?"
+	fixture.payload["capture_protocol"] = "generic_web_chat"
+	fixture.payload["capture_request_status"] = "parsed"
+	fixture.payload["capture_response_status"] = "parsed"
+	fixture.payload["shadow_ai"] = true
+	fixture.payload["shadow_ai_reason"] = shadowAIUnregisteredReason
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || !events[0].ShadowAI || events[0].ShadowAIReason != shadowAIUnregisteredReason ||
+		events[0].Provider != shadowAIProviderLabel || events[0].Host != "noor-internal-ai.pages.dev" ||
+		events[0].CaptureProtocol != "generic_web_chat" || events[0].ApplicationID != "" {
+		t.Fatalf("shadow AI Activity event = %+v", events)
+	}
+}
+
+func TestClientUsageSchema2RejectsMalformedShadowAIClassification(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{name: "missing explicit flag", mutate: func(payload map[string]any) { delete(payload, "shadow_ai") }},
+		{name: "browser source", mutate: func(payload map[string]any) { payload["source"] = "extension" }},
+		{name: "missing prompt", mutate: func(payload map[string]any) { delete(payload, "user_prompt") }},
+		{name: "unparsed prompt", mutate: func(payload map[string]any) { payload["capture_request_status"] = "missing" }},
+		{name: "unknown protocol", mutate: func(payload map[string]any) { payload["capture_protocol"] = "custom_json" }},
+		{name: "wrong reason", mutate: func(payload map[string]any) { payload["shadow_ai_reason"] = "unknown_host" }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newCurrentUsageTestFixtureForHost(
+				t, applicationpolicy.ModeMonitor, applicationpolicy.IntentInherit,
+				"noor-internal-ai.pages.dev", shadowAIProviderLabel,
+			)
+			fixture.payload["path"] = "/api/chat"
+			fixture.payload["user_prompt"] = "hello"
+			fixture.payload["capture_protocol"] = "generic_web_chat"
+			fixture.payload["capture_request_status"] = "parsed"
+			fixture.payload["capture_response_status"] = "parsed"
+			fixture.payload["shadow_ai"] = true
+			fixture.payload["shadow_ai_reason"] = shadowAIUnregisteredReason
+			tc.mutate(fixture.payload)
+			if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 body=%s", res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
+func TestClientUsageSchema2PersistsStructuredRoleBudgetBlockEvidence(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(t, "", "")
+	fixture.payload["status_code"] = http.StatusTooManyRequests
+	fixture.payload["verdict"] = "block"
+	fixture.payload["detection"] = `Role "analyst" allows 1 AI generation request per minute; retry in 60 seconds`
+	fixture.payload["role_budget"] = clientRoleBudgetEvidence{
+		Role: "analyst", ReasonCode: "role_rate_limit_exceeded",
+		RequestsPerMinute: 1, TokensPerDay: 100000, RetryAfterSeconds: 60,
+	}
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || events[0].RoleBudget == nil || events[0].RoleBudget.Role != "analyst" ||
+		events[0].RoleBudget.ReasonCode != "role_rate_limit_exceeded" ||
+		events[0].RoleBudget.RequestsPerMinute != 1 || events[0].RoleBudget.TokensPerDay != 100000 ||
+		events[0].RoleBudget.RetryAfterSeconds != 60 || len(events[0].RuleOutcomes) != 0 ||
+		events[0].EvidenceTrust != verifiedPolicyEvidenceTrust {
+		t.Fatalf("role-budget Activity event = %+v", events)
+	}
+}
+
+func TestClientUsageSchema2RejectsMalformedRoleBudgetEvidence(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{name: "unknown reason", mutate: func(payload map[string]any) {
+			payload["role_budget"].(map[string]any)["reason_code"] = "some_other_limit"
+		}},
+		{name: "missing role", mutate: func(payload map[string]any) {
+			payload["role_budget"].(map[string]any)["role"] = ""
+		}},
+		{name: "rate without limit", mutate: func(payload map[string]any) {
+			payload["role_budget"].(map[string]any)["requests_per_minute"] = 0
+		}},
+		{name: "rate without retry", mutate: func(payload map[string]any) {
+			payload["role_budget"].(map[string]any)["retry_after_seconds"] = 0
+		}},
+		{name: "wrong response status", mutate: func(payload map[string]any) {
+			payload["status_code"] = http.StatusForbidden
+		}},
+		{name: "not blocked", mutate: func(payload map[string]any) {
+			payload["verdict"] = "observe"
+		}},
+		{name: "browser source", mutate: func(payload map[string]any) {
+			payload["source"] = "extension"
+		}},
+		{name: "missing recorded reason", mutate: func(payload map[string]any) {
+			delete(payload, "detection")
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newCurrentUsageTestFixture(t, "", "")
+			fixture.payload["status_code"] = http.StatusTooManyRequests
+			fixture.payload["verdict"] = "block"
+			fixture.payload["detection"] = `Role "analyst" allows 1 AI generation request per minute; retry in 60 seconds`
+			fixture.payload["role_budget"] = map[string]any{
+				"role": "analyst", "reason_code": "role_rate_limit_exceeded",
+				"requests_per_minute": 1, "tokens_per_day": 100000, "retry_after_seconds": 60,
+			}
+			tc.mutate(fixture.payload)
+			if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 body=%s", res.Code, res.Body.String())
+			}
+			if events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10); len(events) != 0 {
+				t.Fatalf("invalid role-budget evidence reached Activity: %+v", events)
+			}
+		})
 	}
 }
 
@@ -471,6 +783,9 @@ func TestClientUsageSchemaAndSourceCompatibility(t *testing.T) {
 		{name: "unknown schema", mutate: func(payload map[string]any) { payload["usage_schema_version"] = 99 }},
 		{name: "missing current source", mutate: func(payload map[string]any) { delete(payload, "source") }},
 		{name: "arbitrary source", mutate: func(payload map[string]any) { payload["source"] = "desktop" }},
+		{name: "arbitrary content handling", mutate: func(payload map[string]any) { payload["content_handling"] = "masked" }},
+		{name: "redacted without evidence", mutate: func(payload map[string]any) { payload["content_handling"] = "redacted" }},
+		{name: "redaction count without handling", mutate: func(payload map[string]any) { payload["redaction_count"] = 1 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newCurrentUsageTestFixture(t, "", "")

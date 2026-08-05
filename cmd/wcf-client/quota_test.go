@@ -54,6 +54,19 @@ func TestEffectiveRoleQuotaEnforcesMonitorRoleAndLeavesZerosUnlimited(t *testing
 	}
 }
 
+func TestEffectiveRoleQuotaDoesNotInferRoleForUnassignedDevice(t *testing.T) {
+	pe := &PolicyEnforcer{
+		roles: []ClientRole{
+			{Name: "hr", Mode: "block", RPM: 3, TokensDay: 30000},
+			{Name: "engineering", Mode: "monitor", RPM: 30, TokensDay: 100000},
+		},
+		policyVersion: "pv_1", bundleVersion: "pb_1",
+	}
+	if got := pe.EffectiveRoleQuota(); got.active() || got.Role != "" {
+		t.Fatalf("unassigned device received synthetic role quota: %+v", got)
+	}
+}
+
 func TestRoleQuotaRPMPersistsAsTokenBucket(t *testing.T) {
 	path := filepath.Join(t.TempDir(), roleQuotaStateFile)
 	now := time.Date(2026, 7, 14, 12, 0, 0, 0, time.UTC)
@@ -581,7 +594,7 @@ func TestHandleHTTPRoleRPMBlocksBeforeSecondUpstreamCall(t *testing.T) {
 	cfg := &Config{AppID: "app-1", DeviceID: "device-1", ProxyAddr: "127.0.0.1:0", path: filepath.Join(t.TempDir(), "client-config.json")}
 	proxy := NewProxy(cfg, nil)
 	proxy.SetEnforcer(&PolicyEnforcer{
-		roles:        []ClientRole{{Name: "it", Mode: "monitor", RPM: 1}},
+		roles:        []ClientRole{{Name: "it", Mode: "monitor", ModelsAllow: []string{"*"}, RPM: 1}},
 		assignedRole: "it", synced: true, policyVersion: "pv_1", bundleVersion: "pb_1",
 	})
 
@@ -604,7 +617,10 @@ func TestHandleHTTPRoleRPMBlocksBeforeSecondUpstreamCall(t *testing.T) {
 		t.Fatalf("upstream calls = %d, want 1", got)
 	}
 	entries := proxy.RecentRequests(1)
-	if len(entries) != 1 || entries[0].Verdict != "block" || entries[0].QuotaRole != "it" || !strings.Contains(entries[0].QuotaReason, "retry") {
+	if len(entries) != 1 || entries[0].Verdict != "block" || entries[0].QuotaRole != "it" ||
+		entries[0].QuotaReasonCode != "role_rate_limit_exceeded" || entries[0].QuotaRequestsPerMin != 1 ||
+		entries[0].QuotaRetryAfterSecs <= 0 || len(entries[0].MatchedRules) != 0 ||
+		!strings.Contains(entries[0].QuotaReason, "retry") {
 		t.Fatalf("quota block request log = %+v", entries)
 	}
 }
@@ -631,7 +647,7 @@ func TestHandleHTTPFullCoverageDoesNotChargeUnknownWebDestination(t *testing.T) 
 	cfg := &Config{AppID: "app-1", DeviceID: "device-1", path: filepath.Join(t.TempDir(), "client-config.json")}
 	proxy := NewProxy(cfg, nil)
 	proxy.SetEnforcer(&PolicyEnforcer{
-		roles: []ClientRole{{Name: "it", Mode: "monitor", RPM: 1}}, assignedRole: "it",
+		roles: []ClientRole{{Name: "it", Mode: "monitor", ModelsAllow: []string{"*"}, RPM: 1}}, assignedRole: "it",
 		applicationPolicy: applicationPolicy, hasApplicationPolicy: true, synced: true,
 		policyVersion: "pv_1", bundleVersion: "pb_1",
 	})
@@ -675,7 +691,7 @@ func TestHandleHTTPShortWebChatDoesNotExhaustLargeDailyBudget(t *testing.T) {
 	cfg := &Config{AppID: "app-1", DeviceID: "device-1", TenantID: "tenant-1", ProxyAddr: "127.0.0.1:0", path: filepath.Join(t.TempDir(), "client-config.json")}
 	proxy := NewProxy(cfg, nil)
 	proxy.SetEnforcer(&PolicyEnforcer{
-		roles:        []ClientRole{{Name: "it", Mode: "monitor", TokensDay: dailyLimit}},
+		roles:        []ClientRole{{Name: "it", Mode: "monitor", ModelsAllow: []string{"*"}, TokensDay: dailyLimit}},
 		assignedRole: "it", synced: true, policyVersion: "pv_1", bundleVersion: "pb_1",
 	})
 
@@ -729,7 +745,7 @@ func TestHandleHTTPWebChatEstimateExhaustsDailyBudget(t *testing.T) {
 	cfg := &Config{AppID: "app-1", DeviceID: "device-1", ProxyAddr: "127.0.0.1:0", path: filepath.Join(t.TempDir(), "client-config.json")}
 	proxy := NewProxy(cfg, nil)
 	proxy.SetEnforcer(&PolicyEnforcer{
-		roles:        []ClientRole{{Name: "it", Mode: "monitor", TokensDay: 60}},
+		roles:        []ClientRole{{Name: "it", Mode: "monitor", ModelsAllow: []string{"*"}, TokensDay: 60}},
 		assignedRole: "it", synced: true, policyVersion: "pv_1", bundleVersion: "pb_1",
 	})
 
@@ -773,7 +789,7 @@ func TestHandleHTTPFailedGenerationReleasesReservationWithoutFakeCharge(t *testi
 	cfg := &Config{AppID: "app-1", DeviceID: "device-1", ProxyAddr: "127.0.0.1:0", path: filepath.Join(t.TempDir(), "client-config.json")}
 	proxy := NewProxy(cfg, nil)
 	proxy.SetEnforcer(&PolicyEnforcer{
-		roles:        []ClientRole{{Name: "it", Mode: "monitor", TokensDay: 80}},
+		roles:        []ClientRole{{Name: "it", Mode: "monitor", ModelsAllow: []string{"*"}, TokensDay: 80}},
 		assignedRole: "it", synced: true, policyVersion: "pv_1", bundleVersion: "pb_1",
 	})
 
@@ -813,7 +829,7 @@ func TestHandleConnectMITMClaudeWebRoleRPMBlocksInsideTLS(t *testing.T) {
 	policy := quotaTestPolicy()
 	policy.TokensPerDay = 0
 	proxy.SetEnforcer(&PolicyEnforcer{
-		roles:        []ClientRole{{Name: "it", Mode: "monitor", RPM: 1}},
+		roles:        []ClientRole{{Name: "it", Mode: "monitor", ModelsAllow: []string{"*"}, RPM: 1}},
 		assignedRole: "it", synced: true, policyVersion: "pv_1", bundleVersion: "pb_1",
 	})
 	if _, block := proxy.quota.Admit(cfg.Snapshot(), policy, time.Now()); block != nil {

@@ -564,7 +564,7 @@ test.describe('real extension Activity qualification', () => {
     const allowedEvidence = detail.locator('[data-activity-application-evidence]');
     await expect(allowedEvidence).not.toBeVisible();
     await technical.locator('summary').click();
-    await expect(detail).toContainText(/default policy \(allowed\)/i);
+    await expect(detail).toContainText(/no content or security rule match was recorded/i);
     await expect(detail.locator('[data-activity-bundle-version]')).toHaveText(bundle.bundle_version);
     await expect(allowedEvidence).toContainText(allowedService!.id);
     await expect(allowedEvidence).toContainText('inherit');

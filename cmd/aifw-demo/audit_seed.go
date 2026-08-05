@@ -310,7 +310,7 @@ func loadDemoAuditRecords(ctx context.Context, tenant string, query demoAuditRec
 		       tools_requested, tools_stripped, tool_calls_emitted,
 		       detection_verdict, detection_rules_matched, rule_outcomes,
 		       verdict, verdict_source, verdict_reason_code,
-		       latency_ms, prev_hash, this_hash
+		       latency_ms, prev_hash, this_hash, hash_version
 		FROM audit_records
 		WHERE tenant = $1
 		ORDER BY ts ASC, id ASC`, tenant)
@@ -329,7 +329,7 @@ func loadDemoAuditRecords(ctx context.Context, tenant string, query demoAuditRec
 			&r.ToolsRequested, &r.ToolsStripped, &toolCallsJSON,
 			&r.DetectionVerdict, &r.DetectionRulesMatched, &ruleOutcomesJSON,
 			&r.Verdict, &r.VerdictSource, &r.VerdictReasonCode,
-			&r.LatencyMs, &r.PrevHash, &r.ThisHash,
+			&r.LatencyMs, &r.PrevHash, &r.ThisHash, &r.HashVersion,
 		); err != nil {
 			return nil, fmt.Errorf("scan record: %w", err)
 		}

@@ -15,6 +15,26 @@ var (
 	ErrChainScanChanged      = errors.New("audit records changed during chain scan")
 )
 
+// ChainFailureKind is a stable, non-sensitive category for a verification
+// failure. Callers can localize and act on the category without parsing an
+// English diagnostic string.
+type ChainFailureKind string
+
+const (
+	ChainFailureNone                   ChainFailureKind = ""
+	ChainFailureWrongTenant            ChainFailureKind = "wrong_tenant"
+	ChainFailureInvalidHashLength      ChainFailureKind = "invalid_hash_length"
+	ChainFailureUnsupportedHashVersion ChainFailureKind = "unsupported_hash_version"
+	ChainFailureHashingError           ChainFailureKind = "hashing_error"
+	ChainFailureContentHashMismatch    ChainFailureKind = "content_hash_mismatch"
+	ChainFailureLegacyCanonicalization ChainFailureKind = "legacy_canonicalization_mismatch"
+	ChainFailureDuplicateHash          ChainFailureKind = "duplicate_hash"
+	ChainFailureBranch                 ChainFailureKind = "branch"
+	ChainFailureDisconnected           ChainFailureKind = "disconnected"
+	ChainFailureMissingGenesis         ChainFailureKind = "missing_genesis"
+	ChainFailureCycle                  ChainFailureKind = "cycle"
+)
+
 // RecordQuerier is the paginated read contract required by ScanChain.
 type RecordQuerier interface {
 	QueryRecords(context.Context, RecordQuery) ([]Record, int, error)
@@ -22,11 +42,13 @@ type RecordQuerier interface {
 
 // ChainScanResult describes a complete paginated verification pass.
 type ChainScanResult struct {
-	Total      int
-	Scanned    int
-	OK         bool
-	BrokenAtID string
-	Message    string
+	Total       int
+	Scanned     int
+	OK          bool
+	BrokenAtID  string
+	FailureKind ChainFailureKind
+	HashVersion int
+	Message     string
 }
 
 type chainScanNode struct {
@@ -68,10 +90,12 @@ func ScanChain(
 	nodes := make(map[string]chainScanNode)
 	expectedTotal := -1
 
-	markBroken := func(id, message string) {
+	markBroken := func(id string, kind ChainFailureKind, hashVersion int, message string) {
 		if result.OK {
 			result.OK = false
 			result.BrokenAtID = id
+			result.FailureKind = kind
+			result.HashVersion = hashVersion
 			result.Message = message
 		}
 	}
@@ -103,8 +127,9 @@ func ScanChain(
 
 		for i := range page {
 			record := page[i]
+			hashVersion := record.EffectiveHashVersion()
 			if record.Tenant != q.Tenant {
-				markBroken(record.ID, fmt.Sprintf("Record %s belongs to a different tenant", record.ID))
+				markBroken(record.ID, ChainFailureWrongTenant, hashVersion, fmt.Sprintf("Record %s belongs to a different tenant", record.ID))
 			}
 			if _, exists := seenIDs[record.ID]; exists {
 				return ChainScanResult{}, fmt.Errorf("%w: duplicate record %s", ErrChainScanChanged, record.ID)
@@ -113,19 +138,31 @@ func ScanChain(
 			result.Scanned++
 
 			if len(record.ThisHash) != 32 || (len(record.PrevHash) != 0 && len(record.PrevHash) != 32) {
-				markBroken(record.ID, fmt.Sprintf("Invalid hash length at record %s", record.ID))
+				markBroken(record.ID, ChainFailureInvalidHashLength, hashVersion, fmt.Sprintf("Record %s has an invalid stored hash length", record.ID))
 			} else {
 				computed, hashErr := record.ComputeHash()
 				if hashErr != nil {
-					markBroken(record.ID, fmt.Sprintf("Could not hash record %s", record.ID))
+					kind := ChainFailureHashingError
+					message := fmt.Sprintf("Could not reproduce the stored hash for record %s", record.ID)
+					if errors.Is(hashErr, ErrUnsupportedHashVersion) {
+						kind = ChainFailureUnsupportedHashVersion
+						message = fmt.Sprintf("Record %s uses unsupported hash format v%d", record.ID, hashVersion)
+					}
+					markBroken(record.ID, kind, hashVersion, message)
 				} else if !bytes.Equal(computed, record.ThisHash) {
-					markBroken(record.ID, fmt.Sprintf("Chain broken at record %s", record.ID))
+					kind := ChainFailureContentHashMismatch
+					message := fmt.Sprintf("Stored content hash does not match record %s (hash format v%d)", record.ID, hashVersion)
+					if diagnostic := DiagnoseRecord(record, true, 0); diagnostic.FailureKind == ChainFailureLegacyCanonicalization {
+						kind = diagnostic.FailureKind
+						message = diagnostic.Summary
+					}
+					markBroken(record.ID, kind, hashVersion, message)
 				}
 			}
 
 			thisKey := string(record.ThisHash)
 			if _, exists := nodes[thisKey]; exists {
-				markBroken(record.ID, fmt.Sprintf("Duplicate chain hash at record %s", record.ID))
+				markBroken(record.ID, ChainFailureDuplicateHash, hashVersion, fmt.Sprintf("Record %s duplicates an existing chain hash", record.ID))
 			} else {
 				nodes[thisKey] = chainScanNode{id: record.ID, prev: string(record.PrevHash)}
 			}
@@ -145,7 +182,7 @@ func ScanChain(
 		return ChainScanResult{}, fmt.Errorf("%w: fetched %d of %d unique records", ErrChainScanChanged, len(seenIDs), expectedTotal)
 	}
 	if len(nodes) != expectedTotal {
-		markBroken(result.BrokenAtID, "Chain contains duplicate or invalid hashes")
+		markBroken(result.BrokenAtID, ChainFailureDuplicateHash, result.HashVersion, "Chain contains duplicate or invalid hashes")
 		return result, nil
 	}
 
@@ -153,7 +190,7 @@ func ScanChain(
 	starts := make([]string, 0, 1)
 	for thisKey, node := range nodes {
 		if prior, exists := children[node.prev]; exists && prior != thisKey {
-			markBroken(node.id, fmt.Sprintf("Chain branches at record %s", node.id))
+			markBroken(node.id, ChainFailureBranch, 0, fmt.Sprintf("Chain branches at record %s", node.id))
 		} else {
 			children[node.prev] = thisKey
 		}
@@ -162,12 +199,12 @@ func ScanChain(
 		}
 	}
 	if len(starts) != 1 {
-		markBroken("", "Chain has a cycle or disconnected segments")
+		markBroken("", ChainFailureDisconnected, 0, "Chain has a cycle or disconnected segments")
 		return result, nil
 	}
 	start := starts[0]
 	if requireGenesis && nodes[start].prev != "" {
-		markBroken(nodes[start].id, "Chain does not start at the tenant genesis record")
+		markBroken(nodes[start].id, ChainFailureMissingGenesis, 0, "Chain does not start at the tenant genesis record")
 		return result, nil
 	}
 
@@ -175,7 +212,7 @@ func ScanChain(
 	current := start
 	for {
 		if _, exists := visited[current]; exists {
-			markBroken(nodes[current].id, "Chain contains a cycle")
+			markBroken(nodes[current].id, ChainFailureCycle, 0, "Chain contains a cycle")
 			return result, nil
 		}
 		visited[current] = struct{}{}
@@ -186,7 +223,7 @@ func ScanChain(
 		current = next
 	}
 	if len(visited) != expectedTotal {
-		markBroken("", "Chain has disconnected records")
+		markBroken("", ChainFailureDisconnected, 0, "Chain has disconnected records")
 		return result, nil
 	}
 

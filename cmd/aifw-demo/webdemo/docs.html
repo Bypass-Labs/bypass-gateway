@@ -648,15 +648,15 @@ wcf-client --install</pre>
           <h2><span class="num">05</span> Policies — the model</h2>
           <p>A <strong>policy</strong> is the unit of control. It declares what a set of users may do with AI: which models, which tools, which data scopes, which topics, at what budget, in which runtime mode. Policies are <strong>native to the firewall</strong> — you author them here, and they are <em>not</em> synced from your identity provider.</p>
 
-          <h3>Policies attach to groups, not to people</h3>
-          <p>You never assign a policy to an individual. Instead, each policy carries a condition — a <code>when</code> expression over identity attributes — that binds it to one or more directory groups:</p>
+          <h3>Policies resolve from directory groups or managed endpoints</h3>
+          <p>For SSO identities, you do not assign a policy to an individual. Instead, each policy carries a condition — a <code>when</code> expression over identity attributes — that binds it to one or more directory groups:</p>
           <pre><span class="c"># A policy that applies to everyone in the AllUsers group</span>
 when: identity.attributes.group == <span class="s">"SG-AI-AllUsers"</span>
 
 <span class="c"># Multiple groups — power users OR developers</span>
 when: identity.attributes.group == <span class="s">"SG-AI-PowerUsers"</span> ||
       identity.attributes.group == <span class="s">"SG-AI-Eng-Developers"</span></pre>
-          <p>Groups come from your directory (synced over SSO) or are created manually. A user inherits the policy of the groups they belong to, so onboarding a new hire is just adding them to the right group — the policy follows automatically.</p>
+          <p>Directory-group membership comes from your identity provider, and a user inherits every matching policy. Organizations without SSO can instead create a manual group that binds enrolled endpoints to one existing policy role. Manual groups do not invent user identity membership: assigning an endpoint changes its enforcement role, which the client receives on its next policy sync.</p>
 
           <div class="diagram">
             <div class="flow">
@@ -951,16 +951,16 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
         <!-- GROUPS -->
         <section class="doc-section" id="groups">
           <h2><span class="num">09</span> Groups &amp; directory</h2>
-          <p>Groups are how identity meets policy. A group is a set of people; a policy's <code>when</code> binds it to one or more groups; a person inherits every policy whose group they belong to.</p>
+          <p>Groups connect policy to either verified directory identity or enrolled endpoints. SSO groups contain people and resolve policy through identity attributes. Manual groups contain managed endpoints and bind those clients to one existing policy role.</p>
           <figure>
             <img src="/docs/assets/06-users-groups.jpg" alt="The Users and groups screen showing directory groups and their applied policies." loading="lazy">
-            <figcaption><b>Users &amp; groups.</b> Directory groups, their source (synced or manual), member counts, and the policy each one applies.</figcaption>
+            <figcaption><b>Users &amp; groups.</b> Synced directory groups and manual endpoint groups, their member counts, and the policy each one applies.</figcaption>
           </figure>
           <ul>
             <li><strong>Synced groups</strong> come from your identity provider over SSO. Membership follows the directory — remove someone in your IdP and their AI access follows on the next sync.</li>
-            <li><strong>Manual groups</strong> are created here, for organizations without SSO or for firewall-specific cohorts (a break-glass group, a pilot group) that do not exist in the directory.</li>
+            <li><strong>Manual groups</strong> are created here for organizations without SSO. Each one binds a set of enrolled endpoints to one existing policy role; membership changes reach clients on their next policy sync.</li>
           </ul>
-          <p>Because policy attaches to groups, the everyday operations — granting a team frontier models, putting contractors in a read-only tier — are group-membership changes, not policy edits.</p>
+          <p>For SSO users, everyday access changes happen in the identity provider. For manual endpoint groups, adding, removing, rebinding, or deleting the group updates the affected devices' policy roles without editing the policy itself.</p>
         </section>
 
         <!-- SYNC -->

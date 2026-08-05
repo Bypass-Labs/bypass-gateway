@@ -41,6 +41,7 @@ type Decision struct {
 	AppliedRules   []string
 	Budgets        Budgets
 	Mode           tenant.Mode
+	PIIPolicy      tenant.PIIPolicy
 }
 
 // LogValue redacts any PII-adjacent details. Tool names are not PII; arg
@@ -56,6 +57,7 @@ func (d *Decision) LogValue() slog.Value {
 		slog.Int("allowed_tools_count", len(d.AllowedTools)),
 		slog.Int("stripped_tools_count", len(d.StrippedTools)),
 		slog.String("mode", string(d.Mode)),
+		slog.String("pii_policy", string(d.PIIPolicy)),
 	)
 }
 
