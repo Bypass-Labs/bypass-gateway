@@ -534,6 +534,10 @@ type ProxyStats struct {
 	// tenant-managed applications. The transport counters above also include
 	// policy-scope traffic, so they cannot be presented as AI activity.
 	AIRequests atomic.Int64
+	// Flagged counts policy-relevant AI generation or application-access
+	// decisions. Raw support-resource blocks remain in captured traffic without
+	// inflating the operator-facing flagged count.
+	Flagged atomic.Int64
 }
 
 // ProxySnapshot is a JSON-serializable stats snapshot.
@@ -544,6 +548,7 @@ type ProxySnapshot struct {
 	Errors     int64 `json:"errors"`
 	Recorded   int64 `json:"recorded_requests"`
 	AIRequests int64 `json:"ai_requests"`
+	Flagged    int64 `json:"flagged_requests"`
 }
 
 func (s *ProxyStats) Snapshot() ProxySnapshot {
@@ -554,6 +559,7 @@ func (s *ProxyStats) Snapshot() ProxySnapshot {
 		Errors:     s.Errors.Load(),
 		Recorded:   s.Recorded.Load(),
 		AIRequests: s.AIRequests.Load(),
+		Flagged:    s.Flagged.Load(),
 	}
 }
 
@@ -946,12 +952,56 @@ func (p *Proxy) Uptime() time.Duration { return time.Since(p.started) }
 // RecentRequests returns up to n most recent request log entries.
 func (p *Proxy) RecentRequests(n int) []RequestEntry { return p.reqLog.Recent(n) }
 
-// usageReportRelevant prevents broad local capture scopes from turning
-// unrelated traffic into organization usage telemetry.
+func isProviderSupportTrafficPath(path string) bool {
+	lowerPath := strings.ToLower(strings.TrimSpace(path))
+	if cut := strings.IndexAny(lowerPath, "?#"); cut >= 0 {
+		lowerPath = lowerPath[:cut]
+	}
+	for _, marker := range []string{
+		"/_/bardchatui/jserror",
+		"/generate_204",
+		"/ces/v1/rgstr",
+	} {
+		if strings.Contains(lowerPath, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func generationUsageRelevant(entry RequestEntry) bool {
+	if isProviderSupportTrafficPath(entry.Path) || isNonGenerationMutationPath(strings.ToLower(entry.Path)) {
+		return false
+	}
+	method := strings.ToUpper(strings.TrimSpace(entry.Method))
+	switch method {
+	case "", http.MethodPost, http.MethodPut, http.MethodPatch, "WEBSOCKET":
+	default:
+		return false
+	}
+	if entry.IsConversation || captureProtocolForPath(entry.Path) != "" ||
+		strings.TrimSpace(entry.UserPrompt) != "" || len(entry.RuleOutcomes) != 0 ||
+		strings.TrimSpace(entry.QuotaReasonCode) != "" {
+		return true
+	}
+	return entry.InputTokens > 0 || entry.OutputTokens > 0 || entry.TotalTokens > 0
+}
+
+func applicationAccessUsageRelevant(entry RequestEntry) bool {
+	if entry.Action != "blocked" {
+		return false
+	}
+	// An unlisted destination has no provider identity, so its explicit policy
+	// decision is the only durable application evidence. For known providers,
+	// retain the CONNECT-level access decision while suppressing the many
+	// provider support-resource requests that fail behind the same decision.
+	return strings.TrimSpace(entry.Provider) == "" || strings.EqualFold(entry.Method, http.MethodConnect)
+}
+
+// usageReportRelevant prevents provider support resources and broad local
+// capture scopes from turning network requests into organization AI usage.
 func usageReportRelevant(entry RequestEntry) bool {
-	return strings.TrimSpace(entry.Provider) != "" ||
-		strings.TrimSpace(entry.ApplicationID) != "" ||
-		entry.Action == "blocked"
+	return generationUsageRelevant(entry) || applicationAccessUsageRelevant(entry)
 }
 
 // dashboardRequestRelevant follows the effective local capture scope. Guest
@@ -965,6 +1015,10 @@ func (p *Proxy) recordCompletedDashboardActivity(entry RequestEntry) {
 	p.stats.Recorded.Add(1)
 	if strings.TrimSpace(entry.Provider) != "" {
 		p.stats.AIRequests.Add(1)
+	}
+	if usageReportRelevant(entry) && (strings.TrimSpace(entry.Verdict) != "" ||
+		strings.TrimSpace(entry.Detection) != "" || len(entry.MatchedRules) != 0 || len(entry.RuleOutcomes) != 0) {
+		p.stats.Flagged.Add(1)
 	}
 }
 

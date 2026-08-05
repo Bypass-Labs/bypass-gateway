@@ -285,7 +285,8 @@ func TestReportUsageWithoutPolicyStillSendsDesktopSource(t *testing.T) {
 		AuthToken: "access-token", path: filepath.Join(t.TempDir(), "config.json"),
 	}}
 	proxy.reportUsageAsync(RequestEntry{
-		RequestID: uuid.NewString(), Provider: "OpenAI", Host: "api.openai.com", StatusCode: http.StatusOK,
+		RequestID: uuid.NewString(), Provider: "OpenAI", Host: "api.openai.com",
+		Method: http.MethodPost, Path: "/v1/chat/completions", UserPrompt: "hello", StatusCode: http.StatusOK,
 	})
 
 	select {
@@ -606,7 +607,8 @@ func TestReportUsageDoesNotDowngradePolicyRejections(t *testing.T) {
 				AuthToken: "access-token", path: filepath.Join(t.TempDir(), "config.json"),
 			}}
 			proxy.reportUsageAsync(RequestEntry{
-				Provider: "OpenAI", Host: "api.openai.com", PolicyVersion: "pv_7_0123456789abcdef",
+				Provider: "OpenAI", Host: "api.openai.com", Method: http.MethodPost,
+				Path: "/v1/chat/completions", UserPrompt: "hello", PolicyVersion: "pv_7_0123456789abcdef",
 				BundleVersion: "pb_0123456789abcdef0123456789abcdef",
 			})
 			select {
