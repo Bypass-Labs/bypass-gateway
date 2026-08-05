@@ -349,4 +349,8 @@ func TestProductionDeployRequiresSuperAdminSecretsBeforeLiveEnvironmentMutation(
 	if !strings.Contains(workflow[configure:restart], "configure-super-admin-env.py --require") {
 		t.Fatal("production deploy does not require the credential trio while merging the runtime env")
 	}
+	if strings.Contains(workflow[validate:writeEnvironment], "needs.test_gate.outputs.target_branch == 'develop'") ||
+		strings.Contains(workflow[configure:restart], "needs.test_gate.outputs.target_branch == 'develop'") {
+		t.Fatal("production super-admin secret validation and merge must run for main deployments")
+	}
 }
