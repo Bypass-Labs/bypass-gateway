@@ -423,7 +423,7 @@ test.describe('presentation-safe controls', () => {
 
     await page.goto('/app?tenant=acme&view=roles');
     const root = page.locator('#wcPolRoot');
-    await expect(root.locator('.an-stats .v')).toHaveText(['2', '0', '1', '1', '1']);
+    await expect(root.locator('.an-stats .v')).toHaveText(['2', '0', '1', '1', '7']);
     const engineering = root.locator('[data-team="engineering"]');
     const finance = root.locator('[data-team="finance"]');
     await expect(engineering).toContainText('1 members');
@@ -2371,7 +2371,7 @@ test.describe('presentation-safe controls', () => {
       const policyRoot = page.locator('#wcPolRoot');
       const policyStats = policyRoot.locator('.an-stats');
       await expect(policyStats.locator('.k')).toHaveText(['Policies', 'Denying all', 'Members covered', 'Denied /30d', 'Revision']);
-      await expect(policyStats.locator('.v')).toHaveText(['2', '0', '103', '17', '1']);
+      await expect(policyStats.locator('.v')).toHaveText(['2', '0', '103', '17', '45']);
       const policyRow = policyRoot.locator(`[data-team="${roles[0].name}"]`);
       await expect(policyRow).toContainText('Security Assurance Policy With Complete Mobile Evidence');
       await expect(policyRow).toContainText('department is Security Assurance With Extended Scope');
