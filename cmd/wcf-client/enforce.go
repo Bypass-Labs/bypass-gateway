@@ -760,11 +760,11 @@ type BlockVerdict struct {
 }
 
 // EvaluateProvider checks if a request to a given host/provider/model is blocked
-// by any role with mode=block that restricts models. models_allow is a GLOBAL
-// allowlist — ClientRole carries no per-provider field, so a role that lists
-// models permits only those models regardless of which AI host is targeted.
-// path is the request path, used to avoid blocking non-chat endpoints that
-// legitimately carry no model.
+// by the applicable assigned role. models_allow is a GLOBAL allowlist — an
+// empty list denies every generation model, while a non-empty list permits only
+// matching models regardless of which AI host is targeted. path is the request
+// path, used to avoid blocking non-chat endpoints that legitimately carry no
+// model.
 func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model, path string) *BlockVerdict {
 	return pe.evaluationSnapshot().EvaluateProvider(host, provider, model, path)
 }
@@ -807,7 +807,7 @@ func evaluateProviderRoles(roles []ClientRole, include func(string) bool, model,
 	haveModelRule := false
 	firstRuleName, firstMode := "", ""
 	for _, r := range roles {
-		if !include(r.Mode) || len(r.ModelsAllow) == 0 {
+		if !include(r.Mode) {
 			continue
 		}
 		if !haveModelRule {

@@ -594,7 +594,7 @@ func TestHandleHTTPRoleRPMBlocksBeforeSecondUpstreamCall(t *testing.T) {
 	cfg := &Config{AppID: "app-1", DeviceID: "device-1", ProxyAddr: "127.0.0.1:0", path: filepath.Join(t.TempDir(), "client-config.json")}
 	proxy := NewProxy(cfg, nil)
 	proxy.SetEnforcer(&PolicyEnforcer{
-		roles:        []ClientRole{{Name: "it", Mode: "monitor", RPM: 1}},
+		roles:        []ClientRole{{Name: "it", Mode: "monitor", ModelsAllow: []string{"*"}, RPM: 1}},
 		assignedRole: "it", synced: true, policyVersion: "pv_1", bundleVersion: "pb_1",
 	})
 
@@ -647,7 +647,7 @@ func TestHandleHTTPFullCoverageDoesNotChargeUnknownWebDestination(t *testing.T) 
 	cfg := &Config{AppID: "app-1", DeviceID: "device-1", path: filepath.Join(t.TempDir(), "client-config.json")}
 	proxy := NewProxy(cfg, nil)
 	proxy.SetEnforcer(&PolicyEnforcer{
-		roles: []ClientRole{{Name: "it", Mode: "monitor", RPM: 1}}, assignedRole: "it",
+		roles: []ClientRole{{Name: "it", Mode: "monitor", ModelsAllow: []string{"*"}, RPM: 1}}, assignedRole: "it",
 		applicationPolicy: applicationPolicy, hasApplicationPolicy: true, synced: true,
 		policyVersion: "pv_1", bundleVersion: "pb_1",
 	})
@@ -691,7 +691,7 @@ func TestHandleHTTPShortWebChatDoesNotExhaustLargeDailyBudget(t *testing.T) {
 	cfg := &Config{AppID: "app-1", DeviceID: "device-1", TenantID: "tenant-1", ProxyAddr: "127.0.0.1:0", path: filepath.Join(t.TempDir(), "client-config.json")}
 	proxy := NewProxy(cfg, nil)
 	proxy.SetEnforcer(&PolicyEnforcer{
-		roles:        []ClientRole{{Name: "it", Mode: "monitor", TokensDay: dailyLimit}},
+		roles:        []ClientRole{{Name: "it", Mode: "monitor", ModelsAllow: []string{"*"}, TokensDay: dailyLimit}},
 		assignedRole: "it", synced: true, policyVersion: "pv_1", bundleVersion: "pb_1",
 	})
 
@@ -745,7 +745,7 @@ func TestHandleHTTPWebChatEstimateExhaustsDailyBudget(t *testing.T) {
 	cfg := &Config{AppID: "app-1", DeviceID: "device-1", ProxyAddr: "127.0.0.1:0", path: filepath.Join(t.TempDir(), "client-config.json")}
 	proxy := NewProxy(cfg, nil)
 	proxy.SetEnforcer(&PolicyEnforcer{
-		roles:        []ClientRole{{Name: "it", Mode: "monitor", TokensDay: 60}},
+		roles:        []ClientRole{{Name: "it", Mode: "monitor", ModelsAllow: []string{"*"}, TokensDay: 60}},
 		assignedRole: "it", synced: true, policyVersion: "pv_1", bundleVersion: "pb_1",
 	})
 
@@ -789,7 +789,7 @@ func TestHandleHTTPFailedGenerationReleasesReservationWithoutFakeCharge(t *testi
 	cfg := &Config{AppID: "app-1", DeviceID: "device-1", ProxyAddr: "127.0.0.1:0", path: filepath.Join(t.TempDir(), "client-config.json")}
 	proxy := NewProxy(cfg, nil)
 	proxy.SetEnforcer(&PolicyEnforcer{
-		roles:        []ClientRole{{Name: "it", Mode: "monitor", TokensDay: 80}},
+		roles:        []ClientRole{{Name: "it", Mode: "monitor", ModelsAllow: []string{"*"}, TokensDay: 80}},
 		assignedRole: "it", synced: true, policyVersion: "pv_1", bundleVersion: "pb_1",
 	})
 
@@ -829,7 +829,7 @@ func TestHandleConnectMITMClaudeWebRoleRPMBlocksInsideTLS(t *testing.T) {
 	policy := quotaTestPolicy()
 	policy.TokensPerDay = 0
 	proxy.SetEnforcer(&PolicyEnforcer{
-		roles:        []ClientRole{{Name: "it", Mode: "monitor", RPM: 1}},
+		roles:        []ClientRole{{Name: "it", Mode: "monitor", ModelsAllow: []string{"*"}, RPM: 1}},
 		assignedRole: "it", synced: true, policyVersion: "pv_1", bundleVersion: "pb_1",
 	})
 	if _, block := proxy.quota.Admit(cfg.Snapshot(), policy, time.Now()); block != nil {

@@ -18,6 +18,16 @@ func TestEvaluateProvider_UnionOfAllowsOrderIndependent(t *testing.T) {
 		}
 	}
 
+	// An empty deny-all role must not override an explicit grant from another
+	// applicable role: multiple roles still use union-of-allows semantics.
+	denyAll := ClientRole{Name: "deny-all", Mode: "block", ModelsAllow: nil}
+	for _, order := range [][]ClientRole{{denyAll, roleA}, {roleA, denyAll}} {
+		pe := &PolicyEnforcer{assignedRole: "a", roles: order}
+		if v := pe.EvaluateProvider("api.openai.com", "OpenAI", "gpt-4o", path); v != nil {
+			t.Fatalf("order %v/%v: explicit grant was overridden by deny-all role: %q", order[0].Name, order[1].Name, v.Reason)
+		}
+	}
+
 	// A model allowed by NEITHER role is blocked (deterministically).
 	pe := &PolicyEnforcer{assignedRole: "a", roles: []ClientRole{roleA, roleB}}
 	if v := pe.EvaluateProvider("api.mistral.ai", "Mistral", "mistral-large", path); v == nil {
