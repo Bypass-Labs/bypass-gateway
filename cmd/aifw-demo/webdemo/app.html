@@ -12927,23 +12927,30 @@ async function wcPolicies(){
 function wcPolSelect(name){
   const P=wcState.pol; P.cur=name; const cur=P.roles.find(r=>r.name===name); P.work=cur?wcCloneRole(cur):null; P.dirty=false; P.scopeEdit=false; P.scope=null; wcPolPaint();
 }
-/* Per-policy telemetry: role evidence (audit plane, prod) + fleet activity joined by
-   device→role (in-memory demo). Keyed by role name. */
+/* Per-policy telemetry: durable audit role evidence plus the immutable policy_role
+   stamped onto each fleet event at ingestion. Current device assignments are used
+   only for current member coverage; they must never rewrite historical Activity. */
 function wcPolBuildTelemetry(evidence, activity, devices){
   const ev={}; (Array.isArray(evidence)?evidence:[]).forEach(e=>{const k=String(e.role||e.name||'').toLowerCase(); if(k) ev[k]=e;});
-  const devs=(devices&&devices.devices)||devices&&Array.isArray(devices)?(devices.devices||devices):[];
-  const roleByDevice={}, roleByUser={}, devCount={};
-  (Array.isArray(devs)?devs:[]).forEach(d=>{const role=String(d.assigned_role||d.role||'').toLowerCase(); if(d.device_id)roleByDevice[d.device_id]=role; if(d.username)roleByUser[String(d.username).toLowerCase()]=role; if(role){devCount[role]=(devCount[role]||0)+1;}});
+  const hasMembership=!!(devices&&Array.isArray(devices.devices));
+  const devs=hasMembership?devices.devices:(Array.isArray(devices)?devices:[]);
+  const memberSets={}, devCount={};
+  (Array.isArray(devs)?devs:[]).forEach(d=>{const role=String(d.assigned_role||d.role||'').toLowerCase(); if(!role)return;
+    devCount[role]=(devCount[role]||0)+1;
+    const member=String(d.username||d.device_id||'').trim().toLowerCase();
+    if(member)(memberSets[role]||(memberSets[role]=new Set())).add(member);
+  });
   const fleet={};
   ((activity&&activity.events)||[]).forEach(e=>{
-    const role=roleByDevice[e.device_id]||roleByUser[String(e.username||'').toLowerCase()]||'';
+    const role=String(e.policy_role||'').trim().toLowerCase();
     if(!role) return; const f=fleet[role]||(fleet[role]={req:0,blocked:0,models:new Set(),users:new Set(),last:0,recent:[]});
     f.req++; const v=wcVerdict(e.verdict).cls; if(v==='Blocked')f.blocked++; if(e.model)f.models.add(e.model); if(e.username)f.users.add(e.username);
     const ts=Date.parse(e.timestamp)||0; if(ts>f.last)f.last=ts;
     f.recent.push({ts, user:e.username||'', model:e.model||'', vcls:v, verdict:wcVerdict(e.verdict).label});
   });
   Object.values(fleet).forEach(f=>{f.recent.sort((a,b)=>b.ts-a.ts); f.recent=f.recent.slice(0,5);});
-  return {ev, fleet, devCount, hasEvidence:Object.keys(ev).length>0};
+  const memberCount={}; Object.entries(memberSets).forEach(([role,members])=>{memberCount[role]=members.size;});
+  return {ev, fleet, devCount, memberCount, hasMembership, hasEvidence:Object.keys(ev).length>0};
 }
 function wcPolTelFor(name){
   const T=wcState.pol.tel||{}; const k=String(name||'').toLowerCase();
@@ -12953,7 +12960,7 @@ function wcPolTelFor(name){
     requests: e?Number(e.interactions)||0:(f?f.req:0),
     blocked: e?Number(e.blocked)||0:(f?f.blocked:0),
     attacks: e?Number(e.attacks)||0:0,
-    users: e?Number(e.users)||0:(f?f.users.size:0),
+    users: T.hasMembership?Number((T.memberCount||{})[k])||0:(e?Number(e.users)||0:(f?f.users.size:0)),
     devices: (T.devCount||{})[k]||0,
     last: e&&e.last_seen?Date.parse(e.last_seen):(f?f.last:0),
     modelsUsed, recent: f?f.recent:[], userList: f?[...f.users]:[], any: !!(e||f),

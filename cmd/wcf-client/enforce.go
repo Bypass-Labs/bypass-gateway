@@ -748,6 +748,7 @@ type BlockVerdict struct {
 	Redact                   string               `json:"redact"` // redacted match for PII
 	PolicyVersion            string               `json:"policy_version,omitempty"`
 	BundleVersion            string               `json:"bundle_version,omitempty"`
+	PolicyRole               string               `json:"policy_role,omitempty"`
 	RuleVersion              string               `json:"rule_version,omitempty"`
 	ConfiguredAction         string               `json:"configured_action,omitempty"`
 	EffectiveAction          string               `json:"effective_action,omitempty"`
@@ -795,6 +796,7 @@ func (snapshot policyEvaluationSnapshot) bindPolicyEvidence(verdict *BlockVerdic
 	}
 	verdict.PolicyVersion = snapshot.policyVersion
 	verdict.BundleVersion = snapshot.bundleVersion
+	verdict.PolicyRole = snapshot.assignedRole
 	verdict.EvidenceProof = snapshot.EvidenceProof()
 	return verdict
 }

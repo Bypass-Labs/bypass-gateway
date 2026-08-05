@@ -170,6 +170,42 @@ func postCurrentUsageTestFixture(t *testing.T, fixture currentUsageTestFixture) 
 	return res
 }
 
+func TestClientUsageStampsEventTimePolicyRole(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(t, applicationpolicy.ModeDenylist, applicationpolicy.IntentInherit)
+	if !fixture.server.rt.fleetStore.SetDeviceRole(fixture.tenantID, "device-123", "finance") {
+		t.Fatal("assign finance role")
+	}
+	fixture.payload["policy_role"] = "finance"
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("finance usage status = %d, body = %s", res.Code, res.Body.String())
+	}
+
+	if !fixture.server.rt.fleetStore.SetDeviceRole(fixture.tenantID, "device-123", "engineering") {
+		t.Fatal("assign engineering role")
+	}
+	fixture.payload["request_id"] = uuid.NewString()
+	fixture.payload["policy_role"] = "engineering"
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("engineering usage status = %d, body = %s", res.Code, res.Body.String())
+	}
+
+	// A client that has not yet synchronized the reassignment may still report
+	// its previous role. Keep the event, but do not guess its policy attribution.
+	fixture.payload["request_id"] = uuid.NewString()
+	fixture.payload["policy_role"] = "finance"
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("stale-role usage status = %d, body = %s", res.Code, res.Body.String())
+	}
+
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 3 {
+		t.Fatalf("activity count = %d, want 3", len(events))
+	}
+	if events[0].PolicyRole != "" || events[1].PolicyRole != "engineering" || events[2].PolicyRole != "finance" {
+		t.Fatalf("event-time policy roles = [%q, %q, %q], want [empty, engineering, finance]", events[0].PolicyRole, events[1].PolicyRole, events[2].PolicyRole)
+	}
+}
+
 func TestClientUsageSchema2AcceptsApplicationOnlyMonitorAndPersistsLinuxSource(t *testing.T) {
 	fixture := newCurrentUsageTestFixture(t, "", "")
 	fixture.payload["content_handling"] = "redacted"

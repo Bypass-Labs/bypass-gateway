@@ -584,6 +584,7 @@ type RequestEntry struct {
 	MatchedRules             []string             `json:"matched_rules,omitempty"`
 	PolicyVersion            string               `json:"policy_version,omitempty"`
 	BundleVersion            string               `json:"bundle_version,omitempty"`
+	PolicyRole               string               `json:"policy_role,omitempty"`
 	EvidenceProof            *clientEvidenceProof `json:"-"`
 	RuleOutcomes             []PolicyRuleOutcome  `json:"rule_outcomes,omitempty"`
 	ApplicationID            string               `json:"application_id,omitempty"`
@@ -1257,6 +1258,9 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 		usesCurrentSchema := e.PolicyVersion != ""
 		if usesCurrentSchema {
 			payload["usage_schema_version"] = clientUsageSchemaVersion
+			if strings.TrimSpace(e.PolicyRole) != "" {
+				payload["policy_role"] = e.PolicyRole
+			}
 			payload["matched_rules"] = currentUsageMatchedRules(e)
 			if e.TokenUsageEstimated {
 				payload["token_usage_estimated"] = true
@@ -1545,6 +1549,7 @@ func hasManagedPIIRuleOutcome(outcomes []PolicyRuleOutcome) bool {
 type applicationPolicyEvidence struct {
 	PolicyVersion            string
 	BundleVersion            string
+	PolicyRole               string
 	ID                       string
 	Intent                   string
 	Disposition              string
@@ -1563,6 +1568,7 @@ func applicationEvidence(v *BlockVerdict) applicationPolicyEvidence {
 	}
 	return applicationPolicyEvidence{
 		PolicyVersion: v.PolicyVersion, BundleVersion: v.BundleVersion, ID: v.ApplicationID, Intent: v.ApplicationIntent,
+		PolicyRole:  v.PolicyRole,
 		Disposition: disposition, Reason: v.ApplicationReason, ApplicationPolicyVersion: v.ApplicationPolicyVersion,
 		EvidenceProof: v.EvidenceProof,
 	}
@@ -1572,6 +1578,7 @@ func applicationEvidenceWithIdentity(
 	v *BlockVerdict,
 	policyVersion, bundleVersion string,
 	evidenceProof *clientEvidenceProof,
+	policyRole ...string,
 ) applicationPolicyEvidence {
 	evidence := applicationEvidence(v)
 	if evidence.PolicyVersion == "" {
@@ -1579,6 +1586,9 @@ func applicationEvidenceWithIdentity(
 	}
 	if evidence.BundleVersion == "" {
 		evidence.BundleVersion = bundleVersion
+	}
+	if evidence.PolicyRole == "" && len(policyRole) > 0 {
+		evidence.PolicyRole = strings.TrimSpace(policyRole[0])
 	}
 	if evidence.EvidenceProof == nil && evidenceProof != nil {
 		proof := *evidenceProof
@@ -1593,6 +1603,7 @@ func applyApplicationEvidence(entry *RequestEntry, evidence applicationPolicyEvi
 	}
 	entry.PolicyVersion = evidence.PolicyVersion
 	entry.BundleVersion = evidence.BundleVersion
+	entry.PolicyRole = evidence.PolicyRole
 	entry.ApplicationID = evidence.ID
 	entry.ApplicationIntent = evidence.Intent
 	entry.ApplicationDisposition = evidence.Disposition
@@ -1636,6 +1647,7 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	if inPolicyScope && p.ca == nil && p.cfg.IsOrg() {
 		p.blockUnavailableInspection(
 			w, r, host, provider, applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
+			policyEvaluationAssignedRole(policyEvaluation),
 		)
 		return
 	}
@@ -1703,6 +1715,13 @@ func policyEvaluationEvidenceProof(snapshot *policyEvaluationSnapshot) *clientEv
 	return snapshot.EvidenceProof()
 }
 
+func policyEvaluationAssignedRole(snapshot *policyEvaluationSnapshot) string {
+	if snapshot == nil {
+		return ""
+	}
+	return strings.TrimSpace(snapshot.assignedRole)
+}
+
 func (p *Proxy) blockDestinationPolicy(w http.ResponseWriter, r *http.Request, host, provider string, verdict *BlockVerdict) {
 	status := http.StatusForbidden
 	if verdict.Type == "policy_unavailable" || verdict.Type == "application_policy_invalid" {
@@ -1718,6 +1737,7 @@ func (p *Proxy) blockDestinationPolicy(w http.ResponseWriter, r *http.Request, h
 		Action: "blocked", Provider: provider, StatusCode: status, Verdict: "block",
 		Detection: verdict.Label, MatchedRules: []string{verdict.Rule}, RequestID: uuid.NewString(),
 		PolicyVersion: verdict.PolicyVersion, BundleVersion: verdict.BundleVersion,
+		PolicyRole:    verdict.PolicyRole,
 		EvidenceProof: verdict.EvidenceProof,
 	}
 	applyApplicationEvidence(&entry, applicationEvidence(verdict))
@@ -1739,6 +1759,7 @@ func (p *Proxy) blockUnavailableInspection(
 	applicationVerdict *BlockVerdict,
 	policyVersion, bundleVersion string,
 	evidenceProof *clientEvidenceProof,
+	policyRoles ...string,
 ) {
 	const rule = "tls-inspection-unavailable"
 	const reason = "TLS inspection is unavailable; organization policy cannot evaluate this AI request"
@@ -1764,7 +1785,7 @@ func (p *Proxy) blockUnavailableInspection(
 	if applicationVerdict != nil {
 		recordObservedPolicy(applicationVerdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
 	}
-	applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(applicationVerdict, policyVersion, bundleVersion, evidenceProof))
+	applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(applicationVerdict, policyVersion, bundleVersion, evidenceProof, policyRoles...))
 	p.recordDashboardRequest(entry)
 	p.reportUsageAsync(entry)
 	w.Header().Set("Content-Type", "application/json")
@@ -1946,6 +1967,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		var localRedaction *clientContentRedaction
 		appEvidence := applicationEvidenceWithIdentity(
 			applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
+			policyEvaluationAssignedRole(policyEvaluation),
 		)
 		localPolicyVersion := appEvidence.PolicyVersion
 		localBundleVersion := bundleVersion
@@ -2772,6 +2794,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	var localRedaction *clientContentRedaction
 	appEvidence := applicationEvidenceWithIdentity(
 		applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
+		policyEvaluationAssignedRole(policyEvaluation),
 	)
 	localPolicyVersion := appEvidence.PolicyVersion
 	localBundleVersion := bundleVersion
