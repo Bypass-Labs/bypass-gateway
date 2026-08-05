@@ -513,6 +513,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('.stat-row')).toContainText('заданы администратором');
     await expect(page.locator('.stat-row')).toContainText('во всех группах');
     await expect(page.locator('#content')).not.toContainText('manual + synced');
+    await page.setViewportSize({ width:390, height:844 });
     await page.locator('[data-group-id="grp-0123456789ab"]').click();
     await expect(page.getByRole('button', { name:'Изменить', exact:true })).toBeVisible();
     await expect(page.getByRole('button', { name:'Изменить группу', exact:true })).toBeVisible();
