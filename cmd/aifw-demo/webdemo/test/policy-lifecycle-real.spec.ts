@@ -315,7 +315,7 @@ test.describe('real tenant policy lifecycle', () => {
         timeout: 15_000,
       });
       await expect(page.getByRole('heading', { name: 'Tenant action override', exact: true }))
-        .toBeVisible();
+        .toHaveCount(0);
 
       const uniqueSuffix = `${Date.now().toString(36)}-${test.info().workerIndex}`;
       const ruleName = `Board QA lifecycle ${uniqueSuffix}`;
@@ -382,7 +382,12 @@ test.describe('real tenant policy lifecycle', () => {
 
       const beforeOverride = await policyJSON<PolicyHead>(request, token, tenantID);
       const overrideAction = beforeOverride.rule_action_override === 'block' ? 'monitor' : 'block';
-      const overrideLabel = overrideAction === 'block' ? 'Override Block' : 'Override Monitor';
+      const overrideLabel = overrideAction === 'block' ? 'Block all' : 'Monitor all';
+      await page.locator('.side-link[data-view="policies"]').click();
+      await expect(page).toHaveURL(/[?&]view=policies/);
+      await expect(page.getByRole('heading', { name: 'Policy behavior', exact: true })).toBeVisible({
+        timeout: 15_000,
+      });
       const overridePreviewResponse = policyResponse(page, 'POST', '/api/admin/policy/override/preview');
       await page.getByRole('button', { name: overrideLabel, exact: true }).click();
       expect((await overridePreviewResponse).status()).toBe(200);
@@ -392,11 +397,11 @@ test.describe('real tenant policy lifecycle', () => {
       const overridden = await requireJSON<PolicyHead>(await overridePublishResponse, 'publish rule override');
       expect(overridden.rule_action_override).toBe(overrideAction);
 
-      await expect(page.getByRole('button', { name: 'Remove override', exact: true })).toBeVisible({
+      await expect(page.getByRole('button', { name: 'Use each rule', exact: true })).toBeVisible({
         timeout: 15_000,
       });
       const removePreviewResponse = policyResponse(page, 'POST', '/api/admin/policy/override/preview');
-      await page.getByRole('button', { name: 'Remove override', exact: true }).click();
+      await page.getByRole('button', { name: 'Use each rule', exact: true }).click();
       expect((await removePreviewResponse).status()).toBe(200);
       await expect(page.locator('#drawerBody')).toContainText('Restore configured actions');
       const removePublishResponse = policyResponse(page, 'DELETE', '/api/admin/policy/override');
@@ -434,7 +439,7 @@ test.describe('real tenant policy lifecycle', () => {
       await modeHistoryRow.click();
       expect((await versionResponse).status()).toBe(200);
       await expect(page.locator('#wcSheetTitle')).toHaveText(`Policy revision r${modeRevision}`);
-      await expect(page.locator('#wcSheetBody')).toContainText('Compared with active');
+      await expect(page.locator('#wcSheetBody')).toContainText(`Changes from r${modeRevision} to active`);
 
       const rollbackPreviewResponse = policyResponse(page, 'POST', '/api/admin/policy/rollback/preview');
       await page.locator('#wcSheet').getByRole('button', {

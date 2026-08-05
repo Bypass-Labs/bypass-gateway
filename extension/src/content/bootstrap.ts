@@ -73,6 +73,9 @@ async function initialize(): Promise<void> {
       status_code: d.status || 0,
       duration_ms: d.duration || 0,
       streaming: d.streaming || false,
+      capture_protocol: d.capture_protocol || '',
+      capture_request_status: d.capture_request_status || '',
+      capture_response_status: d.capture_response_status || '',
     });
   });
 

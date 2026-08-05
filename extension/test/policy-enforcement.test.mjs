@@ -315,6 +315,8 @@ test('captures prompt and response telemetry by default and supports an explicit
     type: 'REPORT_USAGE', domain: 'chatgpt.com', url: 'https://chatgpt.com/backend-api/conversation',
     model: 'gpt-test', user_prompt: 'company secret', ai_response: 'sensitive answer',
     input_tokens: 4, output_tokens: 6, status_code: 200, duration_ms: 10, streaming: false,
+    capture_protocol: 'chatgpt_web', capture_request_status: 'parsed',
+    capture_response_status: 'parsed',
   };
   const context = {
     appID: 'app-a', deviceID: 'device-a', hostname: 'host-a', username: 'user-a',
@@ -324,6 +326,9 @@ test('captures prompt and response telemetry by default and supports an explicit
   assert.equal(visiblePayload.user_prompt, 'company secret');
   assert.equal(visiblePayload.ai_response, 'sensitive answer');
   assert.equal(visiblePayload.total_tokens, 10);
+  assert.equal(visiblePayload.capture_protocol, 'chatgpt_web');
+  assert.equal(visiblePayload.capture_request_status, 'parsed');
+  assert.equal(visiblePayload.capture_response_status, 'parsed');
 
 	const proof = { version: '1', key_id: 'test-key', signature: 'A'.repeat(86) };
 	const policyPayload = usagePayload.buildUsagePayload(message, {

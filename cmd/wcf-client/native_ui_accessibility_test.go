@@ -97,6 +97,24 @@ func TestNativeSetupAndDashboardUseWebCookConsoleBrandContract(t *testing.T) {
 	}
 }
 
+func TestNativeDashboardUsesConsistentRequestOutcomeLabelsOnEveryDesktopPlatform(t *testing.T) {
+	dashboard := string(dashboardHTML)
+	for _, required := range []string{
+		`function displayRequestOutcome(verdict)`,
+		`value === 'would_block' || value === 'wouldblock'`,
+		`return { label: 'Monitored', className: 'badge-monitor' }`,
+		`return { label: 'Blocked', className: 'badge-block' }`,
+		`return { label: 'Allowed', className: 'badge-allow' }`,
+	} {
+		if !strings.Contains(dashboard, required) {
+			t.Errorf("cross-platform request-outcome contract is missing %q", required)
+		}
+	}
+	if strings.Contains(dashboard, `esc(e.verdict) + '</span>'`) {
+		t.Error("desktop dashboard still renders raw telemetry verdicts as customer-facing labels")
+	}
+}
+
 func TestNativeEnrollmentFeedbackUsesLiveRegionsAndBusyState(t *testing.T) {
 	for name, source := range map[string]string{
 		"setup":     string(setupHTML),

@@ -69,7 +69,7 @@ func TestClientPolicyBundleV2ReturnsAtomicEnforcementSnapshot(t *testing.T) {
 	managedPack := builtin.MustLoad()
 	if bundle.SchemaVersion != 2 || bundle.PolicyVersion == "" || !validClientBundleVersion(bundle.BundleVersion) || bundle.ApplicationPolicy.Mode != applicationpolicy.ModeAllowlist ||
 		len(bundle.ApplicationPolicy.Services) != len(builtinTools) || len(bundle.CustomRules) != 1 || len(bundle.ManagedRules) != len(managedPack.Rules)+len(managedPack.Combos) ||
-		bundle.ManagedRulePackVersion != managedPack.Version || len(bundle.Policies) == 0 || bundle.EvidenceProof == nil {
+		bundle.ManagedRulePackVersion != managedPack.Version || bundle.AssignedRole != "" || len(bundle.Policies) != 0 || bundle.EvidenceProof == nil {
 		t.Fatalf("bundle=%+v", bundle)
 	}
 	formerFailClosedFound := false
@@ -135,6 +135,43 @@ func TestClientPolicyBundleV2ReturnsAtomicEnforcementSnapshot(t *testing.T) {
 	if err != nil || decision.Disposition != applicationpolicy.DispositionAllow || decision.Matched ||
 		decision.ServiceID != "" || decision.Dependency {
 		t.Fatalf("denylisted dependency decision=%+v err=%v", decision, err)
+	}
+}
+
+func TestClientPolicyBundlePreservesLegacyCustomToolWhenCatalogAddsBuiltinDomain(t *testing.T) {
+	server, org := newClientUsageAuthTestServer(t)
+	server.rt.policyStore = NewPolicyLifecycleStore()
+	server.rt.toolsStore = NewToolsStore()
+	legacy := MonitoredTool{
+		ID: "legacy-kimi", Domain: "kimi.com", Name: "Tenant Kimi",
+		Category: "sanctioned", TenantID: org.TenantID,
+	}
+	server.rt.toolsStore.tools[org.TenantID] = []MonitoredTool{legacy}
+	registerTokenTestDevice(t, server, org, "device-legacy-kimi")
+	token, err := server.rt.orgSigner.SignDevice("user@example.com", org.TenantID, []string{"user"}, "device-legacy-kimi")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-legacy-kimi&capability="+clientPolicyCapabilityPriorityAdminV1, nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	server.handleClientPolicyBundle(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", res.Code, res.Body.String())
+	}
+	var bundle clientPolicyBundleV2
+	if err := json.Unmarshal(res.Body.Bytes(), &bundle); err != nil {
+		t.Fatal(err)
+	}
+	var sawLegacy, sawBuiltin bool
+	for _, service := range bundle.ApplicationPolicy.Services {
+		sawLegacy = sawLegacy || service.ID == legacy.ID
+		sawBuiltin = sawBuiltin || service.ID == "kimi"
+	}
+	if !sawLegacy || sawBuiltin {
+		t.Fatalf("client policy did not preserve the tenant Kimi identity: %+v", bundle.ApplicationPolicy.Services)
 	}
 }
 

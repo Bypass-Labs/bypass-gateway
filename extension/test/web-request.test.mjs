@@ -84,6 +84,14 @@ test('AI diagnostics recognize only current completion routes', () => {
       method: 'POST',
       url: 'https://claude.ai/api/organizations/o/chat_conversations/c/completion',
     });
+    apiListener.listener({
+      method: 'POST',
+      url: 'https://perplexity.ai/v1/sonar',
+    });
+    apiListener.listener({
+      method: 'POST',
+      url: 'https://gemini.google.com/v1beta/interactions',
+    });
   } finally {
     console.log = originalLog;
   }
@@ -91,5 +99,7 @@ test('AI diagnostics recognize only current completion routes', () => {
   assert.deepEqual(logs, [
     ['[wcf-sensor] AI request detected:', 'chatgpt'],
     ['[wcf-sensor] AI request detected:', 'claude'],
+    ['[wcf-sensor] AI request detected:', 'perplexity'],
+    ['[wcf-sensor] AI request detected:', 'gemini'],
   ]);
 });

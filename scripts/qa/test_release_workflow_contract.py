@@ -346,6 +346,11 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
     def test_macos_jobs_verify_and_scrub_the_persistent_runner(self) -> None:
         self.assertNotIn("brew install", self.macos_job)
         self.assertIn(
+            "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
+            self.macos_job,
+        )
+        self.assertIn("node-version: '20'", self.macos_job)
+        self.assertIn(
             "./scripts/qa/macos-runner-preflight.sh build",
             self.macos_job,
         )
@@ -376,6 +381,14 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             self.assertIn(required, self.macos_preflight)
 
     def test_macos_authority_gate_precedes_privileged_jobs(self) -> None:
+        publication_authority = self._job(
+            "authorize-macos-runner", "build-macos"
+        )
+        self.assertIn(
+            "vars.MACOS_RELEASE_ENABLED == 'true' && "
+            "vars.APPLE_SIGNING_ENABLED == 'true'",
+            publication_authority,
+        )
         authority = self._workflow_job(
             self.macos_privileged_workflow,
             "authorize-macos-runner",

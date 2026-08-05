@@ -43,7 +43,11 @@ var aiHosts = map[string]bool{
 	"api.x.ai":                          true,
 	"grok.com":                          true,
 	"openrouter.ai":                     true,
+	"api.openrouter.ai":                 true,
 	"api.perplexity.ai":                 true,
+	"api.deepseek.com":                  true,
+	"api.poe.com":                       true,
+	"api.moonshot.ai":                   true,
 	"chatgpt.com":                       true,
 	"claude.ai":                         true,
 }
@@ -67,7 +71,11 @@ var aiProviders = map[string]string{
 	"api.x.ai":                          "xAI",
 	"grok.com":                          "Grok",
 	"openrouter.ai":                     "OpenRouter",
+	"api.openrouter.ai":                 "OpenRouter",
 	"api.perplexity.ai":                 "Perplexity",
+	"api.deepseek.com":                  "DeepSeek",
+	"api.poe.com":                       "Poe",
+	"api.moonshot.ai":                   "Kimi",
 	"chatgpt.com":                       "ChatGPT",
 	"claude.ai":                         "Claude",
 	"bridge.claudeusercontent.com":      "Claude",
@@ -526,6 +534,10 @@ type ProxyStats struct {
 	// tenant-managed applications. The transport counters above also include
 	// policy-scope traffic, so they cannot be presented as AI activity.
 	AIRequests atomic.Int64
+	// Flagged counts policy-relevant AI generation or application-access
+	// decisions. Raw support-resource blocks remain in captured traffic without
+	// inflating the operator-facing flagged count.
+	Flagged atomic.Int64
 }
 
 // ProxySnapshot is a JSON-serializable stats snapshot.
@@ -536,6 +548,7 @@ type ProxySnapshot struct {
 	Errors     int64 `json:"errors"`
 	Recorded   int64 `json:"recorded_requests"`
 	AIRequests int64 `json:"ai_requests"`
+	Flagged    int64 `json:"flagged_requests"`
 }
 
 func (s *ProxyStats) Snapshot() ProxySnapshot {
@@ -546,6 +559,7 @@ func (s *ProxyStats) Snapshot() ProxySnapshot {
 		Errors:     s.Errors.Load(),
 		Recorded:   s.Recorded.Load(),
 		AIRequests: s.AIRequests.Load(),
+		Flagged:    s.Flagged.Load(),
 	}
 }
 
@@ -564,9 +578,13 @@ type RequestEntry struct {
 	BytesIn                  int64                `json:"bytes_in,omitempty"`
 	Verdict                  string               `json:"verdict,omitempty"`
 	Detection                string               `json:"detection,omitempty"`
+	ContentHandling          string               `json:"content_handling,omitempty"`
+	RedactionCount           int                  `json:"redaction_count,omitempty"`
+	RedactionCategories      []string             `json:"redaction_categories,omitempty"`
 	MatchedRules             []string             `json:"matched_rules,omitempty"`
 	PolicyVersion            string               `json:"policy_version,omitempty"`
 	BundleVersion            string               `json:"bundle_version,omitempty"`
+	PolicyRole               string               `json:"policy_role,omitempty"`
 	EvidenceProof            *clientEvidenceProof `json:"-"`
 	RuleOutcomes             []PolicyRuleOutcome  `json:"rule_outcomes,omitempty"`
 	ApplicationID            string               `json:"application_id,omitempty"`
@@ -574,6 +592,8 @@ type RequestEntry struct {
 	ApplicationDisposition   string               `json:"application_disposition,omitempty"`
 	ApplicationReason        string               `json:"application_reason,omitempty"`
 	ApplicationPolicyVersion string               `json:"application_policy_version,omitempty"`
+	ShadowAI                 bool                 `json:"shadow_ai,omitempty"`
+	ShadowAIReason           string               `json:"shadow_ai_reason,omitempty"`
 	RequestID                string               `json:"request_id,omitempty"`
 	Model                    string               `json:"model,omitempty"`
 	RequestBody              string               `json:"request_body,omitempty"`
@@ -589,11 +609,18 @@ type RequestEntry struct {
 	InputTokens  int `json:"input_tokens,omitempty"`
 	OutputTokens int `json:"output_tokens,omitempty"`
 	TotalTokens  int `json:"total_tokens,omitempty"`
+	// TokenUsageEstimated is true only when a supported browser transport did
+	// not return usage and the visible counts were derived from captured text.
+	TokenUsageEstimated bool `json:"token_usage_estimated,omitempty"`
 
 	// Local budget evidence. QuotaTokensEstimated distinguishes provider
 	// usage from the bounded fallback used by web-chat APIs that omit usage.
 	QuotaRole            string `json:"quota_role,omitempty"`
 	QuotaReason          string `json:"quota_reason,omitempty"`
+	QuotaReasonCode      string `json:"quota_reason_code,omitempty"`
+	QuotaRequestsPerMin  int    `json:"quota_requests_per_minute,omitempty"`
+	QuotaTokensPerDay    int    `json:"quota_tokens_per_day,omitempty"`
+	QuotaRetryAfterSecs  int64  `json:"quota_retry_after_seconds,omitempty"`
 	QuotaTokensCharged   int    `json:"quota_tokens_charged,omitempty"`
 	QuotaTokensEstimated bool   `json:"quota_tokens_estimated,omitempty"`
 
@@ -610,6 +637,51 @@ type RequestEntry struct {
 	ReqBodySize     int64             `json:"req_body_size,omitempty"`
 	RespHeaderSize  int64             `json:"resp_header_size,omitempty"`
 	RespBodySize    int64             `json:"resp_body_size,omitempty"`
+}
+
+type clientRoleBudgetEvidence struct {
+	Role              string `json:"role"`
+	ReasonCode        string `json:"reason_code"`
+	RequestsPerMinute int    `json:"requests_per_minute,omitempty"`
+	TokensPerDay      int    `json:"tokens_per_day,omitempty"`
+	RetryAfterSeconds int64  `json:"retry_after_seconds,omitempty"`
+}
+
+func applyRoleQuotaBlockEvidence(entry *RequestEntry, quota roleQuotaPolicy, block *roleQuotaBlock) {
+	if entry == nil || block == nil || block.Verdict == nil {
+		return
+	}
+	entry.QuotaRole = quota.Role
+	entry.QuotaReason = block.Verdict.Reason
+	entry.QuotaReasonCode = block.Verdict.Type
+	entry.QuotaRequestsPerMin = quota.RPM
+	entry.QuotaTokensPerDay = quota.TokensPerDay
+	entry.QuotaRetryAfterSecs = roundedUpSeconds(block.RetryAfter)
+}
+
+func usageRoleBudgetEvidence(entry RequestEntry) *clientRoleBudgetEvidence {
+	if entry.Verdict != "block" || entry.QuotaRole == "" || entry.QuotaReasonCode == "" {
+		return nil
+	}
+	return &clientRoleBudgetEvidence{
+		Role:              entry.QuotaRole,
+		ReasonCode:        entry.QuotaReasonCode,
+		RequestsPerMinute: entry.QuotaRequestsPerMin,
+		TokensPerDay:      entry.QuotaTokensPerDay,
+		RetryAfterSeconds: entry.QuotaRetryAfterSecs,
+	}
+}
+
+func applyClientRedaction(entry *RequestEntry, redaction *clientContentRedaction) {
+	if entry == nil || redaction == nil || redaction.Summary.Count == 0 {
+		return
+	}
+	entry.ContentHandling = "redacted"
+	entry.RedactionCount = redaction.Summary.Count
+	entry.RedactionCategories = append([]string(nil), redaction.Summary.Categories...)
+	if entry.Detection == "" {
+		entry.Detection = redaction.Description
+	}
 }
 
 const maxBodyCapture = 256 * 1024 // 256 KB per request/response body (capture only)
@@ -881,12 +953,56 @@ func (p *Proxy) Uptime() time.Duration { return time.Since(p.started) }
 // RecentRequests returns up to n most recent request log entries.
 func (p *Proxy) RecentRequests(n int) []RequestEntry { return p.reqLog.Recent(n) }
 
-// usageReportRelevant prevents broad local capture scopes from turning
-// unrelated traffic into organization usage telemetry.
+func isProviderSupportTrafficPath(path string) bool {
+	lowerPath := strings.ToLower(strings.TrimSpace(path))
+	if cut := strings.IndexAny(lowerPath, "?#"); cut >= 0 {
+		lowerPath = lowerPath[:cut]
+	}
+	for _, marker := range []string{
+		"/_/bardchatui/jserror",
+		"/generate_204",
+		"/ces/v1/rgstr",
+	} {
+		if strings.Contains(lowerPath, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func generationUsageRelevant(entry RequestEntry) bool {
+	if isProviderSupportTrafficPath(entry.Path) || isNonGenerationMutationPath(strings.ToLower(entry.Path)) {
+		return false
+	}
+	method := strings.ToUpper(strings.TrimSpace(entry.Method))
+	switch method {
+	case "", http.MethodPost, http.MethodPut, http.MethodPatch, "WEBSOCKET":
+	default:
+		return false
+	}
+	if entry.IsConversation || captureProtocolForPath(entry.Path) != "" ||
+		strings.TrimSpace(entry.UserPrompt) != "" || len(entry.RuleOutcomes) != 0 ||
+		strings.TrimSpace(entry.QuotaReasonCode) != "" {
+		return true
+	}
+	return entry.InputTokens > 0 || entry.OutputTokens > 0 || entry.TotalTokens > 0
+}
+
+func applicationAccessUsageRelevant(entry RequestEntry) bool {
+	if entry.Action != "blocked" {
+		return false
+	}
+	// An unlisted destination has no provider identity, so its explicit policy
+	// decision is the only durable application evidence. For known providers,
+	// retain the CONNECT-level access decision while suppressing the many
+	// provider support-resource requests that fail behind the same decision.
+	return strings.TrimSpace(entry.Provider) == "" || strings.EqualFold(entry.Method, http.MethodConnect)
+}
+
+// usageReportRelevant prevents provider support resources and broad local
+// capture scopes from turning network requests into organization AI usage.
 func usageReportRelevant(entry RequestEntry) bool {
-	return strings.TrimSpace(entry.Provider) != "" ||
-		strings.TrimSpace(entry.ApplicationID) != "" ||
-		entry.Action == "blocked"
+	return generationUsageRelevant(entry) || applicationAccessUsageRelevant(entry)
 }
 
 // dashboardRequestRelevant follows the effective local capture scope. Guest
@@ -901,9 +1017,14 @@ func (p *Proxy) recordCompletedDashboardActivity(entry RequestEntry) {
 	if strings.TrimSpace(entry.Provider) != "" {
 		p.stats.AIRequests.Add(1)
 	}
+	if usageReportRelevant(entry) && (strings.TrimSpace(entry.Verdict) != "" ||
+		strings.TrimSpace(entry.Detection) != "" || len(entry.MatchedRules) != 0 || len(entry.RuleOutcomes) != 0) {
+		p.stats.Flagged.Add(1)
+	}
 }
 
 func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
+	classifyShadowAIRequest(&entry)
 	if !p.dashboardRequestRelevant(entry) {
 		return
 	}
@@ -913,6 +1034,7 @@ func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
 }
 
 func (p *Proxy) beginDashboardRequest(entry RequestEntry) string {
+	classifyShadowAIRequest(&entry)
 	if !p.dashboardRequestRelevant(entry) {
 		return ""
 	}
@@ -921,6 +1043,7 @@ func (p *Proxy) beginDashboardRequest(entry RequestEntry) string {
 }
 
 func (p *Proxy) completeDashboardRequest(handle string, entry RequestEntry) {
+	classifyShadowAIRequest(&entry)
 	if handle == "" {
 		p.recordDashboardRequest(entry)
 		return
@@ -984,8 +1107,68 @@ func goSafe(task string, fn func()) {
 // usage telemetry. Only fires in org mode when a TenantURL is configured.
 const (
 	clientUsageSchemaVersion         = 2
+	maxUsageFallbackBodyRunes        = 8192
 	unlistedApplicationUsageProvider = "unlisted-application"
+	shadowAIUsageProvider            = "Shadow AI"
+	shadowAIUnregisteredReason       = "unregistered_ai_application"
 )
+
+// usageFallbackBody retains the client-captured wire body only when the
+// protocol-specific extractor could not produce the structured Activity
+// field. Keeping this as a bounded fallback avoids duplicating every prompt
+// and response in usage telemetry while still making parser gaps diagnosable.
+func usageFallbackBody(body, extracted string) (string, bool) {
+	if strings.TrimSpace(extracted) != "" || strings.TrimSpace(body) == "" {
+		return "", false
+	}
+	runes := []rune(body)
+	if len(runes) <= maxUsageFallbackBodyRunes {
+		return body, false
+	}
+	return string(runes[:maxUsageFallbackBodyRunes]), true
+}
+
+// classifyShadowAIRequest promotes only structured generation traffic from an
+// otherwise unknown destination. Broad routing modes decrypt many ordinary web
+// requests; a host visit, a JSON response, or a prompt-shaped field on its own
+// must never become organization AI telemetry.
+func classifyShadowAIRequest(entry *RequestEntry) {
+	if entry == nil || strings.TrimSpace(entry.Provider) != "" ||
+		strings.TrimSpace(entry.ApplicationID) != "" || entry.ShadowAI {
+		return
+	}
+	switch strings.ToUpper(strings.TrimSpace(entry.Method)) {
+	case http.MethodPost, http.MethodPut, http.MethodPatch:
+	default:
+		return
+	}
+	protocol := captureProtocolForPath(entry.Path)
+	if protocol == "" {
+		return
+	}
+	prompt := strings.TrimSpace(entry.UserPrompt)
+	if prompt == "" {
+		prompt = strings.TrimSpace(extractUserPrompt([]byte(entry.RequestBody)))
+	}
+	if prompt == "" {
+		return
+	}
+	entry.Provider = shadowAIUsageProvider
+	entry.ShadowAI = true
+	entry.ShadowAIReason = shadowAIUnregisteredReason
+	entry.UserPrompt = prompt
+	entry.IsConversation = true
+}
+
+func captureProtocolForUsage(entry RequestEntry) string {
+	protocol := captureProtocolForPath(entry.Path)
+	if entry.ShadowAI && protocol == "cohere_chat" {
+		// /chat is a common custom web-app endpoint. It is Cohere-specific only
+		// when the destination itself was identified as Cohere.
+		return "generic_web_chat"
+	}
+	return protocol
+}
 
 func usageReportProvider(entry RequestEntry) string {
 	if provider := strings.TrimSpace(entry.Provider); provider != "" {
@@ -1005,6 +1188,13 @@ func usageReportProvider(entry RequestEntry) string {
 }
 
 func (p *Proxy) reportUsageAsync(e RequestEntry) {
+	classifyShadowAIRequest(&e)
+	// Shadow classification is a current-schema claim. An unsynchronized
+	// client has no signed application snapshot against which the gateway can
+	// interpret "unregistered", so retain it locally until policy is ready.
+	if e.ShadowAI && strings.TrimSpace(e.PolicyVersion) == "" {
+		return
+	}
 	if !usageReportRelevant(e) {
 		return
 	}
@@ -1068,7 +1258,58 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 		usesCurrentSchema := e.PolicyVersion != ""
 		if usesCurrentSchema {
 			payload["usage_schema_version"] = clientUsageSchemaVersion
+			if strings.TrimSpace(e.PolicyRole) != "" {
+				payload["policy_role"] = e.PolicyRole
+			}
 			payload["matched_rules"] = currentUsageMatchedRules(e)
+			if e.TokenUsageEstimated {
+				payload["token_usage_estimated"] = true
+			}
+			if e.ShadowAI {
+				payload["shadow_ai"] = true
+				payload["shadow_ai_reason"] = e.ShadowAIReason
+			}
+			if roleBudget := usageRoleBudgetEvidence(e); roleBudget != nil {
+				payload["role_budget"] = roleBudget
+			}
+			if protocol := captureProtocolForUsage(e); protocol != "" {
+				payload["capture_protocol"] = protocol
+				if e.UserPrompt != "" {
+					payload["capture_request_status"] = "parsed"
+				} else {
+					payload["capture_request_status"] = "missing"
+					if requestBody, truncated := usageFallbackBody(e.RequestBody, e.UserPrompt); requestBody != "" {
+						payload["request_body"] = requestBody
+						if truncated {
+							payload["request_body_truncated"] = true
+						}
+					}
+				}
+				if e.StatusCode < http.StatusOK || e.StatusCode >= http.StatusBadRequest {
+					payload["capture_response_status"] = "http_error"
+					if responseBody, truncated := usageFallbackBody(e.ResponseBody, e.AIResponse); responseBody != "" {
+						payload["response_body"] = responseBody
+						if truncated {
+							payload["response_body_truncated"] = true
+						}
+					}
+				} else if e.AIResponse != "" {
+					payload["capture_response_status"] = "parsed"
+				} else {
+					payload["capture_response_status"] = "missing"
+					if responseBody, truncated := usageFallbackBody(e.ResponseBody, e.AIResponse); responseBody != "" {
+						payload["response_body"] = responseBody
+						if truncated {
+							payload["response_body_truncated"] = true
+						}
+					}
+				}
+			}
+			if e.ContentHandling != "" {
+				payload["content_handling"] = e.ContentHandling
+				payload["redaction_count"] = e.RedactionCount
+				payload["redaction_categories"] = e.RedactionCategories
+			}
 		}
 		if usesCurrentSchema && e.ApplicationPolicyVersion != "" {
 			// Keep all five keys present, including an empty application_id for an
@@ -1308,6 +1549,7 @@ func hasManagedPIIRuleOutcome(outcomes []PolicyRuleOutcome) bool {
 type applicationPolicyEvidence struct {
 	PolicyVersion            string
 	BundleVersion            string
+	PolicyRole               string
 	ID                       string
 	Intent                   string
 	Disposition              string
@@ -1326,6 +1568,7 @@ func applicationEvidence(v *BlockVerdict) applicationPolicyEvidence {
 	}
 	return applicationPolicyEvidence{
 		PolicyVersion: v.PolicyVersion, BundleVersion: v.BundleVersion, ID: v.ApplicationID, Intent: v.ApplicationIntent,
+		PolicyRole:  v.PolicyRole,
 		Disposition: disposition, Reason: v.ApplicationReason, ApplicationPolicyVersion: v.ApplicationPolicyVersion,
 		EvidenceProof: v.EvidenceProof,
 	}
@@ -1335,6 +1578,7 @@ func applicationEvidenceWithIdentity(
 	v *BlockVerdict,
 	policyVersion, bundleVersion string,
 	evidenceProof *clientEvidenceProof,
+	policyRole ...string,
 ) applicationPolicyEvidence {
 	evidence := applicationEvidence(v)
 	if evidence.PolicyVersion == "" {
@@ -1342,6 +1586,9 @@ func applicationEvidenceWithIdentity(
 	}
 	if evidence.BundleVersion == "" {
 		evidence.BundleVersion = bundleVersion
+	}
+	if evidence.PolicyRole == "" && len(policyRole) > 0 {
+		evidence.PolicyRole = strings.TrimSpace(policyRole[0])
 	}
 	if evidence.EvidenceProof == nil && evidenceProof != nil {
 		proof := *evidenceProof
@@ -1356,6 +1603,7 @@ func applyApplicationEvidence(entry *RequestEntry, evidence applicationPolicyEvi
 	}
 	entry.PolicyVersion = evidence.PolicyVersion
 	entry.BundleVersion = evidence.BundleVersion
+	entry.PolicyRole = evidence.PolicyRole
 	entry.ApplicationID = evidence.ID
 	entry.ApplicationIntent = evidence.Intent
 	entry.ApplicationDisposition = evidence.Disposition
@@ -1399,6 +1647,7 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	if inPolicyScope && p.ca == nil && p.cfg.IsOrg() {
 		p.blockUnavailableInspection(
 			w, r, host, provider, applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
+			policyEvaluationAssignedRole(policyEvaluation),
 		)
 		return
 	}
@@ -1466,6 +1715,13 @@ func policyEvaluationEvidenceProof(snapshot *policyEvaluationSnapshot) *clientEv
 	return snapshot.EvidenceProof()
 }
 
+func policyEvaluationAssignedRole(snapshot *policyEvaluationSnapshot) string {
+	if snapshot == nil {
+		return ""
+	}
+	return strings.TrimSpace(snapshot.assignedRole)
+}
+
 func (p *Proxy) blockDestinationPolicy(w http.ResponseWriter, r *http.Request, host, provider string, verdict *BlockVerdict) {
 	status := http.StatusForbidden
 	if verdict.Type == "policy_unavailable" || verdict.Type == "application_policy_invalid" {
@@ -1481,6 +1737,7 @@ func (p *Proxy) blockDestinationPolicy(w http.ResponseWriter, r *http.Request, h
 		Action: "blocked", Provider: provider, StatusCode: status, Verdict: "block",
 		Detection: verdict.Label, MatchedRules: []string{verdict.Rule}, RequestID: uuid.NewString(),
 		PolicyVersion: verdict.PolicyVersion, BundleVersion: verdict.BundleVersion,
+		PolicyRole:    verdict.PolicyRole,
 		EvidenceProof: verdict.EvidenceProof,
 	}
 	applyApplicationEvidence(&entry, applicationEvidence(verdict))
@@ -1502,6 +1759,7 @@ func (p *Proxy) blockUnavailableInspection(
 	applicationVerdict *BlockVerdict,
 	policyVersion, bundleVersion string,
 	evidenceProof *clientEvidenceProof,
+	policyRoles ...string,
 ) {
 	const rule = "tls-inspection-unavailable"
 	const reason = "TLS inspection is unavailable; organization policy cannot evaluate this AI request"
@@ -1527,7 +1785,7 @@ func (p *Proxy) blockUnavailableInspection(
 	if applicationVerdict != nil {
 		recordObservedPolicy(applicationVerdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
 	}
-	applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(applicationVerdict, policyVersion, bundleVersion, evidenceProof))
+	applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(applicationVerdict, policyVersion, bundleVersion, evidenceProof, policyRoles...))
 	p.recordDashboardRequest(entry)
 	p.reportUsageAsync(entry)
 	w.Header().Set("Content-Type", "application/json")
@@ -1706,8 +1964,10 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		var localVerdict, localDetection string
 		var localMatchedRules []string
 		var localRuleOutcomes []PolicyRuleOutcome
+		var localRedaction *clientContentRedaction
 		appEvidence := applicationEvidenceWithIdentity(
 			applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
+			policyEvaluationAssignedRole(policyEvaluation),
 		)
 		localPolicyVersion := appEvidence.PolicyVersion
 		localBundleVersion := bundleVersion
@@ -1719,6 +1979,18 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 		if policyEvaluation != nil && !enforcedWebSocket {
 			inspectPromptContent := isRoleQuotaRequest(req.Method, req.URL.Path, []byte(reqBodyFull))
+			var runtimeRuleBlock *BlockVerdict
+			geminiRuntimePreEvaluated := inspectPromptContent && isGeminiWebStreamGeneratePath(req.URL.Path)
+			if geminiRuntimePreEvaluated {
+				// StreamGenerate can be denied by an empty model grant before the
+				// provider check reaches content enforcement. Evaluate its decoded
+				// prompt first so the final model denial retains complete managed-
+				// rule evidence without allowing the request upstream.
+				runtimeRuleBlock = recordRuntimeRuleVerdicts(
+					policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull),
+					&localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion,
+				)
+			}
 			// Check provider block.
 			if v := policyEvaluation.EvaluateProvider(host, provider, model, req.URL.Path); v != nil {
 				if !v.Blocked {
@@ -1726,6 +1998,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				} else {
 					appendMatchedRule(&localMatchedRules, v.Rule)
 					p.stats.Blocked.Add(1)
+					blockedPrompt := extractUserPrompt([]byte(reqBodyStr))
 					blockedBody, _ := json.Marshal(map[string]string{
 						"error":  v.Reason,
 						"rule":   v.Rule,
@@ -1739,10 +2012,12 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						Model: model, StatusCode: 403, Verdict: "block",
 						Detection: v.Label, MatchedRules: localMatchedRules,
 						PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
-						RequestID:  uuid.NewString(),
-						UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+						RequestID:      uuid.NewString(),
+						UserPrompt:     blockedPrompt,
+						IsConversation: isConversationPath(req.URL.Path) && blockedPrompt != "",
 					}
 					applyApplicationEvidence(&entry, appEvidence)
+					applyClientRedaction(&entry, localRedaction)
 					p.recordDashboardRequest(entry)
 					_, _ = tlsConn.Write([]byte(blockedResp))
 					p.reportUsageAsync(entry)
@@ -1750,7 +2025,13 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				}
 			}
 			if inspectPromptContent {
-				if v := recordRuntimeRuleVerdicts(policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull), &localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion); v != nil {
+				if !geminiRuntimePreEvaluated {
+					runtimeRuleBlock = recordRuntimeRuleVerdicts(
+						policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull),
+						&localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion,
+					)
+				}
+				if v := runtimeRuleBlock; v != nil {
 					p.stats.Blocked.Add(1)
 					blockedBody, _ := json.Marshal(map[string]string{
 						"error": v.Reason, "rule": v.Rule, "type": "content_rule_block",
@@ -1807,6 +2088,42 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						}
 					}
 				}
+				var redactErr error
+				localRedaction, redactErr = policyEvaluation.RedactRequestContent(host, []byte(reqBodyFull))
+				if redactErr != nil {
+					p.stats.Blocked.Add(1)
+					const message = "Sensitive content could not be safely redacted"
+					blockedBody, _ := json.Marshal(map[string]string{
+						"error": message, "type": "content_redaction_failed",
+						"detail": "Request blocked before upstream forwarding",
+					})
+					blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
+					entry := RequestEntry{
+						Timestamp: time.Now(), Host: host, Method: req.Method, Path: req.URL.Path,
+						Action: "blocked", Provider: provider, Model: model, StatusCode: http.StatusForbidden,
+						Verdict: "block", Detection: message, MatchedRules: localMatchedRules,
+						PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+						RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+					}
+					applyApplicationEvidence(&entry, appEvidence)
+					p.recordDashboardRequest(entry)
+					_, _ = tlsConn.Write([]byte(blockedResp))
+					p.reportUsageAsync(entry)
+					continue
+				}
+				if localRedaction != nil {
+					reqBodyFull = string(localRedaction.Body)
+					reqBodyStr = capturedBodyString(localRedaction.Body, req.Header.Get("Content-Type"))
+					reqBodySize = int64(len(localRedaction.Body))
+					req.Body = io.NopCloser(bytes.NewReader(localRedaction.Body))
+					req.ContentLength = int64(len(localRedaction.Body))
+					req.TransferEncoding = nil
+					req.Header.Del("Content-Length")
+					appendMatchedRule(&localMatchedRules, localRedaction.Rule)
+					if localDetection == "" {
+						localDetection = localRedaction.Description
+					}
+				}
 			}
 		}
 
@@ -1824,7 +2141,6 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				quotaLease, quotaBlock = p.quota.AdmitRequest(p.cfg.Snapshot(), activeQuota, time.Now(), []byte(reqBodyFull))
 				if quotaBlock != nil {
 					v := quotaBlock.Verdict
-					appendMatchedRule(&localMatchedRules, v.Rule)
 					p.stats.Blocked.Add(1)
 					p.providers.Track(host, provider, false)
 					p.timeline.Record()
@@ -1843,9 +2159,10 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						Verdict: "block", Detection: v.Reason, MatchedRules: localMatchedRules,
 						PolicyVersion: v.PolicyVersion, BundleVersion: v.BundleVersion, RuleOutcomes: localRuleOutcomes,
 						RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
-						QuotaRole: activeQuota.Role, QuotaReason: v.Reason,
 					}
+					applyRoleQuotaBlockEvidence(&entry, activeQuota, quotaBlock)
 					applyApplicationEvidence(&entry, appEvidence)
+					applyClientRedaction(&entry, localRedaction)
 					p.recordDashboardRequest(entry)
 					_, _ = fmt.Fprintf(tlsConn, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n%sX-WCF-Blocked: true\r\n\r\n%s", quotaBlock.StatusCode, http.StatusText(quotaBlock.StatusCode), len(blockedBody), retryHeader, blockedBody)
 					p.reportUsageAsync(entry)
@@ -1871,6 +2188,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			pendingEntry.QuotaRole = activeQuota.Role
 		}
 		applyApplicationEvidence(&pendingEntry, appEvidence)
+		applyClientRedaction(&pendingEntry, localRedaction)
 		logHandle := p.beginDashboardRequest(pendingEntry)
 		requestMeasurableQuotaResponse(req, quotaLease)
 		resp, err := directTransport.RoundTrip(req)
@@ -1897,6 +2215,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				}
 			}
 			applyApplicationEvidence(&entry, appEvidence)
+			applyClientRedaction(&entry, localRedaction)
 			p.completeDashboardRequest(logHandle, entry)
 			p.reportUsageAsync(entry)
 			tlsConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"))
@@ -1967,6 +2286,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						RequestHeaders: reqHeaders, HTTPVersion: resp.Proto, ReqHeaderSize: reqHdrSize,
 					}
 					applyApplicationEvidence(&entry, appEvidence)
+					applyClientRedaction(&entry, localRedaction)
 					p.completeDashboardRequest(logHandle, entry)
 					p.reportUsageAsync(entry)
 					writeMITMError(tlsConn, http.StatusBadGateway, "upstream WebSocket handshake rejected")
@@ -2008,6 +2328,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 					RespHeaderSize: respHdrSize, RespBodySize: relay.UpstreamToClient,
 				}
 				applyApplicationEvidence(&entry, appEvidence)
+				applyClientRedaction(&entry, localRedaction)
 				p.completeDashboardRequest(logHandle, entry)
 				p.timeline.Record()
 				p.reportUsageAsync(entry)
@@ -2047,6 +2368,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				entry.QuotaRole = activeQuota.Role
 			}
 			applyApplicationEvidence(&entry, appEvidence)
+			applyClientRedaction(&entry, localRedaction)
 			p.completeDashboardRequest(logHandle, entry)
 			p.timeline.Record()
 			p.reportUsageAsync(entry)
@@ -2176,6 +2498,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			entry.QuotaRole = activeQuota.Role
 		}
 		applyApplicationEvidence(&entry, appEvidence)
+		applyClientRedaction(&entry, localRedaction)
 		p.completeDashboardRequest(logHandle, entry)
 		p.providers.Track(host, provider, false)
 		p.timeline.Record()
@@ -2468,8 +2791,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	var localVerdict, localDetection string
 	var localMatchedRules []string
 	var localRuleOutcomes []PolicyRuleOutcome
+	var localRedaction *clientContentRedaction
 	appEvidence := applicationEvidenceWithIdentity(
 		applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
+		policyEvaluationAssignedRole(policyEvaluation),
 	)
 	localPolicyVersion := appEvidence.PolicyVersion
 	localBundleVersion := bundleVersion
@@ -2481,12 +2806,21 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if inPolicyScope && policyEvaluation != nil && !enforcedWebSocket {
 		inspectPromptContent := isRoleQuotaRequest(r.Method, r.URL.Path, []byte(reqBodyFull))
+		var runtimeRuleBlock *BlockVerdict
+		geminiRuntimePreEvaluated := inspectPromptContent && isGeminiWebStreamGeneratePath(r.URL.Path)
+		if geminiRuntimePreEvaluated {
+			runtimeRuleBlock = recordRuntimeRuleVerdicts(
+				policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull),
+				&localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion,
+			)
+		}
 		if v := policyEvaluation.EvaluateProvider(host, provider, model, r.URL.Path); v != nil {
 			if !v.Blocked {
 				recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
 			} else {
 				appendMatchedRule(&localMatchedRules, v.Rule)
 				p.stats.Blocked.Add(1)
+				blockedPrompt := extractUserPrompt([]byte(reqBodyStr))
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-WCF-Blocked", "true")
 				entry := RequestEntry{
@@ -2495,6 +2829,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					Model: model, StatusCode: 403, Verdict: "block", Detection: v.Label,
 					MatchedRules: localMatchedRules, RequestID: uuid.NewString(),
 					PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+					UserPrompt: blockedPrompt, IsConversation: isConversationPath(r.URL.Path) && blockedPrompt != "",
 				}
 				applyApplicationEvidence(&entry, appEvidence)
 				p.recordDashboardRequest(entry)
@@ -2507,7 +2842,13 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if inspectPromptContent {
-			if v := recordRuntimeRuleVerdicts(policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull), &localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion); v != nil {
+			if !geminiRuntimePreEvaluated {
+				runtimeRuleBlock = recordRuntimeRuleVerdicts(
+					policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull),
+					&localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion,
+				)
+			}
+			if v := runtimeRuleBlock; v != nil {
 				p.stats.Blocked.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-WCF-Blocked", "true")
@@ -2559,6 +2900,42 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+			var redactErr error
+			localRedaction, redactErr = policyEvaluation.RedactRequestContent(host, []byte(reqBodyFull))
+			if redactErr != nil {
+				p.stats.Blocked.Add(1)
+				const message = "Sensitive content could not be safely redacted"
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("X-WCF-Blocked", "true")
+				entry := RequestEntry{
+					Timestamp: time.Now(), Host: host, Method: r.Method, Path: r.URL.Path,
+					Action: "blocked", Provider: provider, Model: model, StatusCode: http.StatusForbidden,
+					Verdict: "block", Detection: message, MatchedRules: localMatchedRules,
+					PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+					RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+				}
+				applyApplicationEvidence(&entry, appEvidence)
+				p.recordDashboardRequest(entry)
+				w.WriteHeader(http.StatusForbidden)
+				_ = json.NewEncoder(w).Encode(map[string]string{
+					"error": message, "type": "content_redaction_failed",
+				})
+				p.reportUsageAsync(entry)
+				return
+			}
+			if localRedaction != nil {
+				reqBodyFull = string(localRedaction.Body)
+				reqBodyStr = capturedBodyString(localRedaction.Body, r.Header.Get("Content-Type"))
+				reqBodySize = int64(len(localRedaction.Body))
+				r.Body = io.NopCloser(bytes.NewReader(localRedaction.Body))
+				r.ContentLength = int64(len(localRedaction.Body))
+				r.TransferEncoding = nil
+				r.Header.Del("Content-Length")
+				appendMatchedRule(&localMatchedRules, localRedaction.Rule)
+				if localDetection == "" {
+					localDetection = localRedaction.Description
+				}
+			}
 		}
 	}
 
@@ -2573,7 +2950,6 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			quotaLease, quotaBlock = p.quota.AdmitRequest(p.cfg.Snapshot(), activeQuota, time.Now(), []byte(reqBodyFull))
 			if quotaBlock != nil {
 				v := quotaBlock.Verdict
-				appendMatchedRule(&localMatchedRules, v.Rule)
 				p.stats.Blocked.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-WCF-Blocked", "true")
@@ -2586,9 +2962,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					Verdict: "block", Detection: v.Reason, MatchedRules: localMatchedRules,
 					PolicyVersion: v.PolicyVersion, BundleVersion: v.BundleVersion, RuleOutcomes: localRuleOutcomes,
 					RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
-					QuotaRole: activeQuota.Role, QuotaReason: v.Reason,
 				}
+				applyRoleQuotaBlockEvidence(&entry, activeQuota, quotaBlock)
 				applyApplicationEvidence(&entry, appEvidence)
+				applyClientRedaction(&entry, localRedaction)
 				p.recordDashboardRequest(entry)
 				w.WriteHeader(quotaBlock.StatusCode)
 				_ = json.NewEncoder(w).Encode(map[string]string{
@@ -2619,6 +2996,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		pendingEntry.QuotaRole = activeQuota.Role
 	}
 	applyApplicationEvidence(&pendingEntry, appEvidence)
+	applyClientRedaction(&pendingEntry, localRedaction)
 	logHandle := p.beginDashboardRequest(pendingEntry)
 	requestMeasurableQuotaResponse(r, quotaLease)
 	resp, err := directTransport.RoundTrip(r)
@@ -2647,6 +3025,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		applyApplicationEvidence(&entry, appEvidence)
+		applyClientRedaction(&entry, localRedaction)
 		p.completeDashboardRequest(logHandle, entry)
 		if isAI {
 			p.reportUsageAsync(entry)
@@ -2701,6 +3080,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					RequestHeaders: reqHeaders, HTTPVersion: resp.Proto, ReqHeaderSize: reqHdrSize,
 				}
 				applyApplicationEvidence(&entry, appEvidence)
+				applyClientRedaction(&entry, localRedaction)
 				p.completeDashboardRequest(logHandle, entry)
 				if isAI {
 					p.reportUsageAsync(entry)
@@ -2753,6 +3133,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 				entry.TLSCipher = tls.CipherSuiteName(resp.TLS.CipherSuite)
 			}
 			applyApplicationEvidence(&entry, appEvidence)
+			applyClientRedaction(&entry, localRedaction)
 			p.completeDashboardRequest(logHandle, entry)
 			if isAI {
 				p.reportUsageAsync(entry)
@@ -2799,6 +3180,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			entry.QuotaRole = activeQuota.Role
 		}
 		applyApplicationEvidence(&entry, appEvidence)
+		applyClientRedaction(&entry, localRedaction)
 		p.completeDashboardRequest(logHandle, entry)
 		if isAI {
 			p.reportUsageAsync(entry)
@@ -2872,6 +3254,14 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	isConv := isConversationPath(r.URL.Path) && userPrompt != ""
 	// Use the raw body (SSE framing intact); respBodyStr has had "data:" lines stripped.
 	inputTok, outputTok, totalTok := extractTokenUsage(respBodyRaw)
+	reportedInputTok, reportedOutputTok, reportedTotalTok := inputTok, outputTok, totalTok
+	tokenUsageEstimated := false
+	if inputTok == 0 && outputTok == 0 && totalTok == 0 && isGeminiWebStreamGeneratePath(r.URL.Path) {
+		reportedInputTok = estimateCapturedTextTokens(userPrompt)
+		reportedOutputTok = estimateCapturedTextTokens(aiResponse)
+		reportedTotalTok = reportedInputTok + reportedOutputTok
+		tokenUsageEstimated = reportedTotalTok > 0
+	}
 	quotaCharge := roleQuotaCharge{}
 	if quotaLease != nil {
 		successful := resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices
@@ -2888,7 +3278,6 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		quotaCharge = quotaLease.Complete(candidate, successful)
 	}
-	reportedTotalTok := totalTok
 	if reportedTotalTok == 0 && quotaCharge.Estimated {
 		reportedTotalTok = quotaCharge.Tokens
 	}
@@ -2920,9 +3309,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		UserPrompt:           userPrompt,
 		AIResponse:           aiResponse,
 		IsConversation:       isConv,
-		InputTokens:          inputTok,
-		OutputTokens:         outputTok,
+		InputTokens:          reportedInputTok,
+		OutputTokens:         reportedOutputTok,
 		TotalTokens:          reportedTotalTok,
+		TokenUsageEstimated:  tokenUsageEstimated,
 		QuotaTokensCharged:   quotaCharge.Tokens,
 		QuotaTokensEstimated: quotaCharge.Estimated,
 		FullURL:              fullURL,
@@ -2941,10 +3331,22 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		entry.QuotaRole = activeQuota.Role
 	}
 	applyApplicationEvidence(&entry, appEvidence)
+	applyClientRedaction(&entry, localRedaction)
 	p.completeDashboardRequest(logHandle, entry)
 	if isAI {
 		p.reportUsageAsync(entry)
 	}
+}
+
+func estimateCapturedTextTokens(text string) int {
+	count := utf8.RuneCountInString(strings.TrimSpace(text))
+	if count == 0 {
+		return 0
+	}
+	// A tokenizer-independent display estimate. Four Unicode code points per
+	// token is intentionally approximate; the explicit estimated flag prevents
+	// these counts from being represented as provider-supplied billing usage.
+	return max(1, (count+3)/4)
 }
 
 // transfer copies data between two connections and closes dst when done.
@@ -3256,6 +3658,10 @@ func extractModel(body []byte) string {
 // extractUserPrompt pulls the last user message from a chat-style request body.
 // Handles Anthropic/OpenAI/Grok messages[], and Gemini contents[].parts[] formats.
 func extractUserPrompt(body []byte) string {
+	if prompt, recognized := extractGeminiWebPrompt(body); recognized {
+		return truncateStr(string(prompt), 2000)
+	}
+
 	// Try messages[] format (Anthropic, OpenAI, Grok, Mistral, OpenRouter, Perplexity).
 	var req struct {
 		Messages []struct {
@@ -3314,25 +3720,26 @@ func extractUserPrompt(body []byte) string {
 		}
 	}
 
-	// xAI /v1/responses format: {input: "..." } or {input: [{role:"user", content:"..."}]}
-	var xaiStr struct {
-		Input string `json:"input"`
+	// OpenAI-compatible Responses format. Reuse the enforcement decoder so
+	// string input, message content arrays, and input_text items have identical
+	// user-boundary semantics in policy evaluation and Activity logging.
+	var responses struct {
+		Input json.RawMessage `json:"input"`
 	}
-	if json.Unmarshal(body, &xaiStr) == nil && xaiStr.Input != "" {
-		return truncateStr(xaiStr.Input, 2000)
-	}
-	var xaiArr struct {
-		Input []struct {
-			Role    string `json:"role"`
-			Content string `json:"content"`
-		} `json:"input"`
-	}
-	if json.Unmarshal(body, &xaiArr) == nil && len(xaiArr.Input) > 0 {
-		for i := len(xaiArr.Input) - 1; i >= 0; i-- {
-			if xaiArr.Input[i].Role == "user" && xaiArr.Input[i].Content != "" {
-				return truncateStr(xaiArr.Input[i].Content, 2000)
-			}
+	if json.Unmarshal(body, &responses) == nil && len(responses.Input) > 0 {
+		var text strings.Builder
+		appendRuntimeRuleCurrentInput(&text, responses.Input)
+		if text.Len() > 0 {
+			return truncateStr(text.String(), 2000)
 		}
+	}
+
+	// Cohere v1 Chat uses a top-level message for the current user turn.
+	var cohere struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(body, &cohere) == nil && cohere.Message != "" {
+		return truncateStr(cohere.Message, 2000)
 	}
 
 	// Claude's browser API and several legacy completion APIs use a top-level
@@ -3349,6 +3756,10 @@ func extractUserPrompt(body []byte) string {
 // Handles Anthropic (content[].text), OpenAI (choices[].message.content),
 // and Gemini (candidates[].content.parts[].text) formats.
 func extractAIResponse(body []byte) string {
+	if text := extractGeminiWebResponse(body); text != "" {
+		return text
+	}
+
 	// Anthropic format: {content: [{type:"text", text:"..."}]}
 	var ant struct {
 		Content []struct {
@@ -3371,12 +3782,14 @@ func extractAIResponse(body []byte) string {
 	var oai struct {
 		Choices []struct {
 			Message struct {
-				Content string `json:"content"`
+				Content json.RawMessage `json:"content"`
 			} `json:"message"`
 		} `json:"choices"`
 	}
-	if json.Unmarshal(body, &oai) == nil && len(oai.Choices) > 0 && oai.Choices[0].Message.Content != "" {
-		return truncateStr(oai.Choices[0].Message.Content, 4000)
+	if json.Unmarshal(body, &oai) == nil && len(oai.Choices) > 0 {
+		if text := extractResponseTextContent(oai.Choices[0].Message.Content); text != "" {
+			return truncateStr(text, 4000)
+		}
 	}
 	// Gemini format: {candidates: [{content: {parts: [{text:"..."}]}}]}
 	var gem struct {
@@ -3423,7 +3836,61 @@ func extractAIResponse(body []byte) string {
 			return truncateStr(sb.String(), 4000)
 		}
 	}
+	// Cohere v1: {text:"..."}; v2: {message:{content:[{type:"text",text:"..."}]}}.
+	var cohere struct {
+		Text    string `json:"text"`
+		Message struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(body, &cohere) == nil {
+		if cohere.Text != "" {
+			return truncateStr(cohere.Text, 4000)
+		}
+		if text := extractResponseTextContent(cohere.Message.Content); text != "" {
+			return truncateStr(text, 4000)
+		}
+	}
+	// Gemini Interactions: steps[].type=model_output with text content blocks.
+	var interaction struct {
+		Steps []struct {
+			Type    string          `json:"type"`
+			Content json.RawMessage `json:"content"`
+		} `json:"steps"`
+	}
+	if json.Unmarshal(body, &interaction) == nil {
+		for i := len(interaction.Steps) - 1; i >= 0; i-- {
+			if interaction.Steps[i].Type != "model_output" {
+				continue
+			}
+			if text := extractResponseTextContent(interaction.Steps[i].Content); text != "" {
+				return truncateStr(text, 4000)
+			}
+		}
+	}
 	return ""
+}
+
+func extractResponseTextContent(raw json.RawMessage) string {
+	var direct string
+	if json.Unmarshal(raw, &direct) == nil {
+		return direct
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &parts) != nil {
+		return ""
+	}
+	var text strings.Builder
+	for _, part := range parts {
+		switch strings.ToLower(strings.TrimSpace(part.Type)) {
+		case "text", "output_text":
+			text.WriteString(part.Text)
+		}
+	}
+	return text.String()
 }
 
 // extractTokenUsage pulls token counts from an API response body.
@@ -3474,10 +3941,16 @@ func parseTokenUsageJSON(body []byte) (input, output, total int) {
 				OutputTokens int `json:"output_tokens"`
 			} `json:"usage"`
 		} `json:"message"`
+		Response struct {
+			Usage struct {
+				InputTokens  int `json:"input_tokens"`
+				OutputTokens int `json:"output_tokens"`
+			} `json:"usage"`
+		} `json:"response"`
 	}
 	if json.Unmarshal(body, &ant) == nil {
-		input = max(ant.Usage.InputTokens, ant.Message.Usage.InputTokens)
-		output = max(ant.Usage.OutputTokens, ant.Message.Usage.OutputTokens)
+		input = max(ant.Usage.InputTokens, ant.Message.Usage.InputTokens, ant.Response.Usage.InputTokens)
+		output = max(ant.Usage.OutputTokens, ant.Message.Usage.OutputTokens, ant.Response.Usage.OutputTokens)
 		if input > 0 || output > 0 {
 			return input, output, input + output
 		}
@@ -3512,6 +3985,47 @@ func parseTokenUsageJSON(body []byte) (input, output, total int) {
 		}
 		return gem.UsageMetadata.PromptTokenCount, gem.UsageMetadata.CandidatesTokenCount, total
 	}
+	// Cohere v1/v2: usage.billed_units or usage.tokens.
+	var cohere struct {
+		Usage struct {
+			BilledUnits struct {
+				InputTokens  int `json:"input_tokens"`
+				OutputTokens int `json:"output_tokens"`
+			} `json:"billed_units"`
+			Tokens struct {
+				InputTokens  int `json:"input_tokens"`
+				OutputTokens int `json:"output_tokens"`
+			} `json:"tokens"`
+		} `json:"usage"`
+	}
+	if json.Unmarshal(body, &cohere) == nil {
+		input = max(cohere.Usage.BilledUnits.InputTokens, cohere.Usage.Tokens.InputTokens)
+		output = max(cohere.Usage.BilledUnits.OutputTokens, cohere.Usage.Tokens.OutputTokens)
+		if input > 0 || output > 0 {
+			return input, output, input + output
+		}
+	}
+	// Gemini Interactions uses total_input_tokens / total_output_tokens, and
+	// streaming completion events nest the usage under interaction.
+	type interactionUsage struct {
+		TotalInputTokens  int `json:"total_input_tokens"`
+		TotalOutputTokens int `json:"total_output_tokens"`
+		TotalTokens       int `json:"total_tokens"`
+	}
+	var interaction struct {
+		Usage       interactionUsage `json:"usage"`
+		Interaction struct {
+			Usage interactionUsage `json:"usage"`
+		} `json:"interaction"`
+	}
+	if json.Unmarshal(body, &interaction) == nil {
+		input = max(interaction.Usage.TotalInputTokens, interaction.Interaction.Usage.TotalInputTokens)
+		output = max(interaction.Usage.TotalOutputTokens, interaction.Interaction.Usage.TotalOutputTokens)
+		total = max(interaction.Usage.TotalTokens, interaction.Interaction.Usage.TotalTokens, input+output)
+		if input > 0 || output > 0 {
+			return input, output, total
+		}
+	}
 	return 0, 0, 0
 }
 
@@ -3526,6 +4040,9 @@ func isConversationPath(path string) bool {
 	if isNonGenerationMutationPath(lowerPath) {
 		return false
 	}
+	if isGeminiWebStreamGeneratePath(lowerPath) {
+		return true
+	}
 	for _, suffix := range []string{
 		"/messages",
 		"/chat/completions",
@@ -3533,6 +4050,8 @@ func isConversationPath(path string) bool {
 		"/completion",
 		"/suggestions/stream",
 		"/responses",
+		"/sonar",
+		"/interactions",
 		"/conversation",
 		"/generate",
 		":generatecontent",
@@ -3543,6 +4062,46 @@ func isConversationPath(path string) bool {
 		}
 	}
 	return false
+}
+
+func captureProtocolForPath(path string) string {
+	lowerPath := strings.ToLower(strings.TrimSpace(path))
+	if cut := strings.IndexAny(lowerPath, "?#"); cut >= 0 {
+		lowerPath = lowerPath[:cut]
+	}
+	lowerPath = strings.TrimSuffix(lowerPath, "/")
+	if isNonGenerationMutationPath(lowerPath) {
+		return ""
+	}
+	switch {
+	case isGeminiWebStreamGeneratePath(lowerPath):
+		return "gemini_web"
+	case strings.HasSuffix(lowerPath, "/chat/completions"):
+		return "openai_chat_completions"
+	case strings.HasSuffix(lowerPath, "/responses"):
+		return "openai_responses"
+	case strings.HasSuffix(lowerPath, "/messages"):
+		return "anthropic_messages"
+	case strings.HasSuffix(lowerPath, "/sonar"):
+		return "perplexity_sonar"
+	case strings.HasSuffix(lowerPath, "/interactions"):
+		return "gemini_interactions"
+	case strings.HasSuffix(lowerPath, ":generatecontent"),
+		strings.HasSuffix(lowerPath, ":streamgeneratecontent"):
+		return "gemini_generate_content"
+	case strings.HasSuffix(lowerPath, "/chat"):
+		return "cohere_chat"
+	case strings.Contains(lowerPath, "/backend-api/") && strings.HasSuffix(lowerPath, "/conversation"):
+		return "chatgpt_web"
+	case strings.Contains(lowerPath, "/chat_conversations/") && strings.HasSuffix(lowerPath, "/completion"):
+		return "claude_web"
+	case strings.HasSuffix(lowerPath, "/suggestions/stream"):
+		return "grok_web"
+	case isConversationPath(lowerPath):
+		return "generic_web_chat"
+	default:
+		return ""
+	}
 }
 
 func isNonGenerationMutationPath(path string) bool {
@@ -3633,14 +4192,17 @@ func readDecodedCapture(reader io.ReadCloser) ([]byte, bool) {
 // AI responses). It handles both OpenAI and Anthropic SSE formats.
 func reassembleSSE(data []byte) string {
 	var sb strings.Builder
+	var responsesText strings.Builder
+	var responsesFinal string
+	var cohereText strings.Builder
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	scanner.Buffer(make([]byte, 0, 256*1024), 256*1024) // SSE events can be large
 	for scanner.Scan() {
 		line := scanner.Text()
-		if !strings.HasPrefix(line, "data: ") {
+		if !strings.HasPrefix(line, "data:") {
 			continue
 		}
-		payload := line[6:]
+		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if payload == "[DONE]" {
 			break
 		}
@@ -3667,6 +4229,55 @@ func reassembleSSE(data []byte) string {
 			sb.WriteString(ant.Delta.Text)
 			continue
 		}
+		// OpenAI Responses streaming events.
+		var responses struct {
+			Type     string          `json:"type"`
+			Delta    string          `json:"delta"`
+			Text     string          `json:"text"`
+			Response json.RawMessage `json:"response"`
+		}
+		if json.Unmarshal([]byte(payload), &responses) == nil {
+			switch responses.Type {
+			case "response.output_text.delta":
+				responsesText.WriteString(responses.Delta)
+				continue
+			case "response.output_text.done":
+				responsesFinal = responses.Text
+				continue
+			case "response.completed":
+				if text := extractAIResponse(responses.Response); text != "" {
+					responsesFinal = text
+				}
+			}
+		}
+		// Gemini Interactions terminal streaming event.
+		var interaction struct {
+			EventType   string          `json:"event_type"`
+			Type        string          `json:"type"`
+			Interaction json.RawMessage `json:"interaction"`
+		}
+		if json.Unmarshal([]byte(payload), &interaction) == nil &&
+			(interaction.EventType == "interaction.completed" || interaction.Type == "interaction.completed") {
+			if text := extractAIResponse(interaction.Interaction); text != "" {
+				responsesFinal = text
+			}
+			continue
+		}
+		// Cohere v2 content-delta events.
+		var cohere struct {
+			Type  string `json:"type"`
+			Delta struct {
+				Message struct {
+					Content struct {
+						Text string `json:"text"`
+					} `json:"content"`
+				} `json:"message"`
+			} `json:"delta"`
+		}
+		if json.Unmarshal([]byte(payload), &cohere) == nil && cohere.Type == "content-delta" {
+			cohereText.WriteString(cohere.Delta.Message.Content.Text)
+			continue
+		}
 		// Try Gemini format: candidates[0].content.parts[0].text
 		var gem struct {
 			Candidates []struct {
@@ -3683,6 +4294,15 @@ func reassembleSSE(data []byte) string {
 			}
 			continue
 		}
+	}
+	if responsesFinal != "" {
+		return truncateStr(responsesFinal, maxBodyCapture)
+	}
+	if responsesText.Len() > 0 {
+		return truncateStr(responsesText.String(), maxBodyCapture)
+	}
+	if cohereText.Len() > 0 {
+		return truncateStr(cohereText.String(), maxBodyCapture)
 	}
 	return truncateStr(sb.String(), maxBodyCapture)
 }

@@ -24,6 +24,7 @@ import (
 	"unicode"
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
+	"github.com/aifw/aifw/internal/detection"
 	"github.com/aifw/aifw/internal/policy"
 )
 
@@ -591,8 +592,8 @@ func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, synce
 	}
 	pe.mu.Lock()
 	defer pe.mu.Unlock()
-	pe.roles = bundle.Policies
 	pe.assignedRole = strings.TrimSpace(bundle.AssignedRole)
+	pe.roles = explicitlyAssignedClientRoles(bundle.Policies, pe.assignedRole)
 	pe.policyVersion = bundle.PolicyVersion
 	pe.bundleVersion = bundle.BundleVersion
 	if bundle.EvidenceProof != nil {
@@ -633,8 +634,8 @@ func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) e
 	}
 	pe.mu.Lock()
 	defer pe.mu.Unlock()
-	pe.roles = body.Policies
 	pe.assignedRole = strings.TrimSpace(body.AssignedRole)
+	pe.roles = explicitlyAssignedClientRoles(body.Policies, pe.assignedRole)
 	pe.policyVersion = ""
 	pe.bundleVersion = ""
 	pe.applicationPolicy = applicationpolicy.Snapshot{}
@@ -653,6 +654,22 @@ func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) e
 	pe.lastSyncedAt = time.Now().UTC()
 	pe.policySource = "legacy_gateway"
 	return nil
+}
+
+// explicitlyAssignedClientRoles protects upgraded clients from older gateways
+// that returned the entire tenant role catalog when assigned_role was empty.
+// Role policies are effective only through an explicit device assignment.
+func explicitlyAssignedClientRoles(roles []ClientRole, assignedRole string) []ClientRole {
+	assignedRole = strings.TrimSpace(assignedRole)
+	if assignedRole == "" {
+		return []ClientRole{}
+	}
+	for i := range roles {
+		if roles[i].Name == assignedRole {
+			return []ClientRole{roles[i]}
+		}
+	}
+	return []ClientRole{}
 }
 
 func validateClientRoles(roles []ClientRole) error {
@@ -731,6 +748,7 @@ type BlockVerdict struct {
 	Redact                   string               `json:"redact"` // redacted match for PII
 	PolicyVersion            string               `json:"policy_version,omitempty"`
 	BundleVersion            string               `json:"bundle_version,omitempty"`
+	PolicyRole               string               `json:"policy_role,omitempty"`
 	RuleVersion              string               `json:"rule_version,omitempty"`
 	ConfiguredAction         string               `json:"configured_action,omitempty"`
 	EffectiveAction          string               `json:"effective_action,omitempty"`
@@ -743,11 +761,11 @@ type BlockVerdict struct {
 }
 
 // EvaluateProvider checks if a request to a given host/provider/model is blocked
-// by any role with mode=block that restricts models. models_allow is a GLOBAL
-// allowlist — ClientRole carries no per-provider field, so a role that lists
-// models permits only those models regardless of which AI host is targeted.
-// path is the request path, used to avoid blocking non-chat endpoints that
-// legitimately carry no model.
+// by the applicable assigned role. models_allow is a GLOBAL allowlist — an
+// empty list denies every generation model, while a non-empty list permits only
+// matching models regardless of which AI host is targeted. path is the request
+// path, used to avoid blocking non-chat endpoints that legitimately carry no
+// model.
 func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model, path string) *BlockVerdict {
 	return pe.evaluationSnapshot().EvaluateProvider(host, provider, model, path)
 }
@@ -755,6 +773,9 @@ func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model, path string) *
 func (snapshot policyEvaluationSnapshot) EvaluateProvider(host, provider, model, path string) *BlockVerdict {
 	if verdict, unavailable := snapshot.unavailablePolicyVerdict(); unavailable {
 		return verdict
+	}
+	if strings.TrimSpace(snapshot.assignedRole) == "" {
+		return nil
 	}
 	// Enforcing roles take precedence. Empty/unknown modes fail closed, matching
 	// the gateway's enforcement adapter; monitor and shadow only observe.
@@ -775,6 +796,7 @@ func (snapshot policyEvaluationSnapshot) bindPolicyEvidence(verdict *BlockVerdic
 	}
 	verdict.PolicyVersion = snapshot.policyVersion
 	verdict.BundleVersion = snapshot.bundleVersion
+	verdict.PolicyRole = snapshot.assignedRole
 	verdict.EvidenceProof = snapshot.EvidenceProof()
 	return verdict
 }
@@ -787,7 +809,7 @@ func evaluateProviderRoles(roles []ClientRole, include func(string) bool, model,
 	haveModelRule := false
 	firstRuleName, firstMode := "", ""
 	for _, r := range roles {
-		if !include(r.Mode) || len(r.ModelsAllow) == 0 {
+		if !include(r.Mode) {
 			continue
 		}
 		if !haveModelRule {
@@ -848,6 +870,9 @@ func (snapshot policyEvaluationSnapshot) EvaluateContent(body string) *BlockVerd
 	if verdict, unavailable := snapshot.unavailablePolicyVerdict(); unavailable {
 		return verdict
 	}
+	if strings.TrimSpace(snapshot.assignedRole) == "" {
+		return nil
+	}
 	detection := detectClientPII(body)
 	if detection == nil {
 		return nil
@@ -895,6 +920,52 @@ func (snapshot policyEvaluationSnapshot) EvaluateRequestContent(host, body strin
 	return nil
 }
 
+type clientContentRedaction struct {
+	Body        []byte
+	Rule        string
+	Summary     detection.RedactionSummary
+	Description string
+}
+
+// RedactRequestContent applies the assigned role's pii_policy=redact action to
+// the current user/tool segment before the request is forwarded. Redaction is
+// a content transformation, not a request verdict, so callers retain their
+// existing Allowed/Monitored/Blocked outcome.
+func (snapshot policyEvaluationSnapshot) RedactRequestContent(host string, body []byte) (*clientContentRedaction, error) {
+	if verdict, unavailable := snapshot.unavailablePolicyVerdict(); unavailable {
+		return nil, errors.New(verdict.Reason)
+	}
+	role := firstAssignedClientPIIRoleForPolicy(snapshot.roles, snapshot.assignedRole, "redact")
+	if role == nil || len(body) == 0 {
+		return nil, nil
+	}
+
+	inspectionBody := string(body)
+	if current := extractRuntimeRuleCurrentUserText(host, string(body)); len(current) > 0 {
+		inspectionBody = string(current)
+	} else if _, recognized := extractRuntimeRuleScopedText(host, string(body)); recognized {
+		inspectionBody = ""
+	} else if runtimeRuleUsesGrokPrompt(host) {
+		inspectionBody = ""
+	}
+	_, inspected := detection.RedactText(inspectionBody)
+	if inspected.Count == 0 {
+		return nil, nil
+	}
+
+	redactedBody, summary, err := redactRuntimeRequestBody(host, body)
+	if err != nil {
+		return nil, fmt.Errorf("redact request content: %w", err)
+	}
+	if summary.Count == 0 {
+		return nil, errors.New("redact request content: detected sensitive content could not be safely transformed")
+	}
+	return &clientContentRedaction{
+		Body: redactedBody, Rule: role.Name, Summary: summary,
+		Description: detection.RedactionDescription(summary),
+	}, nil
+}
+
 type clientPIIDetection struct {
 	label  string
 	redact string
@@ -916,6 +987,19 @@ func detectClientPII(body string) *clientPIIDetection {
 func firstClientPIIRole(roles []ClientRole, include func(string) bool) *ClientRole {
 	for i := range roles {
 		if roles[i].PIIPolicy == "block" && include(roles[i].Mode) {
+			return &roles[i]
+		}
+	}
+	return nil
+}
+
+func firstAssignedClientPIIRoleForPolicy(roles []ClientRole, assignedRole, piiPolicy string) *ClientRole {
+	assignedRole = strings.TrimSpace(assignedRole)
+	if assignedRole == "" {
+		return nil
+	}
+	for i := range roles {
+		if strings.EqualFold(strings.TrimSpace(roles[i].Name), assignedRole) && roles[i].PIIPolicy == piiPolicy {
 			return &roles[i]
 		}
 	}

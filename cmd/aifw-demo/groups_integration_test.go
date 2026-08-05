@@ -73,6 +73,7 @@ func newPGManualGroupTestServer(t *testing.T) (*demoServer, *sql.DB, string, str
 	t.Cleanup(func() {
 		_, _ = db.Exec(`DELETE FROM demo.manual_group_members WHERE tenant_id IN ($1, $2)`, tenantA, tenantB)
 		_, _ = db.Exec(`DELETE FROM demo.manual_groups WHERE tenant_id IN ($1, $2)`, tenantA, tenantB)
+		_, _ = db.Exec(`DELETE FROM demo.fleet_devices WHERE tenant_id IN ($1, $2)`, tenantA, tenantB)
 		_, _ = db.Exec(`DELETE FROM demo.org_memberships WHERE tenant_id IN ($1, $2)`, tenantA, tenantB)
 		_, _ = db.Exec(`DELETE FROM demo.individual_profiles WHERE joined_tenant_id IN ($1, $2)`, tenantA, tenantB)
 		_, _ = db.Exec(`DELETE FROM demo.native_accounts WHERE email IN ($1, $2)`, memberA, memberB)
@@ -81,7 +82,66 @@ func newPGManualGroupTestServer(t *testing.T) (*demoServer, *sql.DB, string, str
 
 	return &demoServer{rt: &demoRuntime{
 		orgRegistry: registry, accounts: accounts, individualProfiles: profiles,
+		roleMgr: &roleManager{roles: defaultTenantRoles()},
 	}}, db, tenantA, tenantB, memberA, memberB
+}
+
+func TestPGManualGroupPolicyBindingUpdatesFleetAtomically(t *testing.T) {
+	server, db, tenantA, _, _, _ := newPGManualGroupTestServer(t)
+	server.rt.fleetStore = NewPGFleetStore(db)
+	now := time.Now().UTC()
+	if err := server.rt.fleetStore.RegisterDevice(&FleetDevice{
+		TenantID: tenantA, AppID: "app-a-" + strings.TrimPrefix(tenantA, "group-a-"),
+		DeviceID: "device-linux-1", Hostname: "qa-linux", Username: "webcook", OS: "linux",
+		EnrolledAt: now, LastSeenAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	created := manualGroupRequest(t, server, server.handleAdminGroups, http.MethodPost,
+		"/api/admin/groups?tenant_id="+tenantA, `{"name":"Linux QA","policy":"finance"}`)
+	if created.Code != http.StatusOK {
+		t.Fatalf("create status = %d: %s", created.Code, created.Body.String())
+	}
+	payload := decodeManualGroupResponse(t, created.Body.String())
+	groupID := payload.Groups[0].ID
+	assigned := manualGroupRequest(t, server, server.handleAdminGroupDevices, http.MethodPut,
+		"/api/admin/groups/devices?tenant_id="+tenantA+"&id="+groupID, `{"device_ids":["device-linux-1"]}`)
+	if assigned.Code != http.StatusOK {
+		t.Fatalf("assign status = %d: %s", assigned.Code, assigned.Body.String())
+	}
+	if role, err := server.rt.fleetStore.GetDeviceRoleContext(t.Context(), tenantA, "device-linux-1"); err != nil || role != "finance" {
+		t.Fatalf("assigned role = %q err=%v", role, err)
+	}
+
+	restarted := &demoServer{rt: &demoRuntime{
+		orgRegistry: NewPGOrgRegistry(db), accounts: NewPGAccountStore(db), individualProfiles: NewPGIndividualProfileStore(db),
+		roleMgr: &roleManager{roles: defaultTenantRoles()}, fleetStore: NewPGFleetStore(db),
+	}}
+	reloaded := manualGroupRequest(t, restarted, restarted.handleAdminGroups, http.MethodGet,
+		"/api/admin/groups?tenant_id="+tenantA, "")
+	reloadedPayload := decodeManualGroupResponse(t, reloaded.Body.String())
+	if len(reloadedPayload.Groups) != 1 || reloadedPayload.Groups[0].Members != 1 ||
+		len(reloadedPayload.Groups[0].MemberDevices) != 1 || reloadedPayload.Groups[0].MemberDevices[0].Username != "webcook" {
+		t.Fatalf("reloaded endpoint group = %+v", reloadedPayload.Groups)
+	}
+
+	rebound := manualGroupRequest(t, restarted, restarted.handleAdminGroups, http.MethodPut,
+		"/api/admin/groups?tenant_id="+tenantA+"&id="+groupID, `{"name":"Linux QA","policy":"engineering"}`)
+	if rebound.Code != http.StatusOK {
+		t.Fatalf("rebind status = %d: %s", rebound.Code, rebound.Body.String())
+	}
+	if role, err := restarted.rt.fleetStore.GetDeviceRoleContext(t.Context(), tenantA, "device-linux-1"); err != nil || role != "engineering" {
+		t.Fatalf("rebound role = %q err=%v", role, err)
+	}
+
+	deleted := manualGroupRequest(t, restarted, restarted.handleAdminGroups, http.MethodDelete,
+		"/api/admin/groups?tenant_id="+tenantA+"&id="+groupID, "")
+	if deleted.Code != http.StatusOK {
+		t.Fatalf("delete status = %d: %s", deleted.Code, deleted.Body.String())
+	}
+	if role, err := restarted.rt.fleetStore.GetDeviceRoleContext(t.Context(), tenantA, "device-linux-1"); err != nil || role != "" {
+		t.Fatalf("role after group delete = %q err=%v", role, err)
+	}
 }
 
 func decodeManualGroupResponse(t *testing.T, responseBody string) struct {
@@ -102,7 +162,7 @@ func decodeManualGroupResponse(t *testing.T, responseBody string) struct {
 func TestPGManualGroupMembershipIsDurableAndTenantScoped(t *testing.T) {
 	server, db, tenantA, tenantB, memberA, memberB := newPGManualGroupTestServer(t)
 	created := manualGroupRequest(t, server, server.handleAdminGroups, http.MethodPost,
-		"/api/admin/groups?tenant_id="+tenantA, `{"name":"Risk Review","policy":"Monitored users"}`)
+		"/api/admin/groups?tenant_id="+tenantA, `{"name":"Risk Review","policy":"finance"}`)
 	if created.Code != http.StatusOK {
 		t.Fatalf("create status = %d: %s", created.Code, created.Body.String())
 	}

@@ -397,18 +397,19 @@ func TestClientPoliciesFailClosedWithoutRoleManager(t *testing.T) {
 	}
 }
 
-func TestClientPoliciesFailClosedForEmptyOrStaleRoleState(t *testing.T) {
+func TestClientPoliciesPreservesEmptyAssignmentAndRejectsStaleRole(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		configure  func(*testing.T, *demoServer, *OrgRecord)
-		wantStatus int
+		name         string
+		configure    func(*testing.T, *demoServer, *OrgRecord)
+		wantStatus   int
+		wantPolicies int
 	}{
 		{
 			name: "empty tenant roles",
 			configure: func(_ *testing.T, srv *demoServer, rec *OrgRecord) {
 				srv.rt.roleMgr.tenantRoles = map[string][]policy.Role{rec.TenantID: {}}
 			},
-			wantStatus: http.StatusConflict,
+			wantStatus: http.StatusOK,
 		},
 		{
 			name: "stale device assignment",
@@ -435,6 +436,18 @@ func TestClientPoliciesFailClosedForEmptyOrStaleRoleState(t *testing.T) {
 			srv.handleClientPolicies(res, req)
 			if res.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d body=%s", res.Code, tc.wantStatus, res.Body.String())
+			}
+			if res.Code == http.StatusOK {
+				var payload struct {
+					Policies     []adminRoleDTO `json:"policies"`
+					AssignedRole string         `json:"assigned_role"`
+				}
+				if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
+					t.Fatal(err)
+				}
+				if payload.AssignedRole != "" || len(payload.Policies) != tc.wantPolicies {
+					t.Fatalf("empty assignment response = %+v", payload)
+				}
 			}
 		})
 	}
