@@ -101,7 +101,7 @@ class LinuxDeployWorkflowTests(unittest.TestCase):
             "$DEPLOY_DIR/scripts/configure-super-admin-env.py --check-required",
             self.workflow[validate:write_environment],
         )
-        self.assertIn(
+        self.assertNotIn(
             "if: needs.test_gate.outputs.target_branch == 'develop'",
             self.workflow[validate:write_environment],
         )
@@ -109,7 +109,7 @@ class LinuxDeployWorkflowTests(unittest.TestCase):
             "$DEPLOY_DIR/scripts/configure-super-admin-env.py --require",
             self.workflow[configure:restart],
         )
-        self.assertIn(
+        self.assertNotIn(
             "if: needs.test_gate.outputs.target_branch == 'develop'",
             self.workflow[configure:restart],
         )
