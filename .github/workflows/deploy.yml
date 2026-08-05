@@ -248,7 +248,6 @@ jobs:
           test "$(git -C "$DEPLOY_DIR" rev-parse HEAD)" = "$TARGET_SHA"
 
       - name: Validate production super-admin secrets
-        if: needs.test_gate.outputs.target_branch == 'develop'
         env:
           AIFW_DEPLOY_SUPER_ADMIN_EMAIL: ${{ secrets.PROD_SUPER_ADMIN_EMAIL }}
           AIFW_DEPLOY_SUPER_ADMIN_PASSWORD_BCRYPT: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD_BCRYPT }}
@@ -284,7 +283,6 @@ jobs:
           fi
 
       - name: Configure production super-admin
-        if: needs.test_gate.outputs.target_branch == 'develop'
         env:
           AIFW_DEPLOY_SUPER_ADMIN_EMAIL: ${{ secrets.PROD_SUPER_ADMIN_EMAIL }}
           AIFW_DEPLOY_SUPER_ADMIN_PASSWORD_BCRYPT: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD_BCRYPT }}
