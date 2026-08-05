@@ -10,6 +10,23 @@ import (
 	"github.com/aifw/aifw/internal/detection/rules/builtin"
 )
 
+// demoCaptureHealthForHost adds capture diagnostics only for proprietary web
+// transports that have fixture-backed qualification. Pending provider web
+// transports remain blank so the demo does not imply coverage we have not
+// verified yet.
+func demoCaptureHealthForHost(host string) (protocol, requestStatus, responseStatus string) {
+	switch host {
+	case "chatgpt.com":
+		return "chatgpt_web", "parsed", "parsed"
+	case "claude.ai":
+		return "claude_web", "parsed", "parsed"
+	case "gemini.google.com":
+		return "gemini_web", "parsed", "parsed"
+	default:
+		return "", "", ""
+	}
+}
+
 // seedRuleTelemetry seeds durable per-rule match evidence for the managed rules
 // so the Rules screen's MATCHES column is populated on a fresh demo (otherwise
 // every managed rule reads "0 matches" even though the Overview reports
@@ -114,30 +131,34 @@ func seedFleetActivity(fs *FleetStore, employees []demoEmployee) error {
 		tokensIn, tokensOut := 0, 0
 		for j := 0; j < count; j++ {
 			p := providers[seq%len(providers)]
+			captureProtocol, captureRequestStatus, captureResponseStatus := demoCaptureHealthForHost(p.host)
 			in := 40 + (seq*7)%260
 			out := 90 + (seq*13)%520
 			tokensIn += in
 			tokensOut += out
 			events = append(events, UsageEvent{
-				RequestID:    fmt.Sprintf("00000000-0000-4000-8000-%012d", seq),
-				DeviceID:     deviceID,
-				Hostname:     host,
-				Username:     emp.FullName,
-				TenantID:     tenant,
-				Source:       src,
-				Timestamp:    now.Add(-time.Duration(seq*11) * time.Minute),
-				Provider:     p.name,
-				Model:        p.model,
-				Host:         p.host,
-				Path:         "/api/chat",
-				StatusCode:   200,
-				DurationMs:   int64(140 + (seq*17)%700),
-				InputTokens:  in,
-				OutputTokens: out,
-				TotalTokens:  in + out,
-				UserPrompt:   prompts[seq%len(prompts)],
-				AIResponse:   responses[seq%len(responses)],
-				Verdict:      verdicts[seq%len(verdicts)],
+				RequestID:             fmt.Sprintf("00000000-0000-4000-8000-%012d", seq),
+				DeviceID:              deviceID,
+				Hostname:              host,
+				Username:              emp.FullName,
+				TenantID:              tenant,
+				Source:                src,
+				Timestamp:             now.Add(-time.Duration(seq*11) * time.Minute),
+				Provider:              p.name,
+				Model:                 p.model,
+				Host:                  p.host,
+				Path:                  "/api/chat",
+				StatusCode:            200,
+				DurationMs:            int64(140 + (seq*17)%700),
+				InputTokens:           in,
+				OutputTokens:          out,
+				TotalTokens:           in + out,
+				UserPrompt:            prompts[seq%len(prompts)],
+				AIResponse:            responses[seq%len(responses)],
+				CaptureProtocol:       captureProtocol,
+				CaptureRequestStatus:  captureRequestStatus,
+				CaptureResponseStatus: captureResponseStatus,
+				Verdict:               verdicts[seq%len(verdicts)],
 			})
 			seq++
 		}

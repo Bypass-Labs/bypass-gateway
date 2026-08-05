@@ -1,0 +1,158 @@
+name: Codex agent for Windows QA
+
+on:
+  workflow_run:
+    workflows: [Windows release QA]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      qa_run_id:
+        description: Failed Windows release QA workflow run ID
+        required: true
+        type: string
+      failed_sha:
+        description: Commit to diagnose (defaults to the current commit)
+        required: false
+        type: string
+
+concurrency:
+  group: codex-windows-qa-${{ inputs.qa_run_id || github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  generate-fix:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      has_patch: ${{ steps.diff.outputs.has_patch }}
+
+    steps:
+      - name: Check out the failed revision
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ inputs.failed_sha || github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Collect failed Windows QA evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA_RUN_ID: ${{ inputs.qa_run_id || github.event.workflow_run.id }}
+          FAILED_SHA: ${{ inputs.failed_sha || github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          mkdir -p /tmp/windows-qa/evidence
+          gh run view "$QA_RUN_ID" --repo "${{ github.repository }}" --log-failed \
+            > /tmp/windows-qa/failed-steps.log
+          if ! gh run download "$QA_RUN_ID" --repo "${{ github.repository }}" \
+            --pattern 'windows-qa-evidence-*' --dir /tmp/windows-qa/evidence; then
+            echo 'The failed run did not publish a QA evidence artifact.' \
+              > /tmp/windows-qa/evidence-artifact-missing.txt
+          fi
+          {
+            echo "repository=${{ github.repository }}"
+            echo "qa_run_id=$QA_RUN_ID"
+            echo "failed_sha=$FAILED_SHA"
+            echo "qa_run_url=https://github.com/${{ github.repository }}/actions/runs/$QA_RUN_ID"
+          } > /tmp/windows-qa/run-context.txt
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Prepare dependencies before exposing the agent credential
+        run: |
+          go mod download
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Diagnose and fix with Codex
+        id: codex
+        uses: openai/codex-action@52fe01ec70a42f454c9d2ebd47598f9fd6893d56 # v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt-file: .github/codex/prompts/windows-qa-fix.md
+          sandbox: workspace-write
+          codex-args: '["--ephemeral"]'
+          output-file: codex-output.md
+
+      - name: Package the agent result
+        id: diff
+        if: ${{ always() && steps.codex.outcome == 'success' }}
+        run: |
+          git add -N .
+          git diff --binary HEAD -- . ':(exclude)codex-output.md' > codex.patch
+          if [ -s codex.patch ]; then
+            echo 'has_patch=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'has_patch=false' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Codex diagnosis and patch
+        if: ${{ always() && steps.codex.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: codex-windows-qa-result-${{ github.run_id }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            codex-output.md
+            codex.patch
+
+  open-pr:
+    needs: generate-fix
+    if: needs.generate-fix.outputs.has_patch == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Check out the failed revision
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ inputs.failed_sha || github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Download the keyless patch artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: codex-windows-qa-result-${{ github.run_id }}
+
+      - name: Apply the patch and open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA_RUN_ID: ${{ inputs.qa_run_id || github.event.workflow_run.id }}
+          FAILED_SHA: ${{ inputs.failed_sha || github.event.workflow_run.head_sha || github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git apply --index codex.patch
+          branch="codex/windows-qa-$QA_RUN_ID-${{ github.run_attempt }}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git commit -m 'Fix Windows QA failure with Codex'
+          git push origin "$branch"
+          {
+            echo "Codex generated this patch after Windows QA failed for \`$FAILED_SHA\`."
+            echo
+            echo "Failed QA run: https://github.com/${{ github.repository }}/actions/runs/$QA_RUN_ID"
+            echo
+            echo 'Review the agent diagnosis artifact and all code changes before merging.'
+          } > /tmp/codex-pr-body.md
+          gh pr create \
+            --base "$DEFAULT_BRANCH" \
+            --head "$branch" \
+            --title 'Fix Windows release QA failure' \
+            --body-file /tmp/codex-pr-body.md

@@ -214,7 +214,11 @@ jobs:
     secrets: inherit
 
   authorize-macos-runner:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.MACOS_RELEASE_ENABLED == 'true' }}
+    # The protected runner-authority token gates signed production
+    # qualification only. Ad-hoc alpha publication deliberately revalidates
+    # the candidate's retained package/provenance on GitHub-hosted compute and
+    # must not fail merely because Apple signing is disabled.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.MACOS_RELEASE_ENABLED == 'true' && vars.APPLE_SIGNING_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     environment: macos-production-qualification
     permissions:

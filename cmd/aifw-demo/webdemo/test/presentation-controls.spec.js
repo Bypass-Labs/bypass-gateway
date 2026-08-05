@@ -13,6 +13,11 @@ const rail = readFileSync(new URL('../rail.js', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
 const docs = readFileSync(new URL('../docs.html', import.meta.url), 'utf8');
 const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const desktopClientDashboard = readFileSync(new URL('../../../wcf-client/dashboard.html', import.meta.url), 'utf8');
+const gatewayDashboard = readFileSync(new URL('../../../../web/dashboard/dashboard.js', import.meta.url), 'utf8');
+const gatewayDashboardHTML = readFileSync(new URL('../../../../web/dashboard/index.html', import.meta.url), 'utf8');
+const aiEthics = readFileSync(new URL('../../../../internal/compliance/mapping/aiethics.yaml', import.meta.url), 'utf8');
+const fz243 = readFileSync(new URL('../../../../internal/compliance/mapping/243fz.yaml', import.meta.url), 'utf8');
 
 test('application publication never invents a signed policy version', () => {
   expect(app).toContain("'d.sync.version_unknown'");
@@ -22,6 +27,17 @@ test('application publication never invents a signed policy version', () => {
 const landingI18nKeys = [...landing.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
 
 describe('presentation control contracts', () => {
+  test('console and every endpoint dashboard use the same three request outcomes', () => {
+    expect(app).toContain("return {label:t('d.outcome.monitored'),cls:'Monitored'}");
+    expect(desktopClientDashboard).toContain('function displayRequestOutcome(verdict)');
+    expect(desktopClientDashboard).toContain("return { label: 'Monitored', className: 'badge-monitor' }");
+    expect(desktopClientDashboard).not.toContain("esc(e.verdict) + '</span>'");
+    expect(gatewayDashboard).toContain('function requestOutcome(verdict)');
+    expect(gatewayDashboard).toContain("value === 'would_block' || value === 'wouldblock'");
+    expect(gatewayDashboardHTML).toContain('<option value="monitor" data-i18n="filter_monitor">Monitored</option>');
+    expect(gatewayDashboardHTML).not.toContain('filter_restricted');
+  });
+
   test('individual onboarding keeps join and sign-out controls operable', () => {
     expect(app).toContain("window.toggleUserMenu = () => setLimitedUserMenuOpen(!userMenu.classList.contains('open'), true);");
     expect(app).toContain('window.doLogout = limitedWorkspaceLogout;');
@@ -93,7 +109,8 @@ describe('presentation control contracts', () => {
 
   test('client updates are described as notify-only until native installers support automatic installation', () => {
     expect(app).toContain('automatic fleet installation is not currently supported');
-    expect(app).toContain('<span class="policy-state disabled">Notify only</span>');
+    expect(app).toContain("'d.dev.updates.notify':'Notify only'");
+    expect(app).toContain("<span class=\"policy-state disabled\">${esc(t('d.dev.updates.notify'))}</span>");
     expect(app).not.toContain('setDeviceAutoUpdateToggle');
     expect(app).not.toContain('clients update to the latest signed release automatically');
     expect(docs).toContain('Installation is manual; automatic fleet installation is not currently supported.');
@@ -168,7 +185,9 @@ describe('presentation control contracts', () => {
     expect(api).toContain("policyJSON('/ai-instruction-retention', { method: 'PUT', body, requestKey })");
     expect(app).toContain('AI instruction audit retention');
     expect(app).toContain("policy?.ai_instruction_retention === 'hash_only'");
-    expect(app).toContain("policy.can_manage?Object.entries(AI_INSTRUCTION_RETENTION_INFO)");
+    expect(app).toContain('dev-policy-options retention');
+    expect(app).toContain("['redacted', 'd.dev.behavior.retention.redacted']");
+    expect(app).toContain("policy.can_manage?`<div class=\"rule-modebar dev-seg dev-policy-options retention\"");
     expect(app).toContain("kind:'ai_instruction_retention'");
     expect(app).toContain('preview_hash:preview.preview_hash,confirmed:true');
     expect(app).toContain('Retry identical publication');
@@ -176,10 +195,17 @@ describe('presentation control contracts', () => {
     expect(app).toContain("<div class=\"drawer-k\">${t('d.ph.ai_instruction_retention')}</div>");
   });
 
+  test('tenant-wide rule behavior is configured with device policy, not inside the Rules catalog', () => {
+    expect(app).toContain('d.dev.behavior.rules.use_each');
+    expect(app).toContain('dev-policy-options rule-actions');
+    expect(app).not.toContain('id="ruleOverrideHeading"');
+    expect(app).not.toContain('id="aiInstructionRetentionHeading"');
+  });
+
   test('managed rules expose configured and effective behavior without raw detector patterns', () => {
     expect(app).toContain('data-rule-id="${esc(rule.id)}"');
     // Reskin cards open the detail dialog via a data attribute, never an interpolated id.
-    expect(app).toContain('openPolicyRuleDetails(this.dataset.rule,this)');
+    expect(app).toContain("wcRuleRowClick(event,this.closest('.rlr').dataset.rule)");
     expect(app).toContain('window.openPolicyRuleDetails = (id, trigger, editMode) =>');
     // The detail shows the effective action inline: an editable Monitor|Block
     // segment (staged like the list) or a read-only action chip.
@@ -203,9 +229,11 @@ describe('presentation control contracts', () => {
 
   test('managed rule details preserve dialog keyboard behavior and fit mobile screens', () => {
     expect(app).toContain('<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">');
-    // Reskin rule card is a keyboard-activatable button that announces it opens the details dialog.
-    expect(app).toContain('role="button" tabindex="0" aria-haspopup="dialog"');
-    expect(app).toContain("if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}");
+    // The rule name and detail affordance are native buttons; action/status
+    // controls remain independent instead of being nested inside a fake button.
+    expect(app).toContain('<button type="button" class="rname" aria-haspopup="dialog"');
+    expect(app).toContain('<button type="button" class="go" aria-label="${esc(tr(\'d.fp.details\'))}"');
+    expect(app).toContain("wcRuleRowClick(event,this.closest('.rlr').dataset.rule)");
     expect(app).toContain('trapModalFocus(event, modal);');
     expect(app).toContain("if (event.key === 'Escape')");
     expect(app).toContain('if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();');
@@ -246,7 +274,8 @@ describe('presentation control contracts', () => {
     expect(app).toContain("actFilters.rule_outcome || actFilters.search");
     expect(app).toContain('ev.rule_outcomes?.length');
     expect(app).toContain('activityRuleOutcomesMarkup(ev)');
-    expect(app).toContain("esc(outcome.rule_id || '—')");
+    expect(app).toContain('activityRuleIdentity(event, outcome.rule_id)');
+    expect(app).toContain("esc(identity.id || '—')");
     expect(app).toContain('localizedStateMarkup(outcome.configured_action)');
     expect(app).toContain('localizedStateMarkup(outcome.effective_action)');
     expect(app).toContain('localizedStateMarkup(outcome.outcome)');
@@ -256,7 +285,8 @@ describe('presentation control contracts', () => {
     expect(app).toContain('The gateway verified the referenced policy and action metadata, not whether the request content actually matched.');
     expect(app).toContain('activityEvidenceTrust(ev).value');
     expect(app).toContain("!ev.rule_outcomes?.length && ev.matched_rules?.length");
-    expect(app).toContain("v==='observe'||v==='observed'||v==='would_block'||v==='wouldblock'");
+    expect(app).toContain("v==='would_block'||v==='wouldblock'||v==='monitor'||v==='monitored'||v==='observe'||v==='observed') return {label:t('d.outcome.monitored'),cls:'Monitored'}");
+    expect(app).toContain("v==='redact'||v==='redacted'||v==='restricted'||v==='allow_restricted') return {label:t('d.outcome.allowed'),cls:'Allowed'}");
   });
 
   test('activity preserves source/provenance details and routes event-based rule authoring through the existing editor', () => {
@@ -265,6 +295,13 @@ describe('presentation control contracts', () => {
     expect(app).toContain("catalog_version:e.catalog_version||''");
     expect(app).toContain("bundle_version:e.bundle_version||''");
     expect(app).toContain("current_policy_version:currentPolicyHead?.version||''");
+    expect(app).toContain("captureProtocol:e.capture_protocol||''");
+    expect(app).toContain("'d.fa.capture_protocol': 'Capture protocol'");
+    expect(app).toContain("'d.fa.capture_protocol': 'Протокол захвата'");
+    expect(app).toContain('captureStatusLabel(e.captureResponseStatus)');
+    expect(app).toContain('tokenUsageEstimated:!!e.token_usage_estimated');
+    expect(app).toContain("'d.fa.tokens_estimated': 'Estimated from captured text'");
+    expect(app).toContain("'d.fa.tokens_estimated': 'Оценка по сохранённому тексту'");
     expect(app).toContain('activityPolicyComparisonMarkup(e)');
     expect(app).toContain("t('d.fa.app_policy_evidence')");
     expect(app).toContain('localizedStateLabel(intent)');
@@ -430,7 +467,7 @@ describe('presentation control contracts', () => {
     // Reskinned rule cards carry the id on data-rule and read it back via dataset —
     // no backend id is interpolated into an executable onclick/onkeydown string.
     expect(app).toContain('data-rule="${esc(rule.id)}"');
-    expect(app).toContain('openPolicyRuleDetails(this.dataset.rule,this)');
+    expect(app).toContain("wcRuleRowClick(event,this.closest('.rlr').dataset.rule)");
     expect(app).toContain('data-device-id="${esc(did)}"');
     expect(app).toContain('onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)"');
     expect(app).toContain('data-provider="${esc(p)}"');
@@ -447,6 +484,10 @@ describe('presentation control contracts', () => {
     expect(app).toContain('id="wcActExport"');
     expect(app).toContain("windows:'Windows client'");
     expect(app).toContain("unknown:'Unknown / legacy'");
+    expect(app).toContain('<span class="app" data-label="${esc(t(\'d.fa.application\'))}"');
+    expect(app).toContain('<span class="model">${esc(wcSourceLabel(e.source))}</span>');
+    expect(app).not.toContain('${esc(wcSourceLabel(e.source))} · ${esc(e.model)} · ${esc(wcAppName(e.provider))}');
+    expect(app).not.toContain('<span class="meta"><span class="${e.status>=400');
   });
 
   test('activity search covers every displayed rule evidence field', () => {
@@ -468,11 +509,11 @@ describe('presentation control contracts', () => {
     expect(app).toContain('<strong>Policy changes</strong>');
   });
 
-  test('scenario results preserve restricted, observed, would-block, and skipped semantics', () => {
+  test('scenario results preserve restricted, monitored, and skipped semantics', () => {
     expect(app).toContain("verdict === 'allow_restricted'");
     expect(app).toContain("label:'Allowed with restrictions'");
-    expect(app).toContain("label:'Allowed, observed only'");
-    expect(app).toContain("label:'Allowed in monitor mode; would block in enforce mode'");
+    expect(app).toContain("label:'Monitored'");
+    expect(app.match(/label:'Monitored'/g)?.length).toBeGreaterThanOrEqual(2);
     expect(app).toContain("st === 'skip' || st === 'skipped' || st === 'n/a'");
     expect(app).toContain('data-stage-status="${esc(st || \'unknown\')}"');
   });
@@ -725,7 +766,7 @@ describe('page header / side panel / button consistency contracts', () => {
       "title:t('d.rk.title')",                    // rules (+ version/revision meta)
       "pageHead({title:tr('d.pol.hdr')",          // policies
       "pageHead({title:t('d.fd.title')",          // fleet devices
-      "pageHead({title:'Device configuration'",   // device config (formerly policy lifecycle)
+      "pageHead({title:t('d.dev.title')",         // device config (formerly policy lifecycle)
     ]) {
       expect(app, call).toContain(call);
     }
@@ -736,21 +777,23 @@ describe('page header / side panel / button consistency contracts', () => {
     }
   });
 
-  test('side panels share one 480px canonical family (wcSheet, #drawer, .dst-drawer) driven by --wc-sheet-w', () => {
+  test('side panels share one wider 760px canonical family (wcSheet, #drawer, .dst-drawer) driven by --wc-sheet-w', () => {
     // All three panel primitives resolve their width from the same CSS variable.
-    expect(app).toMatch(/\.drawer\{[^}]*width:var\(--wc-sheet-w,480px\)/);
-    expect(app).toMatch(/\.dst-drawer\{[^}]*width:var\(--wc-sheet-w,480px\)/);
-    expect(app).toMatch(/\.wc-sheet\{[^}]*width:var\(--wc-sheet-w,480px\)/);
+    expect(app).toMatch(/\.drawer\{[^}]*width:var\(--wc-sheet-w,min\(760px,94vw\)\)/);
+    expect(app).toMatch(/\.dst-drawer\{[^}]*width:var\(--wc-sheet-w,min\(760px,94vw\)\)/);
+    expect(app).toMatch(/\.wc-sheet\{[^}]*width:var\(--wc-sheet-w,min\(760px,94vw\)\)/);
     // All three collapse to full width on mobile.
     expect(app).toMatch(/\.drawer\{width:100vw;\}/);
     expect(app).toContain('.dst-drawer{width:100vw;}');
   });
 
   test('the canonical sheet is resizable and remembers its width', () => {
-    expect(app).toContain("handle.className='wc-sheet-resize'");
-    expect(app).toContain("localStorage.setItem('wc-sheet-w', cur)");
-    expect(app).toContain("localStorage.getItem('wc-sheet-w')");
+    expect(app).toContain("wcAttachResizablePanel(document.getElementById('wcSheet'),'wc-sheet-resize')");
+    expect(app).toContain("wcAttachResizablePanel(document.getElementById('drawer'),'drawer-resize')");
+    expect(app).toContain("localStorage.setItem(storageKey,String(width))");
+    expect(app).toContain("localStorage.getItem(storageKey)");
     expect(app).toMatch(/\.wc-sheet-resize\{[^}]*cursor:ew-resize/);
+    expect(app).toContain("['ArrowLeft','ArrowRight','Home'].includes(e.key)");
   });
 
   test('panel accessibility (focus-trap, Esc-to-close, scrim, focus restore) is preserved on migration', () => {
@@ -795,38 +838,50 @@ describe('page header / side panel / button consistency contracts', () => {
     expect(app).toContain('createAdminTool({domain,name,category})');
     expect(app).not.toContain('id="wcAddCategory"');
     expect(app).toContain('wcSheet({title:t(\'d.apps.addsvc\'),body,foot:[cancel,add]})');
-    // The add form carries the SAME fields as the edit sheet: identity (domain /
-    // name), Policy (Allow/Monitor/Block), and a per-team config block with
-    // Enabled models, Daily token limit, and Blocked endpoints.
-    expect(app).toContain('<div class="d-sec"><h3>Service</h3>');
-    expect(app).toContain('<div class="d-sec"><h3>Policy</h3>');
+    // Creation asks only for identity and initial policy. Team-wide access,
+    // model, and budget changes happen after the application exists.
+    expect(app).toContain('<form id="wcAddForm" novalidate>');
+    expect(app).toContain("t('d.apps.identity')");
+    expect(app).toContain("t('d.apps.initial_policy')");
     expect(app).toContain('id="wcAddIntent"');
-    expect(app).toContain('id="wcAddTeam"');
-    expect(app).toContain('id="wcAddTok"');
-    expect(app).toContain('id="wcAddEnd"');
-    expect(app).toContain('[...S.models]'); // models applied to the team
-    // The model list is scoped to the service's provider (domain), not the full
-    // catalog, and re-scopes when the domain changes.
-    expect(app).toContain('function modelsHTML(){');
-    expect(app).toContain('appRelevantModels({id:\'\',domain:vals.domain}, S.cat.models||[], [...S.models])');
-    expect(app).toContain('if(domEl) domEl.onchange=()=>{ readIdentity(); refreshModels(); };');
-    // The form defaults to the first team (like the edit sheet) so the models /
-    // token limit / blocked-endpoint fields are visible immediately.
-    expect(app).toContain('if(S.roles.length){ const r=S.roles[0]; S.team=r.name;');
-    // The team config publishes through the same governed role update the edit
-    // sheet uses (team-wide models / tokens / blocked endpoints), preserving the
-    // role's existing tool grants unchanged — and only when it actually changed.
-    expect(app).toContain('if(S.team && teamDirty()){');
-    expect(app).toMatch(/wcAppsAddService[\s\S]*updateAdminRole\(S\.team,\{/);
-    expect(app).toContain('w.models_allow=[...S.models]; w.tokens_per_day=S.tokens; w.tools_deny=S.endpoints.slice();');
+    expect(app).not.toContain('id="wcAddTeam"');
+    expect(app).not.toContain('id="wcAddTok"');
+    expect(app).not.toContain('id="wcAddEnd"');
+    expect(app).toContain('id="wcAppCfgGrant"');
+    expect(app).toContain('grant.checked?set.add(appTool):set.delete(appTool)');
+    expect(app).toContain('tools_allow:w.tools_allow');
     // The action is labelled "Add application", not "Add service".
     expect(app).toContain("'d.apps.addsvc':'Add application'");
     expect(app).toContain("'d.apps.addsvc':'Добавить приложение'");
     // A non-default initial policy is staged into the review/publish bar.
-    expect(app).toContain("wcAppsSet(created.id, S.intent, S.intent==='monitor'&&!monitorMode);");
+    expect(app).toContain('normalizedToolDomain(a.domain)===domain');
+    expect(app).toContain('wcAppsSet(policyApp.id,S.intent,false)');
     // Regression guard: the old dead stub toast must never come back.
     expect(app).not.toContain('real add flow lives in the policy editor');
     expect(app).not.toContain("showToast('Add a service from the Applications inventory (Rules & policies)')");
+  });
+
+  test('Russian compliance copy is complete and Russian frameworks use compact stable control IDs', () => {
+    for (const key of ['d.comp.readiness','d.comp.controls','d.comp.col.id','d.comp.col.evidence','d.comp.status.satisfied','d.comp.drawer.sources']) {
+      expect(app.match(new RegExp(`'${key.replace(/\./g, '\\.')}':`, 'g'))?.length, key).toBeGreaterThanOrEqual(2);
+    }
+    for (const id of ['AI-ETH-01','AI-ETH-02','AI-ETH-03','AI-ETH-04','AI-ETH-05']) expect(aiEthics).toContain(`id: ${id}`);
+    for (const id of ['243-FZ-01','243-FZ-02','243-FZ-03','243-FZ-04','243-FZ-05']) expect(fz243).toContain(`id: ${id}`);
+    expect(aiEthics).not.toContain('id: Прозрачность');
+    expect(fz243).not.toContain('id: Прозрачность');
+  });
+
+  test('the public demo ships populated, clearly labelled compliance sample data without a database', () => {
+    expect(app).toContain('const WC_DEMO_COMPLIANCE_BLUEPRINTS=Object.freeze({');
+    for (const framework of ['soc2','hipaa','gdpr','pcidss','iso27001','152fz','243fz','aiethics']) {
+      expect(app, framework).toMatch(new RegExp(`(?:^|\\n)  ['"]?${framework}['"]?:\\[`));
+    }
+    expect(app).toContain("if(!isRealOrg){\n    const data=wcDemoComplianceData();");
+    expect(app).toContain('data-demo-compliance');
+    expect(app).toContain("'d.comp.sample_badge':'Sample data'");
+    expect(app).toContain("'d.comp.sample_source':'Generated examples for this demo workspace — not compliance evidence.'");
+    expect(app).not.toContain('data-compliance-unavailable');
+    expect(app).not.toContain('Compliance evidence needs the demo database');
   });
 
   test('WebCook sheets use a green primary (not dark ink) and reserve the dark treatment for read-only Done', () => {
@@ -947,9 +1002,9 @@ describe('rules bulk-select mode contracts', () => {
     expect(app).toContain('${policy.can_manage&&policyRuleSelectMode?`<div class="rl-selrow">');
     // Desktop reflows between a 7-column view grid and an 8-column select grid,
     // so hiding the checkbox never shifts the remaining cells.
-    expect(app).toContain('.rsk-rules .rlr{grid-template-columns:minmax(0,1fr) 150px 82px 72px 96px 88px 16px;');
-    expect(app).toContain('.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}');
-    expect(app).toContain('.rsk-rules.selecting .dt-head:not(.dt-pol){grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}');
+    expect(app).toContain('.rsk-rules .rlr{grid-template-columns:minmax(280px,1fr) 156px 86px 70px 110px 156px 18px;');
+    expect(app).toContain('.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(280px,1fr) 156px 86px 70px 110px 156px 18px;}');
+    expect(app).toContain('.rsk-rules.selecting .dt-head:not(.dt-pol){grid-template-columns:28px minmax(280px,1fr) 156px 86px 70px 110px 156px 18px;}');
     expect(app).toContain('.rsk-rules.selecting .rchk{display:grid;grid-area:auto;}');
     expect(app).toContain('if(!policyRuleSelectMode&&policyRuleSelection.size){ policyRuleSelectMode=true;');
     expect(app).toContain('if(policyRuleSelectMode||policyRuleSelection.size){ wcRuleSelToggle(id); return; }');

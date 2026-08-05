@@ -3,6 +3,7 @@ package audit
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 )
@@ -73,6 +74,7 @@ func TestRecord_CanonicalJSON_ValidJSON(t *testing.T) {
 
 func TestRecord_CanonicalJSON_OmitsEmptyRuleOutcomesForCompatibility(t *testing.T) {
 	r := sampleRecord()
+	r.HashVersion = LegacyHashVersion
 	r.RuleOutcomes = []RuleOutcome{}
 
 	canonical, err := r.CanonicalJSON()
@@ -81,6 +83,47 @@ func TestRecord_CanonicalJSON_OmitsEmptyRuleOutcomesForCompatibility(t *testing.
 	}
 	if bytes.Contains(canonical, []byte(`"rule_outcomes"`)) {
 		t.Fatalf("empty rule outcomes changed legacy canonical form: %s", canonical)
+	}
+}
+
+func TestRecord_CanonicalJSON_VersionsAreExplicitAndCompatible(t *testing.T) {
+	legacy := sampleRecord()
+	legacy.HashVersion = LegacyHashVersion
+	legacyJSON, err := legacy.CanonicalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(legacyJSON, []byte(`"hash_version"`)) {
+		t.Fatalf("legacy canonical JSON changed: %s", legacyJSON)
+	}
+
+	current := legacy
+	current.HashVersion = CurrentHashVersion
+	currentJSON, err := current.CanonicalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(currentJSON, []byte(`"hash_version":2`)) {
+		t.Fatalf("current canonical JSON does not bind its version: %s", currentJSON)
+	}
+	legacyHash, err := legacy.ComputeHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	currentHash, err := current.ComputeHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(legacyHash, currentHash) {
+		t.Fatal("different canonical hash versions produced the same hash")
+	}
+}
+
+func TestRecord_CanonicalJSON_RejectsUnknownHashVersion(t *testing.T) {
+	r := sampleRecord()
+	r.HashVersion = 99
+	if _, err := r.ComputeHash(); !errors.Is(err, ErrUnsupportedHashVersion) {
+		t.Fatalf("ComputeHash error = %v, want ErrUnsupportedHashVersion", err)
 	}
 }
 

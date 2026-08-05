@@ -66,8 +66,47 @@ func TestScanChainRejectsTamperedContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.OK || result.BrokenAtID != records[3].ID {
+	if result.OK || result.BrokenAtID != records[3].ID || result.FailureKind != ChainFailureContentHashMismatch {
 		t.Fatalf("tampered chain accepted: %+v", result)
+	}
+	if result.HashVersion != CurrentHashVersion {
+		t.Fatalf("reported hash version = %d, want %d", result.HashVersion, CurrentHashVersion)
+	}
+}
+
+func TestScanChainVerifiesMixedHashVersions(t *testing.T) {
+	records := buildChain(4, "acme")
+	for i := range records {
+		if i < 2 {
+			records[i].HashVersion = LegacyHashVersion
+		} else {
+			records[i].HashVersion = CurrentHashVersion
+		}
+		if i > 0 {
+			records[i].PrevHash = records[i-1].ThisHash
+		}
+		records[i].ThisHash = mustRecordHash(t, records[i])
+	}
+
+	result, err := ScanChain(context.Background(), &scanTestStore{records: records}, RecordQuery{Tenant: "acme"}, 2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.OK {
+		t.Fatalf("mixed version chain rejected: %+v", result)
+	}
+}
+
+func TestScanChainReportsUnsupportedHashVersion(t *testing.T) {
+	records := buildChain(1, "acme")
+	records[0].HashVersion = 99
+
+	result, err := ScanChain(context.Background(), &scanTestStore{records: records}, RecordQuery{Tenant: "acme"}, 2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.OK || result.FailureKind != ChainFailureUnsupportedHashVersion || result.HashVersion != 99 {
+		t.Fatalf("unexpected result: %+v", result)
 	}
 }
 

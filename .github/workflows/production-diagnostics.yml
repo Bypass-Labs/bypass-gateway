@@ -3,12 +3,20 @@ name: Production diagnostics
 on:
   workflow_dispatch:
     inputs:
+      target_kind:
+        description: Durable evidence source to inspect
+        required: true
+        default: activity
+        type: choice
+        options:
+          - activity
+          - audit_chain
       tenant_id:
         description: Exact tenant ID to inspect
         required: true
         type: string
       request_id:
-        description: Exact durable Activity request UUID to inspect
+        description: Exact Activity request UUID or audit-chain record UUID
         required: true
         type: string
       confirm:
@@ -35,6 +43,7 @@ jobs:
       SERVICE: aifw-demo
       TENANT_ID: ${{ inputs.tenant_id }}
       REQUEST_ID: ${{ inputs.request_id }}
+      TARGET_KIND: ${{ inputs.target_kind }}
     steps:
       - name: Read exact sanitized runtime and database evidence
         run: |
@@ -48,8 +57,16 @@ jobs:
               exit 1
               ;;
           esac
+          case "$TARGET_KIND" in
+            activity|audit_chain) ;;
+            *)
+              echo "ERROR: invalid diagnostic source" >&2
+              exit 1
+              ;;
+          esac
           if [ "${#TENANT_ID}" -gt 128 ] ||
-             [[ ! "$REQUEST_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]]; then
+             [[ ! "$REQUEST_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]] ||
+             { [ "$TARGET_KIND" = "activity" ] && [[ ! "$REQUEST_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]]; }; then
             echo "ERROR: invalid diagnostic target" >&2
             exit 1
           fi
@@ -99,6 +116,19 @@ jobs:
           print(database)
           PY
           )"
+          if [ "$TARGET_KIND" = "audit_chain" ]; then
+            diagnostic_root="$(mktemp -d "${TMPDIR:-/tmp}/aifw-chain-diagnostic.XXXXXX")"
+            trap 'rm -rf "$diagnostic_root"' EXIT HUP INT TERM
+            diagnostic_bin="$diagnostic_root/aifw-admin"
+            (
+              cd "$DEPLOY_DIR"
+              /home/walter/.local/go/bin/go build -trimpath -o "$diagnostic_bin" ./cmd/aifw-admin
+            )
+            DATABASE_URL="$database_url" "$diagnostic_bin" --dev report diagnose-chain \
+              --tenant "$TENANT_ID" --record-id "$REQUEST_ID"
+            unset database_url
+            exit 0
+          fi
           unset database_url
 
           row="$(sudo -n -u postgres psql -X --no-psqlrc --quiet --tuples-only --no-align \

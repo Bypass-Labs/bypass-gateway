@@ -139,6 +139,8 @@ Subcommands:
                                        generate compliance report
   report verify-chain --tenant T --from DATE --to DATE
                                        verify audit hash chain
+  report diagnose-chain --tenant T --record-id UUID
+                                       print a sanitized exact-record diagnosis
 
 Global:
 	  --database-url DSN                 or $DATABASE_URL

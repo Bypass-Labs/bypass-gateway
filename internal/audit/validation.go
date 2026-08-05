@@ -29,6 +29,9 @@ func ValidateRecord(r *Record) error {
 	if len(r.SourceIPHMAC) != 0 && len(r.SourceIPHMAC) != 32 {
 		return fmt.Errorf("%w: record %s source_ip_hmac must be empty or 32 bytes", ErrInvalidRecord, r.ID)
 	}
+	if r.HashVersion != 0 && r.HashVersion != LegacyHashVersion && r.HashVersion != CurrentHashVersion {
+		return fmt.Errorf("%w: record %s has unsupported hash version %d", ErrInvalidRecord, r.ID, r.HashVersion)
+	}
 	if len(r.RuleOutcomes) > 64 {
 		return fmt.Errorf("%w: record %s has too many rule outcomes", ErrInvalidRecord, r.ID)
 	}

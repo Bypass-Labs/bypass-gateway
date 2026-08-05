@@ -263,6 +263,9 @@ export interface ReportUsageRequest {
   status_code: number;
   duration_ms: number;
   streaming: boolean;
+  capture_protocol?: string;
+  capture_request_status?: 'parsed' | 'missing';
+  capture_response_status?: 'parsed' | 'missing' | 'http_error';
 }
 
 export interface GetStatusRequest {

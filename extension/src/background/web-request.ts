@@ -24,12 +24,14 @@ let mainFrameRequestObserver: MainFrameRequestObserver | null = null;
 const API_PATTERNS: RegExp[] = [
   /\/api\/.*\/(?:completion|chat|message)(?:[?#]|$)/i, // Claude
   /\/backend-api\/(?:f\/)?conversation(?:[?#]|$)/i, // ChatGPT
-  /\/v1\/chat\/completions/i,                // OpenAI-compatible (also Groq, Mistral)
+  /\/chat\/completions(?:[?#]|$)/i,          // OpenAI-compatible, any base path
   /\/v1beta.*:generate/i,                    // Gemini public API
   /BardFrontendService\/StreamGenerate/i,    // Gemini web
   /\/api\/chat/i,                            // Perplexity, generic
   /\/v0\/chat\/completions/i,                // DeepSeek
-  /\/v1\/responses/i,                        // xAI/Grok
+  /\/responses(?:[?#]|$)/i,                   // OpenAI Responses, any base path
+  /\/v1\/sonar(?:[?#]|$)/i,                  // Perplexity Sonar
+  /\/v1(?:beta\d*)?\/interactions(?:[?#]|$)/i, // Gemini Interactions
   /\/rest\/api\/.*\/conversation/i,          // Grok web
   /\/api\/search/i,                          // You.com
 ];

@@ -156,6 +156,42 @@ func TestToolsStoreMemoryBuiltinCategoryOverridesAreTenantScopedAndResettable(t 
 	}
 }
 
+func TestToolsStoreMemoryPreservesLegacyCustomToolWhenCatalogAddsBuiltinDomain(t *testing.T) {
+	store := NewToolsStore()
+	ctx := context.Background()
+	legacy := MonitoredTool{
+		ID: "legacy-kimi", Domain: "kimi.com", Name: "Tenant Kimi",
+		Category: "sanctioned", TenantID: "tenant-a",
+	}
+	// Simulate a row created before kimi.com became a built-in domain. Current
+	// writes reject this collision, but deployed tenant data can predate the
+	// catalog entry and must retain its stable application ID.
+	store.tools["tenant-a"] = []MonitoredTool{legacy}
+
+	tenantA, err := store.List(ctx, "tenant-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenantB, err := store.List(ctx, "tenant-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tenantA) != len(builtinTools) {
+		t.Fatalf("legacy-compatible tool count = %d, want %d", len(tenantA), len(builtinTools))
+	}
+	var sawLegacy, sawBuiltin bool
+	for _, tool := range tenantA {
+		sawLegacy = sawLegacy || tool.ID == legacy.ID
+		sawBuiltin = sawBuiltin || tool.ID == "kimi"
+	}
+	if !sawLegacy || sawBuiltin {
+		t.Fatalf("tenant-a catalog did not preserve the legacy identity: %+v", tenantA)
+	}
+	if len(tenantB) != len(builtinTools) || tenantB[len(tenantB)-1].ID != "kimi" {
+		t.Fatalf("new tenant lost the built-in Kimi identity: %+v", tenantB)
+	}
+}
+
 func TestToolsStoreRejectsInvalidValues(t *testing.T) {
 	store := NewToolsStore()
 	ctx := context.Background()

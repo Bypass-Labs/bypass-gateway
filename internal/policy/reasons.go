@@ -35,6 +35,9 @@ const (
 	ReasonDetectionCanaryLeak        ReasonCode = "detection_canary_leak"
 	ReasonDetectionOversize          ReasonCode = "detection_oversize"
 	ReasonDetectionInvalidUTF8       ReasonCode = "detection_invalid_utf8"
+	ReasonPIIBlocked                 ReasonCode = "pii_blocked"
+	ReasonPIILogged                  ReasonCode = "pii_logged"
+	ReasonPIIRedacted                ReasonCode = "pii_redacted"
 
 	// Slice 7 — Tier-2 LLM judge.
 	//
@@ -69,6 +72,7 @@ func (r ReasonCode) Validate() error {
 		ReasonDetectionBlocked, ReasonDetectionSessionEscalation,
 		ReasonDetectionSanitizerBlocked, ReasonDetectionCanaryLeak,
 		ReasonDetectionOversize, ReasonDetectionInvalidUTF8,
+		ReasonPIIBlocked, ReasonPIILogged, ReasonPIIRedacted,
 		ReasonJudgeBlocked, ReasonJudgeUnavailable:
 		return nil
 	}

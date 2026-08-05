@@ -72,6 +72,9 @@ func TestVerifier_TamperedRecord(t *testing.T) {
 	if result.BrokenAtID != records[2].ID {
 		t.Fatalf("expected broken at %q, got %q", records[2].ID, result.BrokenAtID)
 	}
+	if result.FailureKind != ChainFailureContentHashMismatch || result.HashVersion != CurrentHashVersion {
+		t.Fatalf("unexpected failure detail: %+v", result)
+	}
 }
 
 func TestVerifier_BrokenLink(t *testing.T) {
@@ -86,6 +89,9 @@ func TestVerifier_BrokenLink(t *testing.T) {
 	}
 	if result.BrokenAtID != records[3].ID {
 		t.Fatalf("expected broken at %q, got %q", records[3].ID, result.BrokenAtID)
+	}
+	if result.FailureKind != ChainFailureDisconnected {
+		t.Fatalf("failure kind = %q, want %q", result.FailureKind, ChainFailureDisconnected)
 	}
 }
 
