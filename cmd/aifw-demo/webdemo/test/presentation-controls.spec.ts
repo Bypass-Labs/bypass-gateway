@@ -432,31 +432,43 @@ test.describe('presentation-safe controls', () => {
     await expect(finance).toContainText('1 denied');
   });
 
-  test('manual groups assign and remove organization users while SSO membership stays read-only', async ({ page }) => {
+  test('manual groups bind managed endpoints to real policies while SSO membership stays read-only', async ({ page }) => {
     const writes: string[][] = [];
-    const manualGroup: { id:string; name:string; source:string; policy:string; members:number; member_emails:string[]; sync:string } = {
-      id:'grp-0123456789ab', name:'Risk Review', source:'manual', policy:'Monitored users',
-      members:0, member_emails:[], sync:'manual',
+    const policyWrites: string[] = [];
+    const devices = [
+      {device_id:'device-linux-1',hostname:'qa-linux',username:'webcook',os:'linux',role:''},
+      {device_id:'device-mac-1',hostname:'qa-mac',username:'runner',os:'macos',role:''},
+    ];
+    const manualGroup: { id:string; name:string; source:string; policy:string; members:number; member_devices:typeof devices; sync:string } = {
+      id:'grp-0123456789ab', name:'Risk Review', source:'manual', policy:'finance',
+      members:0, member_devices:[], sync:'manual',
     };
     const directoryGroup = {
       id:'entra-finance', name:'Finance', source:'entra', policy:'Finance policy',
       members:12, sync:'synced',
     };
-    await page.route(/\/api\/admin\/groups(?:\/members)?(?:\?|$)/, route => {
+    await page.route(/\/api\/admin\/groups(?:\/devices)?(?:\?|$)/, route => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
-      if (path === '/api/admin/groups/members' && request.method() === 'PUT') {
-        const body = request.postDataJSON() as { members?: string[] };
-        writes.push(body.members || []);
-        manualGroup.member_emails = [...(body.members || [])];
-        manualGroup.members = manualGroup.member_emails.length;
+      if (path === '/api/admin/groups' && request.method() === 'PUT') {
+        const body = request.postDataJSON() as { policy?: string };
+        manualGroup.policy = body.policy || '';
+        policyWrites.push(manualGroup.policy);
+      }
+      if (path === '/api/admin/groups/devices' && request.method() === 'PUT') {
+        const body = request.postDataJSON() as { device_ids?: string[] };
+        writes.push(body.device_ids || []);
+        manualGroup.member_devices = devices.filter(device => (body.device_ids || []).includes(device.device_id));
+        manualGroup.member_devices.forEach(device => { device.role = manualGroup.policy; });
+        manualGroup.members = manualGroup.member_devices.length;
       }
       return route.fulfill({
         status:200,
         contentType:'application/json',
         body:JSON.stringify({
           groups:[manualGroup,directoryGroup], sso_managed:false,
-          available_users:[{email:'admin@acme.test'},{email:'analyst@acme.test'}],
+          available_devices:devices,
+          available_policies:[{name:'engineering',display_name:'Engineering'},{name:'finance',display_name:'Finance'}],
         }),
       });
     });
@@ -464,31 +476,39 @@ test.describe('presentation-safe controls', () => {
     await page.goto('/app?tenant=acme&view=users');
     await page.getByRole('button', { name:'Groups', exact:true }).click();
     await page.locator('[data-group-id="grp-0123456789ab"]').click();
-    await expect(page.getByRole('button', { name:'Manage members', exact:true })).toBeVisible();
-    await page.getByRole('button', { name:'Manage members', exact:true }).click();
-    await page.locator('[data-group-member-choice][value="admin@acme.test"]').check();
-    await page.getByRole('button', { name:'Save members', exact:true }).click();
-    await expect.poll(() => writes).toEqual([['admin@acme.test']]);
-    await expect(page.locator('[data-group-member="admin@acme.test"]')).toBeVisible();
+    await expect(page.locator('#drawerBody')).toContainText('Finance');
+    await page.getByRole('button', { name:'Change', exact:true }).click();
+    await page.locator('#grPolicy').selectOption('engineering');
+    await page.getByRole('button', { name:'Save changes', exact:true }).click();
+    await expect.poll(() => policyWrites).toEqual(['engineering']);
+    await page.locator('[data-group-id="grp-0123456789ab"]').click();
+    await expect(page.locator('#drawerBody')).toContainText('Engineering');
+    await expect(page.getByRole('button', { name:'Manage endpoints', exact:true })).toBeVisible();
+    await page.getByRole('button', { name:'Manage endpoints', exact:true }).click();
+    await page.locator('[data-group-member-choice][value="device-linux-1"]').check();
+    await page.getByRole('button', { name:'Save endpoints', exact:true }).click();
+    await expect.poll(() => writes).toEqual([['device-linux-1']]);
+    await expect(page.locator('[data-group-member="device-linux-1"]')).toContainText('webcook');
     await expect(page.locator('#drawerSubtitle')).toContainText('1 members');
 
     await page.reload();
     await page.getByRole('button', { name:'Groups', exact:true }).click();
     await page.locator('[data-group-id="grp-0123456789ab"]').click();
-    await expect(page.locator('[data-group-member="admin@acme.test"]')).toBeVisible();
+    await expect(page.locator('[data-group-member="device-linux-1"]')).toContainText('qa-linux');
     await page.getByRole('button', { name:'Close details', exact:true }).click();
     await page.getByRole('group', { name:'Dashboard language' })
       .getByRole('button', { name:'RU', exact:true }).click();
     await page.getByRole('button', { name:'Группы', exact:true }).click();
     await page.locator('[data-group-id="grp-0123456789ab"]').click();
-    await expect(page.getByRole('button', { name:'Управлять участниками', exact:true })).toBeVisible();
-    await page.getByRole('button', { name:'Управлять участниками', exact:true }).click();
-    await expect(page.locator('#drawerSubtitle')).toHaveText('Назначьте пользователей организации в эту ручную группу');
-    await expect(page.getByRole('button', { name:'Сохранить участников', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Изменить', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Управлять устройствами', exact:true })).toBeVisible();
+    await page.getByRole('button', { name:'Управлять устройствами', exact:true }).click();
+    await expect(page.locator('#drawerSubtitle')).toContainText('зарегистрированные устройства');
+    await expect(page.getByRole('button', { name:'Сохранить устройства', exact:true })).toBeVisible();
 
     await page.getByRole('button', { name:'Close details', exact:true }).click();
     await page.locator('[data-group-id="entra-finance"]').click();
-    await expect(page.getByRole('button', { name:'Manage members', exact:true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name:'Manage endpoints', exact:true })).toHaveCount(0);
   });
 
   test('sensitive-definition preview matches runtime AND semantics and archived actions are terminal', async ({ page }) => {
@@ -5135,10 +5155,10 @@ test.describe('presentation-safe controls', () => {
     await expect.poll(() => assignment).toEqual({ device_id: 'dev-1', tenant_id: 'acme', role: 'it' });
     const notice = page.locator('#deviceRoleClientSyncNotice');
     await expect(notice.getByRole('heading', { name: 'Client synchronization pending' })).toBeVisible();
-    await expect(notice).toContainText('Group it was assigned to alice-laptop.');
+    await expect(notice).toContainText('Policy role it was assigned to alice-laptop.');
     await expect(notice).toContainText('poll every 15 seconds');
     await expect(notice).toContainText('localhost:8401');
-    await expect(notice).toContainText('Group: it');
+    await expect(notice).toContainText('Role: it');
     await expect(page.locator('.sg-toast').filter({ hasText: 'Client synchronization is pending' })).toBeVisible();
 
     await notice.getByRole('button', { name: 'I confirmed the client updated' }).click();
