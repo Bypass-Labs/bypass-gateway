@@ -38,10 +38,9 @@ func (s *demoServer) handleAdminPolicies(w http.ResponseWriter, r *http.Request)
 
 // handleClientPolicies returns roles for client-side enforcement.
 // GET /api/client/policies?app_id=...&device_id=...
-// If device_id is provided and the device has an assigned role, only that
-// role is returned. For provisioned tenants with no assigned role, return a
-// default permissive policy (monitor-only). Demo tenant ("meridian") returns
-// all roles for backward compat.
+// If the device has an assigned role, only that role is returned. An
+// unassigned device receives an empty role policy list; tenant-wide policy is
+// delivered separately and must not imply role membership.
 func (s *demoServer) handleClientPolicies(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
@@ -95,13 +94,13 @@ func (s *demoServer) handleClientPolicies(w http.ResponseWriter, r *http.Request
 	rm.mu.RLock()
 	defer rm.mu.RUnlock()
 
-	var dtos []adminRoleDTO
-	tenantRoles := rm.getRolesForTenant(rec.TenantID)
-	if len(tenantRoles) == 0 {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "tenant has no policy roles configured"})
-		return
-	}
+	dtos := make([]adminRoleDTO, 0)
 	if assignedRole != "" {
+		tenantRoles := rm.getRolesForTenant(rec.TenantID)
+		if len(tenantRoles) == 0 {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "tenant has no policy roles configured"})
+			return
+		}
 		// Return only the assigned role from the tenant's role list.
 		for i := range tenantRoles {
 			if tenantRoles[i].Name == assignedRole {
@@ -109,17 +108,11 @@ func (s *demoServer) handleClientPolicies(w http.ResponseWriter, r *http.Request
 				break
 			}
 		}
-		if dtos == nil {
+		if len(dtos) == 0 {
 			// An assigned role disappearing must not turn a device into an
 			// effectively unprotected client with an empty policy set.
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "assigned policy role is unavailable"})
 			return
-		}
-	} else {
-		// No specific role assigned — return all of the tenant's roles.
-		dtos = make([]adminRoleDTO, len(tenantRoles))
-		for i := range tenantRoles {
-			dtos[i] = roleToDTO(&tenantRoles[i])
 		}
 	}
 	writeJSON(w, 200, map[string]any{"policies": clientRoleWireDTOs(dtos), "assigned_role": assignedRole})

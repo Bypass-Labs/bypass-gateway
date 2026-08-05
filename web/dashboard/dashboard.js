@@ -46,9 +46,9 @@
       filter_role: 'Role',
       filter_window: 'Window',
       filter_all: 'All',
-      filter_allow: 'Allow',
-      filter_block: 'Block',
-      filter_restricted: 'Restricted',
+      filter_allow: 'Allowed',
+      filter_monitor: 'Monitored',
+      filter_block: 'Blocked',
       window_1min: 'Last 1 min',
       window_5min: 'Last 5 min',
       window_15min: 'Last 15 min',
@@ -138,9 +138,9 @@
       filter_role: 'Роль',
       filter_window: 'Период',
       filter_all: 'Все',
-      filter_allow: 'Разрешить',
-      filter_block: 'Блокировать',
-      filter_restricted: 'Ограничено',
+      filter_allow: 'Разрешено',
+      filter_monitor: 'Отслежено',
+      filter_block: 'Заблокировано',
       window_1min: 'За 1 мин',
       window_5min: 'За 5 мин',
       window_15min: 'За 15 мин',
@@ -358,13 +358,22 @@
     };
   }
 
+  function requestOutcome(verdict) {
+    var value = String(verdict || '').toLowerCase();
+    if (value === 'block' || value === 'blocked') return { kind: 'block' };
+    if (value === 'monitor' || value === 'monitored' || value === 'observe' || value === 'observed' ||
+        value === 'would_block' || value === 'wouldblock') return { kind: 'monitor' };
+    return { kind: 'allow' };
+  }
+
   function renderFeedRow(rec, prepend) {
     // Apply filters
     var vFilter = document.getElementById('filter-verdict').value;
     var rFilter = document.getElementById('filter-role').value;
     var wFilter = parseInt(document.getElementById('filter-window').value, 10);
 
-    if (vFilter && rec.verdict !== vFilter) return;
+    var outcome = requestOutcome(rec.verdict);
+    if (vFilter && outcome.kind !== vFilter) return;
     if (rFilter && rec.role !== rFilter) return;
     if (wFilter > 0) {
       var recTime = new Date(rec.ts).getTime();
@@ -379,17 +388,17 @@
 
     var identity = rec.identity_hmac ? rec.identity_hmac.substring(0, 12) + '...' : '-';
     var tools = (rec.tools_requested || []).join(', ') || '-';
-    var verdictClass = 'badge-' + rec.verdict;
+    var verdictClass = 'badge-' + outcome.kind;
 
     tr.innerHTML =
       '<td>' + esc(timeStr) + '</td>' +
       '<td>' + esc(identity) + '</td>' +
       '<td>' + esc(rec.role || '-') + '</td>' +
-      '<td><span class="badge ' + verdictClass + '">' + esc(rec.verdict) + '</span></td>' +
+      '<td><span class="badge ' + verdictClass + '">' + esc(t('filter_' + outcome.kind)) + '</span></td>' +
       '<td>' + esc(rec.verdict_reason_code || '-') + '</td>' +
       '<td>' + esc(rec.model || '-') + '</td>' +
       '<td>' + esc(tools) + '</td>' +
-      '<td>' + (rec.latency_ms != null ? rec.latency_ms + 'ms' : '-') + '</td>';
+      '<td>' + (rec.latency_ms != null ? rec.latency_ms + ' milliseconds' : '-') + '</td>';
 
     if (prepend) {
       feedBody.insertBefore(tr, feedBody.firstChild);

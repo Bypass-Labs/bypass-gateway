@@ -582,13 +582,24 @@ func TestApplicationOnlyCustomRuleEvaluatesRequestsWithoutBodies(t *testing.T) {
 func TestCustomRuleRoleScopeUsesOnlyAssignedDeviceRole(t *testing.T) {
 	bundle := validDesktopPolicyBundle()
 	bundle.AssignedRole = ""
-	bundle.Policies = append(bundle.Policies, ClientRole{Name: "finance", Mode: "block"})
+	bundle.Policies[0].ModelsAllow = []string{"gpt-4"}
+	bundle.Policies[0].PIIPolicy = "block"
+	bundle.Policies[0].RPM = 1
+	bundle.Policies[0].TokensDay = 30000
+	bundle.Policies = append(bundle.Policies, ClientRole{Name: "finance", Mode: "block", RPM: 2, TokensDay: 50000})
 	setDesktopServiceIntent(&bundle, "root", applicationpolicy.IntentInherit)
-	bundle.CustomRules = []clientCustomRule{{
-		ID: "finance-only", Version: 1, Status: "active",
-		ConfiguredAction: clientRuleBlock, EffectiveAction: clientRuleBlock, Priority: 10,
-		Conditions: clientRuleConditions{Roles: []string{"finance"}},
-	}}
+	bundle.CustomRules = []clientCustomRule{
+		{
+			ID: "finance-only", Version: 1, Status: "active",
+			ConfiguredAction: clientRuleBlock, EffectiveAction: clientRuleBlock, Priority: 10,
+			Conditions: clientRuleConditions{Roles: []string{"finance"}},
+		},
+		{
+			ID: "tenant-wide", Version: 1, Status: "active",
+			ConfiguredAction: clientRuleMonitor, EffectiveAction: clientRuleMonitor, Priority: 20,
+			Conditions: clientRuleConditions{Applications: []string{"root"}},
+		},
+	}
 	resealDesktopPolicyBundle(&bundle)
 	validated, err := validateClientPolicyBundle(bundle)
 	if err != nil {
@@ -596,8 +607,20 @@ func TestCustomRuleRoleScopeUsesOnlyAssignedDeviceRole(t *testing.T) {
 	}
 	pe := NewPolicyEnforcer(nil)
 	pe.applyPolicyBundle(validated)
-	if verdicts := pe.EvaluateRuntimeRules("api.example.ai", "ordinary request"); len(verdicts) != 0 {
-		t.Fatalf("unassigned device inherited an unrelated role: %+v", verdicts)
+	if policies := pe.Policies(); len(policies) != 0 {
+		t.Fatalf("unassigned device retained role catalog as effective policy: %+v", policies)
+	}
+	if quota := pe.EffectiveRoleQuota(); quota.active() || quota.Role != "" {
+		t.Fatalf("unassigned device inherited a role quota: %+v", quota)
+	}
+	if verdict := pe.EvaluateProvider("api.openai.com", "OpenAI", "gpt-5", "/v1/chat/completions"); verdict != nil {
+		t.Fatalf("unassigned device inherited a model restriction: %+v", verdict)
+	}
+	if verdict := pe.EvaluateContent(`{"prompt":"customer SSN 123-45-6789"}`); verdict != nil {
+		t.Fatalf("unassigned device inherited role content policy: %+v", verdict)
+	}
+	if verdicts := pe.EvaluateRuntimeRules("api.example.ai", "ordinary request"); len(verdicts) != 1 || verdicts[0].Rule != "tenant-wide" {
+		t.Fatalf("unassigned device role/global rule boundary is wrong: %+v", verdicts)
 	}
 
 	bundle.AssignedRole = "finance"
@@ -607,7 +630,7 @@ func TestCustomRuleRoleScopeUsesOnlyAssignedDeviceRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	pe.applyPolicyBundle(validated)
-	if verdicts := pe.EvaluateRuntimeRules("api.example.ai", "ordinary request"); len(verdicts) != 1 || !verdicts[0].Blocked {
+	if verdicts := pe.EvaluateRuntimeRules("api.example.ai", "ordinary request"); len(verdicts) != 2 || verdicts[0].Rule != "finance-only" || !verdicts[0].Blocked || verdicts[1].Rule != "tenant-wide" {
 		t.Fatalf("assigned finance role did not apply scoped rule: %+v", verdicts)
 	}
 }

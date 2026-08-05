@@ -101,7 +101,7 @@ class LinuxDeployWorkflowTests(unittest.TestCase):
             "$DEPLOY_DIR/scripts/configure-super-admin-env.py --check-required",
             self.workflow[validate:write_environment],
         )
-        self.assertIn(
+        self.assertNotIn(
             "if: needs.test_gate.outputs.target_branch == 'develop'",
             self.workflow[validate:write_environment],
         )
@@ -109,7 +109,7 @@ class LinuxDeployWorkflowTests(unittest.TestCase):
             "$DEPLOY_DIR/scripts/configure-super-admin-env.py --require",
             self.workflow[configure:restart],
         )
-        self.assertIn(
+        self.assertNotIn(
             "if: needs.test_gate.outputs.target_branch == 'develop'",
             self.workflow[configure:restart],
         )
@@ -125,6 +125,9 @@ class LinuxDeployWorkflowTests(unittest.TestCase):
             "response_present",
             "usage_error_count",
             "AIFW_DEMO_CAPTURE_CONTENT",
+            "target_kind:",
+            "audit_chain",
+            "report diagnose-chain",
         ):
             self.assertIn(contract, self.diagnostics)
         for forbidden in (

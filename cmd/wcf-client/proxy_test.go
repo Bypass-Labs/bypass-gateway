@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -71,6 +72,42 @@ func TestDashboardActivityExcludesSuccessfulNonAIProxyTraffic(t *testing.T) {
 	}
 	if count := timelineRequestCount(proxy); count != 2 {
 		t.Fatalf("recorded activity timeline count = %d, want 2", count)
+	}
+}
+
+func TestClassifyShadowAIRequestRequiresStructuredGenerationEvidence(t *testing.T) {
+	shadow := RequestEntry{
+		Host: "noor-internal-ai.pages.dev", Method: http.MethodPost, Path: "/api/chat",
+		RequestBody: `{"messages":[{"role":"user","content":"What is the capital of Japan?"}]}`,
+	}
+	classifyShadowAIRequest(&shadow)
+	if !shadow.ShadowAI || shadow.Provider != shadowAIUsageProvider ||
+		shadow.ShadowAIReason != shadowAIUnregisteredReason || shadow.UserPrompt == "" ||
+		captureProtocolForUsage(shadow) != "generic_web_chat" {
+		t.Fatalf("Noor-style request classification = %+v", shadow)
+	}
+
+	for name, entry := range map[string]RequestEntry{
+		"known provider": {
+			Provider: "OpenAI", Host: "api.openai.com", Method: http.MethodPost, Path: "/v1/chat/completions",
+			RequestBody: `{"messages":[{"role":"user","content":"hello"}]}`,
+		},
+		"registered custom app": {
+			ApplicationID: "internal-copilot", Host: "ai.example.test", Method: http.MethodPost, Path: "/api/chat",
+			RequestBody: `{"messages":[{"role":"user","content":"hello"}]}`,
+		},
+		"ordinary json mutation": {
+			Host: "crm.example.test", Method: http.MethodPost, Path: "/api/analytics",
+			RequestBody: `{"messages":[{"role":"user","content":"button opened"}]}`,
+		},
+		"page visit": {Host: "noor-internal-ai.pages.dev", Method: http.MethodGet, Path: "/"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			classifyShadowAIRequest(&entry)
+			if entry.ShadowAI || entry.Provider == shadowAIUsageProvider {
+				t.Fatalf("false positive classification = %+v", entry)
+			}
+		})
 	}
 }
 
@@ -329,6 +366,86 @@ func TestExtractUserPrompt_TopLevelPrompt(t *testing.T) {
 	}
 }
 
+func TestExtractUserPrompt_OpenAIResponsesAndCohere(t *testing.T) {
+	responses := []byte(`{"input":[{"role":"developer","content":"hidden instruction"},{"role":"user","content":[{"type":"input_text","text":"customer Responses prompt"}]}]}`)
+	if got := extractUserPrompt(responses); got != "customer Responses prompt" {
+		t.Fatalf("Responses prompt = %q", got)
+	}
+	if got := extractUserPrompt([]byte(`{"message":"customer Cohere prompt"}`)); got != "customer Cohere prompt" {
+		t.Fatalf("Cohere prompt = %q", got)
+	}
+}
+
+func TestExtractAIResponse_OpenAIContentArraysAndCohere(t *testing.T) {
+	chat := []byte(`{"choices":[{"message":{"content":[{"type":"text","text":"array "},{"type":"output_text","text":"reply"}]}}]}`)
+	if got := extractAIResponse(chat); got != "array reply" {
+		t.Fatalf("Chat Completions content array = %q", got)
+	}
+	cohereV1 := []byte(`{"text":"Cohere v1 reply"}`)
+	if got := extractAIResponse(cohereV1); got != "Cohere v1 reply" {
+		t.Fatalf("Cohere v1 response = %q", got)
+	}
+	cohereV2 := []byte(`{"message":{"role":"assistant","content":[{"type":"text","text":"Cohere v2 reply"}]}}`)
+	if got := extractAIResponse(cohereV2); got != "Cohere v2 reply" {
+		t.Fatalf("Cohere v2 response = %q", got)
+	}
+}
+
+func TestGeminiInteractionsCapture(t *testing.T) {
+	body := []byte(`{"model":"gemini-3.6-flash","input":"Gemini interaction prompt"}`)
+	if got := extractUserPrompt(body); got != "Gemini interaction prompt" {
+		t.Fatalf("Gemini interaction prompt = %q", got)
+	}
+	response := []byte(`{"steps":[{"type":"user_input","content":[{"type":"text","text":"copy"}]},{"type":"model_output","content":[{"type":"text","text":"Gemini interaction reply"}]}],"usage":{"total_input_tokens":16,"total_output_tokens":6,"total_tokens":22}}`)
+	if got := extractAIResponse(response); got != "Gemini interaction reply" {
+		t.Fatalf("Gemini interaction response = %q", got)
+	}
+	input, output, total := extractTokenUsage(response)
+	if input != 16 || output != 6 || total != 22 {
+		t.Fatalf("Gemini interaction usage = (%d, %d, %d)", input, output, total)
+	}
+	stream := []byte(`data: {"event_type":"interaction.completed","interaction":` + string(response) + `}` + "\n")
+	if got := reassembleSSE(stream); got != "Gemini interaction reply" {
+		t.Fatalf("Gemini interaction SSE = %q", got)
+	}
+	input, output, total = extractTokenUsage(stream)
+	if input != 16 || output != 6 || total != 22 {
+		t.Fatalf("Gemini interaction SSE usage = (%d, %d, %d)", input, output, total)
+	}
+}
+
+func TestReassembleSSE_OpenAIResponsesAndCohere(t *testing.T) {
+	responses := strings.Join([]string{
+		`data:{"type":"response.output_text.delta","delta":"Responses "}`,
+		`data: {"type":"response.output_text.delta","delta":"stream"}`,
+		`data: {"type":"response.completed","response":{"output":[{"type":"message","content":[{"type":"output_text","text":"Responses final"}]}]}}`,
+		`data: [DONE]`,
+	}, "\r\n")
+	if got := reassembleSSE([]byte(responses)); got != "Responses final" {
+		t.Fatalf("Responses SSE = %q", got)
+	}
+
+	cohere := strings.Join([]string{
+		`data: {"type":"content-delta","delta":{"message":{"content":{"text":"Cohere "}}}}`,
+		`data:{"type":"content-delta","delta":{"message":{"content":{"text":"stream"}}}}`,
+	}, "\n")
+	if got := reassembleSSE([]byte(cohere)); got != "Cohere stream" {
+		t.Fatalf("Cohere SSE = %q", got)
+	}
+}
+
+func TestExtractTokenUsage_OpenAIResponsesEventAndCohere(t *testing.T) {
+	responses := []byte(`data: {"type":"response.completed","response":{"usage":{"input_tokens":21,"output_tokens":8}}}` + "\n")
+	input, output, total := extractTokenUsage(responses)
+	if input != 21 || output != 8 || total != 29 {
+		t.Fatalf("Responses usage = (%d, %d, %d)", input, output, total)
+	}
+	input, output, total = extractTokenUsage([]byte(`{"usage":{"billed_units":{"input_tokens":9,"output_tokens":4}}}`))
+	if input != 9 || output != 4 || total != 13 {
+		t.Fatalf("Cohere usage = (%d, %d, %d)", input, output, total)
+	}
+}
+
 func TestConversationPathRecognizesGenerationWithoutMutations(t *testing.T) {
 	for _, path := range []string{
 		"/api/organizations/o/chat_conversations/c/completion",
@@ -336,6 +453,8 @@ func TestConversationPathRecognizesGenerationWithoutMutations(t *testing.T) {
 		"/v1/messages",
 		"/backend-api/conversation",
 		"/v1/models/gemini:streamGenerateContent",
+		"/v1/sonar",
+		"/v1beta/interactions",
 	} {
 		if !isConversationPath(path) {
 			t.Errorf("generation path %q was not recognized", path)
@@ -350,6 +469,24 @@ func TestConversationPathRecognizesGenerationWithoutMutations(t *testing.T) {
 	} {
 		if isConversationPath(path) {
 			t.Errorf("non-generation path %q was recognized as a conversation", path)
+		}
+	}
+}
+
+func TestCaptureProtocolForPath(t *testing.T) {
+	tests := map[string]string{
+		"/gateway/openai/v1/chat/completions":                  "openai_chat_completions",
+		"/v1/responses":                                        "openai_responses",
+		"/anthropic/v1/messages":                               "anthropic_messages",
+		"/v1/sonar":                                            "perplexity_sonar",
+		"/v1beta2/interactions":                                "gemini_interactions",
+		"/v1beta/models/gemini:streamGenerateContent":          "gemini_generate_content",
+		"/api/organizations/o/chat_conversations/c/completion": "claude_web",
+		"/v1/messages/count_tokens":                            "",
+	}
+	for path, want := range tests {
+		if got := captureProtocolForPath(path); got != want {
+			t.Errorf("captureProtocolForPath(%q) = %q, want %q", path, got, want)
 		}
 	}
 }
@@ -772,7 +909,7 @@ func TestGrokSuggestionStreamMajorCardFollowsManagedMonitorWithAssignedHR(t *tes
 		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleMonitor)
 	}))
 
-	body := `{"prompt":"4000 0000 0000 0001","conversation_id":"1234567812345670"}`
+	body := `{"model":"grok-web","prompt":"4000 0000 0000 0001","conversation_id":"1234567812345670"}`
 	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/rest/suggestions/stream", strings.NewReader(body))
 	request.Host = "grok.com"
 	request.Header.Set("Content-Type", "application/json")
@@ -820,7 +957,7 @@ func TestGrokSuggestionStreamAssignedHRStillAppliesLegacyPIIBlock(t *testing.T) 
 		disableAllManagedRules(bundle)
 	}))
 
-	body := `{"prompt":"employee SSN 123-45-6789"}`
+	body := `{"model":"grok-web","prompt":"employee SSN 123-45-6789"}`
 	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/rest/suggestions/stream", strings.NewReader(body))
 	request.Host = "grok.com"
 	request.Header.Set("Content-Type", "application/json")
@@ -849,6 +986,59 @@ func TestGrokSuggestionStreamAssignedHRStillAppliesLegacyPIIBlock(t *testing.T) 
 	}
 }
 
+func TestDesktopProxyRedactsCurrentRequestBeforeForwarding(t *testing.T) {
+	const sensitive = "123-45-6789"
+	received := make(chan string, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read upstream request: %v", err)
+		}
+		received <- string(raw)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
+		bundle.AssignedRole = "analyst"
+		bundle.Policies[0].ModelsAllow = []string{"gpt-4o-mini"}
+		bundle.Policies[0].PIIPolicy = "redact"
+		disableAllManagedRules(bundle)
+	}))
+
+	body := `{"model":"gpt-4o-mini","messages":[{"role":"assistant","content":"Historical SSN 111-22-3333"},{"role":"user","content":"Current SSN 123-45-6789"}]}`
+	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/v1/chat/completions", strings.NewReader(body))
+	request.Host = "api.openai.com"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 body=%s", response.Code, response.Body.String())
+	}
+	forwarded := <-received
+	if strings.Contains(forwarded, sensitive) || !strings.Contains(forwarded, "[REDACTED:SSN]") {
+		t.Fatalf("current sensitive value reached upstream: %s", forwarded)
+	}
+	if !strings.Contains(forwarded, "111-22-3333") {
+		t.Fatalf("recognized envelope rewrote historical context: %s", forwarded)
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 {
+		t.Fatalf("recent requests = %+v", entries)
+	}
+	entry := entries[0]
+	if entry.Verdict != "" || entry.ContentHandling != "redacted" || entry.RedactionCount != 1 ||
+		len(entry.RedactionCategories) != 1 || entry.RedactionCategories[0] != "Social Security number" {
+		t.Fatalf("redaction evidence or final outcome = %+v", entry)
+	}
+	if strings.Contains(entry.RequestBody, sensitive) || strings.Contains(entry.UserPrompt, sensitive) {
+		t.Fatalf("local activity retained original sensitive value: %+v", entry)
+	}
+}
+
 func TestGrokSuggestionStreamMalformedPayloadKeepsFailClosedManagedInspection(t *testing.T) {
 	upstreamHits := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -860,6 +1050,7 @@ func TestGrokSuggestionStreamMalformedPayloadKeepsFailClosedManagedInspection(t 
 	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
 	proxy.SetEnforcer(newScopedGrokHTTPTestEnforcer(t, func(bundle *clientPolicyBundleV2) {
 		bundle.FailOpen = boolPtr(false)
+		bundle.AssignedRole = ""
 	}))
 
 	request := httptest.NewRequest(
@@ -911,7 +1102,7 @@ func TestGrokSuggestionStreamUnknownEnvelopeDoesNotScanLuhnMetadata(t *testing.T
 	request := httptest.NewRequest(
 		http.MethodPost,
 		upstream.URL+"/rest/suggestions/stream",
-		strings.NewReader(`{"event":"generation","conversation_id":"4000000000000001","request_id":"1234567812345670"}`),
+		strings.NewReader(`{"model":"grok-web","event":"generation","conversation_id":"4000000000000001","request_id":"1234567812345670"}`),
 	)
 	request.Host = "grok.com"
 	request.Header.Set("Content-Type", "application/json")
@@ -949,7 +1140,7 @@ func TestGrokSuggestionStreamExplicitEmptyPromptDoesNotFallThroughToHistory(t *t
 		setTestManagedRuleAction(bundle, "R-EN-PII-002", clientRuleBlock)
 	}))
 
-	body := `{"prompt":"","messages":[{"role":"user","content":"4000 0000 0000 0001"}]}`
+	body := `{"model":"grok-web","prompt":"","messages":[{"role":"user","content":"4000 0000 0000 0001"}]}`
 	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/rest/suggestions/stream", strings.NewReader(body))
 	request.Host = "grok.com"
 	request.Header.Set("Content-Type", "application/json")
@@ -989,7 +1180,7 @@ func TestGrokSuggestionStreamFailClosedUnavailableOutranksCustomMonitor(t *testi
 	request := httptest.NewRequest(
 		http.MethodPost,
 		upstream.URL+"/rest/suggestions/stream",
-		strings.NewReader(`{"event":"generation","request_id":"1234567812345670"}`),
+		strings.NewReader(`{"model":"grok-web","event":"generation","request_id":"1234567812345670"}`),
 	)
 	request.Host = "grok.com"
 	request.Header.Set("Content-Type", "application/json")
@@ -1011,6 +1202,14 @@ func newScopedGrokHTTPTestEnforcer(t *testing.T, mutate func(*clientPolicyBundle
 	bundle := validDesktopPolicyBundle()
 	if mutate != nil {
 		mutate(&bundle)
+	}
+	// These tests isolate Grok prompt-boundary and content-rule behavior. Give
+	// each participating role an explicit test-model grant so empty-list
+	// deny-all semantics cannot mask the behavior under test.
+	for index := range bundle.Policies {
+		if len(bundle.Policies[index].ModelsAllow) == 0 {
+			bundle.Policies[index].ModelsAllow = []string{"grok-web"}
+		}
 	}
 	resealDesktopPolicyBundle(&bundle)
 	signDesktopTestBundle(&bundle)

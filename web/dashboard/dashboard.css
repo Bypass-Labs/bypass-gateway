@@ -221,6 +221,7 @@ main {
   font-family: var(--font-mono);
 }
 .badge-allow { background: var(--status-allow-bg); color: var(--status-allow); border: 1px solid rgba(5, 150, 105, 0.2); }
+.badge-monitor { background: var(--status-warn-bg); color: var(--status-warn); border: 1px solid rgba(217, 119, 6, 0.2); }
 .badge-block { background: var(--status-block-bg); color: var(--status-block); border: 1px solid rgba(225, 29, 72, 0.2); }
 .badge-restricted { background: var(--status-warn-bg); color: var(--status-warn); border: 1px solid rgba(180, 83, 9, 0.2); }
 .badge-satisfied { background: var(--status-allow-bg); color: var(--status-allow); border: 1px solid rgba(5, 150, 105, 0.2); }

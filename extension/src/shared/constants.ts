@@ -1,37 +1,16 @@
 // constants.ts — AI domain list and API paths.
 
-export const AI_DOMAINS = [
-  'chatgpt.com',
-  'claude.ai',
-  'gemini.google.com',
-  'aistudio.google.com',
-  'copilot.microsoft.com',
-  'perplexity.ai',
-  'chat.deepseek.com',
-  'poe.com',
-  'grok.com',
-  'x.ai',
-  'groq.com',
-  'chat.mistral.ai',
-  'you.com',
-  'dashboard.cohere.com',
-  'openrouter.ai',
-] as const;
+import {
+  BUILTIN_BROWSER_DOMAINS,
+  BUILTIN_CONNECTOR_DOMAINS,
+  BUILTIN_PROTOCOL_DOMAINS,
+} from './provider-capture.js';
+
+export const AI_DOMAINS = BUILTIN_BROWSER_DOMAINS;
 
 export const PACKAGED_APPLICATION_DOMAINS = [
-  ...AI_DOMAINS,
-  'api.openai.com',
-  'api.anthropic.com',
-  'bridge.claudeusercontent.com',
-  'platform.claude.com',
-  'generativelanguage.googleapis.com',
-  'api.perplexity.ai',
-  'api.x.ai',
-  'api.groq.com',
-  'api.mistral.ai',
-  'api.cohere.ai',
-  'api.openrouter.ai',
-] as const;
+  ...new Set([...AI_DOMAINS, ...BUILTIN_PROTOCOL_DOMAINS, ...BUILTIN_CONNECTOR_DOMAINS]),
+].sort();
 
 export const API_PATHS = {
   ENROLL:  '/api/client/enroll',
