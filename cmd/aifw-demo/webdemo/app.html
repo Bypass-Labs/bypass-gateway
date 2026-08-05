@@ -13086,7 +13086,7 @@ function wcPolIndexPaint(root){
   const denyAll=roles.filter(r=>!(r.models_allow||[]).length).length;
   const members=roles.reduce((s,r)=>s+tel(r).users,0);
   const denied=roles.reduce((s,r)=>s+tel(r).blocked,0);
-  const rev=(window.currentPolicyHead&&currentPolicyHead.revision)||1;
+  const rev=(currentPolicyHead&&currentPolicyHead.revision)||1;
   const stats=`<div class="an-stats">
     <div class="an-stat"><span class="k">${tr('d.pol.stat.policies')}</span><div class="v">${roles.length}</div></div>
     <div class="an-stat"><span class="k">${tr('d.pol.stat.denyall')}</span><div class="v ${denyAll?'bad':''}">${denyAll}</div></div>
