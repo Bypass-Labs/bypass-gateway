@@ -500,6 +500,7 @@ test.describe('presentation-safe controls', () => {
       .getByRole('button', { name:'RU', exact:true }).click();
     await page.getByRole('button', { name:'Группы', exact:true }).click();
     await page.locator('[data-group-id="grp-0123456789ab"]').click();
+    await expect(page.getByRole('button', { name:'Изменить', exact:true })).toBeVisible();
     await expect(page.getByRole('button', { name:'Управлять устройствами', exact:true })).toBeVisible();
     await page.getByRole('button', { name:'Управлять устройствами', exact:true }).click();
     await expect(page.locator('#drawerSubtitle')).toContainText('зарегистрированные устройства');
