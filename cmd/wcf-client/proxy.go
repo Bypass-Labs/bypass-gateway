@@ -602,6 +602,9 @@ type RequestEntry struct {
 	InputTokens  int `json:"input_tokens,omitempty"`
 	OutputTokens int `json:"output_tokens,omitempty"`
 	TotalTokens  int `json:"total_tokens,omitempty"`
+	// TokenUsageEstimated is true only when a supported browser transport did
+	// not return usage and the visible counts were derived from captured text.
+	TokenUsageEstimated bool `json:"token_usage_estimated,omitempty"`
 
 	// Local budget evidence. QuotaTokensEstimated distinguishes provider
 	// usage from the bounded fallback used by web-chat APIs that omit usage.
@@ -1201,6 +1204,9 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 		if usesCurrentSchema {
 			payload["usage_schema_version"] = clientUsageSchemaVersion
 			payload["matched_rules"] = currentUsageMatchedRules(e)
+			if e.TokenUsageEstimated {
+				payload["token_usage_estimated"] = true
+			}
 			if e.ShadowAI {
 				payload["shadow_ai"] = true
 				payload["shadow_ai_reason"] = e.ShadowAIReason
@@ -1897,6 +1903,18 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 		if policyEvaluation != nil && !enforcedWebSocket {
 			inspectPromptContent := isRoleQuotaRequest(req.Method, req.URL.Path, []byte(reqBodyFull))
+			var runtimeRuleBlock *BlockVerdict
+			geminiRuntimePreEvaluated := inspectPromptContent && isGeminiWebStreamGeneratePath(req.URL.Path)
+			if geminiRuntimePreEvaluated {
+				// StreamGenerate can be denied by an empty model grant before the
+				// provider check reaches content enforcement. Evaluate its decoded
+				// prompt first so the final model denial retains complete managed-
+				// rule evidence without allowing the request upstream.
+				runtimeRuleBlock = recordRuntimeRuleVerdicts(
+					policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull),
+					&localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion,
+				)
+			}
 			// Check provider block.
 			if v := policyEvaluation.EvaluateProvider(host, provider, model, req.URL.Path); v != nil {
 				if !v.Blocked {
@@ -1904,6 +1922,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				} else {
 					appendMatchedRule(&localMatchedRules, v.Rule)
 					p.stats.Blocked.Add(1)
+					blockedPrompt := extractUserPrompt([]byte(reqBodyStr))
 					blockedBody, _ := json.Marshal(map[string]string{
 						"error":  v.Reason,
 						"rule":   v.Rule,
@@ -1917,8 +1936,9 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						Model: model, StatusCode: 403, Verdict: "block",
 						Detection: v.Label, MatchedRules: localMatchedRules,
 						PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
-						RequestID:  uuid.NewString(),
-						UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+						RequestID:      uuid.NewString(),
+						UserPrompt:     blockedPrompt,
+						IsConversation: isConversationPath(req.URL.Path) && blockedPrompt != "",
 					}
 					applyApplicationEvidence(&entry, appEvidence)
 					applyClientRedaction(&entry, localRedaction)
@@ -1929,7 +1949,13 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				}
 			}
 			if inspectPromptContent {
-				if v := recordRuntimeRuleVerdicts(policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull), &localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion); v != nil {
+				if !geminiRuntimePreEvaluated {
+					runtimeRuleBlock = recordRuntimeRuleVerdicts(
+						policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull),
+						&localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion,
+					)
+				}
+				if v := runtimeRuleBlock; v != nil {
 					p.stats.Blocked.Add(1)
 					blockedBody, _ := json.Marshal(map[string]string{
 						"error": v.Reason, "rule": v.Rule, "type": "content_rule_block",
@@ -2703,12 +2729,21 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if inPolicyScope && policyEvaluation != nil && !enforcedWebSocket {
 		inspectPromptContent := isRoleQuotaRequest(r.Method, r.URL.Path, []byte(reqBodyFull))
+		var runtimeRuleBlock *BlockVerdict
+		geminiRuntimePreEvaluated := inspectPromptContent && isGeminiWebStreamGeneratePath(r.URL.Path)
+		if geminiRuntimePreEvaluated {
+			runtimeRuleBlock = recordRuntimeRuleVerdicts(
+				policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull),
+				&localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion,
+			)
+		}
 		if v := policyEvaluation.EvaluateProvider(host, provider, model, r.URL.Path); v != nil {
 			if !v.Blocked {
 				recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
 			} else {
 				appendMatchedRule(&localMatchedRules, v.Rule)
 				p.stats.Blocked.Add(1)
+				blockedPrompt := extractUserPrompt([]byte(reqBodyStr))
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-WCF-Blocked", "true")
 				entry := RequestEntry{
@@ -2717,6 +2752,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					Model: model, StatusCode: 403, Verdict: "block", Detection: v.Label,
 					MatchedRules: localMatchedRules, RequestID: uuid.NewString(),
 					PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+					UserPrompt: blockedPrompt, IsConversation: isConversationPath(r.URL.Path) && blockedPrompt != "",
 				}
 				applyApplicationEvidence(&entry, appEvidence)
 				p.recordDashboardRequest(entry)
@@ -2729,7 +2765,13 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if inspectPromptContent {
-			if v := recordRuntimeRuleVerdicts(policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull), &localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion); v != nil {
+			if !geminiRuntimePreEvaluated {
+				runtimeRuleBlock = recordRuntimeRuleVerdicts(
+					policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull),
+					&localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion,
+				)
+			}
+			if v := runtimeRuleBlock; v != nil {
 				p.stats.Blocked.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-WCF-Blocked", "true")
@@ -3135,6 +3177,14 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	isConv := isConversationPath(r.URL.Path) && userPrompt != ""
 	// Use the raw body (SSE framing intact); respBodyStr has had "data:" lines stripped.
 	inputTok, outputTok, totalTok := extractTokenUsage(respBodyRaw)
+	reportedInputTok, reportedOutputTok, reportedTotalTok := inputTok, outputTok, totalTok
+	tokenUsageEstimated := false
+	if inputTok == 0 && outputTok == 0 && totalTok == 0 && isGeminiWebStreamGeneratePath(r.URL.Path) {
+		reportedInputTok = estimateCapturedTextTokens(userPrompt)
+		reportedOutputTok = estimateCapturedTextTokens(aiResponse)
+		reportedTotalTok = reportedInputTok + reportedOutputTok
+		tokenUsageEstimated = reportedTotalTok > 0
+	}
 	quotaCharge := roleQuotaCharge{}
 	if quotaLease != nil {
 		successful := resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices
@@ -3151,7 +3201,6 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		quotaCharge = quotaLease.Complete(candidate, successful)
 	}
-	reportedTotalTok := totalTok
 	if reportedTotalTok == 0 && quotaCharge.Estimated {
 		reportedTotalTok = quotaCharge.Tokens
 	}
@@ -3183,9 +3232,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		UserPrompt:           userPrompt,
 		AIResponse:           aiResponse,
 		IsConversation:       isConv,
-		InputTokens:          inputTok,
-		OutputTokens:         outputTok,
+		InputTokens:          reportedInputTok,
+		OutputTokens:         reportedOutputTok,
 		TotalTokens:          reportedTotalTok,
+		TokenUsageEstimated:  tokenUsageEstimated,
 		QuotaTokensCharged:   quotaCharge.Tokens,
 		QuotaTokensEstimated: quotaCharge.Estimated,
 		FullURL:              fullURL,
@@ -3209,6 +3259,17 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	if isAI {
 		p.reportUsageAsync(entry)
 	}
+}
+
+func estimateCapturedTextTokens(text string) int {
+	count := utf8.RuneCountInString(strings.TrimSpace(text))
+	if count == 0 {
+		return 0
+	}
+	// A tokenizer-independent display estimate. Four Unicode code points per
+	// token is intentionally approximate; the explicit estimated flag prevents
+	// these counts from being represented as provider-supplied billing usage.
+	return max(1, (count+3)/4)
 }
 
 // transfer copies data between two connections and closes dst when done.
@@ -3520,6 +3581,10 @@ func extractModel(body []byte) string {
 // extractUserPrompt pulls the last user message from a chat-style request body.
 // Handles Anthropic/OpenAI/Grok messages[], and Gemini contents[].parts[] formats.
 func extractUserPrompt(body []byte) string {
+	if prompt, recognized := extractGeminiWebPrompt(body); recognized {
+		return truncateStr(string(prompt), 2000)
+	}
+
 	// Try messages[] format (Anthropic, OpenAI, Grok, Mistral, OpenRouter, Perplexity).
 	var req struct {
 		Messages []struct {
@@ -3614,6 +3679,10 @@ func extractUserPrompt(body []byte) string {
 // Handles Anthropic (content[].text), OpenAI (choices[].message.content),
 // and Gemini (candidates[].content.parts[].text) formats.
 func extractAIResponse(body []byte) string {
+	if text := extractGeminiWebResponse(body); text != "" {
+		return text
+	}
+
 	// Anthropic format: {content: [{type:"text", text:"..."}]}
 	var ant struct {
 		Content []struct {
@@ -3894,6 +3963,9 @@ func isConversationPath(path string) bool {
 	if isNonGenerationMutationPath(lowerPath) {
 		return false
 	}
+	if isGeminiWebStreamGeneratePath(lowerPath) {
+		return true
+	}
 	for _, suffix := range []string{
 		"/messages",
 		"/chat/completions",
@@ -3925,6 +3997,8 @@ func captureProtocolForPath(path string) string {
 		return ""
 	}
 	switch {
+	case isGeminiWebStreamGeneratePath(lowerPath):
+		return "gemini_web"
 	case strings.HasSuffix(lowerPath, "/chat/completions"):
 		return "openai_chat_completions"
 	case strings.HasSuffix(lowerPath, "/responses"):

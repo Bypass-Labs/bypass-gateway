@@ -78,6 +78,7 @@ type UsageEvent struct {
 	InputTokens              int                           `json:"input_tokens,omitempty"`
 	OutputTokens             int                           `json:"output_tokens,omitempty"`
 	TotalTokens              int                           `json:"total_tokens,omitempty"`
+	TokenUsageEstimated      bool                          `json:"token_usage_estimated,omitempty"`
 	UserPrompt               string                        `json:"user_prompt,omitempty"`
 	AIResponse               string                        `json:"ai_response,omitempty"`
 	RequestBody              string                        `json:"request_body,omitempty"`
@@ -1380,6 +1381,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		InputTokens              int                            `json:"input_tokens,omitempty"`
 		OutputTokens             int                            `json:"output_tokens,omitempty"`
 		TotalTokens              int                            `json:"total_tokens,omitempty"`
+		TokenUsageEstimated      bool                           `json:"token_usage_estimated,omitempty"`
 		UserPrompt               string                         `json:"user_prompt,omitempty"`
 		AIResponse               string                         `json:"ai_response,omitempty"`
 		RequestBody              string                         `json:"request_body,omitempty"`
@@ -1582,6 +1584,11 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	if req.TotalTokens == 0 && (req.InputTokens != 0 || req.OutputTokens != 0) {
 		req.TotalTokens = req.InputTokens + req.OutputTokens
 	}
+	if req.TokenUsageEstimated && (req.UsageSchemaVersion != clientUsageSchemaVersion ||
+		req.CaptureProtocol != "gemini_web" || req.TotalTokens == 0) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid estimated token evidence"})
+		return
+	}
 	if err := normalizeClientRoleBudgetEvidence(
 		req.UsageSchemaVersion, req.Source, req.Verdict, req.StatusCode,
 		req.PolicyVersion, req.BundleVersion, req.Detection, req.RoleBudget,
@@ -1691,6 +1698,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		InputTokens:           req.InputTokens,
 		OutputTokens:          req.OutputTokens,
 		TotalTokens:           req.TotalTokens,
+		TokenUsageEstimated:   req.TokenUsageEstimated,
 		UserPrompt:            userPrompt,
 		AIResponse:            aiResponse,
 		RequestBody:           requestBody,

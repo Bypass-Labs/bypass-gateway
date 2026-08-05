@@ -299,6 +299,9 @@ describe('presentation control contracts', () => {
     expect(app).toContain("'d.fa.capture_protocol': 'Capture protocol'");
     expect(app).toContain("'d.fa.capture_protocol': 'Протокол захвата'");
     expect(app).toContain('captureStatusLabel(e.captureResponseStatus)');
+    expect(app).toContain('tokenUsageEstimated:!!e.token_usage_estimated');
+    expect(app).toContain("'d.fa.tokens_estimated': 'Estimated from captured text'");
+    expect(app).toContain("'d.fa.tokens_estimated': 'Оценка по сохранённому тексту'");
     expect(app).toContain('activityPolicyComparisonMarkup(e)');
     expect(app).toContain("t('d.fa.app_policy_evidence')");
     expect(app).toContain('localizedStateLabel(intent)');
