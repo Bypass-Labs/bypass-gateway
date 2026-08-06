@@ -10,7 +10,7 @@
 <title>Setup — webcook | AI Gateway</title>
 <style>
   :root {
-    --bg: #f5f7f6; --bg-2: #f1f4f3; --surface: #ffffff; --surface-2: #eef1f0;
+    --bg: #f5f7f6; --surface: #ffffff; --surface-2: #eef1f0;
     --text: #0e1420; --text-2: #3c4655; --text-3: #6a7482;
     --border: rgba(14,20,32,0.07); --border-2: rgba(14,20,32,0.14);
     --accent: #007a49;
@@ -27,7 +27,7 @@
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0e1420; --bg-2: #131b27; --surface: #161f2c; --surface-2: #1c2735;
+      --bg: #0e1420; --surface: #161f2c; --surface-2: #1c2735;
       --text: #e8edf3; --text-2: #93a0b4; --text-3: #6a7482;
       --border: rgba(41,52,74,0.55); --border-2: rgba(41,52,74,0.9);
       --accent: #12e993;
@@ -40,7 +40,7 @@
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; padding: clamp(14px, 2.5vw, 28px); min-height: 100vh; position: relative; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; padding: 24px; min-height: 100vh; position: relative; }
   body::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse 80% 50% at 20% -10%, rgba(0,181,106,0.10) 0%, transparent 60%), radial-gradient(ellipse 60% 40% at 80% 110%, rgba(18,233,147,0.08) 0%, transparent 55%); }
   @media (prefers-color-scheme: dark) {
     body::before { background: radial-gradient(ellipse 80% 50% at 20% -10%, rgba(18,233,147,0.14) 0%, transparent 60%), radial-gradient(ellipse 60% 40% at 80% 110%, rgba(0,181,106,0.10) 0%, transparent 55%); }
@@ -55,11 +55,11 @@
   input:focus, select:focus { border-color: var(--info-border); box-shadow: var(--glow); }
   select { appearance: none; background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3e%3cpolyline points='6 9 12 15 18 9'/%3e%3c/svg%3e"); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; padding-right: 32px; }
 
-  .ob-wrap { max-width: 1180px; margin: 0 auto; position: relative; z-index: 1; }
-  .ob-shell { background: transparent; border-radius: 16px; padding: 0; }
-  .ob-frame { background: var(--surface); border: 0.5px solid var(--border-2); border-radius: 16px; overflow: hidden; box-shadow: 0 18px 48px rgba(14,20,32,.08), 0 2px 8px rgba(14,20,32,.04); }
+  .ob-wrap { max-width: 740px; margin: 0 auto; position: relative; z-index: 1; }
+  .ob-shell { background: var(--surface-2); border-radius: var(--radius-lg); padding: 20px; }
+  .ob-frame { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
 
-  .ob-topbar { display: flex; align-items: center; gap: 12px; padding: 14px clamp(18px, 3vw, 32px); border-bottom: 0.5px solid var(--border); }
+  .ob-topbar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 0.5px solid var(--border); }
   .ob-brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
   .ob-logo { height: 18px; width: auto; }
   .ob-logo.dark { display: none; }
@@ -69,7 +69,7 @@
   .ob-exit { font-size: 12px; color: var(--text-2); text-decoration: none; padding: 5px 10px; border-radius: var(--radius-md); }
   .ob-exit:hover { background: var(--surface-2); color: var(--text); }
 
-  .ob-stepper { display: flex; gap: 8px; padding: 14px clamp(18px, 3vw, 32px); border-bottom: 0.5px solid var(--border); background: var(--surface); }
+  .ob-stepper { display: flex; gap: 6px; padding: 12px 16px; border-bottom: 0.5px solid var(--border); background: var(--surface); }
   .ob-step { flex: 1; cursor: pointer; }
   .ob-step-bar { height: 3px; border-radius: 2px; background: var(--border-2); margin-bottom: 5px; transition: background .2s; }
   .ob-step.done .ob-step-bar { background: var(--success-fg); }
@@ -81,23 +81,20 @@
   .ob-step.active .ob-step-num { background: var(--accent); color: #fff; }
   .ob-step.done .ob-step-num { background: var(--success-fg); color: #fff; }
 
-  .ob-body { padding: clamp(20px, 3vw, 32px); }
-  .ob-eyebrow { font: 600 11px/1.2 var(--font-mono); color: var(--accent); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 8px; }
-  .ob-title { font-size: clamp(24px, 3vw, 30px); font-weight: 600; margin: 0 0 8px; line-height: 1.15; }
-  .ob-sub { font-size: 14px; color: var(--text-2); margin: 0 0 16px; line-height: 1.65; max-width: 820px; text-wrap: pretty; }
+  .ob-body { padding: 24px; min-height: 460px; }
+  .ob-eyebrow { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 4px; }
+  .ob-title { font-size: 20px; font-weight: 500; margin: 0 0 4px; line-height: 1.2; }
+  .ob-sub { font-size: 13px; color: var(--text-2); margin: 0 0 22px; line-height: 1.55; }
 
-  .ob-footer { display: flex; align-items: center; justify-content: space-between; padding: 14px clamp(18px, 3vw, 32px); border-top: 0.5px solid var(--border); background: color-mix(in srgb, var(--surface) 94%, var(--surface-2)); }
+  .ob-footer { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-top: 0.5px solid var(--border); background: var(--surface); }
   .ob-hint { font-size: 12px; color: var(--text-2); }
   .ob-info-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-2); background: var(--surface); cursor: help; color: var(--text-3); flex-shrink: 0; }
   .ob-info-btn:hover { color: var(--accent); border-color: var(--accent); }
   .ob-info-btn svg { width: 12px; height: 12px; }
-  .ob-info-tip { display: none; position: absolute; bottom: calc(100% + 8px); left: 0; transform: none; background: var(--text); color: var(--bg); font-size: 12px; line-height: 1.5; padding: 8px 12px; border-radius: 8px; white-space: normal; width: 260px; max-width: min(260px, calc(100vw - 48px)); text-align: left; z-index: 10; box-shadow: 0 4px 12px rgba(0,0,0,0.15); pointer-events: none; }
-  .ob-info-tip::after { content: ''; position: absolute; top: 100%; left: 11px; transform: translateX(-50%); border: 5px solid transparent; border-top-color: var(--text); }
+  .ob-info-tip { display: none; position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); font-size: 12px; line-height: 1.5; padding: 8px 12px; border-radius: 8px; white-space: normal; width: 260px; text-align: left; z-index: 10; box-shadow: 0 4px 12px rgba(0,0,0,0.15); pointer-events: none; }
+  .ob-info-tip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: var(--text); }
   .ob-info-btn:hover .ob-info-tip { display: block; }
   .ob-actions { display: flex; gap: 8px; }
-  .ob-footer-side { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .ob-help-btn { display: inline-flex; align-items: center; gap: 6px; }
-  .ob-help-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
   .ob-btn { font-size: 13px; padding: 8px 14px; border-radius: var(--radius-md); border: 0.5px solid var(--border-2); background: transparent; cursor: pointer; color: var(--text); }
   .ob-btn:hover { background: var(--surface-2); }
   .ob-btn.primary { background: linear-gradient(180deg, #12e993, #00b56a); color: #0e1420; border-color: transparent; }
@@ -130,42 +127,41 @@
   .ob-section-title { font-size: 13px; font-weight: 500; margin: 0 0 12px; }
 
   /* Compliance pills */
-  .ob-pills { display: flex; gap: 6px; flex-wrap: wrap; position: relative; }
+  .ob-pills { display: flex; gap: 6px; flex-wrap: wrap; }
   .ob-pill { font-size: 12px; padding: 5px 11px; border-radius: 999px; border: 0.5px solid var(--border-2); background: var(--surface); cursor: pointer; color: var(--text); font-family: inherit; }
   .ob-pill:hover { background: var(--surface-2); }
   .ob-pill.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
-  .ob-pill-tip { display: none; position: absolute; top: calc(100% + 6px); left: 0; background: var(--text); color: var(--bg); font-size: 12px; font-weight: 400; line-height: 1.5; padding: 8px 12px; border-radius: 8px; white-space: normal; width: max-content; max-width: min(340px, 100%); text-align: left; z-index: 20; box-shadow: 0 4px 12px rgba(0,0,0,0.15); pointer-events: none; }
-  .ob-pill:hover .ob-pill-tip, .ob-pill:focus-visible .ob-pill-tip { display: block; }
 
   /* Use Cases step */
-  .ob-uc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 30px; }
-  .ob-uc-card { border: 0.5px solid var(--border-2); border-radius: 14px; padding: 22px; cursor: pointer; background: var(--surface); transition: border-color .15s, transform .1s, box-shadow .15s; position: relative; min-width: 0; }
+  .ob-uc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 24px; }
+  .ob-uc-card { border: 0.5px solid var(--border-2); border-radius: var(--radius-lg); padding: 20px; cursor: pointer; background: var(--surface); transition: border-color .15s, transform .1s; position: relative; }
   .ob-uc-card:hover { border-color: var(--accent); background: var(--surface-2); transform: translateY(-1px); box-shadow: var(--glow); }
-  .ob-uc-card.sel { border: 2px solid var(--info-border); padding: 20.5px; box-shadow: 0 8px 24px rgba(0,122,73,.08); }
-  .ob-uc-check { position: absolute; top: 16px; right: 16px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--border-2); display: flex; align-items: center; justify-content: center; }
+  .ob-uc-card.sel { border: 2px solid var(--info-border); padding: 19px; }
+  .ob-uc-check { position: absolute; top: 12px; right: 12px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--border-2); display: flex; align-items: center; justify-content: center; }
   .ob-uc-card.sel .ob-uc-check { background: var(--info-border); border-color: var(--info-border); }
   .ob-uc-check svg { width: 13px; height: 13px; color: #fff; }
-  .ob-uc-ic { width: 46px; height: 46px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 18px; border: 1px solid currentColor; }
-  .ob-uc-ic svg { width: 24px; height: 24px; }
+  .ob-uc-ic { width: 36px; height: 36px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+  .ob-uc-ic svg { width: 18px; height: 18px; }
   .ob-uc-ic.info { background: var(--info-bg); color: var(--info-fg); }
   .ob-uc-ic.coral { background: var(--coral-bg, var(--danger-bg)); color: var(--coral-fg, var(--danger-fg)); }
   .ob-uc-ic.purple { background: var(--purple-bg); color: var(--purple-fg); }
-  .ob-uc-title { font-size: 17px; font-weight: 600; margin: 0 36px 8px 0; }
-  .ob-uc-desc { font-size: 13px; color: var(--text-2); line-height: 1.6; margin: 0 0 16px; }
-  .ob-uc-bullets { list-style: none; padding: 14px 0 0; margin: 0; display: flex; flex-direction: column; gap: 8px; border-top: .5px solid var(--border); }
-  .ob-uc-bullets li { font-size: 12px; color: var(--text-2); display: flex; align-items: flex-start; gap: 8px; line-height: 1.45; }
+  .ob-uc-title { font-size: 15px; font-weight: 500; margin: 0 0 6px; }
+  .ob-uc-desc { font-size: 12px; color: var(--text-2); line-height: 1.55; margin: 0 0 12px; }
+  .ob-uc-bullets { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  .ob-uc-bullets li { font-size: 11.5px; color: var(--text-2); display: flex; align-items: flex-start; gap: 7px; line-height: 1.4; }
   .ob-uc-bullets li::before { content: '\2713'; color: var(--success-fg); font-weight: 700; flex-shrink: 0; font-size: 10px; margin-top: 1px; }
-  .ob-feat-strip { padding: 24px 0 0; border-top: 0.5px solid var(--border); }
-  .ob-feat-strip-title { font: 600 11px/1.2 var(--font-mono); color: var(--text-3); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 14px; }
-  .ob-feat-strip-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .ob-feat-chip { display: flex; gap: 12px; align-items: flex-start; padding: 14px; background: var(--surface-2); border: .5px solid var(--border); border-radius: 10px; }
-  .ob-feat-chip-ic { width: 34px; height: 34px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 1px solid currentColor; }
-  .ob-feat-chip-ic svg { width: 17px; height: 17px; }
-  .ob-feat-chip strong { font-size: 12.5px; font-weight: 600; display: block; margin-bottom: 3px; }
-  .ob-feat-chip span { font-size: 11.5px; color: var(--text-2); line-height: 1.45; }
+  .ob-feat-strip { padding: 18px 0 0; border-top: 0.5px solid var(--border); }
+  .ob-feat-strip-title { font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; font-weight: 500; margin-bottom: 12px; }
+  .ob-feat-strip-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .ob-feat-chip { display: flex; gap: 10px; align-items: flex-start; }
+  .ob-feat-chip-ic { width: 28px; height: 28px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .ob-feat-chip-ic svg { width: 14px; height: 14px; }
+  .ob-feat-chip strong { font-size: 12px; font-weight: 500; display: block; margin-bottom: 2px; }
+  .ob-feat-chip span { font-size: 11px; color: var(--text-2); line-height: 1.4; }
   @media (max-width: 900px) {
     .ob-uc-grid { grid-template-columns: 1fr 1fr; }
     .ob-feat-strip-grid { grid-template-columns: 1fr 1fr; }
+    .ob-enf-grid { grid-template-columns: 1fr 1fr; }
     .ob-pipe { grid-template-columns: 1fr; }
     .ob-form-grid { grid-template-columns: 1fr; }
     .ob-sso { flex-direction: column; }
@@ -174,6 +170,7 @@
   @media (max-width: 720px) {
     .ob-uc-grid { grid-template-columns: 1fr; }
     .ob-feat-strip-grid { grid-template-columns: 1fr; }
+    .ob-enf-grid { grid-template-columns: 1fr; }
     .ob-stepper { gap: 4px; padding: 10px 12px; }
     .ob-step-lbl { font-size: 9px; }
   }
@@ -186,12 +183,56 @@
   .ob-copy { position: absolute; top: 8px; right: 8px; font-size: 11px; padding: 3px 8px; background: var(--surface); border: 0.5px solid var(--border-2); border-radius: 6px; cursor: pointer; color: var(--text); font-family: inherit; }
   .ob-copy:disabled { cursor: not-allowed; opacity: .5; }
   .ob-status { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-2); margin-top: 12px; }
-  .ob-status ul { margin: 6px 0 0 18px; padding: 0; }
-  .ob-status li { line-height: 1.45; }
   .ob-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex-shrink: 0; }
   .ob-dot.ok { background: var(--success-fg); }
   .ob-dot.err { background: var(--danger-fg); }
   .ob-dot.wait { animation: ob-pulse 1.5s ease-in-out infinite; background: var(--info-fg); }
+  
+  .ob-dl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ob-dl-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--surface-2);
+    border: 1.5px solid var(--accent);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    text-decoration: none;
+    color: var(--text);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .ob-dl-card:hover { border-color: var(--info-fg); box-shadow: var(--glow); }
+  .ob-dl-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ob-dl-icon-wrap {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border-2);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .ob-dl-icon-wrap svg { width: 15px; height: 15px; fill: currentColor; }
+  .ob-dl-body { flex: 1; min-width: 0; }
+  .ob-dl-title { font-weight: 500; font-size: 13px; margin-bottom: 2px; }
+  .ob-dl-subtitle { font-size: 11px; color: var(--text-3); line-height: 1.35; }
+  .ob-dl-cta {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .ob-dl-cta svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
   @keyframes ob-pulse { 0%,100%{opacity:.3}50%{opacity:1} }
 
   /* Pipeline visual */
@@ -215,7 +256,7 @@
   /* Drawer */
   .ob-overlay-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 40; display: none; }
   .ob-overlay-bg.open { display: block; }
-  .ob-drawer { position: fixed; top: 0; right: 0; height: 100vh; width: min(640px, 100vw); max-width: 100%; background: var(--surface); z-index: 41; transform: translateX(100%); transition: transform 0.2s ease; overflow-y: auto; box-shadow: -4px 0 24px rgba(0,0,0,0.1); }
+  .ob-drawer { position: fixed; top: 0; right: 0; height: 100vh; width: 520px; max-width: 100vw; background: var(--surface); z-index: 41; transform: translateX(100%); transition: transform 0.2s ease; overflow-y: auto; box-shadow: -4px 0 24px rgba(0,0,0,0.1); }
   .ob-drawer.open { transform: translateX(0); }
   .ob-drawer-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 18px 24px 16px; border-bottom: 0.5px solid var(--border); position: sticky; top: 0; background: var(--surface); z-index: 2; gap: 12px; }
   .ob-drawer-head h3 { font-size: 17px; font-weight: 500; margin: 2px 0 4px; }
@@ -223,11 +264,11 @@
   .ob-drawer-head .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success-fg); }
   .ob-drawer-close { background: transparent; border: none; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; color: var(--text-2); font-size: 20px; flex-shrink: 0; }
   .ob-drawer-close:hover { background: var(--surface-2); }
-  .ob-drawer-body { min-width: 0; max-width: 100%; padding: 20px 24px 80px; }
+  .ob-drawer-body { padding: 20px 24px 80px; }
   .ob-drawer-foot { position: sticky; bottom: 0; background: var(--surface); border-top: 0.5px solid var(--border); padding: 12px 24px; display: flex; gap: 8px; justify-content: flex-end; }
 
   /* Drawer sections */
-  .ob-ds { min-width: 0; max-width: 100%; margin: 0 0 20px; }
+  .ob-ds { margin: 0 0 20px; }
   .ob-ds h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); margin: 0 0 8px; font-weight: 500; }
   .ob-ds p { font-size: 13px; color: var(--text); line-height: 1.6; margin: 0 0 6px; }
   .ob-ds .desc { font-size: 13px; color: var(--text-2); line-height: 1.55; margin: 0 0 16px; }
@@ -266,6 +307,7 @@
   .ob-flow-leg span { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
   @keyframes flow-req { 0%{offset-distance:0%;opacity:0}5%{opacity:1}40%{offset-distance:42%;opacity:1}45%{offset-distance:42%;opacity:.5}50%{offset-distance:58%;opacity:.5}55%{offset-distance:58%;opacity:1}95%{offset-distance:100%;opacity:1}100%{offset-distance:100%;opacity:0} }
   @keyframes flow-resp { 0%{offset-distance:0%;opacity:0}5%{opacity:1}40%{offset-distance:42%;opacity:1}45%{offset-distance:42%;opacity:.5}50%{offset-distance:58%;opacity:.5}55%{offset-distance:58%;opacity:1}95%{offset-distance:100%;opacity:1}100%{offset-distance:100%;opacity:0} }
+  @keyframes sg-scan { 0%,42%,58%,100%{opacity:0}45%,55%{opacity:.15} }
   @keyframes pulse-ring { 0%,40%,60%,100%{r:14;opacity:0}45%{r:14;opacity:.6}55%{r:26;opacity:0} }
   @keyframes heartbeat { 0%,100%{transform:scale(1);opacity:.35}50%{transform:scale(2);opacity:0} }
 
@@ -343,29 +385,21 @@
   .ob-pol-rec-heading { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); font-weight: 500; margin: 20px 0 8px; display: flex; align-items: center; gap: 6px; }
 
   /* Rego display within policies */
-  .ob-rego-display { font-family: var(--font-mono); font-size: 11px; line-height: 1.5; padding: 10px 12px; background: #1F1D17; color: #F0EBD8; border-radius: var(--radius-md); white-space: pre-wrap; max-height: 280px; overflow-y: auto; margin-top: 8px; }
-  .ob-rego-display--drawer { max-height: 420px; min-height: 240px; }
+  .ob-rego-display { font-family: var(--font-mono); font-size: 11px; line-height: 1.5; padding: 10px 12px; background: #1F1D17; color: #F0EBD8; border-radius: var(--radius-md); white-space: pre-wrap; max-height: 200px; overflow-y: auto; margin-top: 8px; }
   .ob-rego-display .kw { color: #E5A458; }
   .ob-rego-display .str { color: #B5CD93; }
   .ob-rego-display .cm { color: #888780; font-style: italic; }
-  .ob-kv { display: grid; grid-template-columns: minmax(120px, 160px) 1fr; gap: 8px 12px; }
-  .ob-kv .k { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
-  .ob-kv .v { font-size: 13px; color: var(--text); }
 
   /* Enforcement mode radio cards */
-  .ob-enf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .ob-enf-card { border: 0.5px solid var(--border-2); border-radius: 10px; padding: 16px; cursor: pointer; background: var(--surface); transition: border-color .12s, background .12s, box-shadow .12s; min-width: 0; }
+  .ob-enf-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .ob-enf-card { border: 0.5px solid var(--border-2); border-radius: var(--radius-md); padding: 12px; cursor: pointer; background: var(--surface); transition: border-color .12s; }
   .ob-enf-card:hover { border-color: var(--accent); background: var(--surface-2); box-shadow: var(--glow); }
-  .ob-enf-card.sel { border: 2px solid var(--info-border); padding: 14.5px; }
-  .ob-enf-head { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
-  .ob-enf-radio { width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--border-2); position: relative; flex: 0 0 auto; }
+  .ob-enf-card.sel { border: 2px solid var(--info-border); padding: 11px; }
+  .ob-enf-radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border-2); margin-bottom: 8px; position: relative; }
   .ob-enf-radio.on { border-color: var(--info-border); }
   .ob-enf-radio.on::after { content: ''; position: absolute; top: 3px; left: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--info-border); }
-  .ob-enf-name { font-size: 14px; font-weight: 600; }
-  .ob-enf-desc { font-size: 12px; color: var(--text-2); line-height: 1.5; }
-  @media (max-width: 760px) {
-    .ob-enf-grid { grid-template-columns: 1fr; }
-  }
+  .ob-enf-name { font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+  .ob-enf-desc { font-size: 11px; color: var(--text-2); line-height: 1.45; }
 
   /* Rule rows */
   .ob-rule-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border: 0.5px solid var(--border); border-radius: var(--radius-md); margin-bottom: 8px; background: var(--surface); transition: border-color .12s; }
@@ -392,8 +426,6 @@
   .ob-pol-title { font-size: 13px; font-weight: 500; margin: 0 0 2px; }
   .ob-pol-sub { font-size: 11px; color: var(--text-2); margin: 0; }
   .ob-pol-tag { font-size: 10px; padding: 1px 6px; border-radius: 3px; background: var(--purple-bg); color: var(--purple-fg); font-weight: 500; margin-left: 6px; vertical-align: middle; }
-  .ob-pol-tag.src { background: var(--surface-2); color: var(--text-2); }
-  .ob-pol-local { font-size: 11px; color: var(--text-3); margin-top: 6px; line-height: 1.45; }
   .ob-pol-perms { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
   .ob-pol-chip { font-size: 10px; padding: 2px 7px; border-radius: 4px; font-family: var(--font-mono); }
   .ob-pol-chip.allow { background: var(--success-bg); color: var(--success-fg); }
@@ -405,22 +437,13 @@
   .ob-pol-expand:hover { color: var(--text); }
   .ob-ai-box { background: var(--surface-2); border-radius: var(--radius-md); padding: 14px; margin-top: 16px; }
   .ob-ai-box-title { font-size: 13px; font-weight: 500; margin: 0 0 8px; }
-  .ob-ai-row { display: flex; gap: 8px; min-width: 0; max-width: 100%; }
-  .ob-ai-input { flex: 1 1 0; width: auto; min-width: 0; max-width: 100%; height: 36px; padding: 0 12px; border: 0.5px solid var(--border-2); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font-size: 13px; outline: none; }
+  .ob-ai-row { display: flex; gap: 8px; }
+  .ob-ai-input { flex: 1; height: 36px; padding: 0 12px; border: 0.5px solid var(--border-2); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font-size: 13px; outline: none; }
   .ob-ai-input:focus { border-color: var(--accent); box-shadow: var(--glow); }
   .ob-ai-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .ob-ai-chip { font-size: 11px; padding: 4px 10px; border-radius: 6px; border: 0.5px solid var(--border-2); background: var(--surface); cursor: pointer; color: var(--text-2); font-family: inherit; }
   .ob-ai-chip:hover { background: var(--surface-2); color: var(--text); border-color: var(--info-border); }
-  .ob-tech-details { border: 0.5px solid var(--border); border-radius: var(--radius-md); background: var(--surface); margin-bottom: 14px; }
-  .ob-tech-details summary { list-style: none; cursor: pointer; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 14px; }
-  .ob-tech-details summary::-webkit-details-marker { display: none; }
-  .ob-tech-summary { min-width: 0; }
-  .ob-tech-summary strong { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); margin-bottom: 4px; font-weight: 500; }
-  .ob-tech-summary span { display: block; font-size: 12px; color: var(--text-2); line-height: 1.45; }
-  .ob-tech-caret { color: var(--text-3); font-size: 14px; line-height: 1; padding-top: 2px; transition: transform .12s ease; }
-  .ob-tech-details[open] .ob-tech-caret { transform: rotate(90deg); }
-  .ob-tech-panel { padding: 0 14px 14px; }
-  .ob-rego { font-family: var(--font-mono); font-size: 11.5px; line-height: 1.55; padding: 12px 14px; background: #1F1D17; color: #F0EBD8; border-radius: var(--radius-md); white-space: pre-wrap; overflow-x: auto; margin-top: 10px; max-height: 420px; overflow-y: auto; }
+  .ob-rego { font-family: var(--font-mono); font-size: 11.5px; line-height: 1.55; padding: 12px 14px; background: #1F1D17; color: #F0EBD8; border-radius: var(--radius-md); white-space: pre-wrap; overflow-x: auto; margin-top: 10px; max-height: 300px; overflow-y: auto; }
   .ob-rego .kw { color: #E5A458; }
   .ob-rego .str { color: #B5CD93; }
   .ob-rego .cm { color: #888780; font-style: italic; }
@@ -458,7 +481,11 @@
   .ob-result.wait { background: var(--surface); color: var(--text-2); border: 0.5px solid var(--border); }
   .ob-result-verdict { font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; flex-shrink: 0; }
 
-  /* Contextual help panel */
+  /* Claude FAB + panel */
+  .claude-fab { position: fixed; bottom: 28px; right: 28px; display: flex; align-items: center; gap: 8px; padding: 11px 18px; background: linear-gradient(180deg, #12e993, #00b56a); color: #fff; border: none; border-radius: 999px; font-size: 13px; font-weight: 500; cursor: pointer; font-family: inherit; box-shadow: 0 4px 20px rgba(0,181,106,0.35); z-index: 30; transition: opacity .15s; }
+  .claude-fab:hover { opacity: .88; }
+  .claude-fab svg { width: 16px; height: 16px; }
+
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 40; display: none; }
   .overlay.open { display: block; }
 
@@ -476,17 +503,12 @@
   .cp-msg-bubble { padding: 9px 13px; border-radius: 12px; font-size: 13px; line-height: 1.55; }
   .cp-msg.user .cp-msg-bubble { background: var(--accent); color: var(--bg); border-radius: 12px 12px 2px 12px; }
   .cp-msg.assistant .cp-msg-bubble { background: var(--surface-2); color: var(--text); border-radius: 12px 12px 12px 2px; }
-  .cp-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 18px 0; flex-shrink: 0; }
-  .cp-chips:empty { padding: 0; }
-  .cp-chip { font-size: 11px; padding: 4px 10px; border-radius: 6px; border: 0.5px solid var(--border-2); background: var(--surface); cursor: pointer; color: var(--text-2); font-family: inherit; text-align: left; }
-  .cp-chip:hover { background: var(--surface-2); color: var(--text); border-color: var(--info-border); }
   .cp-typing { display: flex; gap: 4px; align-items: center; padding: 10px 13px; background: var(--surface-2); border-radius: 12px 12px 12px 2px; width: fit-content; }
   .cp-typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); animation: cp-bounce .8s ease-in-out infinite; }
   .cp-typing span:nth-child(2) { animation-delay: .14s; }
   .cp-typing span:nth-child(3) { animation-delay: .28s; }
   @keyframes cp-bounce { 0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-5px)} }
   .cp-input-area { padding: 12px 18px; border-top: 0.5px solid var(--border); flex-shrink: 0; display: flex; gap: 8px; }
-  .cp-privacy { padding: 0 18px 10px; font-size: 11px; color: var(--text-3); line-height: 1.45; flex-shrink: 0; }
   .cp-input { flex: 1; height: 36px; padding: 0 12px; border: 0.5px solid var(--border-2); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font-size: 13px; outline: none; }
   .cp-input:focus { border-color: var(--accent); box-shadow: var(--glow); }
   .cp-send { padding: 8px 14px; background: linear-gradient(180deg, #12e993, #00b56a); color: #0e1420; border: none; border-radius: var(--radius-md); font-size: 13px; cursor: pointer; font-family: inherit; }
@@ -494,6 +516,7 @@
 
   /* Full-chat mode */
   body.chat-mode .ob-wrap { display: none; }
+  body.chat-mode .claude-fab { display: none; }
   body.chat-mode .claude-panel { width: 100%; max-width: 680px; left: 50%; transform: translateX(-50%); border: none; box-shadow: none; top: 0; border-radius: 0; }
   body.chat-mode .overlay { display: none !important; }
   body.chat-mode .claude-panel .cp-switch { display: none; }
@@ -505,7 +528,7 @@
     .ob-wrap { margin: 0; }
     .ob-shell { padding: 10px; border-radius: var(--radius-md); }
     .ob-frame { border-radius: var(--radius-md); }
-    .ob-body { padding: 16px 12px; }
+    .ob-body { padding: 16px 12px; min-height: unset; }
     .ob-title { font-size: 17px; }
     .ob-sub { font-size: 12px; margin-bottom: 16px; }
     .ob-grid-2 { grid-template-columns: 1fr; }
@@ -518,6 +541,7 @@
     .ob-form-grid { grid-template-columns: 1fr; }
     .ob-add-row { grid-template-columns: 1fr; }
     .ob-add-row-2 { grid-template-columns: 1fr; }
+    .ob-dl-grid { grid-template-columns: 1fr; }
     .ob-sso { flex-direction: column; }
     .ob-sso-btn { width: 100%; justify-content: flex-start; }
     .ob-lang-pills { flex-wrap: wrap; }
@@ -535,6 +559,7 @@
     .ob-select-row .ob-field { min-width: 0; }
     .ob-drawer { width: 100%; }
     .claude-panel { width: 100%; }
+    .claude-fab { bottom: 16px; right: 16px; padding: 10px 14px; font-size: 12px; }
     .ob-tabs { overflow-x: auto; flex-wrap: nowrap; }
     body.chat-mode .claude-panel { left: 0; transform: none; width: 100%; max-width: 100%; }
   }
@@ -571,13 +596,7 @@
       <div class="ob-body" id="obBody"></div>
 
       <div class="ob-footer">
-        <div class="ob-footer-side">
-          <div class="ob-hint" id="obHint"></div>
-          <button type="button" class="ob-btn ob-help-btn" id="obHelp" onclick="openPanel()">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <span id="obHelpLabel">Need Help?</span>
-          </button>
-        </div>
+        <div class="ob-hint" id="obHint"></div>
         <div class="ob-actions">
           <button class="ob-btn ghost" id="obBack">Back</button>
           <button class="ob-btn primary" id="obNext">Continue</button>
@@ -601,30 +620,34 @@
   <div class="ob-drawer-foot" id="obDrawerFoot"></div>
 </div>
 
-<!-- Contextual setup help panel -->
+<!-- Claude assistant panel -->
 <div class="overlay" id="overlay" onclick="closePanel()"></div>
 <div class="claude-panel" id="claudePanel">
   <div class="cp-head">
-    <div class="cp-title" id="cpTitle">Need Help?</div>
+    <div class="cp-title" id="cpTitle">Setup assistant</div>
     <button class="cp-switch" id="cpSwitch" onclick="enterChatMode()">Switch to full chat</button>
     <button class="cp-back-wizard" id="cpBackWizard" onclick="exitChatMode()">← Back to wizard</button>
     <button class="cp-close" onclick="closePanel()" aria-label="Close assistant">×</button>
   </div>
   <div class="cp-msgs" id="cpMsgs"></div>
-  <div class="cp-chips" id="cpChips"></div>
   <div class="cp-input-area">
     <input class="cp-input" id="cpInput" type="text" placeholder="Ask about configuration..." />
     <button class="cp-send" id="cpSend">Send</button>
   </div>
-  <div class="cp-privacy" id="cpPrivacy"></div>
 </div>
+
+<!-- Floating button -->
+<button class="claude-fab" id="claudeFab" onclick="openPanel()" style="display:none;">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+  <span id="fabLabel">Ask Claude</span>
+</button>
 
 <script type="module">
 import {
-  getHealth, getAdminCatalog, getAdminRoles, onboardingPolicySuggest, onboardingPolicyValidate,
+  getHealth, getAdminCatalog, getAdminRoles, aiSuggest,
   getOPAPolicy, getUpstreamMode, setUpstreamMode, setUpstreamModeWithKey, validateToken,
   getScenarios, getEmployees, runScenario,
-  startSetup, sendSetupMessage, helpChat
+  startSetup, sendSetupMessage
 } from '/static/api.js?v=2';
 import { redirectAfterUnauthorized } from '/static/auth-session.js?v=1';
 
@@ -668,12 +691,6 @@ const T = {
     'size.1':'1–50','size.2':'51–200','size.3':'201–1,000','size.4':'1,001–5,000','size.5':'5,000+',
     'comp.soc2':'SOC 2','comp.hipaa':'HIPAA','comp.gdpr':'GDPR',
     'comp.pci':'PCI DSS','comp.iso27001':'ISO 27001','comp.euai':'EU AI Act',
-    'comp.soc2.hint':'Independent audit of a service organization\'s security and availability controls. Saved in your tenant profile only.',
-    'comp.hipaa.hint':'US law that protects personal health information. Saved in your tenant profile only.',
-    'comp.gdpr.hint':'EU regulation on personal-data protection and privacy. Saved in your tenant profile only.',
-    'comp.pci.hint':'Payment card industry standard for protecting cardholder data. Saved in your tenant profile only.',
-    'comp.iso27001.hint':'International standard for information-security management systems. Saved in your tenant profile only.',
-    'comp.euai.hint':'EU regulation on AI risk, transparency, and accountability. Saved in your tenant profile only.',
     'comp.custom.ph':'e.g. NIST 800-53, FedRAMP','comp.custom.hint':'Add your own framework',
     'uc.title':'What are you protecting?',
     'uc.sub':'Select one or more planning categories. The choices are saved as local recommendations only; this step does not configure or activate the gateway.',
@@ -708,7 +725,7 @@ const T = {
     's2.wait':'Waiting for gateway to respond…',
     's2.ok':'Gateway is live and healthy',
     's2.fail':'No response — check the host and port',
-    's2.flow.user':'User / App','s2.flow.gw':'WebCook Gateway','s2.flow.llm':'LLM Provider',
+    's2.flow.user':'User / App','s2.flow.gw':'WCF Gateway','s2.flow.gw.sub':'scan & enforce','s2.flow.llm':'LLM Provider',
     's2.flow.lbl.req':'request','s2.flow.lbl.resp':'response','s2.flow.lbl.scan':'scan',
     's2.flow.leg.req':'Request','s2.flow.leg.resp':'Response','s2.flow.live':'Connected','s2.flow.waiting':'Waiting…',
     'enf.title':'Default action',
@@ -767,67 +784,46 @@ const T = {
     's5.anim.log':'logged','s5.anim.blocked':'blocked','s5.anim.passed':'passed','s5.anim.default_block':'default block',
     's5.anim.chip.risky':'Risky content','s5.anim.chip.safe':'Safe content','s5.anim.chip.blocked':'Blocked',
     'pol.title':'Policies',
-	    'pol.sub':'Prepare policy drafts and group bindings for review before a supported gateway deployment.',
-	    'pol.loading':'Loading…',
+    'pol.sub':'Prepare policy drafts and group bindings for review before a supported gateway deployment.',
+    'pol.loading':'Loading…',
     'pol.sync.groups':'{n} groups synced from your {p}',
     'pol.sync.last':'Connected this session',
-    'pol.sync.local':'No identity provider is connected yet. These group labels stay local to this browser draft until you sync a directory or create groups later.',
     'pol.default.t':'Default policy draft','pol.default.s':'Preview for all users using the detection rules selected in this draft.',
-    'pol.default.meta.status':'Status','pol.default.meta.enforcement':'Enforcement','pol.default.meta.scope':'Scope','pol.default.meta.version':'Version','pol.default.meta.evidence':'Runtime evidence','pol.default.meta.change':'Change source',
-    'pol.default.state.draft':'Draft','pol.default.state.not_enforced':'Not enforced','pol.default.state.scope_all':'Everyone in this local draft','pol.default.state.version_local':'Local browser draft','pol.default.state.no_evidence':'No runtime evidence yet','pol.default.state.local_change':'This onboarding browser only',
-    'pol.tag.default':'default draft','pol.tag.custom':'manual start','pol.tag.ai':'AI-assisted','pol.tag.rec':'template',
-    'pol.local.only':'Saved in this browser only. Not enforced or published.',
+    'pol.tag.default':'draft default','pol.tag.custom':'draft','pol.tag.ai':'AI draft','pol.tag.rec':'recommended',
     'pol.bind.label':'Bound to','pol.bind.all':'Everyone',
-    'pol.view':'Review draft','pol.add':'Add','pol.add_to_my':'Add as draft','pol.added':'Drafted',
+    'pol.view':'View draft','pol.add':'Add','pol.add_to_my':'Add to draft','pol.added':'Drafted',
     'pol.del':'Remove','pol.del.confirm':'Remove this policy?',
     'pol.rec.heading':'Recommended for your industry',
     'pol.rec.eng.t':'Engineering protections','pol.rec.eng.s':'Engineers can use code patterns; secrets blocked for everyone; PII blocked outside Engineering.',
     'pol.rec.cs.t':'Customer-facing protections','pol.rec.cs.s':'Sales and Support cannot send customer PII to AI. Personal ChatGPT redirected to approved tools.',
     'pol.rec.oh.t':'Business-hours enforcement','pol.rec.oh.s':'Block AI usage outside 8 AM – 6 PM on weekdays. Monitor mode during business hours.',
     'pol.rec.mnpi.t':'Executive MNPI guard','pol.rec.mnpi.s':'Block material non-public financial information for Executive and Finance teams.',
-    'pol.ai.eyebrow':'AI assist',
-    'pol.ai.title':'Use AI to fill this draft',
-    'pol.ai.desc':'Describe the policy in plain language. AI fills the same draft below for review.',
+    'pol.ai.eyebrow':'AI policy generator',
+    'pol.ai.title':'Generate a policy from a prompt',
+    'pol.ai.desc':'Describe what you want this policy to do in plain English…',
     'pol.ai.s1':'Block API keys and credentials for everyone, except Engineering can see code patterns',
     'pol.ai.s2':'Sales and Marketing cannot send credit cards or SSNs to ChatGPT',
     'pol.ai.s3':'Enforce AI usage only during business hours (8 AM – 6 PM)',
-	    'pol.ai.s4':'Finance & Executive teams: block material non-public information',
-	    'pol.ai.bind':'SSO group bindings',
-	    'pol.ai.bind.hint':'Connected Entra groups show member counts; otherwise these are group-name templates in the local draft.',
-	    'pol.ai.bind.local':'No IdP groups are linked yet. These bindings stay as local draft labels until directory sync or later group creation.',
-	    'pol.ai.notice':'AI is only a starting point here. Review the same local draft before any deployment or publication.',
-	    'pol.ai.assumptions':'Assumptions',
-	    'pol.ai.clarifications':'Clarifications',
-	    'pol.ai.validation':'Validation',
-	    'pol.ai.gen_btn':'Use AI to draft','pol.ai.gen_loading':'Drafting…',
-	    'pol.ai.empty':'No policy draft was returned',
-	    'pol.ai.apply':'Save draft','pol.ai.discard':'Discard','pol.ai.edit':'Edit Rego',
-	    'pol.man.new_eyebrow':'Policy draft','pol.man.edit_eyebrow':'Editing draft',
-	    'pol.man.new_title':'Prepare a policy draft',
-	    'pol.man.name':'Policy name','pol.man.name.ph':'e.g. Engineering secrets protection',
-	    'pol.man.desc':'Description','pol.man.desc.ph':'What this policy enforces and why',
-	    'pol.man.bind':'SSO group bindings','pol.man.bind.hint':'Tap groups to add draft bindings. Leave empty to draft a policy for everyone.',
-	    'pol.man.notice':'Draft only. Saving here updates the browser draft and does not publish or enforce anything.',
-	    'pol.man.rego':'Technical policy (Rego)','pol.man.rego.hint':'Open this section to inspect or edit the draft Rego. Save stays disabled until the editor sees a package line and balanced delimiters.',
-	    'pol.tech.summary':'Open to inspect or edit Rego, assumptions, and validation details.',
-	    'pol.bind.summary.all':'Draft scope: everyone.',
-	    'pol.bind.summary.some':'Draft scope: {n} selected group(s).',
-	    'pol.man.create':'Save draft','pol.man.save':'Save draft',
-	    'pol.man.save.err':'Please give the policy a name and a Rego body.',
-	    'pol.man.save.err.name':'Give the policy draft a name.',
-	    'pol.man.rego.err.empty':'Add a Rego body.',
-	    'pol.man.rego.err.package':'Add a package declaration, for example package wcf.policies.example.',
-	    'pol.man.rego.err.braces':'Balance every { } delimiter in the Rego body.',
-	    'pol.man.rego.err.parens':'Balance every ( ) delimiter in the Rego body.',
-	    'pol.man.rego.err.brackets':'Balance every [ ] delimiter in the Rego body.',
-	    'pol.man.rego.err.quote':'Close every quoted string in the Rego body.',
-	    'pol.man.rego.err.server':'The server could not validate this Rego draft. Try again before saving.',
-	    'pol.opa.title':'Live OPA policy','pol.opa.sub':'This is the policy enforced by the gateway. The Rego template is audited — only the data document changes.',
+    'pol.ai.s4':'Finance & Executive teams: block material non-public information',
+    'pol.ai.bind':'SSO group bindings',
+    'pol.ai.bind.hint':'Connected Entra groups show member counts; otherwise these are group-name templates in the local draft.',
+    'pol.ai.gen_btn':'Generate','pol.ai.gen_loading':'Generating…',
+    'pol.ai.empty':'No policy draft was returned',
+    'pol.ai.apply':'Save draft','pol.ai.discard':'Discard','pol.ai.edit':'Edit Rego',
+    'pol.man.new_eyebrow':'New policy','pol.man.edit_eyebrow':'Editing policy',
+    'pol.man.new_title':'Write a custom policy',
+    'pol.man.name':'Policy name','pol.man.name.ph':'e.g. Engineering secrets protection',
+    'pol.man.desc':'Description','pol.man.desc.ph':'What this policy enforces and why',
+    'pol.man.bind':'SSO group bindings','pol.man.bind.hint':'Tap groups to add draft bindings. Leave empty to draft a policy for everyone.',
+    'pol.man.rego':'Rego policy','pol.man.rego.hint':'Standard Rego syntax.',
+    'pol.man.create':'Save draft','pol.man.save':'Save draft',
+    'pol.man.save.err':'Please give the policy a name and a Rego body.',
+    'pol.opa.title':'Live OPA policy','pol.opa.sub':'This is the policy enforced by the gateway. The Rego template is audited — only the data document changes.',
     'pol.opa.rego':'Rego template','pol.opa.data':'Data document',
     'pol.opa.engine':'Engine','pol.opa.pattern':'Pattern','pol.opa.policies':'Policies',
-    'pol.drawer.bind':'Group bindings','pol.drawer.rego':'Policy (Rego)','pol.drawer.meta':'Draft metadata',
+    'pol.drawer.bind':'Group bindings','pol.drawer.rego':'Policy (Rego)',
     'pol.skip':'Skip, I\'ll configure later',
-    'pol.new':'New policy draft','pol.new.ai':'Use AI to draft','pol.new.manual':'Write draft manually',
+    'pol.new':'New policy','pol.new.ai':'AI-generate','pol.new.manual':'Write manually',
     's5.title':'Choose the presentation upstream',
     's5.sub':'This controls only the running demo server upstream. It does not configure endpoint clients or production tenant routes.',
     's5.note':'A live mode change applies to this demo process after provider validation. Treat it as a pilot control, not production failover or zero-downtime switching.',
@@ -846,17 +842,13 @@ const T = {
     's2r.flow.workstation':'App / browser',
     's2r.flow.client':'WCF Client',
     's2r.flow.client.sub':'local inspect & policy',
-    's2r.flow.tenant':'Tenant service',
+    's2r.flow.tenant':'Tenant service','s2r.flow.tenant.sub':'policy bundles + telemetry',
     's2r.flow.telemetry':'Authenticated telemetry; provider traffic stays endpoint-side','s2r.flow.telemetry.short':'telemetry',
     's2r.step1':'Download a client or extension',
     's2r.download':'Download WCF Client (.msi)',
     's2r.downloadBtn':'Download',
-    's2r.viewDownloads':'View downloads',
-    's2r.macos.pkg':'Universal package for macOS 12, 13, 14, 15, or 26',
-    's2r.macos.details':'Open the Downloads page for package status and verification details',
-    's2r.linux.pkg':'Recommended .deb / .rpm package',
     's2r.comingSoon':'Coming soon',
-    's2r.choosePackage':'Recommended package',
+    's2r.choosePackage':'Choose package',
     's2r.step2':'Copy your enrollment credentials',
     's2r.step2post':'Connect your client after setup',
     's2r.credNote':'Your Tenant URL and App ID will be generated when you finish this setup. You can download the client now and connect it afterward.',
@@ -882,68 +874,11 @@ const T = {
     's6.run.employee':'Employee context','s6.run.prompt':'Test prompt',
     's6.run.btn':'Run test','s6.run.running':'Running…',
     's6.finish':'Open dashboard',
-    'claude.title':'Need Help?','claude.switch':'Full chat mode',
-    'claude.ph':'Ask about configuration…','claude.send':'Send','claude.fab':'Need Help?',
+    'claude.title':'Setup assistant','claude.switch':'Full chat mode',
+    'claude.ph':'Ask about configuration…','claude.send':'Send','claude.fab':'Ask Claude',
     'claude.welcome':'Hi! I\'m your WebCook Gateway setup assistant. I can help you configure detection rules, write OPA policies, choose the right default action, and answer any questions about the gateway. What would you like to know?',
-    'help.greet.account':'Ask about account types, SSO, or compliance selections — or choose a question below.',
-    'help.greet.usecases':'Ask what these planning categories mean or what they activate — or choose a question below.',
-    'help.greet.install':'Ask about the client, supported packages, or traffic paths — or choose a question below.',
-    'help.greet.security':'Ask about detection rules, the default action, or browser previews — or choose a question below.',
-    'help.greet.policies':'Ask about policy drafts, group bindings, or governed publication — or choose a question below.',
-    'help.greet.provider':'Ask about demo upstream choices or operator credentials — or choose a question below.',
-    'help.greet.review':'Ask what gets provisioned and what remains a draft — or choose a question below.',
-    'help.account.q1':'Organization or Personal — which should I pick?',
-    'help.account.a1':'Choose Organization for optional Entra group sync and per-team policy administration. Choose Personal to evaluate the product with the built-in account flow.',
-    'help.account.q2':'Do I need an identity provider?',
-    'help.account.a2':'No. Microsoft Entra is optional and is the only selectable identity provider in this wizard. You can connect it later.',
-    'help.account.q3':'What do the compliance selections do?',
-    'help.account.a3':'They record planning context in the tenant profile. They do not enable controls or prove compliance; deployed rules, policies, covered traffic, and evidence determine protection.',
-    'help.usecases.q1':'What do these selections activate?',
-    'help.usecases.a1':'Nothing by themselves. They stay as local onboarding recommendations and do not activate rules, dashboards, or policies.',
-    'help.usecases.q2':'Can I pick more than one?',
-    'help.usecases.a2':'Yes. Select every category you plan to protect. At least one is required to continue.',
-    'help.usecases.q3':'What is tool-using API traffic?',
-    'help.usecases.a3':'Requests and tool calls explicitly routed across the gateway boundary. The gateway does not see an agent\'s private internal decisions.',
-    'help.install.q1':'What does the desktop client do?',
-    'help.install.a1':'It inspects configured AI destinations on the endpoint, applies synchronized policy locally, forwards allowed provider traffic directly, and sends authenticated telemetry to the tenant service.',
-    'help.install.q2':'Which packages are offered?',
-    'help.install.a2':'The Downloads page is the authority for currently enabled Windows, macOS, Linux, and extension artifacts, including their verification details.',
-    'help.install.q3':'Which traffic reaches WebCook services?',
-    'help.install.a3':'Allowed provider traffic stays on the endpoint-to-provider path. The client sends authenticated usage telemetry to the tenant service; gateway-routed application traffic follows the explicit gateway path.',
-    'help.security.q1':'What are detection rules?',
-    'help.security.a1':'Detectors evaluate prompts that reach a supported inspection path. The selections here remain a browser draft until they are reviewed and deployed.',
-    'help.security.q2':'What does the test box do?',
-    'help.security.a2':'It previews supported sample patterns against text in this browser. It does not prove the behavior of a deployed managed detector.',
-    'help.security.q3':'Monitor, Allow, or Block — what changes?',
-    'help.security.a3':'This sets the tenant-wide default action for unmatched requests. Detection-rule choices remain a separate deployment draft.',
-    'help.policies.q1':'What is a policy draft?',
-    'help.policies.a1':'It is browser-saved review material, not an enforced policy. After provisioning, the first supported draft is handed to the governed dashboard editor for server preview and explicit Draft save.',
-    'help.policies.q2':'What are group bindings?',
-    'help.policies.a2':'They are local review context from connected Entra groups or templates. Supported structured conditions must still be confirmed in the governed editor before activation.',
-    'help.policies.q3':'Do I need to write Rego?',
-    'help.policies.a3':'No. AI can fill the same local draft, or you can edit it manually. Saving in this wizard never publishes or enforces it.',
-    'help.provider.q1':'What does this provider choice control?',
-    'help.provider.a1':'Only the upstream of the running demo process. It does not configure endpoint clients or production tenant routes.',
-    'help.provider.q2':'Is my API key stored?',
-    'help.provider.a2':'A candidate key is submitted to this demo server for validation. Use a dedicated operator-managed pilot credential, not a shared production key.',
-    'help.provider.q3':'Which option should I pick for a demo?',
-    'help.provider.a3':'Demo (scripted) is deterministic and requires no provider credential, so it is the recommended evaluation path.',
-    'help.review.q1':'What happens when I finish?',
-    'help.review.a1':'Provisioning applies the account, optional connected Entra identity, and default action. Use cases, compliance selections, detection rules, and policies remain browser-saved drafts.',
-    'help.review.q2':'What happens to the first policy draft?',
-    'help.review.a2':'The dashboard opens its governed rule editor with safe review context. Server preview and an explicit Draft save are still required; nothing is silently enforced.',
-    'help.review.q3':'What does the test request prove?',
-    'help.review.a3':'It exercises the running demo server with an employee context. It is not installed-device, production, or compliance evidence.',
-    'help.global.q1':'What is WebCook Gateway?',
-    'help.global.a1':'It applies configured inspection and policy at explicit endpoint or gateway traffic boundaries and records supported decision evidence.',
-    'help.global.q2':'Does this wizard make us protected?',
-    'help.global.a2':'No. Wizard completion is setup progress only. Verify enrolled-device health, deployed policy, covered traffic, and retained evidence before claiming protection or compliance.',
-    'help.global.q3':'What does this wizard save?',
-    'help.global.a3':'It provisions only the fields named on the Review step. The other selections remain a tenant-bound browser draft for later governed review.',
-    'help.fallback':'I do not have a matching local answer. Choose a suggested topic, or use the server assistant when it is available.',
-    'help.privacy':"Free-text questions are sent to this gateway's configured AI provider. Don't paste secrets or personal data.",
+    'claude.unavailable':'The setup assistant is unavailable on this server.',
     'prov.title':'Organization provisioned','prov.sub':'The tenant record was created. Setup checklist completion is local progress only; verify enrolled-device health and covered traffic before claiming protection or compliance.',
-    'prov.recover':'The organization was created as {tenant}, but this browser did not finish saving the session handoff. Retry to recover the existing organization and continue safely.',
     'prov.tenantUrl':'Tenant URL','prov.appId':'App ID (secret)',
     'prov.copy':'Copy','prov.copied':'Copied!',
     'prov.instructions':'Local setup checklist (not evidence of protection or compliance):',
@@ -992,12 +927,6 @@ const T = {
     'size.1':'1–50','size.2':'51–200','size.3':'201–1 000','size.4':'1 001–5 000','size.5':'5 000+',
     'comp.soc2':'SOC 2','comp.hipaa':'HIPAA','comp.gdpr':'GDPR',
     'comp.pci':'PCI DSS','comp.iso27001':'ISO 27001','comp.euai':'EU AI Act',
-    'comp.soc2.hint':'Независимый аудит контролей безопасности и доступности сервисной организации. Сохраняется только как контекст профиля тенанта.',
-    'comp.hipaa.hint':'Закон США о защите персональных медицинских данных. Сохраняется только как контекст профиля тенанта.',
-    'comp.gdpr.hint':'Регламент ЕС о защите персональных данных и приватности. Сохраняется только как контекст профиля тенанта.',
-    'comp.pci.hint':'Отраслевой стандарт защиты данных платёжных карт. Сохраняется только как контекст профиля тенанта.',
-    'comp.iso27001.hint':'Международный стандарт управления информационной безопасностью. Сохраняется только как контекст профиля тенанта.',
-    'comp.euai.hint':'Регламент ЕС о рисках, прозрачности и подотчётности ИИ. Сохраняется только как контекст профиля тенанта.',
     'comp.custom.ph':'напр. NIST 800-53, ФЗ-152','comp.custom.hint':'Добавьте свой стандарт',
     'uc.title':'Что вы защищаете?',
     'uc.sub':'Выберите одну или несколько категорий планирования. Они сохраняются только как локальные рекомендации и не настраивают и не активируют шлюз.',
@@ -1032,7 +961,7 @@ const T = {
     's2.wait':'Ожидание ответа шлюза…',
     's2.ok':'Шлюз активен и работает',
     's2.fail':'Нет ответа — проверьте хост и порт',
-    's2.flow.user':'Пользователь','s2.flow.gw':'WebCook Gateway','s2.flow.llm':'LLM провайдер',
+    's2.flow.user':'Пользователь','s2.flow.gw':'Шлюз WCF','s2.flow.gw.sub':'проверка и контроль','s2.flow.llm':'LLM провайдер',
     's2.flow.lbl.req':'запрос','s2.flow.lbl.resp':'ответ','s2.flow.lbl.scan':'скан',
     's2.flow.leg.req':'Запрос','s2.flow.leg.resp':'Ответ','s2.flow.live':'Подключён','s2.flow.waiting':'Ожидание…',
     'enf.title':'Действие по умолчанию',
@@ -1095,63 +1024,42 @@ const T = {
     'pol.loading':'Загрузка…',
     'pol.sync.groups':'{n} групп синхронизировано из {p}',
     'pol.sync.last':'Подключено в этой сессии',
-    'pol.sync.local':'Поставщик удостоверений ещё не подключён. Эти названия групп остаются локальными ярлыками черновика в браузере, пока вы не синхронизируете каталог или не создадите группы позже.',
     'pol.default.t':'Черновик политики по умолчанию','pol.default.s':'Предпросмотр для всех с правилами, выбранными в черновике.',
-    'pol.default.meta.status':'Статус','pol.default.meta.enforcement':'Применение','pol.default.meta.scope':'Охват','pol.default.meta.version':'Версия','pol.default.meta.evidence':'Runtime-доказательства','pol.default.meta.change':'Источник изменений',
-    'pol.default.state.draft':'Черновик','pol.default.state.not_enforced':'Не применяется','pol.default.state.scope_all':'Все в этом локальном черновике','pol.default.state.version_local':'Локальный черновик браузера','pol.default.state.no_evidence':'Пока нет runtime-доказательств','pol.default.state.local_change':'Только в этом браузере мастера',
-    'pol.tag.default':'черновик по умолчанию','pol.tag.custom':'ручной старт','pol.tag.ai':'с подсказкой AI','pol.tag.rec':'шаблон',
-    'pol.local.only':'Сохранено только в этом браузере. Не публикуется и не применяется.',
+    'pol.tag.default':'черновик','pol.tag.custom':'черновик','pol.tag.ai':'AI-черновик','pol.tag.rec':'рекоменд.',
     'pol.bind.label':'Привязка','pol.bind.all':'Все',
-    'pol.view':'Проверить черновик','pol.add':'Добавить','pol.add_to_my':'Добавить как черновик','pol.added':'В черновике',
+    'pol.view':'Просмотр черновика','pol.add':'Добавить','pol.add_to_my':'Добавить в черновик','pol.added':'В черновике',
     'pol.del':'Удалить','pol.del.confirm':'Удалить эту политику?',
     'pol.rec.heading':'Рекомендуется для вашей отрасли',
     'pol.rec.eng.t':'Защита инженерных данных','pol.rec.eng.s':'Инженеры могут использовать код; секреты заблокированы для всех; PII заблокированы вне Engineering.',
     'pol.rec.cs.t':'Защита клиентских данных','pol.rec.cs.s':'Sales и Support не могут отправлять PII клиентов в ИИ. Личный ChatGPT перенаправляется на одобренные инструменты.',
-	    'pol.rec.oh.t':'Ограничение по рабочим часам','pol.rec.oh.s':'Блокировать ИИ вне 8:00–18:00 в рабочие дни. Режим мониторинга в рабочие часы.',
-	    'pol.rec.mnpi.t':'Защита от MNPI (топ-менеджмент)','pol.rec.mnpi.s':'Блокировать непубличную финансовую информацию для руководства и финансистов.',
-	    'pol.ai.eyebrow':'AI-помощник',
-	    'pol.ai.title':'Заполнить этот черновик с помощью AI',
-	    'pol.ai.desc':'Опишите политику простым языком. AI заполнит этот же черновик для проверки.',
+    'pol.rec.oh.t':'Ограничение по рабочим часам','pol.rec.oh.s':'Блокировать ИИ вне 8:00–18:00 в рабочие дни. Режим мониторинга в рабочие часы.',
+    'pol.rec.mnpi.t':'Защита от MNPI (топ-менеджмент)','pol.rec.mnpi.s':'Блокировать непубличную финансовую информацию для руководства и финансистов.',
+    'pol.ai.eyebrow':'AI-генератор политик',
+    'pol.ai.title':'Создайте политику по описанию',
+    'pol.ai.desc':'Опишите, что должна делать политика, простым языком…',
     'pol.ai.s1':'Блокировать API-ключи для всех, кроме Engineering — им можно использовать код',
     'pol.ai.s2':'Sales и Marketing не могут отправлять номера карт и SSN в ChatGPT',
     'pol.ai.s3':'Разрешать ИИ только в рабочие часы (8:00–18:00)',
-	    'pol.ai.s4':'Finance и Executive: блокировать непубличную информацию (MNPI)',
-	    'pol.ai.bind':'Привязка к группам SSO',
-	    'pol.ai.bind.hint':'Для подключённых групп Entra показано число участников; иначе это шаблоны имён в локальном черновике.',
-	    'pol.ai.bind.local':'Группы IdP ещё не подключены. Эти привязки остаются локальными ярлыками черновика до синхронизации каталога или последующего создания групп.',
-	    'pol.ai.notice':'AI здесь только стартовая подсказка. Проверьте этот же локальный черновик до любого развёртывания или публикации.',
-	    'pol.ai.assumptions':'Предпосылки',
-	    'pol.ai.clarifications':'Что уточнить',
-	    'pol.ai.validation':'Проверка',
-	    'pol.ai.gen_btn':'Заполнить через AI','pol.ai.gen_loading':'Подготовка черновика…',
-	    'pol.ai.empty':'Сервис не вернул черновик политики',
-	    'pol.ai.apply':'Сохранить черновик','pol.ai.discard':'Отменить','pol.ai.edit':'Rego вручную',
-	    'pol.man.new_eyebrow':'Черновик политики','pol.man.edit_eyebrow':'Редактирование черновика',
-	    'pol.man.new_title':'Подготовить черновик политики',
-	    'pol.man.name':'Название','pol.man.name.ph':'напр. Защита секретов Engineering',
-	    'pol.man.desc':'Описание','pol.man.desc.ph':'Что эта политика обеспечивает и зачем',
-	    'pol.man.bind':'Привязка к группам SSO','pol.man.bind.hint':'Выберите группы для черновика. Пустая привязка означает черновик для всех.',
-	    'pol.man.notice':'Только черновик. Сохранение здесь обновляет локальный черновик в браузере и ничего не публикует и не включает.',
-	    'pol.man.rego':'Техническая политика (Rego)','pol.man.rego.hint':'Откройте этот раздел, чтобы проверить или изменить черновик Rego. Сохранение недоступно, пока редактор не видит строку package и сбалансированные разделители.',
-	    'pol.tech.summary':'Откройте, чтобы проверить или изменить Rego, предпосылки и детали проверки.',
-	    'pol.bind.summary.all':'Черновик действует для всех.',
-	    'pol.bind.summary.some':'Черновик действует для {n} выбранных групп.',
-	    'pol.man.create':'Сохранить черновик','pol.man.save':'Сохранить черновик',
-	    'pol.man.save.err':'Укажите название и тело Rego.',
-	    'pol.man.save.err.name':'Укажите название черновика политики.',
-	    'pol.man.rego.err.empty':'Добавьте тело Rego.',
-	    'pol.man.rego.err.package':'Добавьте объявление package, например package wcf.policies.example.',
-	    'pol.man.rego.err.braces':'Сбалансируйте все разделители { } в теле Rego.',
-	    'pol.man.rego.err.parens':'Сбалансируйте все разделители ( ) в теле Rego.',
-	    'pol.man.rego.err.brackets':'Сбалансируйте все разделители [ ] в теле Rego.',
-	    'pol.man.rego.err.quote':'Закройте все строковые кавычки в теле Rego.',
-	    'pol.man.rego.err.server':'Сервер не смог проверить этот черновик Rego. Повторите попытку перед сохранением.',
-	    'pol.opa.title':'Живая OPA-политика','pol.opa.sub':'Это политика, исполняемая шлюзом. Шаблон Rego фиксирован — меняется только документ данных.',
+    'pol.ai.s4':'Finance и Executive: блокировать непубличную информацию (MNPI)',
+    'pol.ai.bind':'Привязка к группам SSO',
+    'pol.ai.bind.hint':'Для подключённых групп Entra показано число участников; иначе это шаблоны имён в локальном черновике.',
+    'pol.ai.gen_btn':'Создать','pol.ai.gen_loading':'Создание…',
+    'pol.ai.empty':'Сервис не вернул черновик политики',
+    'pol.ai.apply':'Сохранить черновик','pol.ai.discard':'Отменить','pol.ai.edit':'Rego вручную',
+    'pol.man.new_eyebrow':'Новая политика','pol.man.edit_eyebrow':'Редактирование политики',
+    'pol.man.new_title':'Написать политику вручную',
+    'pol.man.name':'Название','pol.man.name.ph':'напр. Защита секретов Engineering',
+    'pol.man.desc':'Описание','pol.man.desc.ph':'Что эта политика обеспечивает и зачем',
+    'pol.man.bind':'Привязка к группам SSO','pol.man.bind.hint':'Выберите группы для черновика. Пустая привязка означает черновик для всех.',
+    'pol.man.rego':'Rego-политика','pol.man.rego.hint':'Стандартный синтаксис Rego.',
+    'pol.man.create':'Сохранить черновик','pol.man.save':'Сохранить черновик',
+    'pol.man.save.err':'Укажите название и тело Rego.',
+    'pol.opa.title':'Живая OPA-политика','pol.opa.sub':'Это политика, исполняемая шлюзом. Шаблон Rego фиксирован — меняется только документ данных.',
     'pol.opa.rego':'Шаблон Rego','pol.opa.data':'Документ данных',
     'pol.opa.engine':'Движок','pol.opa.pattern':'Паттерн','pol.opa.policies':'Политики',
-    'pol.drawer.bind':'Привязка к группам','pol.drawer.rego':'Политика (Rego)','pol.drawer.meta':'Метаданные черновика',
+    'pol.drawer.bind':'Привязка к группам','pol.drawer.rego':'Политика (Rego)',
     'pol.skip':'Пропустить, настрою позже',
-    'pol.new':'Новый черновик политики','pol.new.ai':'Заполнить через AI','pol.new.manual':'Написать черновик вручную',
+    'pol.new':'Новая политика','pol.new.ai':'AI-генерация','pol.new.manual':'Написать вручную',
     's5.title':'Выберите upstream для презентации',
     's5.sub':'Этот выбор управляет только upstream запущенного демо-сервера. Он не настраивает endpoint-клиенты или продакшен-маршруты тенанта.',
     's5.note':'Live-режим применяется к этому демо-процессу после проверки провайдера. Это пилотный контроль, а не продакшен failover или переключение без простоя.',
@@ -1170,17 +1078,13 @@ const T = {
     's2r.flow.workstation':'Приложение / браузер',
     's2r.flow.client':'WCF Client',
     's2r.flow.client.sub':'локальная инспекция и политика',
-    's2r.flow.tenant':'Сервис тенанта',
+    's2r.flow.tenant':'Сервис тенанта','s2r.flow.tenant.sub':'политики + телеметрия',
     's2r.flow.telemetry':'Аутентифицированная телеметрия; трафик провайдера остаётся на endpoint','s2r.flow.telemetry.short':'телеметрия',
     's2r.step1':'Скачайте клиент или расширение',
     's2r.download':'Скачать WCF-клиент (.msi)',
     's2r.downloadBtn':'Скачать',
-    's2r.viewDownloads':'Открыть загрузки',
-    's2r.macos.pkg':'Универсальный пакет для macOS 12, 13, 14, 15 или 26',
-    's2r.macos.details':'Откройте страницу загрузок, чтобы проверить статус пакета и сведения для верификации',
-    's2r.linux.pkg':'Рекомендуемый пакет .deb / .rpm',
     's2r.comingSoon':'Скоро',
-    's2r.choosePackage':'Рекомендуемый пакет',
+    's2r.choosePackage':'Выбрать пакет',
     's2r.step2':'Скопируйте учётные данные для подключения',
     's2r.step2post':'Подключите клиент после настройки',
     's2r.credNote':'URL тенанта и App ID будут сгенерированы после завершения настройки. Скачайте клиент сейчас и подключите его после.',
@@ -1206,68 +1110,11 @@ const T = {
     's6.run.employee':'Контекст сотрудника','s6.run.prompt':'Тестовый промпт',
     's6.run.btn':'Запустить','s6.run.running':'Выполнение…',
     's6.finish':'Открыть панель',
-    'claude.title':'Нужна помощь?','claude.switch':'Полный чат',
-    'claude.ph':'Спросите о конфигурации…','claude.send':'Отправить','claude.fab':'Нужна помощь?',
+    'claude.title':'Ассистент по настройке','claude.switch':'Полный чат',
+    'claude.ph':'Спросите о конфигурации…','claude.send':'Отправить','claude.fab':'Спросить Claude',
     'claude.welcome':'Привет! Я ваш ассистент по настройке WebCook Gateway. Помогу настроить правила, написать OPA-политики и ответить на вопросы о шлюзе. Чем могу помочь?',
-    'help.greet.account':'Спросите о типах аккаунта, SSO или выборе комплаенса — либо выберите вопрос ниже.',
-    'help.greet.usecases':'Спросите о категориях планирования и о том, что они активируют — либо выберите вопрос ниже.',
-    'help.greet.install':'Спросите о клиенте, пакетах или путях трафика — либо выберите вопрос ниже.',
-    'help.greet.security':'Спросите о детекторах, действии по умолчанию или предпросмотре — либо выберите вопрос ниже.',
-    'help.greet.policies':'Спросите о черновиках политик, группах или управляемой публикации — либо выберите вопрос ниже.',
-    'help.greet.provider':'Спросите о demo-upstream или учётных данных оператора — либо выберите вопрос ниже.',
-    'help.greet.review':'Спросите, что будет создано, а что останется черновиком — либо выберите вопрос ниже.',
-    'help.account.q1':'Что выбрать: организацию или персональный аккаунт?',
-    'help.account.a1':'Выберите организацию для необязательной синхронизации групп Entra и командных политик. Персональный аккаунт подходит для оценки через встроенный вход.',
-    'help.account.q2':'Обязателен ли провайдер идентификации?',
-    'help.account.a2':'Нет. Microsoft Entra необязателен и является единственным доступным для выбора IdP в этом мастере. Его можно подключить позже.',
-    'help.account.q3':'Что делает выбор комплаенса?',
-    'help.account.a3':'Он сохраняет контекст планирования в профиле тенанта. Он не включает контроли и не доказывает соответствие.',
-    'help.usecases.q1':'Что активирует этот выбор?',
-    'help.usecases.a1':'Сам по себе — ничего. Выбор остаётся локальной рекомендацией и не активирует правила, панели или политики.',
-    'help.usecases.q2':'Можно выбрать несколько категорий?',
-    'help.usecases.a2':'Да. Выберите все нужные категории; для продолжения нужна хотя бы одна.',
-    'help.usecases.q3':'Что такое API-трафик с инструментами?',
-    'help.usecases.a3':'Запросы и вызовы инструментов, явно проходящие границу шлюза. Внутренние решения агента шлюзу не видны.',
-    'help.install.q1':'Что делает настольный клиент?',
-    'help.install.a1':'Он проверяет настроенные AI-направления на endpoint, локально применяет синхронизированную политику, напрямую передаёт разрешённый провайдерский трафик и отправляет аутентифицированную телеметрию.',
-    'help.install.q2':'Какие пакеты предлагаются?',
-    'help.install.a2':'Страница загрузок — источник истины по включённым артефактам Windows, macOS, Linux и расширения, включая сведения для проверки.',
-    'help.install.q3':'Какой трафик достигает сервисов WebCook?',
-    'help.install.a3':'Разрешённый провайдерский трафик остаётся на пути endpoint→провайдер. Клиент отправляет аутентифицированную телеметрию; трафик приложений идёт через шлюз только при явной маршрутизации.',
-    'help.security.q1':'Что такое правила обнаружения?',
-    'help.security.a1':'Детекторы проверяют промпты на поддерживаемом пути инспекции. Выбор в мастере остаётся черновиком до проверки и развёртывания.',
-    'help.security.q2':'Что делает поле проверки?',
-    'help.security.a2':'Оно запускает предпросмотр поддерживаемых образцов прямо в браузере и не доказывает поведение развёрнутого управляемого детектора.',
-    'help.security.q3':'Чем отличаются Мониторинг, Разрешить и Блокировать?',
-    'help.security.a3':'Это глобальное действие для несовпавших запросов. Выбор правил остаётся отдельным черновиком развёртывания.',
-    'help.policies.q1':'Что такое черновик политики?',
-    'help.policies.a1':'Это материал для проверки в браузере, а не действующая политика. После создания тенанта первый поддерживаемый черновик передаётся в управляемый редактор для server preview и явного сохранения Draft.',
-    'help.policies.q2':'Что такое привязки к группам?',
-    'help.policies.a2':'Это локальный контекст из групп Entra или шаблонов. Поддерживаемые структурированные условия всё равно подтверждаются в управляемом редакторе до активации.',
-    'help.policies.q3':'Нужно ли писать Rego?',
-    'help.policies.a3':'Нет. AI может заполнить тот же локальный черновик, либо его можно править вручную. Сохранение в мастере ничего не публикует и не активирует.',
-    'help.provider.q1':'На что влияет выбор провайдера?',
-    'help.provider.a1':'Только на upstream запущенного демо-процесса. Он не настраивает endpoint-клиенты или продакшен-маршруты.',
-    'help.provider.q2':'Сохраняется ли API-ключ?',
-    'help.provider.a2':'Кандидат отправляется демо-серверу для проверки. Используйте отдельный пилотный ключ под управлением оператора.',
-    'help.provider.q3':'Что выбрать для демо?',
-    'help.provider.a3':'Demo (scripted) детерминирован и не требует ключа, поэтому рекомендован для оценки.',
-    'help.review.q1':'Что произойдёт при завершении?',
-    'help.review.a1':'Будут применены аккаунт, необязательный Entra и действие по умолчанию. Остальные выборы останутся черновиками в браузере.',
-    'help.review.q2':'Что произойдёт с первым черновиком политики?',
-    'help.review.a2':'Панель откроет управляемый редактор с безопасным контекстом. По-прежнему нужны server preview и явное сохранение Draft; ничего не активируется автоматически.',
-    'help.review.q3':'Что доказывает тестовый запрос?',
-    'help.review.a3':'Он проверяет работающий демо-сервер с контекстом сотрудника. Это не доказательство для устройства, продакшена или комплаенса.',
-    'help.global.q1':'Что такое WebCook Gateway?',
-    'help.global.a1':'Он применяет настроенную инспекцию и политики на явных границах endpoint- или gateway-трафика и сохраняет поддерживаемые свидетельства решений.',
-    'help.global.q2':'Этот мастер уже делает нас защищёнными?',
-    'help.global.a2':'Нет. Это только прогресс настройки. До заявлений о защите проверьте подключённые устройства, развёрнутые политики, охваченный трафик и свидетельства.',
-    'help.global.q3':'Что сохраняет этот мастер?',
-    'help.global.a3':'Он создаёт только поля, перечисленные на шаге обзора. Остальное остаётся привязанным к тенанту черновиком для управляемой проверки.',
-    'help.fallback':'Локального ответа по этому вопросу нет. Выберите предложенную тему или используйте серверного ассистента, когда он доступен.',
-    'help.privacy':'Свободные вопросы отправляются настроенному ИИ-провайдеру этого шлюза. Не вставляйте секреты и персональные данные.',
+    'claude.unavailable':'Ассистент по настройке недоступен на этом сервере.',
     'prov.title':'Организация создана','prov.sub':'Запись тенанта создана. Выполнение пунктов списка означает только локальный прогресс настройки; перед заявлениями о защите или соответствии проверьте состояние подключённых устройств и охваченный трафик.',
-    'prov.recover':'Организация уже создана как {tenant}, но этот браузер не завершил сохранение сессии. Повторите попытку, чтобы безопасно восстановить существующую организацию и продолжить.',
     'prov.tenantUrl':'URL тенанта','prov.appId':'App ID (секрет)',
     'prov.copy':'Копировать','prov.copied':'Скопировано!',
     'prov.instructions':'Локальный список настройки (не доказательство защиты или соответствия):',
@@ -1281,21 +1128,7 @@ const T = {
   }
 };
 
-function resolveOnboardingLang() {
-  try {
-    const qp = new URLSearchParams(location.search).get('lang');
-    if (qp === 'en' || qp === 'ru') {
-      localStorage.setItem('wcf-lang', qp);
-      return qp;
-    }
-    const stored = localStorage.getItem('wcf-lang');
-    if (stored === 'en' || stored === 'ru') return stored;
-  } catch (_) {}
-  return 'en';
-}
-
-let lang = resolveOnboardingLang();
-document.documentElement.lang = lang;
+let lang = localStorage.getItem('wcf-lang') || 'en';
 let setupAssistantAvailable = false;
 
 // Detect demo vs production mode from ?mode=demo in URL
@@ -1352,20 +1185,10 @@ async function getOnboardingOrgStatus() {
 async function loadOnboardingAdminResource(path, loadProvisionedResource) {
   const orgStatus = await getOnboardingOrgStatus();
   if (orgStatus.provisioned) return loadProvisionedResource();
-
-  const response = await fetch(path, {
-    headers: { Accept: 'application/json' },
-    cache: 'no-store',
-  });
-  // Before provisioning there is no tenant-bound control-plane principal. Read
-  // only intentionally public Meridian catalog/role data as anonymous
-  // enrichment; sending the pending account token would turn a valid public
-  // read into a forbidden _unassigned-tenant request for native accounts.
-  if (response.status === 401) return null;
-  if (!response.ok) {
-    throw onboardingHTTPError('Onboarding resource returned HTTP ' + response.status, response.status);
-  }
-  return response.json();
+  // An unprovisioned account has no control-plane principal yet. These admin
+  // resources are optional enrichment, so avoid requests that can only be
+  // rejected and let the wizard use its empty pre-provision fallback instead.
+  return null;
 }
 
 function t(k, vars={}) {
@@ -1558,22 +1381,6 @@ function saveProvisionedTenantState(data, connectedSSOProvider) {
   return tenantId;
 }
 
-function showProvisionRecovery(tenantSlug, provisionedTenantId, error) {
-  const body = document.getElementById('obBody');
-  const details = String(error?.message || '').trim();
-  body.innerHTML = `<div style="text-align:center;padding:40px 0;max-width:680px;margin:0 auto;">
-    <div style="color:var(--success-fg);font-size:14px;margin-bottom:12px;">${t('prov.title')}</div>
-    <div style="font-size:12px;color:var(--text-2);margin-bottom:12px;">${t('prov.recover', { tenant: provisionedTenantId })}</div>
-    ${details ? `<div style="font-size:12px;color:var(--warning-fg);">${details}</div>` : ''}
-  </div>`;
-  const next = document.getElementById('obNext');
-  const back = document.getElementById('obBack');
-  back.style.display = 'none';
-  next.style.display = '';
-  next.textContent = t('btn.retry');
-  next.onclick = () => { void provisionOrg(tenantSlug); };
-}
-
 // Org provisioning — works with or without SSO.
 // If SSO is configured (entra/okta/google/generic), sends those details.
 // Otherwise sends sso_provider:"none" — admin can link an IdP later.
@@ -1620,33 +1427,21 @@ async function provisionOrg(tenantSlug) {
       throw new Error(data.error || 'Unknown error');
     }
     const provisionedTenantId = normalizeProvisionTenantId(data.tenant_id);
-    let handoffError = null;
     try {
       saveProvisionedTenantState(data, connectedSSOProvider);
     } catch (storageError) {
       // Provisioning already succeeded server-side; a browser storage failure must
       // not turn the success page into a retry that can only conflict.
       console.error('Could not save tenant-scoped onboarding state', storageError);
-      handoffError = storageError;
     }
     try {
       if (data.token) localStorage.setItem('wcf-auth-token', data.token);
       if (data.email) localStorage.setItem('wcf-auth-email', data.email);
-    } catch (authStorageError) {
-      console.error('Could not save recovered admin session', authStorageError);
-      handoffError = handoffError || authStorageError;
-    }
-    if (handoffError) {
-      showProvisionRecovery(tenantSlug, provisionedTenantId, handoffError);
-      return;
-    }
+    } catch(_) {}
     // Rule and policy selections are retained as an explicit deployment draft.
     // The provisioning API applies only the tenant-wide enforcement mode.
     persistConfigurationDraft(provisionedTenantId);
-    const draftReviewTarget = state.policies.length > 0
-      ? '&new=1&view=rules&onboarding_policy=0'
-      : '&new=1&view=tasks';
-    window.location.href = '/app?tenant=' + encodeURIComponent(provisionedTenantId) + draftReviewTarget;
+    window.location.href = '/app?tenant=' + encodeURIComponent(provisionedTenantId) + '&new=1&view=tasks';
   } catch (err) {
     body.innerHTML = `<div style="text-align:center;padding:40px 0;">
       <div style="color:var(--danger-fg);font-size:14px;margin-bottom:12px;">${t('prov.error')}</div>
@@ -1755,10 +1550,6 @@ const state = {
   testPrompt: '',
   testResult: null,
   setupConversationId: null,
-  downloadAvailability: {
-    macos: 'unknown',
-    linux: { status: 'unknown', href: '', filename: '' },
-  },
 };
 
 const onboardingDraftKey = (() => {
@@ -1852,87 +1643,6 @@ function groupName(id) {
   return g ? g.name : id;
 }
 
-function policyBindingDraftHint() {
-  return entraAccount ? t('pol.ai.bind.hint') : t('pol.ai.bind.local');
-}
-
-function policyBindingDraftSummary(bindings) {
-  return bindings.length === 0
-    ? t('pol.bind.summary.all')
-    : t('pol.bind.summary.some', { n: bindings.length });
-}
-
-function policyEditorScanRego(source) {
-  const stack = [];
-  const pairErrors = { '{}': false, '()': false, '[]': false };
-  let inString = false;
-  let escaped = false;
-  for (let i = 0; i < source.length; i++) {
-    const ch = source[i];
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (ch === '\\') {
-        escaped = true;
-        continue;
-      }
-      if (ch === '"') inString = false;
-      continue;
-    }
-    if (ch === '#') {
-      while (i < source.length && source[i] !== '\n') i++;
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-      continue;
-    }
-    if (ch === '{' || ch === '(' || ch === '[') {
-      stack.push(ch);
-      continue;
-    }
-    if (ch === '}' || ch === ')' || ch === ']') {
-      const expected = ch === '}' ? '{' : ch === ')' ? '(' : '[';
-      if (stack[stack.length - 1] === expected) {
-        stack.pop();
-      } else if (ch === '}') {
-        pairErrors['{}'] = true;
-      } else if (ch === ')') {
-        pairErrors['()'] = true;
-      } else {
-        pairErrors['[]'] = true;
-      }
-    }
-  }
-  for (const ch of stack) {
-    if (ch === '{') pairErrors['{}'] = true;
-    if (ch === '(') pairErrors['()'] = true;
-    if (ch === '[') pairErrors['[]'] = true;
-  }
-  return { unclosedString: inString, pairErrors };
-}
-
-function policyEditorValidationErrors(draft) {
-  const errors = [];
-  if (!draft?.name.trim()) errors.push(t('pol.man.save.err.name'));
-  const rego = String(draft?.rego || '').trim();
-  if (!rego) {
-    errors.push(t('pol.man.rego.err.empty'));
-    return [...new Set(errors)];
-  }
-  if (!/^\s*package\s+[A-Za-z0-9_.]+\b/m.test(rego)) {
-    errors.push(t('pol.man.rego.err.package'));
-  }
-  const scan = policyEditorScanRego(rego);
-  if (scan.unclosedString) errors.push(t('pol.man.rego.err.quote'));
-  if (scan.pairErrors['{}']) errors.push(t('pol.man.rego.err.braces'));
-  if (scan.pairErrors['()']) errors.push(t('pol.man.rego.err.parens'));
-  if (scan.pairErrors['[]']) errors.push(t('pol.man.rego.err.brackets'));
-  return [...new Set(errors)];
-}
-
 function steps() {
   return state.accountType === 'org'
     ? ['account','usecases','install','security','policies','review']
@@ -2016,7 +1726,6 @@ function render() {
 
   const renderers = { account: renderAccount, usecases: renderUseCases, install: renderInstall, security: renderSecurity, policies: renderPolicies, review: renderReview };
   (renderers[s] || (() => {}))();
-  if (document.getElementById('claudePanel').classList.contains('open')) greetHelpStep();
 }
 
 document.getElementById('obNext').onclick = async () => {
@@ -2159,7 +1868,7 @@ function renderAccount() {
         <label class="ob-label">${t('s1.compliance')}</label>
         <div class="ob-pills">
           ${['soc2','hipaa','gdpr','pci','iso27001','euai'].map(c=>`
-            <button class="ob-pill ${state.compliance.includes(c)?'on':''}" onclick="toggleCompliance('${c}')">${t('comp.'+c)}<span class="ob-pill-tip" role="tooltip">${t('comp.'+c+'.hint')}</span></button>
+            <button class="ob-pill ${state.compliance.includes(c)?'on':''}" onclick="toggleCompliance('${c}')">${t('comp.'+c)}</button>
           `).join('')}
         </div>
         <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
@@ -2205,18 +1914,12 @@ function renderAccount() {
 window.setLang = l => {
   lang = l;
   localStorage.setItem('wcf-lang', l);
-  document.documentElement.lang = l;
-  const url = new URL(location.href);
-  url.searchParams.set('lang', l);
-  history.replaceState(null, '', url);
   document.getElementById('cpInput').placeholder = t('claude.ph');
-  document.getElementById('cpPrivacy').textContent = t('help.privacy');
-  document.getElementById('obHelpLabel').textContent = t('claude.fab');
+  document.getElementById('fabLabel').textContent = t('claude.fab');
   document.getElementById('cpTitle').textContent = t('claude.title');
   document.getElementById('cpSwitch').textContent = t('claude.switch');
   document.getElementById('topTitle').textContent = t('nav.title');
   document.getElementById('exitLink').textContent = t('nav.exit');
-  renderHelpChips();
   render();
 };
 
@@ -2263,9 +1966,9 @@ function saveAccountFields() {
 function renderUseCases() {
   const stepIdx = steps().indexOf('usecases') + 1;
   const cases = [
-    { id:'workforce', icon:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="19" height="13" rx="2"/><path d="M8 21h8M12 16v5"/><path d="m12 6 4 1.5v3c0 2.2-1.3 3.8-4 5-2.7-1.2-4-2.8-4-5v-3L12 6Z"/><path d="m10.4 10.4 1 1 2.3-2.4"/></svg>`, color:'info' },
-    { id:'consumer', icon:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M16 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="m9 8-3 4 3 4M15 8l3 4-3 4M13.5 5 10.5 19"/></svg>`, color:'coral' },
-    { id:'agentic',  icon:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 11c3.5-4 5.5-5 9-5M7.5 13c3.5 4 5.5 5 9 5"/><path d="m13.5 4.5 3 1.5-3 1.5M13.5 16.5l3 1.5-3 1.5"/></svg>`, color:'purple' },
+    { id:'workforce', icon:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`, color:'info' },
+    { id:'consumer', icon:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`, color:'coral' },
+    { id:'agentic',  icon:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>`, color:'purple' },
   ];
   const keyMap = { workforce:'wf', consumer:'con', agentic:'ag' };
   document.getElementById('obBody').innerHTML = `
@@ -2296,15 +1999,15 @@ function renderUseCases() {
       <div class="ob-feat-strip-title">${t('uc.feat.title')}</div>
       <div class="ob-feat-strip-grid">
         <div class="ob-feat-chip">
-          <span class="ob-feat-chip-ic" style="background:var(--coral-bg);color:var(--coral-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3" stroke-dasharray="2.5 2.5"/><path d="M7 12h10M7 12l2.5-2.5M7 12l2.5 2.5M17 12l-2.5-2.5M17 12l-2.5 2.5"/></svg></span>
+          <span class="ob-feat-chip-ic" style="background:var(--coral-bg);color:var(--coral-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
           <div><strong>${t('uc.feat.sec.title')}</strong><span>${t('uc.feat.sec.desc')}</span></div>
         </div>
         <div class="ob-feat-chip">
-          <span class="ob-feat-chip-ic" style="background:var(--info-bg);color:var(--info-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v5h5M10 13l1.5 1.5L15 11M10 18h6"/></svg></span>
+          <span class="ob-feat-chip-ic" style="background:var(--info-bg);color:var(--info-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>
           <div><strong>${t('uc.feat.vis.title')}</strong><span>${t('uc.feat.vis.desc')}</span></div>
         </div>
         <div class="ob-feat-chip">
-          <span class="ob-feat-chip-ic" style="background:var(--purple-bg);color:var(--purple-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h7M15 17h5"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="17" r="2"/></svg></span>
+          <span class="ob-feat-chip-ic" style="background:var(--purple-bg);color:var(--purple-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg></span>
           <div><strong>${t('uc.feat.learn.title')}</strong><span>${t('uc.feat.learn.desc')}</span></div>
         </div>
       </div>
@@ -2374,11 +2077,7 @@ function renderInstallDemo() {
 
     <div class="ob-flow">
       <svg viewBox="0 0 660 170" preserveAspectRatio="xMidYMid meet" style="width:100%;height:170px;">
-        <defs>
-          <filter id="scanPulse"><feGaussianBlur stdDeviation="3"/></filter>
-          <linearGradient id="og2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/></linearGradient>
-          <linearGradient id="orr2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/></linearGradient>
-        </defs>
+        <defs><filter id="scanPulse"><feGaussianBlur stdDeviation="3"/></filter></defs>
 
         <!-- User box -->
         <rect x="10" y="50" width="130" height="70" rx="10" fill="var(--bg-2)" stroke="var(--border)" stroke-width="0.5"/>
@@ -2390,12 +2089,13 @@ function renderInstallDemo() {
         <text x="75" y="108" text-anchor="middle" font-size="11" fill="var(--text)" font-weight="500">${t('s2.flow.user')}</text>
 
         <!-- Tenant policy and telemetry service; provider traffic stays endpoint-side. -->
-        <g transform="translate(330 85) scale(1.05) translate(-20 -21.5)">
-          <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 C10.4 37.6 3.5 30.2 3.5 19 V7.6 Z" fill="none" stroke="var(--text)" stroke-width="2.2" stroke-linejoin="round"/>
-          <circle cx="13.6" cy="20.2" r="4.6" fill="none" stroke="url(#og2)" stroke-width="2.6"/>
-          <circle cx="26.3" cy="20.2" r="4.6" fill="none" stroke="url(#orr2)" stroke-width="2.6"/>
+        <rect x="260" y="40" width="140" height="90" rx="12" fill="var(--text)"/>
+        <rect x="260" y="40" width="140" height="90" rx="12" fill="#378ADD" opacity="0" style="animation:sg-scan 3s ease-in-out infinite;"/>
+        <g transform="translate(330 72)" fill="var(--bg)">
+          <path d="M0-14 L-10-10 L-10 0 C-10 8 -5 14 0 16 C5 14 10 8 10 0 L10-10 Z" fill="none" stroke="var(--bg)" stroke-width="1.8" stroke-linejoin="round"/>
         </g>
-        <text x="330" y="120" text-anchor="middle" font-size="12" fill="var(--text)" font-weight="500">${t('s2r.flow.tenant')}</text>
+        <text x="330" y="104" text-anchor="middle" font-size="12" fill="var(--bg)" font-weight="500">${t('s2r.flow.tenant')}</text>
+        <text x="330" y="118" text-anchor="middle" font-size="9" fill="var(--bg)" opacity="0.7">${t('s2r.flow.tenant.sub')}</text>
 
         <!-- LLM Provider box -->
         <rect x="520" y="50" width="130" height="70" rx="10" fill="var(--bg-2)" stroke="var(--border)" stroke-width="0.5"/>
@@ -2484,11 +2184,7 @@ function renderInstallReal() {
 
     <div class="ob-flow">
       <svg viewBox="0 0 660 170" preserveAspectRatio="xMidYMid meet" style="width:100%;height:170px;">
-        <defs>
-          <filter id="scanPulse"><feGaussianBlur stdDeviation="3"/></filter>
-          <linearGradient id="og2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/></linearGradient>
-          <linearGradient id="orr2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/></linearGradient>
-        </defs>
+        <defs><filter id="scanPulse"><feGaussianBlur stdDeviation="3"/></filter></defs>
 
         <!-- Workstation box -->
         <rect x="10" y="40" width="130" height="90" rx="10" fill="var(--bg-2)" stroke="var(--border)" stroke-width="0.5"/>
@@ -2500,13 +2196,13 @@ function renderInstallReal() {
         <text x="75" y="100" text-anchor="middle" font-size="10" fill="var(--text)" font-weight="500">${t('s2r.flow.workstation')}</text>
         <text x="75" y="118" text-anchor="middle" font-size="9" fill="var(--text-3)">WCF Client</text>
 
-        <!-- WebCook Gateway (bare shield on the page background) -->
-        <g transform="translate(330 85) scale(1.05) translate(-20 -21.5)">
-          <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 C10.4 37.6 3.5 30.2 3.5 19 V7.6 Z" fill="none" stroke="var(--text)" stroke-width="2.2" stroke-linejoin="round"/>
-          <circle cx="13.6" cy="20.2" r="4.6" fill="none" stroke="url(#og2)" stroke-width="2.6"/>
-          <circle cx="26.3" cy="20.2" r="4.6" fill="none" stroke="url(#orr2)" stroke-width="2.6"/>
+        <!-- WCF Gateway box -->
+        <rect x="260" y="40" width="140" height="90" rx="12" fill="var(--text)"/>
+        <g transform="translate(330 72)" fill="var(--bg)">
+          <path d="M0-14 L-10-10 L-10 0 C-10 8 -5 14 0 16 C5 14 10 8 10 0 L10-10 Z" fill="none" stroke="var(--bg)" stroke-width="1.8" stroke-linejoin="round"/>
         </g>
-        <text x="330" y="120" text-anchor="middle" font-size="12" fill="var(--text)" font-weight="500">${t('s2.flow.gw')}</text>
+        <text x="330" y="104" text-anchor="middle" font-size="12" fill="var(--bg)" font-weight="500">WCF Gateway</text>
+        <text x="330" y="118" text-anchor="middle" font-size="9" fill="var(--bg)" opacity="0.7">${t('s2.flow.gw.sub')}</text>
 
         <!-- LLM Provider box -->
         <rect x="520" y="50" width="130" height="70" rx="10" fill="var(--bg-2)" stroke="var(--border)" stroke-width="0.5"/>
@@ -2548,44 +2244,69 @@ function renderInstallReal() {
         <span style="background:var(--info-bg);color:var(--info-fg);width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;flex-shrink:0;">1</span>
         <span style="font-weight:600;">${t('s2r.step1')}</span>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;">
+      <div class="ob-dl-grid">
         <!-- Windows -->
-        <a href="/downloads/wcf-client.msi" class="ob-dl-card" style="text-decoration:none;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;background:var(--surface-2);border:1.5px solid var(--accent);border-radius:var(--radius-md);cursor:pointer;transition:border-color .15s,box-shadow .15s;">
-          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></svg>
-          <span style="font-weight:600;font-size:13px;">Windows</span>
-          <span style="font-size:11px;color:var(--text-3);">.msi installer</span>
-          <span style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:12px;font-weight:500;color:var(--accent);">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <a href="/downloads/wcf-client.msi" class="ob-dl-card">
+          <span class="ob-dl-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M0,0H11.377V11.372H0ZM12.623,0H24V11.372H12.623ZM0,12.623H11.377V24H0Zm12.623,0H24V24H12.623"/>
+            </svg>
+          </span>
+          <span class="ob-dl-body">
+            <span class="ob-dl-title">Windows</span>
+            <span class="ob-dl-subtitle">.msi installer</span>
+          </span>
+          <span class="ob-dl-cta">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             ${t('s2r.downloadBtn')}
           </span>
         </a>
         <!-- macOS -->
-        <a href="${macOSHref}" class="ob-dl-card" style="text-decoration:none;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;background:var(--surface-2);border:1.5px solid var(--accent);border-radius:var(--radius-md);cursor:pointer;transition:border-color .15s,box-shadow .15s;">
-          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C9 2 7 4.5 7 4.5S5.5 3 4 4.5C2.5 6 4 8 4 8s-2 2.5 0 5c1 1.3 2.5 2 4 4.5C9.5 19.5 10 22 12 22c2 0 2.5-2.5 4-4.5 1.5-2.5 3-3.2 4-4.5 2-2.5 0-5 0-5s1.5-2-0-3.5C18.5 3 17 4.5 17 4.5S15 2 12 2z"/></svg>
-          <span style="font-weight:600;font-size:13px;">macOS</span>
-          <span style="font-size:11px;color:var(--text-3);">${macOSSubcopy}</span>
-          <span style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:12px;font-weight:500;color:var(--accent);">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <a href="${macOSHref}" class="ob-dl-card">
+          <span class="ob-dl-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09z"/>
+              <path d="M15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/>
+            </svg>
+          </span>
+          <span class="ob-dl-body">
+            <span class="ob-dl-title">macOS</span>
+            <span class="ob-dl-subtitle">${macOSSubcopy}</span>
+          </span>
+          <span class="ob-dl-cta">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             ${macOSCTA}
           </span>
         </a>
         <!-- Chrome Extension -->
-        <a href="/downloads/wcf-sensor-chrome.zip" class="ob-dl-card" style="text-decoration:none;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;background:var(--surface-2);border:1.5px solid var(--accent);border-radius:var(--radius-md);cursor:pointer;transition:border-color .15s,box-shadow .15s;">
-          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg>
-          <span style="font-weight:600;font-size:13px;">Chrome Extension</span>
-          <span style="font-size:11px;color:var(--text-3);">Browser sensor</span>
-          <span style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:12px;font-weight:500;color:var(--accent);">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <a href="/downloads/wcf-sensor-chrome.zip" class="ob-dl-card">
+          <span class="ob-dl-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728A4.364 4.364 0 0 1 12 16.364Z"/>
+            </svg>
+          </span>
+          <span class="ob-dl-body">
+            <span class="ob-dl-title">Chrome Extension</span>
+            <span class="ob-dl-subtitle">Browser sensor</span>
+          </span>
+          <span class="ob-dl-cta">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             ${t('s2r.downloadBtn')}
           </span>
         </a>
         <!-- Linux -->
-        <a ${linuxLinkAttributes} data-linux-recommended-download class="ob-dl-card" style="text-decoration:none;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;background:var(--surface-2);border:1.5px solid var(--accent);border-radius:var(--radius-md);cursor:pointer;transition:border-color .15s,box-shadow .15s;">
-          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M8 12v2c0 1-1 3-3 5"/><path d="M16 12v2c0 1 1 3 3 5"/><path d="M7 22c1-2 2-3 5-3s4 1 5 3"/></svg>
-          <span style="font-weight:600;font-size:13px;">Linux</span>
-          <span style="font-size:11px;color:var(--text-3);">${t('s2r.linux.pkg')}</span>
-          <span style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:12px;font-weight:500;color:var(--accent);">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <a ${linuxLinkAttributes} data-linux-recommended-download class="ob-dl-card">
+          <span class="ob-dl-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12.504 0c-.155 0-.315.008-.48.021-4.226.333-3.105 4.807-3.17 6.298-.076 1.092-.3 1.953-1.05 3.02-.885 1.051-2.127 2.75-2.716 4.521-.278.832-.41 1.684-.287 2.489a.424.424 0 00-.11.135c-.26.268-.45.6-.663.839-.199.199-.485.267-.797.4-.313.136-.658.269-.864.68-.09.189-.136.394-.132.602 0 .199.027.4.055.536.058.399.116.728.04.97-.249.68-.28 1.145-.106 1.484.174.334.535.47.94.601.81.2 1.91.135 2.774.6.926.466 1.866.67 2.616.47.526-.116.97-.464 1.208-.946.587-.003 1.23-.269 2.26-.334.699-.058 1.574.267 2.577.2.025.134.063.198.114.333l.003.003c.391.778 1.113 1.132 1.884 1.071.771-.06 1.592-.536 2.257-1.306.631-.765 1.683-1.084 2.378-1.503.348-.199.629-.469.649-.853.023-.4-.2-.811-.714-1.376v-.097l-.003-.003c-.17-.2-.25-.535-.338-.926-.085-.401-.182-.786-.492-1.046h-.003c-.059-.054-.123-.067-.188-.135a.357.357 0 00-.19-.064c.431-1.278.264-2.55-.173-3.694-.533-1.41-1.465-2.638-2.175-3.483-.796-1.005-1.576-1.957-1.56-3.368.026-2.152.236-6.133-3.544-6.139zm.529 3.405h.013c.213 0 .396.062.584.198.19.135.33.332.438.533.105.259.158.459.166.724 0-.02.006-.04.006-.06v.105a.086.086 0 01-.004-.021l-.004-.024a1.807 1.807 0 01-.15.706.953.953 0 01-.213.335.71.71 0 00-.088-.042c-.104-.045-.198-.064-.284-.133a1.312 1.312 0 00-.22-.066c.05-.06.146-.133.183-.198.053-.128.082-.264.088-.402v-.02a1.21 1.21 0 00-.061-.4c-.045-.134-.101-.2-.183-.333-.084-.066-.167-.132-.267-.132h-.016c-.093 0-.176.03-.262.132a.8.8 0 00-.205.334 1.18 1.18 0 00-.09.4v.019c.002.089.008.179.02.267-.193-.067-.438-.135-.607-.202a1.635 1.635 0 01-.018-.2v-.02a1.772 1.772 0 01.15-.768c.082-.22.232-.406.43-.533a.985.985 0 01.594-.2zm-2.962.059h.036c.142 0 .27.048.399.135.146.129.264.288.344.465.09.199.14.4.153.667v.004c.007.134.006.2-.002.266v.08c-.03.007-.056.018-.083.024-.152.055-.274.135-.393.2.012-.09.013-.18.003-.267v-.015c-.012-.133-.04-.2-.082-.333a.613.613 0 00-.166-.267.248.248 0 00-.183-.064h-.021c-.071.006-.13.04-.186.132a.552.552 0 00-.12.27.944.944 0 00-.023.33v.015c.012.135.037.2.08.334.046.134.098.2.166.268.01.009.02.018.034.024-.07.057-.117.07-.176.136a.304.304 0 01-.131.068 2.62 2.62 0 01-.275-.402 1.772 1.772 0 01-.155-.667 1.759 1.759 0 01.08-.668 1.43 1.43 0 01.283-.535c.128-.133.26-.2.418-.2zm1.37 1.706c.332 0 .733.065 1.216.399.293.2.523.269 1.052.468h.003c.255.136.405.266.478.399v-.131a.571.571 0 01.016.47c-.123.31-.516.643-1.063.842v.002c-.268.135-.501.333-.775.465-.276.135-.588.292-1.012.267a1.139 1.139 0 01-.448-.067 3.566 3.566 0 01-.322-.198c-.195-.135-.363-.332-.612-.465v-.005h-.005c-.4-.246-.616-.512-.686-.71-.07-.268-.005-.47.193-.6.224-.135.38-.271.483-.336.104-.074.143-.102.176-.131h.002v-.003c.169-.202.436-.47.839-.601.139-.036.294-.065.466-.065zm2.8 2.142c.358 1.417 1.196 3.475 1.735 4.473.286.534.855 1.659 1.102 3.024.156-.005.33.018.513.064.646-1.671-.546-3.467-1.089-3.966-.22-.2-.232-.335-.123-.335.59.534 1.365 1.572 1.646 2.757.13.535.16 1.104.021 1.67.067.028.135.06.205.067 1.032.534 1.413.938 1.23 1.537v-.043c-.06-.003-.12 0-.18 0h-.016c.151-.467-.182-.825-1.065-1.224-.915-.4-1.646-.336-1.77.465-.008.043-.013.066-.018.135-.068.023-.139.053-.209.064-.43.268-.662.669-.793 1.187-.13.533-.17 1.156-.205 1.869v.003c-.02.334-.17.838-.319 1.35-1.5 1.072-3.58 1.538-5.348.334a2.645 2.645 0 00-.402-.533 1.45 1.45 0 00-.275-.333c.182 0 .338-.03.465-.067a.615.615 0 00.314-.334c.108-.267 0-.697-.345-1.163-.345-.467-.931-.995-1.788-1.521-.63-.4-.986-.87-1.15-1.396-.165-.534-.143-1.085-.015-1.645.245-1.07.873-2.11 1.274-2.763.107-.065.037.135-.408.974-.396.751-1.14 2.497-.122 3.854a8.123 8.123 0 01.647-2.876c.564-1.278 1.743-3.504 1.836-5.268.048.036.217.135.289.202.218.133.38.333.59.465.21.201.477.335.876.335.039.003.075.006.11.006.412 0 .73-.134.997-.268.29-.134.52-.334.74-.4h.005c.467-.135.835-.402 1.044-.7zm2.185 8.958c.037.6.343 1.245.882 1.377.588.134 1.434-.333 1.791-.765l.211-.01c.315-.007.577.01.847.268l.003.003c.208.199.305.53.391.876.085.4.154.78.409 1.066.486.527.645.906.636 1.14l.003-.007v.018l-.003-.012c-.015.262-.185.396-.498.595-.63.401-1.746.712-2.457 1.57-.618.737-1.37 1.14-2.036 1.191-.664.053-1.237-.2-1.574-.898l-.005-.003c-.21-.4-.12-1.025.056-1.69.176-.668.428-1.344.463-1.897.037-.714.076-1.335.195-1.814.12-.465.308-.797.641-.984l.045-.022zm-10.814.049h.01c.053 0 .105.005.157.014.376.055.706.333 1.023.752l.91 1.664.003.003c.243.533.754 1.064 1.189 1.637.434.598.77 1.131.729 1.57v.006c-.057.744-.48 1.148-1.125 1.294-.645.135-1.52.002-2.395-.464-.968-.536-2.118-.469-2.857-.602-.369-.066-.61-.2-.723-.4-.11-.2-.113-.602.123-1.23v-.004l.002-.003c.117-.334.03-.752-.027-1.118-.055-.401-.083-.71.043-.94.16-.334.396-.4.69-.533.294-.135.64-.202.915-.47h.002v-.002c.256-.268.445-.601.668-.838.19-.201.38-.336.663-.336z"/>
+            </svg>
+          </span>
+          <span class="ob-dl-body">
+            <span class="ob-dl-title">Linux</span>
+            <span class="ob-dl-subtitle">${t('s2r.linux.pkg')}</span>
+          </span>
+          <span class="ob-dl-cta">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             ${t('s2r.choosePackage')}
           </span>
         </a>
@@ -2605,88 +2326,6 @@ function renderInstallReal() {
     </div>
 
   `;
-}
-
-function parseOnboardingLinuxFamily(userAgent) {
-  const value = String(userAgent || '').toLowerCase();
-  if (/(fedora|red hat|rhel|centos|rocky|alma|almalinux|opensuse|suse)/.test(value)) return 'rpm';
-  if (/(ubuntu|debian|mint|pop!_os|elementary|zorin|kali|neon)/.test(value)) return 'deb';
-  return '';
-}
-
-async function detectOnboardingLinuxContext() {
-  const userAgent = String(navigator.userAgent || '');
-  const platform = String((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
-  let arch = 'amd64';
-  let archDetected = false;
-  try {
-    if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
-      const highEntropy = await navigator.userAgentData.getHighEntropyValues(['architecture', 'bitness']);
-      const architecture = String(highEntropy.architecture || '').toLowerCase();
-      if (architecture === 'arm' || architecture === 'arm64') {
-        arch = 'arm64';
-        archDetected = true;
-      } else if (architecture === 'x86') {
-        arch = 'amd64';
-        archDetected = String(highEntropy.bitness || '') === '64';
-      }
-    }
-  } catch (_) {}
-  if (!archDetected) {
-    const platformText = (platform + ' ' + userAgent).toLowerCase();
-    if (/(aarch64|arm64)/.test(platformText)) arch = 'arm64';
-  }
-  return { arch, family: parseOnboardingLinuxFamily(userAgent) || 'deb' };
-}
-
-function selectOnboardingLinuxArtifact(artifacts, arch, family) {
-  const base = 'wcf-client-linux-' + arch;
-  const preferred = family === 'rpm'
-    ? [base + '.rpm', base + '.deb', base]
-    : [base + '.deb', base + '.rpm', base];
-  return preferred.map(filename => artifacts.get(filename)).find(Boolean) || null;
-}
-
-function onboardingArtifactDownloadURL(artifact) {
-  if (!artifact || typeof artifact.filename !== 'string') return '';
-  try {
-    const url = new URL(String(artifact.download_url || ''), location.origin);
-    if (url.origin !== location.origin || url.pathname !== '/downloads/' + artifact.filename) return '';
-    if (!url.searchParams.get('version')) return '';
-    return url.pathname + url.search;
-  } catch (_) {
-    return '';
-  }
-}
-
-async function loadDownloadAvailability() {
-  try {
-    const response = await fetch('/api/downloads/metadata', {
-      method: 'GET',
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) throw new Error('download metadata unavailable');
-    const payload = await response.json();
-    const artifacts = Array.isArray(payload?.artifacts) ? payload.artifacts : [];
-    state.downloadAvailability.macos = artifacts.some(artifact =>
-      artifact &&
-      artifact.filename === 'wcf-client-macos-universal.pkg'
-    ) ? 'available' : 'unpublished';
-    const linuxContext = await detectOnboardingLinuxContext();
-    const linuxArtifacts = new Map(artifacts
-      .filter(artifact => artifact && typeof artifact.filename === 'string')
-      .map(artifact => [artifact.filename, artifact]));
-    const linuxArtifact = selectOnboardingLinuxArtifact(linuxArtifacts, linuxContext.arch, linuxContext.family);
-    const linuxHref = onboardingArtifactDownloadURL(linuxArtifact);
-    state.downloadAvailability.linux = linuxHref
-      ? { status: 'available', href: linuxHref, filename: linuxArtifact.filename }
-      : { status: 'unpublished', href: '', filename: '' };
-  } catch (_) {
-    state.downloadAvailability.macos = 'unknown';
-    state.downloadAvailability.linux = { status: 'unknown', href: '', filename: '' };
-  }
-  if (!isDemo && steps()[currentStep] === 'install') renderInstallReal();
 }
 
 function copySourceText(id) {
@@ -2836,13 +2475,13 @@ document.addEventListener('keydown', event => {
 
 const ruleDetails = {
   pii: {
-    patterns: ['email:  [\\w.]+@[\\w.]+\\.\\w+', 'us_ssn:  \\d{3}[- ]\\d{2}[- ]\\d{4}', 'phone:  +?\\d{1,3}[\\s-]?\\(?\\d{3}\\)?[\\s-]?\\d{3}[\\s-]?\\d{4}', 'card:  \\d{4}[\\s-]?\\d{4}[\\s-]?\\d{4}[\\s-]?\\d{4}', 'name:  NER classifier (PERSON entity)'],
+    patterns: ['email:  [\\w.]+@[\\w.]+\\.\\w+', 'us_ssn:  \\d{3}-\\d{2}-\\d{4}', 'phone:  +?\\d{1,3}[\\s-]?\\(?\\d{3}\\)?[\\s-]?\\d{3}[\\s-]?\\d{4}', 'card:  \\d{4}[\\s-]?\\d{4}[\\s-]?\\d{4}[\\s-]?\\d{4}', 'name:  NER classifier (PERSON entity)'],
     examples: [
       { text: 'Draft an email to', hit: 'jane.doe@acme.com', after: ' about the renewal' },
       { text: 'Customer SSN is ', hit: '542-89-1124', after: ', card on file' },
       { text: 'Call me at ', hit: '+1 (415) 555-0174', after: ' after 3pm' }
     ],
-    regexSample: /([\w.]+@[\w.]+\.\w+|\d{3}[- ]\d{2}[- ]\d{4}|\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4})/g
+    regexSample: /([\w.]+@[\w.]+\.\w+|\d{3}-\d{2}-\d{4}|\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4})/g
   },
   secrets: {
     patterns: ['openai:  sk-[a-zA-Z0-9]{20,}', 'aws:  AKIA[0-9A-Z]{16}', 'github:  gh[ps]_[a-zA-Z0-9]{36}', 'stripe:  (sk|pk|whsec)_(live|test)_[a-zA-Z0-9]{24,}', 'jwt:  eyJ[a-zA-Z0-9_-]+\\.eyJ[a-zA-Z0-9_-]+\\.[a-zA-Z0-9_-]+'],
@@ -3142,10 +2781,8 @@ function renderSecurityBody() {
       <div class="ob-enf-grid" role="radiogroup" aria-label="${t('enf.title')}">
         ${['blocklist','monitor','allowlist'].map(m => `
           <div class="ob-enf-card ${state.enforcementMode===m?'sel':''}" role="radio" tabindex="0" aria-checked="${state.enforcementMode===m}" onclick="setEnforcementMode('${m}')" onkeydown="activateChoice(event)">
-            <div class="ob-enf-head">
-              <div class="ob-enf-radio ${state.enforcementMode===m?'on':''}"></div>
-              <div class="ob-enf-name">${t('enf.'+m)}</div>
-            </div>
+            <div class="ob-enf-radio ${state.enforcementMode===m?'on':''}"></div>
+            <div class="ob-enf-name">${t('enf.'+m)}</div>
             <div class="ob-enf-desc">${t('enf.'+m+'.desc')}</div>
           </div>
         `).join('')}
@@ -3210,81 +2847,14 @@ window.toggleRule = i => {
 };
 
 function highlightRego(code) {
-  const source = String(code || '');
-  const keywords = new Set(['package','import','default','allow','deny','input','data','true','false','not','if','else','with','every','some','in']);
-  const escapeText = value => String(value)
-    .replace(/&/g,'&amp;')
-    .replace(/</g,'&lt;')
-    .replace(/>/g,'&gt;')
-    .replace(/"/g,'&quot;')
-    .replace(/'/g,'&#39;');
-  const highlightKeywords = value => {
-    let out = '';
-    let cursor = 0;
-    while (cursor < value.length) {
-      const char = value[cursor];
-      if (/[A-Za-z_]/.test(char)) {
-        let end = cursor + 1;
-        while (end < value.length && /[A-Za-z0-9_]/.test(value[end])) end += 1;
-        const word = value.slice(cursor, end);
-        out += keywords.has(word) ? `<span class="kw">${escapeText(word)}</span>` : escapeText(word);
-        cursor = end;
-        continue;
-      }
-      out += escapeText(char);
-      cursor += 1;
-    }
-    return out;
-  };
-  const renderToken = (type, value) => {
-    if (!value) return '';
-    if (type === 'code') return highlightKeywords(value);
-    return `<span class="${type}">${escapeText(value)}</span>`;
-  };
-  let mode = 'code';
-  let token = '';
-  let out = '';
-  for (let i = 0; i < source.length; i += 1) {
-    const char = source[i];
-    if (mode === 'comment') {
-      token += char;
-      if (char === '\n') {
-        out += renderToken('cm', token);
-        token = '';
-        mode = 'code';
-      }
-      continue;
-    }
-    if (mode === 'string') {
-      token += char;
-      if (char === '\\' && i + 1 < source.length) {
-        token += source[i + 1];
-        i += 1;
-        continue;
-      }
-      if (char === '"') {
-        out += renderToken('str', token);
-        token = '';
-        mode = 'code';
-      }
-      continue;
-    }
-    if (char === '#') {
-      out += renderToken('code', token);
-      token = '#';
-      mode = 'comment';
-      continue;
-    }
-    if (char === '"') {
-      out += renderToken('code', token);
-      token = '"';
-      mode = 'string';
-      continue;
-    }
-    token += char;
-  }
-  if (token) out += renderToken(mode === 'code' ? 'code' : mode === 'comment' ? 'cm' : 'str', token);
-  return out;
+  // Escape &, <, > but NOT " — quotes are safe in innerHTML and needed for string matching
+  let s = String(code).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  // Order matters: comments first, then strings, then keywords last
+  // (so the keyword regex never sees class="kw" from its own output)
+  s = s.replace(/(#[^\n]*)/g, '<span class="cm">$1</span>');
+  s = s.replace(/"([^"]*)"/g, '<span class="str">"$1"</span>');
+  s = s.replace(/\b(package|import|default|allow|deny|input|data|true|false|not|if|else|with|every|some|in)\b/g, '<span class="kw">$1</span>');
+  return s;
 }
 
 function highlightJSON(code) {
@@ -3327,9 +2897,7 @@ function renderPoliciesBody() {
         <span><strong>${ssoGroups.length}</strong> ${t('pol.sync.groups', {n: ssoGroups.length, p: ssoLabel})}</span>
         <span class="ob-pol-sync-meta">${t('pol.sync.last')}</span>
       </div>
-    ` : `
-      <div class="ob-note">${t('pol.sync.local')}</div>
-    `}
+    ` : ''}
 
     <!-- Default system policy -->
     <div class="ob-pol-card" style="border:1.5px solid var(--accent);background:var(--surface);">
@@ -3339,7 +2907,6 @@ function renderPoliciesBody() {
       <div class="ob-pol-body">
         <div class="ob-pol-title">${t('pol.default.t')} <span class="ob-pol-tag" style="background:var(--info-bg);color:var(--info-fg);">${t('pol.tag.default')}</span></div>
         <div class="ob-pol-sub">${t('pol.default.s')}</div>
-        <div class="ob-pol-local">${t('pol.local.only')}</div>
         <div class="ob-pol-binds">
           <span class="ob-pol-binds-label">${t('pol.bind.label')}:</span>
           <span class="gchip">${t('pol.bind.all')}</span>
@@ -3360,9 +2927,8 @@ function renderPoliciesBody() {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
         </span>
         <div class="ob-pol-body">
-          <div class="ob-pol-title">${escHtml(p.name)} <span class="ob-pol-tag src">${t('pol.tag.' + (p.method || 'custom'))}</span></div>
+          <div class="ob-pol-title">${escHtml(p.name)} <span class="ob-pol-tag">${t('pol.tag.' + (p.method || 'custom'))}</span></div>
           ${p.desc ? `<div class="ob-pol-sub">${escHtml(p.desc)}</div>` : ''}
-          <div class="ob-pol-local">${t('pol.local.only')}</div>
           <div class="ob-pol-binds">
             <span class="ob-pol-binds-label">${t('pol.bind.label')}:</span>
             ${p.bindings.length === 0
@@ -3378,7 +2944,11 @@ function renderPoliciesBody() {
 
     <!-- Action buttons -->
     <div style="display:flex;gap:8px;margin:16px 0;">
-      <button class="ob-btn primary" id="polCreateBtn" onclick="openPolicyManualEditor()">${t('pol.new')}</button>
+      <button class="ob-btn primary" id="polAIBtn" onclick="openPolicyAIDrawer()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;display:inline;vertical-align:-2px;margin-right:4px"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+        ${t('pol.new.ai')}
+      </button>
+      <button class="ob-btn" onclick="openPolicyManualEditor()">${t('pol.new.manual')}</button>
     </div>
 
     <!-- Recommended policies -->
@@ -3391,10 +2961,9 @@ function renderPoliciesBody() {
           <span class="ob-pol-ic" style="background:var(--success-bg);color:var(--success-fg)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
           </span>
-        <div class="ob-pol-body">
-            <div class="ob-pol-title">${t(rec.nameKey)} <span class="ob-pol-tag src">${t('pol.tag.rec')}</span></div>
+          <div class="ob-pol-body">
+            <div class="ob-pol-title">${t(rec.nameKey)} <span class="ob-pol-tag">${t('pol.tag.rec')}</span></div>
             <div class="ob-pol-sub">${t(rec.descKey)}</div>
-            <div class="ob-pol-local">${t('pol.local.only')}</div>
             <div class="ob-pol-binds">
               <span class="ob-pol-binds-label">${t('pol.bind.label')}:</span>
               ${rec.bindings.length === 0
@@ -3474,20 +3043,8 @@ window.viewDefaultPolicy = () => {
     <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="Close">×</button>
   `;
   document.getElementById('obDrawerBody').innerHTML = `
-    <div class="ob-note">${t('pol.local.only')}</div>
     <div class="ob-ds">
       <p class="desc">${t('pol.default.s')}</p>
-    </div>
-    <div class="ob-ds">
-      <h4>${t('pol.drawer.meta')}</h4>
-      <div class="ob-kv">
-        <div class="k">${t('pol.default.meta.status')}</div><div class="v">${t('pol.default.state.draft')}</div>
-        <div class="k">${t('pol.default.meta.enforcement')}</div><div class="v">${t('pol.default.state.not_enforced')}</div>
-        <div class="k">${t('pol.default.meta.scope')}</div><div class="v">${t('pol.default.state.scope_all')}</div>
-        <div class="k">${t('pol.default.meta.version')}</div><div class="v">${t('pol.default.state.version_local')}</div>
-        <div class="k">${t('pol.default.meta.evidence')}</div><div class="v">${t('pol.default.state.no_evidence')}</div>
-        <div class="k">${t('pol.default.meta.change')}</div><div class="v">${t('pol.default.state.local_change')}</div>
-      </div>
     </div>
     <div class="ob-ds">
       <h4>${t('pol.drawer.bind')}</h4>
@@ -3495,18 +3052,10 @@ window.viewDefaultPolicy = () => {
         <span class="ob-group-chip on">${t('pol.bind.all')}</span>
       </div>
     </div>
-    <details class="ob-tech-details">
-      <summary>
-        <div class="ob-tech-summary">
-          <strong>${t('pol.drawer.rego')}</strong>
-          <span>${t('pol.tech.summary')}</span>
-        </div>
-        <span class="ob-tech-caret" aria-hidden="true">›</span>
-      </summary>
-      <div class="ob-tech-panel">
-        <div class="ob-rego-display ob-rego-display--drawer">${highlightRego(buildDefaultPolicyRego())}</div>
-      </div>
-    </details>
+    <div class="ob-ds">
+      <h4>${t('pol.drawer.rego')}</h4>
+      <div class="ob-rego-display">${highlightRego(buildDefaultPolicyRego())}</div>
+    </div>
   `;
   document.getElementById('obDrawerFoot').innerHTML = `
     <button class="ob-btn" onclick="closeDrawer()">${t('s3.drawer.close')}</button>
@@ -3544,124 +3093,130 @@ window.skipPolicies = () => {
   render();
 };
 
-// ── AI Policy Draft Assist ──────────────────────────────────────────────────
+// ── AI Policy Generator Drawer ──────────────────────────────────────────────
 
-window.openPolicyAIDrawer = () => openPolicyManualEditor();
+let aiPolDraft = { prompt: '', bindings: [], generatedRego: null, generatedName: '' };
 
-window.setAIDrawerPrompt = (text) => {
-  const input = document.getElementById('pm_ai_prompt');
-  if (input) {
-    input.value = text;
-    input.focus();
-    if (window._pmDraftMeta) window._pmDraftMeta.aiPrompt = text;
-    return;
-  }
-  openPolicyManualEditor(undefined, { name: '', desc: '', bindings: [], rego: '', method: 'manual', aiPrompt: text });
+window.openPolicyAIDrawer = () => {
+  aiPolDraft = { prompt: '', bindings: [], generatedRego: null, generatedName: '' };
+  const headEl = document.querySelector('.ob-drawer-head');
+  headEl.innerHTML = `
+    <div>
+      <div class="eyebrow">${t('pol.ai.eyebrow')}</div>
+      <h3 id="obDrawerTitle">${t('pol.ai.title')}</h3>
+    </div>
+    <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="Close">×</button>
+  `;
+  renderAIDrawerBody();
+  document.getElementById('obDrawerFoot').innerHTML = '';
+  openDrawer();
 };
 
-window.generatePolicyAIDraftFromEditor = async () => {
-  const draft = syncPolicyEditorDraft() || { name: '', desc: '', bindings: [], rego: '' };
-  const meta = window._pmDraftMeta || { method: 'manual', from: '', aiPrompt: '' };
-  const promptInput = document.getElementById('pm_ai_prompt');
-  const prompt = String(promptInput ? promptInput.value : meta.aiPrompt || '').trim();
+function renderAIDrawerBody() {
+  document.getElementById('obDrawerBody').innerHTML = `
+    <div class="ob-ds">
+      <p style="font-size:13px;color:var(--text-2);margin:0 0 10px;">${t('pol.ai.desc')}</p>
+      <div class="ob-ai-chips" style="margin-bottom:10px;">
+        <button class="ob-ai-chip" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s1')}</button>
+        <button class="ob-ai-chip" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s2')}</button>
+        <button class="ob-ai-chip" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s3')}</button>
+        <button class="ob-ai-chip" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s4')}</button>
+      </div>
+      <div class="ob-ai-row">
+        <input class="ob-ai-input" id="aiPolPrompt" type="text" placeholder="${t('pol.ai.desc')}" value="${escHtml(aiPolDraft.prompt)}" onkeydown="if(event.key==='Enter')generatePolicyAI()">
+        <button class="ob-btn primary" id="aiPolGenBtn" onclick="generatePolicyAI()">${t('pol.ai.gen_btn')}</button>
+      </div>
+    </div>
+    <div class="ob-ds">
+      <h4>${t('pol.ai.bind')}</h4>
+      <div class="ob-group-list" id="aiPolBindings">
+        ${ssoGroups.map(g => `
+          <button type="button" class="ob-group-chip ${aiPolDraft.bindings.includes(g.id)?'on':''}" data-grp="${escHtml(g.id)}">
+            ${escHtml(g.name)} ${g.count > 0 ? `<span class="ob-group-chip-count">${g.count}</span>` : ''}
+          </button>
+        `).join('')}
+      </div>
+      <p style="font-size:11px;color:var(--text-3);margin:6px 0 0;">${t('pol.ai.bind.hint')}</p>
+    </div>
+    <div id="aiPolResult"></div>
+  `;
+  // Wire group chip toggles
+  document.querySelectorAll('#aiPolBindings .ob-group-chip').forEach(chip => {
+    chip.onclick = () => {
+      const id = chip.dataset.grp;
+      chip.classList.toggle('on');
+      if (aiPolDraft.bindings.includes(id)) aiPolDraft.bindings = aiPolDraft.bindings.filter(x => x !== id);
+      else aiPolDraft.bindings.push(id);
+    };
+  });
+}
+
+window.setAIDrawerPrompt = (text) => {
+  const input = document.getElementById('aiPolPrompt');
+  if (input) { input.value = text; input.focus(); }
+};
+
+window.generatePolicyAI = async () => {
+  const prompt = document.getElementById('aiPolPrompt').value.trim();
   if (!prompt) return;
-  meta.aiPrompt = prompt;
-  const button = document.getElementById('pm_ai_btn');
-  if (button) {
-    button.textContent = t('pol.ai.gen_loading');
-    button.disabled = true;
-  }
-  const statusEl = document.getElementById('pm_status');
-  if (statusEl) {
-    statusEl.style.display = 'none';
-    statusEl.innerHTML = '';
-  }
+  aiPolDraft.prompt = prompt;
+  const btn = document.getElementById('aiPolGenBtn');
+  btn.textContent = t('pol.ai.gen_loading');
+  btn.disabled = true;
+  const resultEl = document.getElementById('aiPolResult');
+  resultEl.innerHTML = '<div class="ob-loading" style="margin-top:12px;"><div class="ob-spinner"></div></div>';
   try {
-    const res = await onboardingPolicySuggest({
-      instruction: prompt,
-      bindings: draft.bindings.map(id => ({ id, name: groupName(id) })),
-      lang,
-    });
-    if (res.error || !res.draft?.rego) throw new Error(res.error || t('pol.ai.empty'));
-    const clarifications = Array.isArray(res.clarifications) ? res.clarifications : [];
-    const validationErrors = Array.isArray(res.draft.validation?.errors) ? res.draft.validation.errors : [];
-    openPolicyManualEditor(undefined, {
-      name: String(res.draft.name || '').trim() || draft.name || 'Custom policy',
-      desc: String(res.draft.description || '').trim() || prompt || draft.desc,
-      bindings: Array.isArray(res.draft.bindings) && res.draft.bindings.length ? [...res.draft.bindings] : [...draft.bindings],
-      rego: String(res.draft.rego || '').trim() || draft.rego,
-      method: 'ai',
-      notice: res.notice || t('pol.ai.notice'),
-      bindingNotice: res.binding_notice || policyBindingDraftHint(),
-      assumptions: Array.isArray(res.assumptions) ? res.assumptions : [],
-      clarifications,
-      validationErrors,
-      aiPrompt: prompt,
-      technicalOpen: validationErrors.length > 0 || clarifications.length > 0,
-    });
-  } catch (error) {
-    if (!statusEl) return;
-    statusEl.style.display = 'flex';
-    statusEl.innerHTML = `<div class="ob-dot err"></div><div>${escHtml(String(error))}</div>`;
+    const res = await aiSuggest(prompt);
+    if (res.error || !res.suggestion) throw new Error(res.error || t('pol.ai.empty'));
+    const text = res.suggestion;
+    // Try to extract a policy name and rego
+    const regoMatch = text.match(/```(?:rego)?\s*([\s\S]*?)```/);
+    const nameMatch = text.match(/(?:policy|name)[:\s]*["']?([^"'\n]+)/i);
+    aiPolDraft.generatedRego = regoMatch ? regoMatch[1].trim() : text;
+    aiPolDraft.generatedName = nameMatch ? nameMatch[1].trim() : 'Custom policy';
+    const explanation = text.replace(/```[\s\S]*?```/g, '').trim();
+    resultEl.innerHTML = `
+      ${explanation ? `<div style="font-size:13px;line-height:1.6;color:var(--text-2);white-space:pre-wrap;margin-bottom:12px;">${escHtml(explanation)}</div>` : ''}
+      <div class="ob-rego-display">${highlightRego(aiPolDraft.generatedRego)}</div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button class="ob-btn primary" onclick="applyAIPolicy()">${t('pol.ai.apply')}</button>
+        <button class="ob-btn" onclick="discardAIPolicy()">${t('pol.ai.discard')}</button>
+      </div>
+    `;
+  } catch(e) {
+    resultEl.innerHTML = `<div class="ob-status" style="margin-top:10px;"><div class="ob-dot err"></div>${escHtml(String(e))}</div>`;
   } finally {
-    if (button) {
-      button.textContent = t('pol.ai.gen_btn');
-      button.disabled = false;
-    }
+    btn.textContent = t('pol.ai.gen_btn');
+    btn.disabled = false;
   }
+};
+
+window.applyAIPolicy = () => {
+  if (!aiPolDraft.generatedRego) return;
+  state.policies.push({
+    name: aiPolDraft.generatedName,
+    desc: aiPolDraft.prompt,
+    bindings: [...aiPolDraft.bindings],
+    rego: aiPolDraft.generatedRego,
+    method: 'ai',
+  });
+  persistConfigurationDraft();
+  closeDrawer();
+  renderPoliciesBody();
+};
+
+window.discardAIPolicy = () => {
+  document.getElementById('aiPolResult').innerHTML = '';
+  aiPolDraft.generatedRego = null;
+  aiPolDraft.generatedName = '';
 };
 
 // ── Manual Policy Editor Drawer ─────────────────────────────────────────────
 
-function syncPolicyEditorDraft() {
-  const draft = window._pmDraft;
-  if (!draft) return null;
-  const nameEl = document.getElementById('pm_name');
-  const descEl = document.getElementById('pm_desc');
-  const regoEl = document.getElementById('pm_rego');
-  draft.name = nameEl ? nameEl.value : draft.name;
-  draft.desc = descEl ? descEl.value : draft.desc;
-  draft.rego = regoEl ? regoEl.value : draft.rego;
-  return draft;
-}
-
-function renderPolicyEditorValidation() {
-  const draft = syncPolicyEditorDraft();
-  const saveBtn = document.getElementById('pm_save_btn');
-  const statusEl = document.getElementById('pm_status');
-  if (!draft || !saveBtn || !statusEl) return false;
-  const errors = policyEditorValidationErrors(draft);
-  const valid = errors.length === 0;
-  saveBtn.disabled = !valid;
-  if (valid) {
-    statusEl.style.display = 'none';
-    statusEl.innerHTML = '';
-    return true;
-  }
-  statusEl.style.display = 'flex';
-  statusEl.innerHTML = `
-    <div class="ob-dot err"></div>
-    <div>
-      <div>${escHtml(t('pol.man.save.err'))}</div>
-      <ul>${errors.map(err => `<li>${escHtml(err)}</li>`).join('')}</ul>
-    </div>
-  `;
-  return false;
-}
-
-window.openPolicyManualEditor = (idx, seed) => {
+window.openPolicyManualEditor = (idx) => {
   const isEdit = typeof idx === 'number';
-  const cur = isEdit ? state.policies[idx] : (seed || { name: '', desc: '', bindings: [], rego: '', method: 'manual' });
+  const cur = isEdit ? state.policies[idx] : { name: '', desc: '', bindings: [], rego: '' };
   state.editingPolicyIdx = isEdit ? idx : null;
-  const assumptions = Array.isArray(cur.assumptions) ? cur.assumptions.filter(Boolean) : [];
-  const clarifications = Array.isArray(cur.clarifications) ? cur.clarifications.filter(Boolean) : [];
-  const validationErrors = Array.isArray(cur.validationErrors) ? cur.validationErrors.filter(Boolean) : [];
-  const aiPrompt = String(cur.aiPrompt || '').trim();
-  const technicalOpen = cur.technicalOpen === true;
-  const topNotices = [
-    cur.notice || t('pol.man.notice'),
-    cur.bindingNotice || policyBindingDraftHint(),
-  ].filter(Boolean);
 
   const headEl = document.querySelector('.ob-drawer-head');
   headEl.innerHTML = `
@@ -3672,26 +3227,9 @@ window.openPolicyManualEditor = (idx, seed) => {
     <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="Close">×</button>
   `;
 
-  const draft = { name: cur.name || '', desc: cur.desc || '', bindings: [...(cur.bindings || [])], rego: cur.rego || '' };
+  const draft = { name: cur.name, desc: cur.desc, bindings: [...cur.bindings], rego: cur.rego };
 
   document.getElementById('obDrawerBody').innerHTML = `
-    ${topNotices.map(note => `<div class="ob-note" style="margin-bottom:10px;">${escHtml(note)}</div>`).join('')}
-    ${isEdit ? '' : `
-      <div class="ob-ai-box">
-        <div class="ob-ai-box-title">${t('pol.ai.eyebrow')}</div>
-        <p class="desc">${t('pol.ai.desc')}</p>
-        <div class="ob-ai-chips" style="margin-bottom:10px;">
-          <button class="ob-ai-chip" type="button" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s1')}</button>
-          <button class="ob-ai-chip" type="button" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s2')}</button>
-          <button class="ob-ai-chip" type="button" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s3')}</button>
-          <button class="ob-ai-chip" type="button" onclick="setAIDrawerPrompt(this.textContent)">${t('pol.ai.s4')}</button>
-        </div>
-        <div class="ob-ai-row">
-          <input class="ob-ai-input" id="pm_ai_prompt" type="text" placeholder="${t('pol.ai.desc')}" value="${escHtml(aiPrompt)}" onkeydown="if(event.key==='Enter')generatePolicyAIDraftFromEditor()">
-          <button class="ob-btn primary" id="pm_ai_btn" type="button" onclick="generatePolicyAIDraftFromEditor()">${t('pol.ai.gen_btn')}</button>
-        </div>
-      </div>
-    `}
     <div class="ob-ds">
       <h4>${t('pol.man.name')}</h4>
       <input type="text" id="pm_name" value="${escHtml(draft.name)}" placeholder="${t('pol.man.name.ph')}" style="width:100%;"/>
@@ -3709,46 +3247,18 @@ window.openPolicyManualEditor = (idx, seed) => {
           </button>
         `).join('')}
       </div>
-      <p style="font-size:11px;color:var(--text-3);margin:6px 0 0;">${policyBindingDraftHint()}</p>
-      <p class="ob-pol-local" id="pm_bind_summary">${policyBindingDraftSummary(draft.bindings)}</p>
+      <p style="font-size:11px;color:var(--text-3);margin:6px 0 0;">${t('pol.man.bind.hint')}</p>
     </div>
-    <details class="ob-tech-details" id="pm_technical"${technicalOpen ? ' open' : ''}>
-      <summary>
-        <div class="ob-tech-summary">
-          <strong>${t('pol.man.rego')}</strong>
-          <span>${t('pol.tech.summary')}</span>
-        </div>
-        <span class="ob-tech-caret" aria-hidden="true">›</span>
-      </summary>
-      <div class="ob-tech-panel">
-        ${assumptions.length ? `
-          <div class="ob-note" style="display:block;margin-bottom:10px;">
-            <strong>${t('pol.ai.assumptions')}</strong>
-            <ul style="margin:6px 0 0 16px;padding:0;">${assumptions.map(item => `<li>${escHtml(item)}</li>`).join('')}</ul>
-          </div>
-        ` : ''}
-        ${clarifications.length ? `
-          <div class="ob-note" style="display:block;margin-bottom:10px;">
-            <strong>${t('pol.ai.clarifications')}</strong>
-            <ul style="margin:6px 0 0 16px;padding:0;">${clarifications.map(item => `<li>${escHtml(item)}</li>`).join('')}</ul>
-          </div>
-        ` : ''}
-        ${validationErrors.length ? `
-          <div class="ob-note" style="display:block;margin-bottom:10px;">
-            <strong>${t('pol.ai.validation')}</strong>
-            <ul style="margin:6px 0 0 16px;padding:0;">${validationErrors.map(item => `<li>${escHtml(item)}</li>`).join('')}</ul>
-          </div>
-        ` : ''}
-        <textarea id="pm_rego" style="width:100%;min-height:280px;font-family:var(--font-mono);font-size:11.5px;padding:10px 12px;border:0.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);resize:vertical;outline:none;" spellcheck="false">${escHtml(draft.rego)}</textarea>
-        <p style="font-size:11px;color:var(--text-3);margin:4px 0 0;">${t('pol.man.rego.hint')}</p>
-      </div>
-    </details>
-    <div class="ob-status" id="pm_status" style="display:none;margin-top:10px;"></div>
+    <div class="ob-ds">
+      <h4>${t('pol.man.rego')}</h4>
+      <textarea id="pm_rego" style="width:100%;min-height:160px;font-family:var(--font-mono);font-size:11.5px;padding:10px 12px;border:0.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);resize:vertical;outline:none;" spellcheck="false">${escHtml(draft.rego)}</textarea>
+      <p style="font-size:11px;color:var(--text-3);margin:4px 0 0;">${t('pol.man.rego.hint')}</p>
+    </div>
   `;
 
   document.getElementById('obDrawerFoot').innerHTML = `
     <button class="ob-btn" onclick="closeDrawer()">${t('s3.custom.cancel')}</button>
-    <button class="ob-btn primary" id="pm_save_btn" onclick="saveManualPolicy()">${isEdit ? t('pol.man.save') : t('pol.man.create')}</button>
+    <button class="ob-btn primary" onclick="saveManualPolicy()">${isEdit ? t('pol.man.save') : t('pol.man.create')}</button>
   `;
 
   // Wire group chip toggles
@@ -3758,116 +3268,37 @@ window.openPolicyManualEditor = (idx, seed) => {
       chip.classList.toggle('on');
       if (draft.bindings.includes(id)) draft.bindings = draft.bindings.filter(x => x !== id);
       else draft.bindings.push(id);
-      const summary = document.getElementById('pm_bind_summary');
-      if (summary) summary.textContent = policyBindingDraftSummary(draft.bindings);
     };
   });
 
   // Store draft reference for save
   window._pmDraft = draft;
-  window._pmDraftMeta = {
-    method: cur.method || 'manual',
-    from: cur.from || '',
-    aiPrompt,
-    technicalOpen,
-  };
-  document.getElementById('pm_name').oninput = renderPolicyEditorValidation;
-  document.getElementById('pm_desc').oninput = renderPolicyEditorValidation;
-  document.getElementById('pm_rego').oninput = renderPolicyEditorValidation;
-  const technical = document.getElementById('pm_technical');
-  if (technical) {
-    technical.ontoggle = () => {
-      if (window._pmDraftMeta) window._pmDraftMeta.technicalOpen = technical.open;
-    };
-  }
-  const aiPromptInput = document.getElementById('pm_ai_prompt');
-  if (aiPromptInput) {
-    aiPromptInput.oninput = event => {
-      if (window._pmDraftMeta) window._pmDraftMeta.aiPrompt = event.target.value;
-    };
-  }
-  renderPolicyEditorValidation();
 
   openDrawer();
 };
 
-window.saveManualPolicy = async () => {
-  const draft = syncPolicyEditorDraft();
-  if (!draft || !renderPolicyEditorValidation()) {
-    if (!draft?.name.trim()) {
-      document.getElementById('pm_name')?.focus();
-    } else {
-      const technical = document.getElementById('pm_technical');
-      if (technical && !technical.open) {
-        technical.open = true;
-        if (window._pmDraftMeta) window._pmDraftMeta.technicalOpen = true;
-      }
-      document.getElementById('pm_rego')?.focus();
-    }
+window.saveManualPolicy = () => {
+  const name = document.getElementById('pm_name').value.trim();
+  const desc = document.getElementById('pm_desc').value.trim();
+  const rego = document.getElementById('pm_rego').value.trim();
+  if (!name || !rego) {
+    alert(t('pol.man.save.err'));
     return;
   }
-  const saveButton = document.getElementById('pm_save_btn');
-  if (saveButton) saveButton.disabled = true;
-  const submitted = {
-    name: draft.name.trim(),
-    desc: draft.desc.trim(),
-    bindings: [...draft.bindings],
-    rego: draft.rego.trim(),
-  };
-  let authoritative;
-  try {
-    authoritative = await onboardingPolicyValidate({ rego: submitted.rego, lang });
-  } catch (error) {
-    authoritative = { error: String(error) };
-  }
-  const authoritativeErrors = authoritative?.validation?.errors || [];
-  if (authoritative?.error || authoritative?.validation?.valid !== true) {
-    const technical = document.getElementById('pm_technical');
-    if (technical && !technical.open) technical.open = true;
-    const statusEl = document.getElementById('pm_status');
-    if (statusEl) {
-      statusEl.style.display = 'flex';
-      statusEl.innerHTML = `<div class="ob-dot err"></div><div>${escHtml(t('pol.man.save.err'))}<ul>${
-        authoritativeErrors.map(error => `<li>${escHtml(error)}</li>`).join('') ||
-        `<li>${escHtml(authoritative?.error || t('pol.man.rego.err.server'))}</li>`
-      }</ul></div>`;
-    }
-    if (saveButton) saveButton.disabled = false;
-    document.getElementById('pm_rego')?.focus();
-    return;
-  }
-  const current = syncPolicyEditorDraft();
-  if (!current || current.rego.trim() !== submitted.rego) {
-    const statusEl = document.getElementById('pm_status');
-    if (statusEl) {
-      statusEl.style.display = 'flex';
-      statusEl.innerHTML = `<div class="ob-dot err"></div><div>${escHtml(t('pol.man.rego.err.server'))}</div>`;
-    }
-    if (saveButton) saveButton.disabled = false;
-    document.getElementById('pm_rego')?.focus();
-    return;
-  }
-  const meta = window._pmDraftMeta || { method: 'manual', from: '' };
-  const policy = {
-    name: submitted.name,
-    desc: submitted.desc,
-    bindings: submitted.bindings,
-    rego: submitted.rego,
-    method: meta.method || 'manual',
-  };
-  if (meta.from) policy.from = meta.from;
+  const bindings = [];
+  document.querySelectorAll('#pm_bindings .ob-group-chip.on').forEach(c => bindings.push(c.dataset.grp));
+
+  const policy = { name, desc, bindings, rego, method: 'manual' };
 
   if (state.editingPolicyIdx !== null) {
     const prev = state.policies[state.editingPolicyIdx];
-    policy.method = prev.method || policy.method;
+    policy.method = prev.method || 'manual';
     if (prev.from) policy.from = prev.from;
     state.policies[state.editingPolicyIdx] = policy;
   } else {
     state.policies.push(policy);
   }
   state.editingPolicyIdx = null;
-  window._pmDraft = null;
-  window._pmDraftMeta = null;
   persistConfigurationDraft();
   closeDrawer();
   renderPoliciesBody();
@@ -4067,139 +3498,51 @@ async function renderReview() {
 }
 
 
-// ── Setup help ────────────────────────────────────────────────────────────────
-// Suggested answers are deterministic, bilingual, and local. When the server
-// advertises its setup-assistant capability, free-text questions use that
-// assistant and fall back to the local topics if the request cannot complete.
+// ── Claude assistant panel ────────────────────────────────────────────────────
 
-const helpTopics = {
-  global: [
-    { q: 'help.global.q1', a: 'help.global.a1', keys: ['webcook','gateway','product','шлюз','продукт'] },
-    { q: 'help.global.q2', a: 'help.global.a2', keys: ['protected','protection','compliance','защита','комплаенс','соответствие'] },
-    { q: 'help.global.q3', a: 'help.global.a3', keys: ['wizard','save','draft','мастер','сохраняет','черновик'] },
-  ],
-  account: [
-    { q: 'help.account.q1', a: 'help.account.a1', keys: ['organization','personal','account','организация','персональный','аккаунт'] },
-    { q: 'help.account.q2', a: 'help.account.a2', keys: ['identity','idp','sso','entra','провайдер','идентификации'] },
-    { q: 'help.account.q3', a: 'help.account.a3', keys: ['compliance','soc','hipaa','gdpr','комплаенс','соответствие'] },
-  ],
-  usecases: [
-    { q: 'help.usecases.q1', a: 'help.usecases.a1', keys: ['activate','selection','активирует','выбор'] },
-    { q: 'help.usecases.q2', a: 'help.usecases.a2', keys: ['multiple','more','несколько','можно'] },
-    { q: 'help.usecases.q3', a: 'help.usecases.a3', keys: ['tool','agent','traffic','инструмент','агент','трафик'] },
-  ],
-  install: [
-    { q: 'help.install.q1', a: 'help.install.a1', keys: ['client','desktop','клиент','настольный'] },
-    { q: 'help.install.q2', a: 'help.install.a2', keys: ['package','windows','macos','linux','extension','пакет','расширение'] },
-    { q: 'help.install.q3', a: 'help.install.a3', keys: ['traffic','telemetry','proxy','трафик','телеметрия','прокси'] },
-  ],
-  security: [
-    { q: 'help.security.q1', a: 'help.security.a1', keys: ['detection','rules','detector','правила','детектор'] },
-    { q: 'help.security.q2', a: 'help.security.a2', keys: ['test','preview','paste','тест','предпросмотр','проверка'] },
-    { q: 'help.security.q3', a: 'help.security.a3', keys: ['monitor','allow','block','default','мониторинг','разрешить','блокировать'] },
-  ],
-  policies: [
-    { q: 'help.policies.q1', a: 'help.policies.a1', keys: ['draft','policy','publish','черновик','политика','публикация'] },
-    { q: 'help.policies.q2', a: 'help.policies.a2', keys: ['group','binding','scope','группа','привязка','область'] },
-    { q: 'help.policies.q3', a: 'help.policies.a3', keys: ['rego','write','generate','писать','сгенерировать'] },
-  ],
-  provider: [
-    { q: 'help.provider.q1', a: 'help.provider.a1', keys: ['provider','upstream','провайдер','апстрим'] },
-    { q: 'help.provider.q2', a: 'help.provider.a2', keys: ['key','api','credential','ключ','учётные'] },
-    { q: 'help.provider.q3', a: 'help.provider.a3', keys: ['option','scripted','demo','вариант','демо'] },
-  ],
-  review: [
-    { q: 'help.review.q1', a: 'help.review.a1', keys: ['finish','provision','завершение','создание'] },
-    { q: 'help.review.q2', a: 'help.review.a2', keys: ['first','policy','draft','первый','политика','черновик'] },
-    { q: 'help.review.q3', a: 'help.review.a3', keys: ['test','request','proof','тестовый','запрос','доказательство'] },
-  ],
-};
-
-function tL(key, language) {
-  return (T[language] || T.en)[key] || T.en[key] || key;
-}
-
-function helpChipTopics(stepId) {
-  return [...(helpTopics[stepId] || []), helpTopics.global[0]];
-}
-
-let helpGreetedStep = null;
-let setupAssistantStarting = null;
-
-function renderHelpChips() {
-  const element = document.getElementById('cpChips');
-  const topics = helpChipTopics(steps()[currentStep]);
-  element.innerHTML = topics.map((topic, index) =>
-    `<button type="button" class="cp-chip" data-help-chip="${index}">${escHtml(tL(topic.q, lang))}</button>`
-  ).join('');
-  element.querySelectorAll('[data-help-chip]').forEach(button => {
-    button.onclick = () => {
-      const topic = topics[Number(button.dataset.helpChip)];
-      appendUserMsg(tL(topic.q, lang));
-      appendAssistantMsg(tL(topic.a, lang));
-    };
-  });
-}
-
-function greetHelpStep() {
-  const stepId = steps()[currentStep];
-  if (helpGreetedStep !== stepId) {
-    helpGreetedStep = stepId;
-    appendAssistantMsg(tL('help.greet.' + stepId, lang));
-  }
-  renderHelpChips();
-}
-
-async function ensureRemoteSetupAssistant() {
-  if (!setupAssistantAvailable || state.setupConversationId || setupAssistantStarting) return setupAssistantStarting;
-  setupAssistantStarting = (async () => {
-    try {
-      const tenantId = state.orgName || 'onboarding-' + Date.now();
-      const response = await startSetup(tenantId);
-      if (!response.conversation_id) throw new Error('setup conversation unavailable');
-      state.setupConversationId = response.conversation_id;
-      if (response.greeting) appendAssistantMsg(response.greeting);
-    } catch (_) {
-      state.setupConversationId = null;
-    } finally {
-      setupAssistantStarting = null;
-    }
-  })();
-  return setupAssistantStarting;
-}
-
-window.openPanel = () => {
+window.openPanel = async () => {
+  if (!setupAssistantAvailable) return;
   document.getElementById('claudePanel').classList.add('open');
   document.getElementById('overlay').classList.add('open');
-  greetHelpStep();
-  void ensureRemoteSetupAssistant();
+  document.getElementById('claudeFab').style.display = 'none';
+
+  if (!state.setupConversationId) {
+    document.getElementById('cpInput').disabled = false;
+    document.getElementById('cpSend').disabled = false;
+    appendAssistantMsg(t('claude.welcome'));
+    try {
+      const tenantId = state.orgName || 'onboarding-' + Date.now();
+      const r = await startSetup(tenantId);
+      if (!r.conversation_id) throw new Error('setup conversation unavailable');
+      state.setupConversationId = r.conversation_id;
+      if (r.greeting) appendAssistantMsg(r.greeting);
+    } catch(_) {
+      state.setupConversationId = null;
+      appendAssistantMsg(t('claude.unavailable'));
+      document.getElementById('cpInput').disabled = true;
+      document.getElementById('cpSend').disabled = true;
+    }
+  }
 };
 
 window.closePanel = () => {
   if (document.body.classList.contains('chat-mode')) return;
   document.getElementById('claudePanel').classList.remove('open');
   document.getElementById('overlay').classList.remove('open');
+  document.getElementById('claudeFab').style.display = '';
 };
 
 window.enterChatMode = () => {
   document.body.classList.add('chat-mode');
   document.getElementById('claudePanel').classList.add('open');
   document.getElementById('overlay').classList.remove('open');
-  greetHelpStep();
-  void ensureRemoteSetupAssistant();
 };
 
 window.exitChatMode = () => {
   document.body.classList.remove('chat-mode');
   document.getElementById('claudePanel').classList.remove('open');
+  document.getElementById('claudeFab').style.display = '';
 };
-
-// Recent panel messages sent as LLM context (capped at the last 6).
-const helpHistory = [];
-function pushHelpHistory(role, content) {
-  helpHistory.push({ role, content });
-  if (helpHistory.length > 6) helpHistory.splice(0, helpHistory.length - 6);
-}
 
 function appendUserMsg(text) {
   const msgs = document.getElementById('cpMsgs');
@@ -4207,7 +3550,6 @@ function appendUserMsg(text) {
     <div class="cp-msg user"><div class="cp-msg-bubble">${escHtml(text)}</div></div>
   `);
   msgs.scrollTop = msgs.scrollHeight;
-  pushHelpHistory('user', text);
 }
 
 function appendAssistantMsg(text) {
@@ -4216,7 +3558,6 @@ function appendAssistantMsg(text) {
     <div class="cp-msg assistant"><div class="cp-msg-bubble">${escHtml(text)}</div></div>
   `);
   msgs.scrollTop = msgs.scrollHeight;
-  pushHelpHistory('assistant', text);
 }
 
 function showTyping() {
@@ -4233,69 +3574,15 @@ function hideTyping() {
   document.getElementById('cpTyping')?.remove();
 }
 
-function matchHelpTopic(text) {
-  const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 1);
-  const stepId = steps()[currentStep];
-  let best = null;
-  let bestScore = 0;
-  let bestIsCurrentStep = false;
-  for (const [scope, topics] of Object.entries(helpTopics)) {
-    const isCurrentStep = scope === stepId;
-    for (const topic of topics) {
-      const score = topic.keys.reduce((total, key) => total + Number(words.includes(key)), 0);
-      if (score > bestScore || (score === bestScore && score > 0 && isCurrentStep && !bestIsCurrentStep)) {
-        best = topic;
-        bestScore = score;
-        bestIsCurrentStep = isCurrentStep;
-      }
-    }
-  }
-  return bestScore > 0 ? best : null;
-}
-
-function appendLocalHelp(text) {
-  const responseLanguage = /[Ѐ-ӿ]/.test(text) ? 'ru' : lang;
-  const topic = matchHelpTopic(text);
-  appendAssistantMsg(tL(topic ? topic.a : 'help.fallback', responseLanguage));
-}
-
 async function sendChatMessage() {
+  if (!setupAssistantAvailable || !state.setupConversationId) return;
   const input = document.getElementById('cpInput');
   const text = input.value.trim();
   if (!text) return;
-  const send = document.getElementById('cpSend');
-  if (send.disabled) return;
   input.value = '';
   appendUserMsg(text);
-  const L = /[Ѐ-ӿ]/.test(text) ? 'ru' : lang;
-  // Ask the gateway's configured AI provider first; on any failure fall back
-  // silently to the setup conversation and then the local topic KB, so the
-  // panel always answers.
-  send.disabled = true;
   showTyping();
-  try {
-    const data = await helpChat({
-      message: text,
-      step: steps()[currentStep],
-      lang: L,
-      history: helpHistory.slice(0, -1),
-    });
-    const reply = String(data?.reply || '').trim();
-    if (!data || data.error || !reply) throw new Error('help reply unavailable');
-    hideTyping();
-    appendAssistantMsg(reply);
-    send.disabled = false;
-    return;
-  } catch (_) {
-    // Offline or scripted deployment: the conversation/KB below still answers.
-  }
-  await ensureRemoteSetupAssistant();
-  if (!state.setupConversationId) {
-    hideTyping();
-    appendLocalHelp(text);
-    send.disabled = false;
-    return;
-  }
+  document.getElementById('cpSend').disabled = true;
   try {
     const r = await sendSetupMessage(state.setupConversationId, text);
     hideTyping();
@@ -4304,9 +3591,9 @@ async function sendChatMessage() {
     appendAssistantMsg(reply);
   } catch(e) {
     hideTyping();
-    appendLocalHelp(text);
+    appendAssistantMsg('Sorry, I had trouble connecting. Please try again.');
   } finally {
-    send.disabled = false;
+    document.getElementById('cpSend').disabled = false;
   }
 }
 
@@ -4332,9 +3619,7 @@ async function initSetupAssistantCapability() {
   } catch (_) {
     setupAssistantAvailable = false;
   }
-  if (document.getElementById('claudePanel').classList.contains('open')) {
-    void ensureRemoteSetupAssistant();
-  }
+  document.getElementById('claudeFab').style.display = setupAssistantAvailable ? '' : 'none';
 }
 
 // Apply stored language
@@ -4344,13 +3629,11 @@ document.getElementById('cpTitle').textContent = t('claude.title');
 document.getElementById('cpSwitch').textContent = t('claude.switch');
 document.getElementById('cpBackWizard').textContent = '← ' + t('step.account');
 document.getElementById('cpInput').placeholder = t('claude.ph');
-document.getElementById('cpPrivacy').textContent = t('help.privacy');
 document.getElementById('cpSend').textContent = t('claude.send');
-document.getElementById('obHelpLabel').textContent = t('claude.fab');
+document.getElementById('fabLabel').textContent = t('claude.fab');
 
 initSetupAssistantCapability();
 render();
-loadDownloadAvailability();
 
 </script>
 </body>
