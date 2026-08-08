@@ -661,6 +661,11 @@ describe('presentation control contracts', () => {
   test('onboarding uses the dashboard-width card system and unbranded contextual help', () => {
     expect(onboarding).toContain('.ob-wrap { max-width: 1180px;');
     expect(onboarding).toContain('.ob-enf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));');
+    expect(onboarding).toContain('.ob-dl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));');
+    expect(onboarding).toContain('.ob-dl-title { display: block;');
+    expect(onboarding).toContain('.ob-dl-grid { grid-template-columns: 1fr; }');
+    expect(onboarding.match(/class="ob-dl-icon-wrap"/g)).toHaveLength(4);
+    expect(onboarding).toContain('data-linux-recommended-download class="ob-dl-card"');
     expect(onboarding).toContain('class="ob-enf-head"');
     expect(onboarding).toContain("'claude.title':'Need Help?'");
     expect(onboarding).toContain("'claude.fab':'Need Help?'");
