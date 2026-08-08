@@ -6145,6 +6145,15 @@ test.describe('presentation-safe controls', () => {
 
     await page.locator('.ob-uc-card').first().click();
     await page.locator('#obNext').click();
+    const downloadDesktop = await page.locator('.ob-dl-card').evaluateAll(elements => elements.map(element => {
+      const box = element.getBoundingClientRect();
+      return { top: Math.round(box.top), height: Math.round(box.height) };
+    }));
+    expect(downloadDesktop).toHaveLength(4);
+    expect(downloadDesktop[0].top).toBe(downloadDesktop[1].top);
+    expect(downloadDesktop[2].top).toBe(downloadDesktop[3].top);
+    expect(downloadDesktop.every(box => box.height <= 72)).toBe(true);
+    await expect(page.locator('.ob-dl-icon-wrap svg')).toHaveCount(4);
     await page.locator('#obNext').click();
     await expect(page.getByRole('heading', { name: 'Detection rules & default action' })).toBeVisible();
     const enforcementDesktop = await page.locator('.ob-enf-card').evaluateAll(elements => elements.map(element => {
