@@ -1,6 +1,6 @@
 module github.com/aifw/aifw
 
-go 1.25.12
+go 1.26.0
 
 require gopkg.in/yaml.v3 v3.0.1
 
@@ -13,7 +13,7 @@ require (
 	github.com/klauspost/compress v1.19.1
 	github.com/open-policy-agent/opa v1.18.2
 	github.com/pressly/goose/v3 v3.27.3
-	golang.org/x/crypto v0.54.0
+	golang.org/x/crypto v0.56.0
 	golang.org/x/sys v0.47.0
 )
 
@@ -48,6 +48,6 @@ require (
 	go.yaml.in/yaml/v2 v2.4.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.4 // indirect
 	golang.org/x/sync v0.22.0 // indirect
-	golang.org/x/text v0.40.0 // indirect
+	golang.org/x/text v0.41.0 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
