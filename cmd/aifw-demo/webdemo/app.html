@@ -2144,7 +2144,7 @@
 <body>
 
 <div class="layout">
-  <aside class="side" id="sideNav" aria-label="Dashboard navigation">
+  <aside class="side" id="sideNav" aria-label="Dashboard navigation" data-i18n-aria="d.a11y.navigation">
     <div class="side-brand">
       <img class="side-brand-mark light" src="/logo-shield.svg" alt="" width="30" height="33">
       <img class="side-brand-mark dark" src="/logo-shield-dark.svg" alt="" width="30" height="33">
@@ -2156,7 +2156,7 @@
       </div>
     </div>
 
-    <div class="lang-switch mobile-language" role="group" aria-label="Dashboard language">
+    <div class="lang-switch mobile-language" role="group" aria-label="Dashboard language" data-i18n-aria="d.a11y.language">
       <button type="button" data-lang="en" aria-pressed="false">EN</button>
       <button type="button" data-lang="ru" aria-pressed="false">RU</button>
     </div>
@@ -2256,11 +2256,11 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
       <div class="crumbs"><strong id="crumbsTitle">Overview</strong><span id="crumbsMeta"> · <span id="crumbsSub" data-i18n="d.range.30d">last 30 days</span></span></div>
-      <button type="button" class="search" style="cursor:pointer;" aria-label="Search events" onclick="nav('events');setTimeout(()=>{const s=document.getElementById('evSearch');if(s)s.focus();},200);">
+      <button type="button" class="search" style="cursor:pointer;" aria-label="Search events" data-i18n-aria="d.fa.search_events" onclick="nav('events');setTimeout(()=>{const s=document.getElementById('evSearch');if(s)s.focus();},200);">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <span data-i18n="d.search">Search events, users, rules…</span>
       </button>
-      <div class="lang-switch" role="group" aria-label="Dashboard language">
+      <div class="lang-switch" role="group" aria-label="Dashboard language" data-i18n-aria="d.a11y.language">
         <button type="button" data-lang="en" aria-pressed="false">EN</button>
         <button type="button" data-lang="ru" aria-pressed="false">RU</button>
       </div>
@@ -2272,10 +2272,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg>
         <span class="bell-dot"></span>
       </button>
-      <div class="notifs" id="notifsPanel" role="dialog" aria-label="Notifications" aria-modal="false" tabindex="-1"></div>
+      <div class="notifs" id="notifsPanel" role="dialog" aria-label="Notifications" data-i18n-aria="d.a11y.notifications" aria-modal="false" tabindex="-1"></div>
       <div class="user-menu-wrap">
         <button type="button" class="avatar" id="userAvatar" onclick="toggleUserMenu()" aria-label="Open account menu" data-i18n-aria="d.a11y.account" aria-controls="userMenu" aria-expanded="false" aria-haspopup="menu"></button>
-        <div class="user-menu" id="userMenu" role="menu" aria-label="Account">
+        <div class="user-menu" id="userMenu" role="menu" aria-label="Account" data-i18n-aria="d.a11y.account_name">
           <div class="user-menu-head">
             <span class="avatar" id="userMenuAvatar"></span>
             <div style="flex:1;min-width:0;">
@@ -2323,7 +2323,7 @@
       <h2 id="drawerTitle">Details</h2>
       <div id="drawerSubtitle"></div>
     </div>
-    <button class="drawer-close" onclick="closeDrawer()" aria-label="Close details">✕</button>
+    <button class="drawer-close" onclick="closeDrawer()" aria-label="Close details" data-i18n-aria="d.a11y.close_details">✕</button>
   </div>
   <div class="drawer-body" id="drawerBody"></div>
   <div class="drawer-foot" id="drawerFoot"></div>
@@ -2423,7 +2423,7 @@ function toggleNavCollapsed() {
   const collapsed = document.body.classList.toggle('nav-collapsed');
   try { localStorage.setItem('wcf-nav-collapsed', collapsed ? '1' : '0'); } catch (_) {}
   const btn = document.getElementById('navCollapseBtn');
-  if (btn) { btn.title = collapsed ? 'Expand menu' : 'Collapse menu'; btn.setAttribute('aria-label', btn.title); }
+  if (btn) { btn.title = collapsed ? (btn.dataset.expandLabel || 'Expand menu') : (btn.dataset.collapseLabel || 'Collapse menu'); btn.setAttribute('aria-label', btn.title); }
   document.querySelectorAll('#sideNav .side-link').forEach(function(a) {
     const s = a.querySelector('span:not(.count)');
     if (s) a.title = collapsed ? s.textContent.trim() : '';
@@ -2958,6 +2958,15 @@ const i18n = {
     'd.a11y.account':'Open account menu','d.a11y.assistant':'AI assistant',
     'd.a11y.resize':'Resize side panel','d.a11y.resize_hint':'Drag or use arrow keys to resize',
     'd.a11y.add_scope':'Add scope pattern',
+    'd.a11y.navigation':'Dashboard navigation','d.a11y.language':'Dashboard language',
+    'd.a11y.notifications':'Notifications','d.a11y.account_name':'Account','d.a11y.close_details':'Close details',
+    'd.a11y.expand_menu':'Expand menu','d.a11y.collapse_menu':'Collapse menu',
+    'd.a11y.rule_summary':'Rule summary','d.a11y.search_rules':'Search rules','d.a11y.filters':'Filters',
+    'd.a11y.rule_editor':'Rule editor mode','d.a11y.data_conditions':'Sensitive data conditions','d.a11y.data_exceptions':'Sensitive data exceptions',
+    'd.rk.history.title':'History: {name}','d.rk.history.subtitle':'Rule changes are stored inside immutable policy versions',
+    'd.rk.history.loading':'Loading rule history…','d.rk.history.scope':'Rollback scope',
+    'd.rk.history.scope_body':'Restoring a rule version restores the complete policy revision that contained it. Application policy, other rules, and tenant override are included in the preview.',
+    'd.rk.history.empty':'No tenant-specific version events are recorded for this rule.','d.rk.history.change':'rule change',
     'd.kpi.no_latency': 'no latency data yet', 'd.kpi.unavailable': 'Unavailable',
     'd.notifs.title': 'Notifications', 'd.notifs.clear': 'Clear all',
     'd.notifs.empty': 'All caught up — no new alerts',
@@ -3470,6 +3479,15 @@ const i18n = {
     'd.a11y.account':'Открыть меню аккаунта','d.a11y.assistant':'ИИ-ассистент',
     'd.a11y.resize':'Изменить ширину боковой панели','d.a11y.resize_hint':'Перетащите или используйте стрелки для изменения ширины',
     'd.a11y.add_scope':'Добавить область данных',
+    'd.a11y.navigation':'Навигация панели управления','d.a11y.language':'Язык панели управления',
+    'd.a11y.notifications':'Уведомления','d.a11y.account_name':'Аккаунт','d.a11y.close_details':'Закрыть детали',
+    'd.a11y.expand_menu':'Развернуть меню','d.a11y.collapse_menu':'Свернуть меню',
+    'd.a11y.rule_summary':'Сводка правил','d.a11y.search_rules':'Поиск правил','d.a11y.filters':'Фильтры',
+    'd.a11y.rule_editor':'Режим редактора правил','d.a11y.data_conditions':'Условия для чувствительных данных','d.a11y.data_exceptions':'Исключения для чувствительных данных',
+    'd.rk.history.title':'История: {name}','d.rk.history.subtitle':'Изменения правил хранятся в неизменяемых версиях политики',
+    'd.rk.history.loading':'Загрузка истории правила…','d.rk.history.scope':'Область восстановления',
+    'd.rk.history.scope_body':'Восстановление версии правила восстанавливает всю ревизию политики, в которой оно находилось. Предпросмотр включает политику приложений, другие правила и переопределение тенанта.',
+    'd.rk.history.empty':'Для этого правила не записаны события версий в данном тенанте.','d.rk.history.change':'изменение правила',
     'd.kpi.no_latency': 'нет данных о задержке', 'd.kpi.unavailable': 'Недоступно',
     'd.notifs.title': 'Уведомления', 'd.notifs.clear': 'Очистить',
     'd.notifs.empty': 'Нет новых уведомлений',
@@ -3867,6 +3885,11 @@ function applyI18n() {
   menu.dataset.openLabel=t('d.a11y.nav_open');
   menu.dataset.closeLabel=t('d.a11y.nav_close');
   menu.setAttribute('aria-label',menu.getAttribute('aria-expanded')==='true'?menu.dataset.closeLabel:menu.dataset.openLabel);
+  const collapse = document.getElementById('navCollapseBtn');
+  collapse.dataset.expandLabel=t('d.a11y.expand_menu');
+  collapse.dataset.collapseLabel=t('d.a11y.collapse_menu');
+  collapse.title=document.body.classList.contains('nav-collapsed')?collapse.dataset.expandLabel:collapse.dataset.collapseLabel;
+  collapse.setAttribute('aria-label',collapse.title);
   const bell = document.getElementById('notifsBell');
   bell.setAttribute('aria-label',t(bell.getAttribute('aria-expanded')==='true'?'d.a11y.notifications_close':'d.a11y.notifications_open'));
   document.querySelectorAll('.lang-switch button').forEach(b => {
@@ -6689,7 +6712,7 @@ async function renderRulesView() {
       })}</div>
       ${policyCanManageNote(policy)}
       <div class="rsk-rules">
-        <div class="an-stats" aria-label="Rule summary">
+        <div class="an-stats" aria-label="${esc(t('d.a11y.rule_summary'))}">
           <div class="an-stat"><div class="k" data-i18n="d.rk.st.matching">Matching</div><div class="v">${rules.length}</div></div>
           <div class="an-stat"><div class="k" data-i18n="d.rk.st.active">Active</div><div class="v">${active}</div></div>
           <div class="an-stat"><div class="k" data-i18n="d.rk.st.block">Effective block</div><div class="v${blocking?' bad':''}">${blocking}</div></div>
@@ -6698,8 +6721,8 @@ async function renderRulesView() {
         </div>
         <div class="rl-toolbar">
           <span class="rl-search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
-            <input id="policyRuleSearch" type="search" value="${esc(policyRuleFilters.q)}" placeholder="${esc(t('d.rk.search'))}" aria-label="Search rules" oninput="schedulePolicyRuleSearch(this.value)"></span>
-          <button type="button" class="filters-btn${ruleActiveFilterCount()?' has':''}" onclick="openRuleFiltersSheet()" aria-label="Filters"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M4.5 8h7M7 12h2"/></svg><span data-i18n="d.rk.filters">Filters</span>${ruleActiveFilterCount()?`<span class="cnt">${ruleActiveFilterCount()}</span>`:''}</button>
+            <input id="policyRuleSearch" type="search" value="${esc(policyRuleFilters.q)}" placeholder="${esc(t('d.rk.search'))}" aria-label="${esc(t('d.a11y.search_rules'))}" oninput="schedulePolicyRuleSearch(this.value)"></span>
+          <button type="button" class="filters-btn${ruleActiveFilterCount()?' has':''}" onclick="openRuleFiltersSheet()" aria-label="${esc(t('d.a11y.filters'))}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M4.5 8h7M7 12h2"/></svg><span data-i18n="d.rk.filters">Filters</span>${ruleActiveFilterCount()?`<span class="cnt">${ruleActiveFilterCount()}</span>`:''}</button>
           <button type="button" class="filters-btn" id="wcRuleGroupToggleAll" aria-pressed="${wcRuleAllGroupsCollapsed()}" onclick="wcSetAllRuleGroups(!wcRuleAllGroupsCollapsed())">${esc(t(wcRuleAllGroupsCollapsed()?'d.rk.groups.expand':'d.rk.groups.collapse'))}</button>
           ${policy.can_manage?`<button type="button" class="filters-btn${policyRuleSelectMode?' has':''}" onclick="wcRuleSelectMode(${policyRuleSelectMode?'false':'true'})" aria-pressed="${policyRuleSelectMode}"><span data-i18n="${policyRuleSelectMode?'d.rk.seldone':'d.rk.selbtn'}">${policyRuleSelectMode?t('d.rk.seldone'):t('d.rk.selbtn')}</span></button>`:''}
         </div>
@@ -7256,6 +7279,7 @@ window.openEventRuleEditor = id => {
   try {
     const opened = openPolicyRuleEditor('');
     if (!opened) throw new Error('editor unavailable');
+    drawerReturnFocus = wcSheetReturnFocus;
     wcCloseSheet();
     return true;
   } catch (_) {
@@ -7298,19 +7322,19 @@ window.openPolicyRuleEditor = (id = '', trigger, onboardingSource = null) => {
     ${setupDraft?onboardingPolicyDraftSourceMarkup(setupDraft):''}
     <form id="policyRuleForm" class="policy-form-grid" data-rule-status="${esc(editorRule?.status||'new')}" data-rule-ai="${editorRule?.ai?'true':'false'}" data-editor-mode="structured" data-representation-dirty="false" data-representation-current="true" novalidate onsubmit="previewPolicyRuleWriteFromForm(event)">
       <input type="hidden" name="rule_id" value="${esc(rule?.id||'')}">
-      <div class="policy-editor-modes"><div class="policy-tabs" role="tablist" aria-label="Rule editor mode" onkeydown="policyRuleEditorTabKey(event)"><button type="button" id="policyRuleStructuredTab" role="tab" aria-selected="true" aria-controls="policyRuleStructuredPanel" onclick="setPolicyRuleEditorMode('structured')">${tr('d.rk.e.tab.structured')}</button><button type="button" id="policyRuleRepresentationTab" role="tab" aria-selected="false" aria-controls="policyRuleRepresentationPanel" tabindex="-1" onclick="setPolicyRuleEditorMode('representation')">${tr('d.rk.e.tab.json')}</button></div></div>
+      <div class="policy-editor-modes"><div class="policy-tabs" role="tablist" aria-label="${esc(t('d.a11y.rule_editor'))}" onkeydown="policyRuleEditorTabKey(event)"><button type="button" id="policyRuleStructuredTab" role="tab" aria-selected="true" aria-controls="policyRuleStructuredPanel" onclick="setPolicyRuleEditorMode('structured')">${tr('d.rk.e.tab.structured')}</button><button type="button" id="policyRuleRepresentationTab" role="tab" aria-selected="false" aria-controls="policyRuleRepresentationPanel" tabindex="-1" onclick="setPolicyRuleEditorMode('representation')">${tr('d.rk.e.tab.json')}</button></div></div>
       <div id="policyRuleStructuredPanel" class="policy-structured-editor" role="tabpanel" aria-labelledby="policyRuleStructuredTab">
         <div class="policy-field full"><label for="policyRuleName">${tr('d.rk.d.name')}</label><input class="input" id="policyRuleName" name="name" maxlength="128" required value="${esc(editorRule?.name||'')}"></div>
         <div class="policy-field full"><label for="policyRuleDescription">${tr('d.rk.d.desc')}</label><textarea id="policyRuleDescription" name="description" maxlength="2000">${esc(editorRule?.description||'')}</textarea></div>
         <div class="policy-field"><label for="policyRuleAction">${tr('d.rk.d.confaction')}</label><select class="input" id="policyRuleAction" name="action"><option value="monitor" ${editorRule?.configured_action==='monitor'?'selected':''}>${tr('d.rk.act.monitor')}</option><option value="block" ${editorRule?.configured_action==='block'?'selected':''}>${tr('d.rk.act.block')}</option></select></div>
         <div class="policy-field"><label for="policyRuleSeverity">${tr('d.rk.d.severity')}</label><select class="input" id="policyRuleSeverity" name="severity">${['low','medium','high','critical'].map(value=>`<option value="${value}" ${(editorRule?.severity||'medium')===value?'selected':''}>${ruleSevLabel(value)}</option>`).join('')}</select></div>
-        <div class="policy-field full"><label>${tr('d.rk.d.datatypes')}</label><div class="policy-cell-actions" role="group" aria-label="Sensitive data conditions">${POLICY_RULE_DATA_TYPES.map(([value,label])=>`<label><input type="checkbox" name="data_type" value="${value}" ${dataTypes.has(value)?'checked':''}> ${tr('d.rk.dt.'+value)}</label>`).join('')}</div></div>
+        <div class="policy-field full"><label>${tr('d.rk.d.datatypes')}</label><div class="policy-cell-actions" role="group" aria-label="${esc(t('d.a11y.data_conditions'))}">${POLICY_RULE_DATA_TYPES.map(([value,label])=>`<label><input type="checkbox" name="data_type" value="${value}" ${dataTypes.has(value)?'checked':''}> ${tr('d.rk.dt.'+value)}</label>`).join('')}</div></div>
         <div class="policy-field"><label for="policyRuleApps">${tr('d.rk.d.apps')}</label><input class="input" id="policyRuleApps" name="applications" value="${esc(ruleEditorValue(editorRule,'conditions.applications'))}" placeholder="chatgpt, claude"><div class="policy-help">${tr('d.rk.e.appshelp')}</div></div>
         <div class="policy-field"><label for="policyRuleRoles">${tr('d.rk.d.roles')}</label><input class="input" id="policyRuleRoles" name="roles" value="${esc(ruleEditorValue(editorRule,'conditions.roles'))}" placeholder="employee, developer"><div class="policy-help">${tr('d.rk.e.roleshelp')}</div></div>
         <div class="policy-field full"><label for="policyRuleKeywords">${tr('d.rk.d.keywords')}</label><input class="input" id="policyRuleKeywords" name="keywords" value="${esc(ruleEditorValue(editorRule,'conditions.keywords'))}" placeholder="confidential, project atlas"></div>
         <div class="policy-field"><label for="policyRuleExceptApps">${tr('d.rk.d.exapps')}</label><input class="input" id="policyRuleExceptApps" name="except_applications" value="${esc(ruleEditorValue(editorRule,'exceptions.applications'))}"></div>
         <div class="policy-field"><label for="policyRuleExceptRoles">${tr('d.rk.d.exroles')}</label><input class="input" id="policyRuleExceptRoles" name="except_roles" value="${esc(ruleEditorValue(editorRule,'exceptions.roles'))}"></div>
-        <div class="policy-field full"><label>${tr('d.rk.d.exdata')}</label><div class="policy-cell-actions" role="group" aria-label="Sensitive data exceptions">${POLICY_RULE_DATA_TYPES.map(([value,label])=>`<label><input type="checkbox" name="except_data_type" value="${value}" ${exceptionDataTypes.has(value)?'checked':''}> ${tr('d.rk.dt.'+value)}</label>`).join('')}</div></div>
+        <div class="policy-field full"><label>${tr('d.rk.d.exdata')}</label><div class="policy-cell-actions" role="group" aria-label="${esc(t('d.a11y.data_exceptions'))}">${POLICY_RULE_DATA_TYPES.map(([value,label])=>`<label><input type="checkbox" name="except_data_type" value="${value}" ${exceptionDataTypes.has(value)?'checked':''}> ${tr('d.rk.dt.'+value)}</label>`).join('')}</div></div>
         <div class="policy-field full"><label for="policyRuleExceptKeywords">${tr('d.rk.d.exkw')}</label><input class="input" id="policyRuleExceptKeywords" name="except_keywords" value="${esc(ruleEditorValue(editorRule,'exceptions.keywords'))}"></div>
       </div>
       <div id="policyRuleRepresentationPanel" class="policy-field policy-representation-editor" role="tabpanel" aria-labelledby="policyRuleRepresentationTab" hidden>
@@ -7988,16 +8012,23 @@ window.openManualRuleFromAI=()=>{
 
 window.openPolicyRuleVersionHistory=async(id,trigger)=>{
   const rule=policyRuleCatalog.get(id);
-  document.getElementById('drawerTitle').textContent=`History: ${rule?.name||id}`;
-  document.getElementById('drawerSubtitle').textContent='Rule changes are stored inside immutable policy versions';
-  document.getElementById('drawerBody').innerHTML='<div class="loading"><div class="spinner"></div>Loading rule history…</div>';
-  document.getElementById('drawerFoot').innerHTML='<button class="btn" onclick="closeDrawer()">Close</button>';
-  if(!document.getElementById('drawer').classList.contains('open'))openDrawerShell();
+  const drawer=document.getElementById('drawer');
+  const body=document.getElementById('drawerBody');
+  document.getElementById('drawerTitle').textContent=t('d.rk.history.title',{name:rule?.name||id});
+  document.getElementById('drawerSubtitle').textContent=t('d.rk.history.subtitle');
+  body.innerHTML=`<div class="loading"><div class="spinner"></div>${esc(t('d.rk.history.loading'))}</div>`;
+  const loading=body.firstElementChild;
+  document.getElementById('drawerFoot').innerHTML=`<button class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button>`;
+  openDrawerShell();
   try{
     const payload=await getTenantPolicyHistory({limit:100,target:'rule:'+id});
+    if(!drawer.classList.contains('open')||body.firstElementChild!==loading)return;
     const events=Array.isArray(payload.events)?payload.events:[];
-    document.getElementById('drawerBody').innerHTML=`<div class="policy-band warning"><h3>Rollback scope</h3><p>Restoring a rule version restores the complete policy revision that contained it. Application policy, other rules, and tenant override are included in the preview.</p></div>${events.length?`<div class="policy-history">${events.map(event=>`<div class="policy-history-row"><strong>r${Number(event.revision)||0}</strong><div><div class="policy-primary">${esc(String(event.action||'rule change').replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code></div><div>${esc(event.summary||'')}</div><span>${esc(fmtTime(event.created_at))}</span><div class="policy-cell-actions"><button class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">Inspect</button>${currentPolicyHead?.can_manage&&Number(event.revision)!==Number(currentPolicyHead.revision)?`<button class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">Restore</button>`:''}</div></div>`).join('')}</div>`:'<div class="policy-empty">No tenant-specific version events are recorded for this rule.</div>'}`;
-  }catch(error){document.getElementById('drawerBody').innerHTML=`<div class="policy-error" role="alert">${esc(policyErrorMessage(error))}</div>`;}
+    body.innerHTML=`<div class="policy-band warning"><h3>${esc(t('d.rk.history.scope'))}</h3><p>${esc(t('d.rk.history.scope_body'))}</p></div>${events.length?`<div class="policy-history">${events.map(event=>`<div class="policy-history-row"><strong>r${Number(event.revision)||0}</strong><div><div class="policy-primary">${esc(String(event.action||t('d.rk.history.change')).replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code></div><div>${esc(event.summary||'')}</div><span>${esc(fmtTime(event.created_at))}</span><div class="policy-cell-actions"><button class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">${esc(t('d.ph.inspect'))}</button>${currentPolicyHead?.can_manage&&Number(event.revision)!==Number(currentPolicyHead.revision)?`<button class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">${esc(t('d.pol.mr.restore'))}</button>`:''}</div></div>`).join('')}</div>`:`<div class="policy-empty">${esc(t('d.rk.history.empty'))}</div>`}`;
+  }catch(error){
+    if(!drawer.classList.contains('open')||body.firstElementChild!==loading)return;
+    body.innerHTML=`<div class="policy-error" role="alert">${esc(policyErrorMessage(error))}</div>`;
+  }
 };
 
 window.openNewRuleDrawer=()=>window.openPolicyRuleEditor('');
@@ -9175,8 +9206,9 @@ function syncModalInertState() {
 }
 
 function openDrawerShell(initialFocus = null) {
-  drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  document.getElementById('drawer').classList.add('open');
+  const drawer = document.getElementById('drawer');
+  if (!drawer.classList.contains('open')) drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  drawer.classList.add('open');
   document.getElementById('drawerBg').classList.add('open');
   syncModalInertState();
   const target = initialFocus instanceof HTMLElement ? initialFocus : document.querySelector('#drawer .drawer-close');
@@ -9189,7 +9221,15 @@ window.closeDrawer = () => {
   document.getElementById('drawerBg').classList.remove('open');
   const foot=document.getElementById('drawerFoot'); if(foot)foot.innerHTML='';
   syncModalInertState();
-  if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();
+  let target = drawerReturnFocus;
+  if (target && !target.isConnected) {
+    // Search and Activity refreshes can replace the opener while its drawer is open.
+    const rule = target.closest('.rlr[data-rule]');
+    const activity = target.closest('.card[data-id]');
+    if (rule) target = [...document.querySelectorAll('.rlr[data-rule]')].find(row => row.dataset.rule === rule.dataset.rule)?.querySelector(target.classList.contains('go')?'.go':'.rname') || document.getElementById('policyRuleSearch');
+    else if (activity) target = [...document.querySelectorAll('#wcRows .card[data-id]')].find(card => card.dataset.id === activity.dataset.id) || document.getElementById('wcSearch');
+  }
+  if (target?.isConnected) target.focus();
   drawerReturnFocus = null;
 };
 document.getElementById('drawerBg').onclick = closeDrawer;
