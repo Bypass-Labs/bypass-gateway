@@ -680,7 +680,7 @@ test.describe('presentation-safe controls', () => {
     expect(JSON.stringify(restartedPreviewBodies)).not.toContain('wci_');
 
     await restartedPage.getByRole('button', { name:'Join organization' }).click();
-    await expect(restartedPage).toHaveURL(/\/app\?joined=1$/);
+    await expect(restartedPage).toHaveURL(url => url.pathname === '/app' && url.searchParams.get('joined') === '1');
     expect(restartedJoinBodies).toContainEqual({ kind:'invitation_resume', expected_revision:0 });
     expect(JSON.stringify(restartedJoinBodies)).not.toContain('credential');
     await expect.poll(() => resumeDeletes).toBe(1);
@@ -1563,6 +1563,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('activity localizes Web Browser and preserves observed versus current policy provenance on 390px mobile', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     await page.route('**/api/admin/policy*', route => {
       const request = route.request();
       if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy') return route.fallback();
@@ -1760,6 +1761,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('Create rule from event reuses the governed editor with bounded prefill and can return to the request', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     const previews: Array<Record<string, any>> = [];
     const writes: Array<Record<string, any>> = [];
     page.on('request', request => {
@@ -1833,6 +1835,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('Create rule from event rejects empty-safe prefill and retains focus when the editor cannot open', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     await page.route('**/api/admin/activity*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -1890,6 +1893,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('Activity reports governed server drafts and marks their count unavailable on read failure', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     let policyAvailable = true;
     await page.route('**/api/admin/policy*', route => {
       const request = route.request();
@@ -1960,6 +1964,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('allowed requests expose no irrelevant rule-creation action', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     await page.route('**/api/admin/policy*', route => {
       const request = route.request();
       if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy') return route.fallback();
@@ -2015,6 +2020,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('Shadow AI is identified without becoming a fourth request verdict', async ({ page }) => {
+    await freezeActivityFixtureClock(page, '2026-08-03T18:00:00Z');
     await page.route('**/api/admin/activity*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -4090,6 +4096,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('verified allowed application evidence is customer-readable in EN and RU', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     const event={
       request_id:'allow-inherit-001', timestamp:'2026-07-13T10:00:00Z',
       username:'analyst@acme.test', provider:'Gemini', model:'gemini-test',
