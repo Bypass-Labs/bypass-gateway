@@ -43,7 +43,7 @@ investigation identifies concrete source changes.
 - [v] Run Go, database, frontend, browser, extension, vulnerability, and relevant build checks. Installed-platform acceptance remains tracked below.
 - [v] Create a reviewed integration PR and verify its exact-head CI before merging.
 - [v] Resolve all original PRs, including rebased #259/#261; GitHub reports zero open PRs.
-- [ ] Close remaining verified issues with supporting evidence (19 remain after #168 and #182).
+- [ ] Close remaining verified issues with supporting evidence (18 remain after #168, #182, and owner-accepted product review #56).
 - [ ] Confirm healthy main and zero open PRs/issues; refresh the local dev checkout.
 
 Evidence inventory: `/private/tmp/walter-cleanup-issues.json`,
