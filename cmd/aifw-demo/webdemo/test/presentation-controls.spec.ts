@@ -3450,7 +3450,7 @@ test.describe('presentation-safe controls', () => {
       body: JSON.stringify({ error: 'session revoked' }),
     }));
 
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('overview'));
+    await page.locator('.side-link[data-view="overview"]').click();
     await expect(page).toHaveURL(/\/login\?return_to=/, { timeout: 10_000 });
     await expect(page.locator('#loginForm')).toBeVisible();
     await waitForFirebaseObserver(page);

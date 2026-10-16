@@ -11,9 +11,9 @@ Expected files: dependency manifests/lockfiles, affected `.github/workflows/`,
 investigation identifies concrete source changes.
 
 - [v] Establish local baseline; inventory open PRs/issues and repository rules.
-- [ ] Review every PR with OCR delegation file/rule coverage.
-- [ ] Integrate compatible updates on an isolated branch and repair baseline CI.
-- [ ] Record each issue's reproduction, fix history, acceptance checks, and status.
+- [v] Review every PR with OCR delegation file/rule coverage.
+- [v] Integrate compatible updates on an isolated branch and repair baseline CI.
+- [v] Record each issue's reproduction, fix history, acceptance checks, and status.
 - [ ] Fix remaining reproducible defects with regression coverage.
 - [ ] Run Go, database, frontend, browser, extension, vulnerability, and relevant release checks.
 - [ ] Create a reviewed integration PR and verify its exact-head CI before merging.
@@ -85,6 +85,13 @@ update it to require the initially closed disclosure proven by browser tests.
   OCR reviewed the selected page (1/1); all three excluded test/task files
   were reviewed directly. No remaining review findings.
 - [ ] Verify live artifact bytes and complete customer walkthrough after deploy.
+
+Integrated browser verification exposed a test-only navigation race at the
+Firebase-backed 401 sign-out check: returning the async `nav()` promise from
+`page.evaluate` races its expected document teardown. Click the real Overview
+navigation control instead; keep every provider sign-out and persistence
+assertion. The repaired test passes five consecutive runs. Final combined
+170-test execution and exact-head CI remain required before merging.
 
 # Task: Deep production extension telemetry and enforcement qualification
 
