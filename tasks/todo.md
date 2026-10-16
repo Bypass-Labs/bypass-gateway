@@ -1354,4 +1354,22 @@ Files: cmd/aifw-demo/webdemo/test/download-production.spec.ts, .github/workflows
 - [v] Add read-only automation after successful main deployments and main release publications, retaining evidence for 30 days.
 - [v] Review all three files; validate workflow structure, authority and exact test selection. Full browser suite: 257 passed, 6 opt-in checks skipped. Explicit live check: passed, four UI combinations and all nine browser downloads.
 - [v] Tighten the attachment media-type contract before merging: the wrong-type regression first failed because image/png was accepted, then all three contracts passed after requiring the published type per package format. Final full browser suite: 258 passed, six opt-in checks skipped (3.7m); live qualification: four views and nine exact-type/checksum downloads passed (31.1s). The historical #114 audit exposed that nonempty/non-HTML alone is insufficient.
-- [ ] Supervise PR/main CI, deployment and the new qualification workflow. This post-deployment check does not itself configure branch protection or qualify native installers.
+- [v] Supervise PR269/main CI, deployment and the new qualification workflow: main e0f4c63 CI38957679819, deploy38959053626, smoke38959159525 and qualification38959159629 all passed. Download qualification retained four views and nine exact-type/hash downloads. This post-deployment check does not itself configure branch protection or qualify native installers.
+
+# Task: Close policy-detail defects found by independent production QA (2026-10-16)
+
+Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`, `tasks/todo.md`.
+
+- [v] Preserve independent evidence: Russian 390px Guided policy actions overflow to 422px; custom rule telemetry still uses English system copy.
+- [v] Add failing browser regressions for action containment and localized rule telemetry states (four failures; initial missing role fixture corrected before recording defect evidence).
+- [v] Reproduce the independent navigation finding: two failures confirm Review matched rule opens the unfiltered Rules list instead of the exact rule.
+- [v] Apply bounded wrapping, EN/RU telemetry copy, and exact matched-rule navigation without changing enforcement or authoring behavior; six focused cases pass, including missing-rule and Escape/focus behavior.
+- [v] Address the same review's English RU accessible names on navigation, notifications, account, assistant, drawer close/resize and scope input. Failing interaction regression recorded before correction; all 12 focused browser cases and 202 unit tests pass. The first full-suite run was stopped before completion to include this known accessibility gap.
+- [v] Verify 12 focused browser cases, 202 frontend units, full browser suite (265 passed, six explicit opt-in skips, 3.8m), and `make all`; review all three changed files with OCR rules plus host review. No unresolved findings.
+- [v] Commit initial fixes at `9b387dd`; PR270 CI38961271109 passed all four checks. Independent exact-candidate preview found further rule-history focus and Russian accessibility/copy gaps, so merge remains pending.
+- [v] Finish the independent candidate review (10m07s, FAIL), preserve its complete findings and reproduce the remaining rule-history/focus and localization defects before changing the candidate. Eleven new regressions fail on the original source, including a delayed history response overwriting a new editor; the RU prefill test's initially incorrect label was corrected before recording its valid focus failure. Additional file in scope: `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js` to retain the existing focus-restoration source contract for the replacement-control lookup.
+- [v] Correct the consolidated findings: retain the original drawer opener, resolve refreshed rule/event controls on close, return event-prefill Escape to its Activity card, keep focus inside history, and ignore history responses after that view is replaced. Localize the reported shell/rule/editor labels and history interface copy while preserving stored audit content. Eighteen focused browser cases and all 202 unit tests pass; the existing source contract now checks the resolved focus target.
+- [v] Verify the final full browser suite (276 passed, six explicit opt-in skips, 3.9m), 202 unit tests and `make all`. OCR rule resolution and host review cover all four changed files with no unresolved findings.
+- [ ] Repeat exact-head CI and independent candidate acceptance.
+- [ ] Merge and verify exact-main deployment.
+- [ ] Repeat independent live EN/RU desktop/mobile acceptance before closing #130.

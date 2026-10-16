@@ -502,7 +502,7 @@ test.describe('presentation-safe controls', () => {
     await page.locator('[data-group-id="grp-0123456789ab"]').click();
     await expect(page.locator('[data-group-member="device-linux-1"]')).toContainText('qa-linux');
     await page.getByRole('button', { name:'Close details', exact:true }).click();
-    await page.getByRole('group', { name:'Dashboard language' })
+    await page.getByRole('group', { name:/^(Dashboard language|Язык панели управления)$/ })
       .getByRole('button', { name:'RU', exact:true }).click();
     await page.getByRole('button', { name:'Группы', exact:true }).click();
     await expect(page.getByRole('button', { name:'Новая группа', exact:true })).toBeVisible();
@@ -523,7 +523,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#drawerSubtitle')).toContainText('зарегистрированные устройства');
     await expect(page.getByRole('button', { name:'Сохранить устройства', exact:true })).toBeVisible();
 
-    await page.getByRole('button', { name:'Close details', exact:true }).click();
+    await page.getByRole('button', { name:'Закрыть детали', exact:true }).click();
     await page.locator('[data-group-id="entra-finance"]').click();
     await expect(page.getByRole('button', { name:'Управлять устройствами', exact:true })).toHaveCount(0);
   });
@@ -596,7 +596,7 @@ test.describe('presentation-safe controls', () => {
     );
     await page.getByRole('button', { name:'Cancel', exact:true }).click();
 
-    await page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'RU', exact: true }).click();
+    await page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ }).getByRole('button', { name: 'RU', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('lang','ru');
     const sensitiveRU = page.locator('.g2-sec').filter({
       has: page.getByRole('heading', { name:'Конфиденциальные данные', exact:true }),
@@ -771,7 +771,7 @@ test.describe('presentation-safe controls', () => {
     const drawer = page.locator('#drawer');
     const initialWidth = await drawer.evaluate(element => element.getBoundingClientRect().width);
     expect(initialWidth).toBeGreaterThanOrEqual(700);
-    const resize = drawer.getByRole('separator', { name:'Resize side panel' });
+    const resize = drawer.getByRole('separator', { name:'Изменить ширину боковой панели' });
     await expect(resize).toBeVisible();
     await resize.focus();
     releaseHistory();
@@ -1571,6 +1571,27 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('.outcome-guide')).toHaveCount(0);
   });
 
+  test('a late rule history response cannot replace a subsequently opened editor', async ({ page }) => {
+    let releaseHistory!: () => void;
+    const historyReady = new Promise<void>(resolve => { releaseHistory = resolve; });
+    await page.route('**/api/admin/policy/history*', async route => {
+      await historyReady;
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({events:[]})});
+    });
+    await page.goto('/app?tenant=acme&view=rules');
+    await page.locator('.rlr').first().locator('.go').click();
+    await page.locator('#drawerFoot').getByRole('button',{name:'Version history',exact:true}).click();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button',{name:'Create rule',exact:true}).click();
+    await page.locator('#policyRuleName').fill('Keep this unsaved input');
+    const response = page.waitForResponse('**/api/admin/policy/history*');
+    releaseHistory();
+    await response;
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('#policyRuleName')).toHaveValue('Keep this unsaved input');
+    await expect(page.locator('#policyRuleName')).toBeFocused();
+  });
+
   for (const width of [1440,390]) {
     test(`Activity controls are localized and keep filtering usable in Russian at ${width}px`, async ({ page }) => {
       await freezeActivityFixtureClock(page);
@@ -2181,7 +2202,7 @@ test.describe('presentation-safe controls', () => {
       await expect(page.locator('#wcCompRoot .crow')).toHaveCount(6);
 
       if (width <= 900) await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
-      await page.getByRole('group', { name: 'Dashboard language' })
+      await page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ })
         .getByRole('button', { name: 'RU', exact: true }).click();
 
       await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
@@ -2204,10 +2225,10 @@ test.describe('presentation-safe controls', () => {
         await page.locator(`[data-fw="${framework}"]`).click();
         await expect(page.locator('#wcCompRoot .crow').first()).toBeVisible();
       }
-      if (width <= 900) await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
-      await expect(page.getByRole('group', { name: 'Dashboard language' })
+      if (width <= 900) await page.getByRole('button', { name: 'Открыть навигацию', exact: true }).click();
+      await expect(page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ })
         .getByRole('button', { name: 'RU', exact: true })).toHaveAttribute('aria-pressed', 'true');
-      await page.getByRole('group', { name: 'Dashboard language' })
+      await page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ })
         .getByRole('button', { name: 'EN', exact: true }).click();
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
       await expect.poll(renderedFrameworks).toEqual(['soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001']);
@@ -3010,6 +3031,237 @@ test.describe('presentation-safe controls', () => {
     expect(previewAttempts).toBe(2);
     await page.getByRole('button', {name:'Cancel'}).click();
     await expect(page.locator('#wcRulePend')).toBeVisible();
+  });
+
+  for (const lang of ['en', 'ru']) for (const width of [1440, 390]) {
+    test(`policy detail actions fit and rule telemetry is localized ${lang} ${width}px`, async ({ page }) => {
+      const ru = lang === 'ru';
+      await page.setViewportSize({ width, height: 900 });
+      await page.route('**/api/admin/roles*', route => route.fulfill({
+        status:200,contentType:'application/json',body:JSON.stringify([
+          {name:'engineering',display_name:'Engineering',models_allow:[],tools_allow:[],tools_deny:[],scopes_allow:[],scopes_deny:[],topics_deny:[],mode:'block',pii_policy:'redact'},
+        ]),
+      }));
+      const rules = [
+        policyRuleFixture({ id:'observed', name:'Observed rule', telemetry:{available:true,match_count:1,window_days:30,last_match_at:'2026-07-13T10:00:00Z',evidence_available:true} }),
+        policyRuleFixture({ id:'empty', name:'Empty rule', telemetry:{available:true,match_count:0,window_days:7,last_match_at:null,evidence_available:false} }),
+        policyRuleFixture({ id:'unavailable', name:'Unavailable rule' }),
+      ];
+      await page.route('**/api/admin/policy/rules*', route => {
+        if (route.request().method() !== 'GET' || new URL(route.request().url()).pathname !== '/api/admin/policy/rules') return route.fallback();
+        return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({revision:7,version:'policy-v7',total:rules.length,rules})});
+      });
+      await page.goto(`/app?tenant=acme&view=roles&lang=${lang}`);
+      await page.locator('#wcPolRoot [data-team]').first().click();
+      await expect(page.locator('#wcPolRoot input[data-add]')).toHaveAttribute('aria-label',ru?'Добавить область данных':'Add scope pattern');
+      const actions = page.locator('.pol-acts button');
+      await expect(actions).toHaveCount(3);
+      for (const action of await actions.all()) {
+        await expect(action).toBeInViewport({ ratio: 1 });
+        await action.focus();
+        await expect(action).toBeFocused();
+        const bounds = await action.boundingBox();
+        expect(bounds!.x).toBeGreaterThanOrEqual(0);
+        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+      await page.goto(`/app?tenant=acme&view=rules&lang=${lang}`);
+      for (const rule of rules) {
+        await page.locator(`.rlr[data-rule="${rule.id}"] .rname`).click();
+        const observed = page.locator('#drawerBody .d-sec').filter({has:page.getByRole('heading',{name:ru?'Наблюдаемое поведение':'Observed behavior',exact:true})});
+        if (rule.id === 'unavailable') {
+          await expect(observed).toContainText(ru?'Недоступно':'Unavailable');
+          await expect(observed.locator('[title]')).toHaveAttribute('title',ru?'Данные о совпадениях недоступны':'Durable match telemetry unavailable');
+        } else {
+          const days = rule.id === 'observed' ? 30 : 7;
+          const count = rule.id === 'observed' ? 1 : 0;
+          await expect(observed).toContainText(ru?`Совпадений за ${days} дн.: ${count}`:`${count} matches in last ${days} days`);
+          const lastMatch = ru?'Последнее совпадение':'Last match';
+          const noMatches = ru?'Нет совпадений за этот период.':'No matches in this window.';
+          await expect(observed).toContainText(rule.id === 'observed'?lastMatch:noMatches);
+          if (rule.id === 'observed') await expect(observed).toContainText(ru?'Сохранённые подтверждения доступны':'Durable evidence available');
+          else await expect(observed).not.toContainText(ru?'Сохранённые подтверждения доступны':'Durable evidence available');
+        }
+        if (ru) await expect(observed).not.toContainText(/matches in last|Last |durable evidence|Unavailable/);
+        await page.keyboard.press('Escape');
+      }
+    });
+  }
+
+  for (const lang of ['en', 'ru']) {
+    test(`review matched rule preserves exact event context ${lang}`, async ({ page }) => {
+      await freezeActivityFixtureClock(page);
+      await page.setViewportSize({width:390,height:844});
+      const matchedRule = policyRuleFixture({id:'exact-block-rule',name:'Exact event rule',configured_action:'block',effective_action:'block'});
+      const queries: URLSearchParams[] = [];
+      await page.route('**/api/admin/policy/rules*', route => {
+        if (route.request().method() !== 'GET' || new URL(route.request().url()).pathname !== '/api/admin/policy/rules') return route.fallback();
+        const query = new URL(route.request().url()).searchParams;
+        queries.push(query);
+        const rules = query.get('q') === 'deleted-rule' ? [] : [matchedRule];
+        return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({revision:7,version:'policy-v7',total:rules.length,rules})});
+      });
+      await page.route('**/api/admin/activity*', route => route.fulfill({
+        status:200,contentType:'application/json',body:JSON.stringify({
+          events:['exact-block-rule','deleted-rule'].map((id,index)=>({
+            request_id:`blocked-${index}`,timestamp:'2026-07-20T11:00:00Z',username:'reviewer@acme.test',
+            provider:'Anthropic',model:'claude-test',source:'linux',verdict:'block',status_code:403,
+            matched_rules:[id],rule_outcomes:[{rule_id:id,rule_name:index?'Deleted rule':matchedRule.name,outcome:'block',configured_action:'block',effective_action:'block'}],
+          })),all_total:2,matched_total:2,history_scope:'durable_last_30_days',window_days:30,
+          filters:{providers:[],models:[],users:[],verdicts:[]},
+        }),
+      }));
+      for (const [index,id] of ['exact-block-rule','deleted-rule'].entries()) {
+        await page.goto(`/app?tenant=acme&view=activity&lang=${lang}`);
+        await page.locator(`#wcRows .card[data-id="blocked-${index}"]`).click();
+        await expect(page.locator('#wcSheet [data-wc-close]')).toHaveAttribute('aria-label',lang==='ru'?'Закрыть':'Close');
+        await expect(page.locator('#wcSheet [role="separator"]')).toHaveAttribute('aria-label',lang==='ru'?'Изменить ширину боковой панели':'Resize side panel');
+        await page.locator('#wcSheetFoot').getByRole('button',{name:lang==='ru'?'Проверить сработавшее правило':'Review matched rule',exact:true}).click();
+        await expect(page.locator('#policyRuleSearch')).toHaveValue(id);
+        expect(queries.at(-1)?.get('q')).toBe(id);
+        if (index === 0) {
+          await expect(page.locator('#drawerTitle')).toHaveText(matchedRule.name);
+          await expect(page.locator('#drawer')).toHaveClass(/open/);
+          await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('#drawer'))).toBe(true);
+          await page.keyboard.press('Escape');
+          await expect(page.locator('.rlr[data-rule="exact-block-rule"] .rname')).toBeFocused();
+        } else {
+          await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+          await expect(page.locator('#rlList .rlr')).toHaveCount(0);
+          await expect(page.locator('#rlList .rl-empty')).toBeVisible();
+        }
+      }
+    });
+  }
+
+  for (const lang of ['en', 'ru']) for (const width of [1440, 390]) {
+    test(`rule history retains keyboard focus and localized controls ${lang} ${width}px`, async ({ page }) => {
+      const ru = lang === 'ru';
+      await page.setViewportSize({width,height:900});
+      let releaseHistory!: () => void;
+      const historyReady = new Promise<void>(resolve => { releaseHistory = resolve; });
+      await page.route('**/api/admin/policy/history*', async route => {
+        await historyReady;
+        return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({events:[{
+          revision:6,version:'policy-v6',action:'policy.rule_update',summary:'Recorded customer text',created_at:'2026-07-13T10:00:00Z',
+        }]})});
+      });
+      await page.goto(`/app?tenant=acme&view=rules&lang=${lang}`);
+      const opener = page.locator('.rlr').first().locator('.go');
+      await opener.click();
+      await page.locator('#drawerFoot').getByRole('button',{name:ru?'История версий':'Version history',exact:true}).click();
+      try {
+        await expect(page.locator('#drawer .drawer-close')).toBeFocused();
+        await expect(page.locator('#drawerBody .loading')).toHaveText(ru?'Загрузка истории правила…':'Loading rule history…');
+      } finally {
+        releaseHistory();
+      }
+      await expect(page.locator('#drawerBody .policy-history-row')).toHaveCount(1);
+      await expect(page.locator('#drawerTitle')).toContainText(ru?'История:':'History:');
+      await expect(page.locator('#drawerBody h3')).toHaveText(ru?'Область восстановления':'Rollback scope');
+      await expect(page.locator('#drawerBody')).toContainText('Recorded customer text');
+      await expect(page.locator('#drawerBody').getByRole('button',{name:ru?'Проверить':'Inspect',exact:true})).toBeVisible();
+      await expect(page.locator('#drawerBody').getByRole('button',{name:ru?'Восстановить':'Restore',exact:true})).toBeVisible();
+      await expect(page.locator('#drawerFoot').getByRole('button',{name:ru?'Закрыть':'Close',exact:true})).toBeVisible();
+      await expect(page.locator('#drawer .drawer-close')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(opener).toBeFocused();
+    });
+  }
+
+  for (const lang of ['en', 'ru']) {
+    test(`rule history restores focus after an in-flight rules search ${lang}`, async ({ page }) => {
+      await page.setViewportSize({width:390,height:844});
+      await page.goto(`/app?tenant=acme&view=rules&lang=${lang}`);
+      await expect(page.locator('.rlr').first()).toBeVisible();
+      const ruleID = await page.locator('.rlr').first().getAttribute('data-rule');
+      const oldOpener = await page.locator('.rlr').first().locator('.go').elementHandle();
+      // Both customer actions happen before the search debounce expires.
+      await page.evaluate(id => {
+        const search = document.querySelector<HTMLInputElement>('#policyRuleSearch')!;
+        search.value = id!;
+        search.dispatchEvent(new Event('input',{bubbles:true}));
+        document.querySelector<HTMLButtonElement>('.rlr .go')!.focus();
+        document.querySelector<HTMLButtonElement>('.rlr .go')!.click();
+      },ruleID);
+      await page.locator('#drawerFoot').getByRole('button',{name:lang==='ru'?'История версий':'Version history',exact:true}).click();
+      await expect.poll(() => oldOpener!.evaluate(element => element.isConnected)).toBe(false);
+      await expect(page.locator(`.rlr[data-rule="${ruleID}"] .go`)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator(`.rlr[data-rule="${ruleID}"] .go`)).toBeFocused();
+    });
+
+    test(`event-prefilled editor Escape returns to its activity card ${lang}`, async ({ page }) => {
+      await freezeActivityFixtureClock(page);
+      await page.setViewportSize({width:lang==='ru'?390:1440,height:900});
+      await page.route('**/api/admin/activity*', route => route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+        events:[{request_id:'prefill-focus',timestamp:'2026-07-13T10:00:00Z',username:'operator@acme.test',source:'extension',provider:'openai',model:'gpt-test',host:'chatgpt.com',verdict:'monitor',status_code:200,user_prompt:'Bounded test marker'}],
+        all_total:1,matched_total:1,
+      })}));
+      await page.goto(`/app?tenant=acme&view=activity&lang=${lang}`);
+      const card = page.locator('#wcRows .card[data-id="prefill-focus"]');
+      await card.click();
+      await page.getByRole('button',{name:lang==='ru'?'Создать правило по событию':'Create rule from event',exact:true}).click();
+      await expect(page.locator('#policyRuleName')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+      await expect(page.locator('#wcSheet')).not.toHaveClass(/open/);
+      await expect(card).toBeFocused();
+    });
+  }
+
+  for (const width of [1440,390]) {
+    test(`Russian rule review exposes localized names ${width}px`, async ({ page }) => {
+      await page.setViewportSize({width,height:900});
+      await page.goto('/app?tenant=acme&view=rules&lang=ru');
+      await expect(page.locator('#sideNav')).toHaveAttribute('aria-label','Навигация панели управления');
+      await expect(page.locator('.lang-switch').first()).toHaveAttribute('aria-label','Язык панели управления');
+      await expect(page.locator('#notifsPanel')).toHaveAttribute('aria-label','Уведомления');
+      await expect(page.locator('#userMenu')).toHaveAttribute('aria-label','Аккаунт');
+      await expect(page.locator('.rsk-rules .an-stats')).toHaveAttribute('aria-label','Сводка правил');
+      await expect(page.locator('#policyRuleSearch')).toHaveAttribute('aria-label','Поиск правил');
+      await expect(page.locator('.rl-toolbar .filters-btn').first()).toHaveAttribute('aria-label','Фильтры');
+      await page.locator('.rlr').first().locator('.go').click();
+      await expect(page.locator('#drawer .drawer-close')).toHaveAttribute('aria-label','Закрыть детали');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button',{name:'Создать правило',exact:true}).click();
+      await expect(page.locator('#drawer [role="tablist"]')).toHaveAttribute('aria-label','Режим редактора правил');
+      await expect(page.locator('#drawer [role="group"]').filter({has:page.locator('input[name="data_type"]')})).toHaveAttribute('aria-label','Условия для чувствительных данных');
+      await expect(page.locator('#drawer [role="group"]').filter({has:page.locator('input[name="except_data_type"]')})).toHaveAttribute('aria-label','Исключения для чувствительных данных');
+      await page.keyboard.press('Escape');
+    });
+  }
+
+  test('policy review navigation accessible names follow Russian and English', async ({ page }) => {
+    await page.setViewportSize({width:390,height:844});
+    await page.goto('/app?tenant=acme&view=rules&lang=ru');
+    await expect(page.locator('#mobileMenuButton')).toHaveAttribute('aria-label','Открыть навигацию');
+    await expect(page.locator('#notifsBell')).toHaveAttribute('aria-label','Открыть уведомления');
+    await expect(page.locator('#userAvatar')).toHaveAttribute('aria-label','Открыть меню аккаунта');
+    await page.locator('#mobileMenuButton').click();
+    await expect(page.locator('#mobileMenuButton')).toHaveAttribute('aria-label','Закрыть навигацию');
+    await expect(page.locator('#mobOverlay')).toHaveAttribute('aria-label','Закрыть навигацию');
+    await expect(page.locator('.ai-assist')).toHaveAttribute('aria-label','ИИ-ассистент');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#mobileMenuButton')).toHaveAttribute('aria-label','Открыть навигацию');
+    await page.locator('#notifsBell').click();
+    await expect(page.locator('#notifsBell')).toHaveAttribute('aria-label','Закрыть уведомления');
+    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('#notifsPanel'))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#notifsBell')).toHaveAttribute('aria-label','Открыть уведомления');
+    await page.setViewportSize({width:1440,height:900});
+    await expect(page.locator('#navCollapseBtn')).toHaveAttribute('aria-label','Свернуть меню');
+    await page.locator('#navCollapseBtn').click();
+    await expect(page.locator('#navCollapseBtn')).toHaveAttribute('aria-label','Развернуть меню');
+    await page.locator('#navCollapseBtn').click();
+    await expect(page.locator('.topbar .search')).toHaveAttribute('aria-label','Поиск событий');
+    await page.getByRole('group',{name:'Язык панели управления'}).getByRole('button',{name:'EN',exact:true}).click();
+    await expect(page.locator('#notifsBell')).toHaveAttribute('aria-label','Open notifications');
+    await expect(page.locator('#userAvatar')).toHaveAttribute('aria-label','Open account menu');
+    await expect(page.locator('.ai-assist')).toHaveAttribute('aria-label','AI assistant');
+    await page.setViewportSize({width:390,height:844});
+    await expect(page.locator('#mobileMenuButton')).toHaveAttribute('aria-label','Open navigation');
   });
 
   test('managed rule evidence opens activity with the stable rule ID filter', async ({ page }) => {
@@ -3992,7 +4244,7 @@ test.describe('presentation-safe controls', () => {
     await expect(disabled).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#wcRulePend')).toBeVisible();
 
-    const language = page.getByRole('group', { name: 'Dashboard language' });
+    const language = page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ });
     await expect(language.getByRole('button', { name: 'EN' })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -4243,7 +4495,7 @@ test.describe('presentation-safe controls', () => {
     await expect(evidence).toContainText('application_not_denylisted');
 
     await page.locator('#wcSheetFoot').getByRole('button',{name:'Close',exact:true}).click();
-    await page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'RU', exact: true }).click();
+    await page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ }).getByRole('button', { name: 'RU', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('lang','ru');
     await page.locator('#wcRows .card[data-id="allow-inherit-001"]').click();
     const detailRU=page.locator('#wcSheetBody');
@@ -4832,7 +5084,7 @@ test.describe('presentation-safe controls', () => {
     await page.locator('#wcIntentSeg').getByRole('button', { name:'Block' }).click();
 
     await page.getByRole('button', { name:'Done', exact:true }).click();
-    await page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'RU', exact: true }).click();
+    await page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ }).getByRole('button', { name: 'RU', exact: true }).click();
     await page.locator('.arow [data-open="chatgpt"]').click();
     await expect(page.locator('[data-application-policy-state]')).toHaveText('Изменение подготовлено — оно вступит в силу после публикации ревизии.');
   });
