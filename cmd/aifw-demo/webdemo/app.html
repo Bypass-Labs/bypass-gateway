@@ -173,6 +173,7 @@
   .lang-switch{display:inline-flex;background:var(--surface-2);border-radius:var(--radius-md);padding:2px;}
   .lang-switch button{background:transparent;border:none;padding:4px 9px;font-size:11px;border-radius:6px;cursor:pointer;color:var(--text-2);font-family:inherit;}
   .lang-switch button.on{background:var(--surface);color:var(--text);font-weight:500;}
+  .mobile-language{display:none;}
   .content{padding:20px 24px 60px;width:100%;min-width:0;flex:1;}
   .content>*{min-width:0;}
   body.workspace-context-blocked .layout{grid-template-columns:1fr;}
@@ -1312,6 +1313,8 @@
       transform:translateX(-100%);transition:transform .22s ease;
     }
     .side.mobile-open{display:flex;transform:translateX(0);}
+    .mobile-language{display:inline-flex;align-self:flex-start;margin:8px;}
+    .mobile-language button{min-width:44px;min-height:44px;}
     .topbar{padding:0 14px;gap:8px;}
     .mob-menu-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:0.5px solid var(--border-2);border-radius:var(--radius-md);background:transparent;cursor:pointer;color:var(--text-2);flex-shrink:0;}
     .mob-menu-btn svg{width:16px;height:16px;stroke-width:1.8;}
@@ -2153,6 +2156,11 @@
       </div>
     </div>
 
+    <div class="lang-switch mobile-language" role="group" aria-label="Dashboard language">
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      <button type="button" data-lang="ru" aria-pressed="false">RU</button>
+    </div>
+
     <a class="side-link" data-view="tasks" id="sideTasksLink" style="display:none;margin-bottom:8px;background:linear-gradient(135deg,rgba(0,181,106,0.10),rgba(18,233,147,0.08));border:0.5px solid rgba(0,181,106,0.20);">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
       <span data-i18n="d.side.tasks">Get started</span>
@@ -2563,7 +2571,7 @@ function renderLimitedWorkspace(workspace) {
   document.body.classList.add('limited-workspace');
   document.getElementById('demoBanner').hidden = true;
   document.getElementById('crumbsMeta').hidden = true;
-  document.querySelector('.lang-switch')?.setAttribute('hidden','');
+  document.querySelectorAll('.lang-switch').forEach(control => control.setAttribute('hidden',''));
 
   const side = document.getElementById('sideNav');
   [...side.children].forEach(child => {
@@ -3813,7 +3821,10 @@ function applyI18n() {
     const selected = b.dataset.lang === currentLang;
     b.classList.toggle('on', selected);
     b.setAttribute('aria-pressed', String(selected));
-    b.onclick = () => setLang(b.dataset.lang);
+    b.onclick = () => {
+      setLang(b.dataset.lang);
+      if (b.closest('.mobile-language')) closeMobileMenu(true);
+    };
   });
 }
 

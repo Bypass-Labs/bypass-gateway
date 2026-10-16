@@ -132,13 +132,11 @@
   .release-checksums-link a { color: var(--accent); }
   .release-checksums-link a[aria-disabled="true"] { color: var(--ink-tertiary); cursor: not-allowed; }
   .dl-linux-raw-warning { width: 100%; padding: 12px 14px; border-left: 3px solid var(--escalate); background: #fff8ed; font-size: 0.8125rem !important; text-align: left; color: var(--ink-secondary) !important; }
-  /* Release provenance stays in the document and JSON-LD for machine readers,
-     without turning the human download choice into a wall of CI evidence. */
-  .release-meta,
-  .release-assurance,
-  .release-checksums-link,
-  .dl-disclosure,
-  .dl-linux-raw-warning { display: none !important; }
+  .dl-install-details { width: 100%; min-width: 0; text-align: left; border-top: 1px solid var(--border); }
+  .dl-install-details > summary, .release-checksums-link > summary { cursor: pointer; padding: 12px 0; color: var(--accent); font-size: 0.875rem; }
+  .dl-install-details > summary:focus-visible, .release-checksums-link > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .dl-install-details .release-meta { border-top: 0; padding-top: 0; }
+  .checksum-copy-status { font-size: 0.75rem; color: var(--ink-secondary); }
 
   /* Mode cards */
   .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; max-width: 860px; margin: 0 auto; }
@@ -359,28 +357,33 @@
         <span id="releaseMetadataMessage">Checking version, release date, and published SHA-256 checksums...</span>
         <button class="btn btn-sm" type="button" id="releaseMetadataRetry" hidden>Retry</button>
       </div>
-      <p class="release-checksums-link">
+      <details class="release-checksums-link"><summary data-i18n="dl.checksum.file">Release checksum file</summary>
         <a href="/downloads/checksums.txt" target="_blank" rel="noopener" aria-disabled="true" data-download-checksums data-i18n="dl.checksums">Open the complete published checksum file</a>
-      </p>
+      </details>
       <div class="dl-grid">
-        <div class="dl-card" data-platform-card="macos">
+        <div class="dl-card" data-platform-card="windows" data-release-option>
           <div class="dl-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5l7.5-1v7H3z"/><path d="M12.5 4.2L21 3v8.5h-8.5z"/><path d="M3 13.5h7.5v7L3 19.5z"/><path d="M12.5 13.5H21V22l-8.5-1.2z"/></svg>
           </div>
           <h3 data-i18n="dl.win.title">Windows</h3>
-          <p data-i18n="dl.win.desc">Per-machine evaluation MSI. Installs the client and Start menu shortcut; it does not install a Windows service.</p>
+          <p data-i18n="dl.win.desc">Install the client to connect this computer to your organization.</p>
 		  <a class="btn primary" href="/downloads/wcf-client.msi" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-windows-amd64.msi" data-join-after-download data-i18n="dl.win.btn">Download for Windows</a>
-          <p class="dl-reqs" data-i18n="dl.win.reqs">Target: Windows 10/11 &middot; x64 &middot; MSI installer</p>
-          <div class="release-meta" data-release-artifact="wcf-client-windows-amd64.msi">
-            <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
-            <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
-            <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
-          </div>
-          <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
-          <p class="release-assurance" data-release-validation>Checking native validation record...</p>
-          <p class="dl-disclosure" data-i18n="dl.win.permissions">Administrator approval is required for the per-machine MSI. The client runs in the signed-in user's session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the WebCook CA for all users on the device; routing remains scoped to the signed-in user.</p>
+          <p class="dl-reqs" data-i18n="dl.win.reqs">Windows 10/11 &middot; x64 &middot; MSI installer</p>
+          <details class="dl-install-details">
+            <summary data-i18n="dl.details">Installation details</summary>
+            <div class="release-meta" data-release-artifact="wcf-client-windows-amd64.msi">
+              <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.file">File</span><code class="release-meta-value" data-release-filename>Checking...</code></div>
+              <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+              <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+              <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+              <button class="btn btn-sm" type="button" data-copy-checksum data-i18n="dl.copy" disabled>Copy SHA-256</button> <span class="checksum-copy-status" role="status"></span>
+            </div>
+            <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+            <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+            <p class="dl-disclosure" data-i18n="dl.win.permissions">Administrator approval is required for the per-machine MSI. The installer adds a Start menu shortcut; it does not install a Windows service. The client runs in the signed-in user's session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the WebCook CA for all users on the device; routing remains scoped to the signed-in user.</p>
+          </details>
         </div>
-        <div class="dl-card">
+        <div class="dl-card" data-release-option>
           <div class="dl-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="5"/>
@@ -392,33 +395,42 @@
 		  <p data-i18n="dl.mac.desc">Universal package for Intel and Apple silicon.</p>
 		  <a class="btn primary" href="/downloads/wcf-client-macos" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-macos-universal.pkg" data-download-artifact-fallback="wcf-client-macos-universal" data-join-after-download data-i18n="dl.mac.btn">Download for macOS</a>
           <p class="dl-state" data-platform-state="macos" data-i18n="dl.mac.state.loading" hidden>Checking whether this release publishes a macOS package...</p>
-          <p class="dl-reqs" data-i18n="dl.mac.reqs">Target: macOS 12, 13, 14, 15, or 26 &middot; Intel or Apple silicon</p>
-          <div class="release-meta" data-release-artifact="wcf-client-macos-universal.pkg" data-release-artifact-fallback="wcf-client-macos-universal">
-            <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
-            <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.file">File</span><code class="release-meta-value" data-release-filename>Checking...</code></div>
-            <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
-            <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
-          </div>
-          <p class="release-assurance" data-release-signing hidden>Checking signing attestation...</p>
-          <p class="release-assurance" data-release-validation hidden>Checking native validation record...</p>
-          <p class="dl-disclosure" data-i18n="dl.mac.permissions">Run the package installer, then complete organization setup in the local dashboard.</p>
+          <p class="dl-reqs" data-i18n="dl.mac.reqs">macOS 12, 13, 14, 15, or 26 &middot; Intel or Apple silicon</p>
+          <details class="dl-install-details">
+            <summary data-i18n="dl.details">Installation details</summary>
+            <div class="release-meta" data-release-artifact="wcf-client-macos-universal.pkg" data-release-artifact-fallback="wcf-client-macos-universal">
+              <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+              <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.file">File</span><code class="release-meta-value" data-release-filename>Checking...</code></div>
+              <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+              <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+              <button class="btn btn-sm" type="button" data-copy-checksum data-i18n="dl.copy" disabled>Copy SHA-256</button> <span class="checksum-copy-status" role="status"></span>
+            </div>
+            <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+            <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+            <p class="dl-disclosure" data-i18n="dl.mac.permissions">Run the package installer, then complete organization setup in the local dashboard.</p>
+          </details>
         </div>
-        <div class="dl-card">
+        <div class="dl-card" data-release-option>
           <div class="dl-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg>
           </div>
           <h3 data-i18n="dl.ext.title">Browser Sensor</h3>
-          <p data-i18n="dl.ext.desc">Chrome/Edge evaluation extension for shadow AI discovery and in-page DLP. Load the packaged ZIP in a test profile.</p>
+          <p data-i18n="dl.ext.desc">Connect AI activity in Chrome or Edge to your organization.</p>
 		  <a class="btn primary" href="/downloads/wcf-sensor-chrome.zip" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-sensor-chrome.zip" data-join-after-download data-i18n="dl.ext.btn">Download for Chrome / Edge</a>
-          <p class="dl-reqs" data-i18n="dl.ext.reqs">Target: Chrome 116+ &middot; Edge 116+ &middot; Chromium-based</p>
-          <div class="release-meta" data-release-artifact="wcf-sensor-chrome.zip">
-            <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.bundle">Release</span><span class="release-meta-value" data-release-version>Checking...</span></div>
-            <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
-            <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
-          </div>
-          <p class="release-assurance" data-release-signing>Checking distribution attestation...</p>
-          <p class="release-assurance" data-release-validation>Checking native validation record...</p>
-          <p class="dl-disclosure" data-i18n="dl.ext.permissions">Unzip and load the package as an unpacked extension in a test profile with Developer mode enabled. No operating-system administrator permission is normally required, but managed-browser policy may prohibit unpacked extensions. This package is not a Chrome Web Store release.</p>
+          <p class="dl-reqs" data-i18n="dl.ext.reqs">Chrome 116+ &middot; Edge 116+ &middot; Chromium-based</p>
+          <details class="dl-install-details">
+            <summary data-i18n="dl.details">Installation details</summary>
+            <div class="release-meta" data-release-artifact="wcf-sensor-chrome.zip">
+              <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.file">File</span><code class="release-meta-value" data-release-filename>Checking...</code></div>
+              <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.bundle">Release</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+              <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+              <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+              <button class="btn btn-sm" type="button" data-copy-checksum data-i18n="dl.copy" disabled>Copy SHA-256</button> <span class="checksum-copy-status" role="status"></span>
+            </div>
+            <p class="release-assurance" data-release-signing>Checking distribution attestation...</p>
+            <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+            <p class="dl-disclosure" data-i18n="dl.ext.permissions">Unzip and load the package as an unpacked extension in a test profile with Developer mode enabled. No operating-system administrator permission is normally required, but managed-browser policy may prohibit unpacked extensions. This package is not a Chrome Web Store release.</p>
+          </details>
         </div>
         <div class="dl-card dl-card--linux">
           <div class="dl-linux-heading">
@@ -427,7 +439,7 @@
             </div>
             <div>
               <h3 data-i18n="dl.linux.title">Linux</h3>
-              <p data-i18n="dl.linux.desc">Choose the package for your distribution and CPU architecture. Linux artifacts are architecture-specific, not universal. Use the standalone binary only when a package is not suitable.</p>
+              <p data-i18n="dl.linux.desc">Install the package for your Linux distribution.</p>
             </div>
           </div>
           <div class="dl-linux-primary">
@@ -447,33 +459,48 @@
                   <div class="dl-linux-actions">
                     <div class="dl-linux-option" data-release-option>
                       <a class="btn primary" href="/downloads/wcf-client-linux-amd64.deb" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-linux-amd64.deb" data-join-after-download data-i18n="dl.linux.amd64.deb">Download AMD64 .deb</a>
-                      <div class="release-meta" data-release-artifact="wcf-client-linux-amd64.deb">
-                        <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
-                        <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
-                        <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
-                      </div>
-                      <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
-                      <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                      <details class="dl-install-details">
+                        <summary data-i18n="dl.details">Installation details</summary>
+                        <div class="release-meta" data-release-artifact="wcf-client-linux-amd64.deb">
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.file">File</span><code class="release-meta-value" data-release-filename>Checking...</code></div>
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+                          <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+                          <button class="btn btn-sm" type="button" data-copy-checksum data-i18n="dl.copy" disabled>Copy SHA-256</button> <span class="checksum-copy-status" role="status"></span>
+                        </div>
+                        <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+                        <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                      </details>
                     </div>
                     <div class="dl-linux-option" data-release-option>
                       <a class="btn primary" href="/downloads/wcf-client-linux-amd64.rpm" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-linux-amd64.rpm" data-join-after-download data-i18n="dl.linux.amd64.rpm">Download AMD64 .rpm</a>
-                      <div class="release-meta" data-release-artifact="wcf-client-linux-amd64.rpm">
-                        <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
-                        <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
-                        <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
-                      </div>
-                      <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
-                      <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                      <details class="dl-install-details">
+                        <summary data-i18n="dl.details">Installation details</summary>
+                        <div class="release-meta" data-release-artifact="wcf-client-linux-amd64.rpm">
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.file">File</span><code class="release-meta-value" data-release-filename>Checking...</code></div>
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+                          <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+                          <button class="btn btn-sm" type="button" data-copy-checksum data-i18n="dl.copy" disabled>Copy SHA-256</button> <span class="checksum-copy-status" role="status"></span>
+                        </div>
+                        <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+                        <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                      </details>
                     </div>
                     <div class="dl-linux-option dl-linux-option--raw" data-release-option>
                       <a class="btn" href="/downloads/wcf-client-linux-amd64" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-linux-amd64" data-join-after-download data-i18n="dl.linux.amd64.raw">Download AMD64 standalone binary</a>
-                      <div class="release-meta" data-release-artifact="wcf-client-linux-amd64">
-                        <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
-                        <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
-                        <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
-                      </div>
-                      <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
-                      <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                      <details class="dl-install-details">
+                        <summary data-i18n="dl.details">Installation details</summary>
+                        <div class="release-meta" data-release-artifact="wcf-client-linux-amd64">
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.file">File</span><code class="release-meta-value" data-release-filename>Checking...</code></div>
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+                          <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+                          <button class="btn btn-sm" type="button" data-copy-checksum data-i18n="dl.copy" disabled>Copy SHA-256</button> <span class="checksum-copy-status" role="status"></span>
+                        </div>
+                        <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+                        <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                      </details>
                     </div>
                   </div>
                 </section>
@@ -482,33 +509,48 @@
                   <div class="dl-linux-actions">
                     <div class="dl-linux-option" data-release-option>
                       <a class="btn primary" href="/downloads/wcf-client-linux-arm64.deb" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-linux-arm64.deb" data-join-after-download data-i18n="dl.linux.arm64.deb">Download ARM64 .deb</a>
-                      <div class="release-meta" data-release-artifact="wcf-client-linux-arm64.deb">
-                        <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
-                        <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
-                        <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
-                      </div>
-                      <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
-                      <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                      <details class="dl-install-details">
+                        <summary data-i18n="dl.details">Installation details</summary>
+                        <div class="release-meta" data-release-artifact="wcf-client-linux-arm64.deb">
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.file">File</span><code class="release-meta-value" data-release-filename>Checking...</code></div>
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+                          <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+                          <button class="btn btn-sm" type="button" data-copy-checksum data-i18n="dl.copy" disabled>Copy SHA-256</button> <span class="checksum-copy-status" role="status"></span>
+                        </div>
+                        <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+                        <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                      </details>
                     </div>
                     <div class="dl-linux-option" data-release-option>
                       <a class="btn primary" href="/downloads/wcf-client-linux-arm64.rpm" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-linux-arm64.rpm" data-join-after-download data-i18n="dl.linux.arm64.rpm">Download ARM64 .rpm</a>
-                      <div class="release-meta" data-release-artifact="wcf-client-linux-arm64.rpm">
-                        <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
-                        <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
-                        <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
-                      </div>
-                      <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
-                      <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                      <details class="dl-install-details">
+                        <summary data-i18n="dl.details">Installation details</summary>
+                        <div class="release-meta" data-release-artifact="wcf-client-linux-arm64.rpm">
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.file">File</span><code class="release-meta-value" data-release-filename>Checking...</code></div>
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+                          <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+                          <button class="btn btn-sm" type="button" data-copy-checksum data-i18n="dl.copy" disabled>Copy SHA-256</button> <span class="checksum-copy-status" role="status"></span>
+                        </div>
+                        <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+                        <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                      </details>
                     </div>
                     <div class="dl-linux-option dl-linux-option--raw" data-release-option>
                       <a class="btn" href="/downloads/wcf-client-linux-arm64" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-linux-arm64" data-join-after-download data-i18n="dl.linux.arm64.raw">Download ARM64 standalone binary</a>
-                      <div class="release-meta" data-release-artifact="wcf-client-linux-arm64">
-                        <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
-                        <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
-                        <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
-                      </div>
-                      <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
-                      <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                      <details class="dl-install-details">
+                        <summary data-i18n="dl.details">Installation details</summary>
+                        <div class="release-meta" data-release-artifact="wcf-client-linux-arm64">
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.file">File</span><code class="release-meta-value" data-release-filename>Checking...</code></div>
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+                          <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+                          <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+                          <button class="btn btn-sm" type="button" data-copy-checksum data-i18n="dl.copy" disabled>Copy SHA-256</button> <span class="checksum-copy-status" role="status"></span>
+                        </div>
+                        <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+                        <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                      </details>
                     </div>
                   </div>
                 </section>
@@ -516,8 +558,12 @@
             </div>
           </details>
           <p class="dl-reqs" data-i18n="dl.linux.reqs">Packages: Debian/Ubuntu (.deb) or Fedora/RHEL (.rpm) · architectures: AMD64 and ARM64</p>
-          <p class="dl-linux-raw-warning" data-i18n="dl.linux.raw.warning">Native packages are recommended. A standalone binary is a manual, local-proxy-only fallback unless an administrator installs it at the protected system path together with the documented systemd, PolicyKit, CA, and NSS dependencies.</p>
-          <p class="dl-disclosure" data-i18n="dl.linux.permissions">Install system packages with your distribution's administrator workflow. The client runs as a per-user systemd service. Published evaluation packages may be unsigned; verify the metadata-bound SHA-256 before installation. Release build and package smoke results are not evidence of enrollment, proxy routing, CA trust, inspected traffic, or policy enforcement.</p>
+          <details class="dl-install-details">
+            <summary data-i18n="dl.details">Installation details</summary>
+            <div data-linux-recommended-details></div>
+            <p class="dl-linux-raw-warning" data-i18n="dl.linux.raw.warning">Native packages are recommended. A standalone binary is a manual, local-proxy-only fallback unless an administrator installs it at the protected system path together with the documented systemd, PolicyKit, CA, and NSS dependencies.</p>
+            <p class="dl-disclosure" data-i18n="dl.linux.permissions">Linux packages are architecture-specific, not universal. Choose AMD64 or ARM64 to match your processor. Install system packages with your distribution's administrator workflow. The client runs as a per-user systemd service. Published evaluation packages may be unsigned; verify the metadata-bound SHA-256 before installation. Release build and package smoke results are not evidence of enrollment, proxy routing, CA trust, inspected traffic, or policy enforcement.</p>
+          </details>
         </div>
       </div>
       <div class="release-status" id="downloadInitiationStatus" role="status" aria-live="polite" tabindex="-1" hidden></div>
@@ -758,14 +804,14 @@ var i18n = {
     'hero.route.2': 'Install a client', 'hero.route.2.sub': 'Endpoint or browser',
     'hero.route.3': 'Validate coverage', 'hero.route.3.sub': 'Routing, trust, and policy',
     'dl.eyebrow': 'Downloads', 'dl.h': 'Choose your platform', 'dl.lede': 'Install the endpoint client or browser sensor for your platform.',
-    'dl.win.title': 'Windows', 'dl.win.desc': 'Per-machine evaluation MSI. Installs the client and Start menu shortcut; it does not install a Windows service.',
-    'dl.win.btn': 'Download for Windows', 'dl.win.reqs': 'Target: Windows 10/11 &middot; x64 &middot; MSI installer',
-    'dl.win.permissions': 'Administrator approval is required for the per-machine MSI. The client runs in the signed-in user\'s session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the WebCook CA for all users on the device; routing remains scoped to the signed-in user.',
+    'dl.win.title': 'Windows', 'dl.win.desc': 'Install the client to connect this computer to your organization.',
+    'dl.win.btn': 'Download for Windows', 'dl.win.reqs': 'Windows 10/11 &middot; x64 &middot; MSI installer',
+    'dl.win.permissions': 'Administrator approval is required for the per-machine MSI. The installer adds a Start menu shortcut; it does not install a Windows service. The client runs in the signed-in user\'s session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the WebCook CA for all users on the device; routing remains scoped to the signed-in user.',
     'dl.mac.title': 'macOS', 'dl.mac.desc': 'Universal package for Intel and Apple silicon.',
-    'dl.mac.btn': 'Download for macOS', 'dl.mac.reqs': 'Target: macOS 12, 13, 14, 15, or 26 &middot; Intel or Apple silicon',
+    'dl.mac.btn': 'Download for macOS', 'dl.mac.reqs': 'macOS 12, 13, 14, 15, or 26 &middot; Intel or Apple silicon',
     'dl.mac.permissions': 'Run the package installer, then complete organization setup in the local dashboard.',
     'dl.mac.state.loading': 'Checking whether this release publishes a macOS package...',
-    'dl.linux.title': 'Linux', 'dl.linux.desc': 'Choose the package for your distribution and CPU architecture. Linux artifacts are architecture-specific, not universal. Use the standalone binary only when a package is not suitable.',
+    'dl.linux.title': 'Linux', 'dl.linux.desc': 'Install the package for your Linux distribution.',
     'dl.linux.primary.kicker': 'Recommended download', 'dl.linux.primary.title': 'Best match for this device',
     'dl.linux.primary.btn': 'Download recommended Linux package', 'dl.linux.recommended.loading': 'Checking Linux architecture and package recommendation...',
     'dl.linux.other': 'Other Linux downloads',
@@ -774,10 +820,11 @@ var i18n = {
     'dl.linux.arm64.deb': 'Download ARM64 .deb', 'dl.linux.arm64.rpm': 'Download ARM64 .rpm', 'dl.linux.arm64.raw': 'Download ARM64 standalone binary',
     'dl.linux.reqs': 'Packages: Debian/Ubuntu (.deb) or Fedora/RHEL (.rpm) &middot; architectures: AMD64 and ARM64',
     'dl.linux.raw.warning': 'Native packages are recommended. A standalone binary is a manual, local-proxy-only fallback unless an administrator installs it at the protected system path together with the documented systemd, PolicyKit, CA, and NSS dependencies.',
-    'dl.linux.permissions': 'Install system packages with your distribution\'s administrator workflow. The client runs as a per-user systemd service. Published evaluation packages may be unsigned; verify the metadata-bound SHA-256 before installation. Release build and package smoke results are not evidence of enrollment, proxy routing, CA trust, inspected traffic, or policy enforcement.',
-    'dl.ext.title': 'Browser Sensor', 'dl.ext.desc': 'Chrome/Edge evaluation extension for shadow AI discovery and in-page DLP. Load the packaged ZIP in a test profile.',
-    'dl.ext.btn': 'Download for Chrome / Edge', 'dl.ext.reqs': 'Target: Chrome 116+ &middot; Edge 116+ &middot; Chromium-based',
+    'dl.linux.permissions': 'Linux packages are architecture-specific, not universal. Choose AMD64 or ARM64 to match your processor. Install system packages with your distribution\'s administrator workflow. The client runs as a per-user systemd service. Published evaluation packages may be unsigned; verify the metadata-bound SHA-256 before installation. Release build and package smoke results are not evidence of enrollment, proxy routing, CA trust, inspected traffic, or policy enforcement.',
+    'dl.ext.title': 'Browser Sensor', 'dl.ext.desc': 'Connect AI activity in Chrome or Edge to your organization.',
+    'dl.ext.btn': 'Download for Chrome / Edge', 'dl.ext.reqs': 'Chrome 116+ &middot; Edge 116+ &middot; Chromium-based',
     'dl.ext.permissions': 'Unzip and load the package as an unpacked extension in a test profile with Developer mode enabled. No operating-system administrator permission is normally required, but managed-browser policy may prohibit unpacked extensions. This package is not a Chrome Web Store release.',
+    'dl.details': 'Installation details', 'dl.copy': 'Copy SHA-256', 'dl.copied': 'Copied', 'dl.copy.failed': 'Copy failed. Select and copy the checksum above.', 'dl.checksum.file': 'Release checksum file',
     'dl.meta.version': 'Client version', 'dl.meta.bundle': 'Release', 'dl.meta.file': 'File', 'dl.meta.date': 'Released', 'dl.checksums': 'Open the complete published checksum file',
     'acct.eyebrow': 'Organization setup', 'acct.title': 'Create your account', 'acct.sub': 'Onboard your organization, assign roles, set enforcement policy, and review enrolled-device activity in one place.', 'acct.cta': 'Create your account', 'acct.demo': 'View demo &rarr;',
     'modes.eyebrow': 'Setup modes', 'modes.title': 'Two ways to get started', 'modes.sub': 'Choose the mode that fits your situation. You can switch later.',
@@ -838,14 +885,14 @@ var i18n = {
     'hero.route.2': 'Установите клиент', 'hero.route.2.sub': 'Устройство или браузер',
     'hero.route.3': 'Проверьте охват', 'hero.route.3.sub': 'Маршрутизация, доверие и политика',
     'dl.eyebrow': 'Загрузки', 'dl.h': 'Выберите платформу', 'dl.lede': 'Установите клиент для устройства или браузерный сенсор.',
-    'dl.win.title': 'Windows', 'dl.win.desc': 'Оценочный MSI для установки на компьютер. Устанавливает клиент и ярлык в меню «Пуск», но не службу Windows.',
-    'dl.win.btn': 'Скачать для Windows', 'dl.win.reqs': 'Целевые системы: Windows 10/11 &middot; x64 &middot; MSI-установщик',
-    'dl.win.permissions': 'Для установки MSI на компьютер нужно подтверждение администратора. Клиент работает в сеансе вошедшего пользователя; режим службы Windows недоступен, поскольку маршрутизация, учётные данные и доверие CA относятся к пользователю. Автоматическая маршрутизация и TLS-инспекция меняют прокси и хранилище доверия текущего пользователя только после подтверждения.',
+    'dl.win.title': 'Windows', 'dl.win.desc': 'Установите клиент, чтобы подключить компьютер к вашей организации.',
+    'dl.win.btn': 'Скачать для Windows', 'dl.win.reqs': 'Windows 10/11 &middot; x64 &middot; MSI-установщик',
+    'dl.win.permissions': 'Для установки MSI на компьютер нужно подтверждение администратора. Установщик добавляет ярлык в меню «Пуск», но не службу Windows. Клиент работает в сеансе вошедшего пользователя. Для автоматической TLS-инспекции требуется отдельное подтверждение администратора на установку сертификата WebCook CA для всех пользователей устройства; маршрутизация остаётся в рамках текущего пользователя.',
     'dl.mac.title': 'macOS', 'dl.mac.desc': 'Универсальный пакет для Intel и Apple silicon.',
-    'dl.mac.btn': 'Скачать для macOS', 'dl.mac.reqs': 'Целевая система: macOS 12, 13, 14, 15 или 26 &middot; Intel или Apple silicon',
+    'dl.mac.btn': 'Скачать для macOS', 'dl.mac.reqs': 'macOS 12, 13, 14, 15 или 26 &middot; Intel или Apple silicon',
     'dl.mac.permissions': 'Запустите установщик пакета, затем завершите настройку организации в локальном дашборде.',
     'dl.mac.state.loading': 'Проверяем, опубликован ли для этого релиза пакет macOS...',
-    'dl.linux.title': 'Linux', 'dl.linux.desc': 'Выберите пакет для вашего дистрибутива и архитектуры процессора. Артефакты Linux зависят от архитектуры и не являются универсальными. Используйте отдельный бинарник, только если пакет не подходит.',
+    'dl.linux.title': 'Linux', 'dl.linux.desc': 'Установите пакет для вашего дистрибутива Linux.',
     'dl.linux.primary.kicker': 'Рекомендуемая загрузка', 'dl.linux.primary.title': 'Лучший вариант для этого устройства',
     'dl.linux.primary.btn': 'Скачать рекомендуемый пакет Linux', 'dl.linux.recommended.loading': 'Проверяем архитектуру Linux и рекомендуемый формат пакета...',
     'dl.linux.other': 'Другие загрузки Linux',
@@ -854,10 +901,11 @@ var i18n = {
     'dl.linux.arm64.deb': 'Скачать ARM64 .deb', 'dl.linux.arm64.rpm': 'Скачать ARM64 .rpm', 'dl.linux.arm64.raw': 'Скачать отдельный бинарник ARM64',
     'dl.linux.reqs': 'Пакеты: Debian/Ubuntu (.deb) или Fedora/RHEL (.rpm) &middot; архитектуры: AMD64 и ARM64',
     'dl.linux.raw.warning': 'Рекомендуются нативные пакеты. Отдельный бинарник предназначен только для ручного локального прокси, если администратор не установил его в защищённый системный путь вместе со всеми документированными зависимостями systemd, PolicyKit, CA и NSS.',
-    'dl.linux.permissions': 'Устанавливайте системный пакет через административный процесс вашего дистрибутива. Клиент работает как пользовательская служба systemd. Опубликованные оценочные пакеты могут быть без подписи; перед установкой проверьте SHA-256, связанный с метаданными. Результаты smoke-проверок сборки и пакета не подтверждают регистрацию, прокси-маршрутизацию, доверие CA, инспекцию трафика или применение политик.',
-    'dl.ext.title': 'Браузерный сенсор', 'dl.ext.desc': 'Оценочное расширение Chrome/Edge для перечисленных ИИ-сайтов и DLP на странице. Загружайте ZIP в тестовый профиль.',
-    'dl.ext.btn': 'Скачать для Chrome / Edge', 'dl.ext.reqs': 'Целевые браузеры: Chrome 116+ &middot; Edge 116+ &middot; Chromium',
+    'dl.linux.permissions': 'Пакеты Linux зависят от архитектуры процессора. Выберите AMD64 или ARM64 для вашего устройства. Устанавливайте системный пакет через административный процесс вашего дистрибутива. Клиент работает как пользовательская служба systemd. Опубликованные оценочные пакеты могут быть без подписи; перед установкой проверьте SHA-256, связанный с метаданными. Результаты smoke-проверок сборки и пакета не подтверждают регистрацию, прокси-маршрутизацию, доверие CA, инспекцию трафика или применение политик.',
+    'dl.ext.title': 'Браузерный сенсор', 'dl.ext.desc': 'Подключите ИИ-активность в Chrome или Edge к вашей организации.',
+    'dl.ext.btn': 'Скачать для Chrome / Edge', 'dl.ext.reqs': 'Chrome 116+ &middot; Edge 116+ &middot; Chromium',
     'dl.ext.permissions': 'Распакуйте архив и загрузите расширение как распакованное в тестовый профиль с включённым режимом разработчика. Обычно права администратора ОС не нужны, но политика управляемого браузера может запрещать такие расширения. Этот пакет не опубликован в Chrome Web Store.',
+    'dl.details': 'Подробности установки', 'dl.copy': 'Копировать SHA-256', 'dl.copied': 'Скопировано', 'dl.copy.failed': 'Не удалось скопировать. Выделите и скопируйте контрольную сумму выше.', 'dl.checksum.file': 'Контрольные суммы релиза',
     'dl.meta.version': 'Версия клиента', 'dl.meta.bundle': 'Релиз', 'dl.meta.file': 'Файл', 'dl.meta.date': 'Дата релиза', 'dl.checksums': 'Открыть полный опубликованный файл контрольных сумм',
     'acct.eyebrow': 'Настройка организации', 'acct.title': 'Создайте аккаунт', 'acct.sub': 'Подключите организацию, назначьте роли, задайте политику и просматривайте активность зарегистрированных устройств в одном месте.', 'acct.cta': 'Создать аккаунт', 'acct.demo': 'Смотреть демо &rarr;',
     'modes.eyebrow': 'Режимы настройки', 'modes.title': 'Два пути начать', 'modes.sub': 'Выберите подходящий режим. Переключиться можно позже.',
@@ -1284,6 +1332,16 @@ async function applyLinuxRecommendation(artifacts, copy, lang) {
   }
   var artifact = artifacts.get(filename);
   if (!artifact) return;
+  var recommendedDetails = document.querySelector('[data-linux-recommended-details]');
+  var sourceDetails = document.querySelector('[data-release-artifact="' + filename + '"]')?.closest('details');
+  if (recommendedDetails && sourceDetails) {
+    recommendedDetails.replaceChildren();
+    Array.from(sourceDetails.children).filter(node => node.tagName !== 'SUMMARY').forEach(function(node) {
+      var clone = node.cloneNode(true);
+      clone.removeAttribute('data-release-artifact');
+      recommendedDetails.appendChild(clone);
+    });
+  }
   var extension = filename.endsWith('.rpm') ? '.rpm' : filename.endsWith('.deb') ? '.deb' : 'raw';
   var effectiveArch = filename.indexOf('-arm64') >= 0 ? 'arm64' : 'amd64';
   link.setAttribute('href', artifact.download_url);
@@ -1363,6 +1421,7 @@ function setMachineReleaseMetadata(payload, copy) {
 
 function setReleaseMetadataUnavailable(copy) {
   setMachineReleaseMetadata(null, copy);
+  document.querySelector('[data-linux-recommended-details]')?.replaceChildren();
   setPlatformState('macos', copy.macOSUnavailableGeneric, 'warning');
   document.querySelectorAll('[data-release-artifact]').forEach(function(card) {
     card.querySelector('[data-release-version]').textContent = copy.unavailable;
@@ -1372,6 +1431,8 @@ function setReleaseMetadataUnavailable(copy) {
     date.textContent = copy.unavailable;
     date.removeAttribute('datetime');
     card.querySelector('[data-release-checksum]').textContent = copy.unavailable;
+    card.querySelector('[data-copy-checksum]').disabled = true;
+    card.querySelector('.checksum-copy-status').textContent = '';
     var option = card.closest('[data-release-option]') || card.parentElement;
     option.querySelector('[data-release-signing]').textContent = copy.signing.not_attested;
     option.querySelector('[data-release-validation]').textContent = copy.validation.not_recorded;
@@ -1466,6 +1527,7 @@ async function loadReleaseMetadata() {
       date.textContent = displayDate;
       date.setAttribute('datetime', payload.release_date);
       card.querySelector('[data-release-checksum]').textContent = artifact.sha256;
+      card.querySelector('[data-copy-checksum]').disabled = false;
       option.querySelector('[data-release-signing]').textContent = copy.signing[artifact.signing_state];
       option.querySelector('[data-release-validation]').textContent = copy.validation[artifact.native_validation_state];
       if (macCard) {
@@ -1501,6 +1563,21 @@ async function loadReleaseMetadata() {
 }
 
 document.getElementById('releaseMetadataRetry').onclick = loadReleaseMetadata;
+document.addEventListener('click', async function(event) {
+  var button = event.target.closest('[data-copy-checksum]');
+  if (!button || button.disabled) return;
+  var metadata = button.closest('.release-meta');
+  var checksum = metadata.querySelector('[data-release-checksum]').textContent.trim();
+  var status = metadata.querySelector('.checksum-copy-status');
+  var copy = i18n[getLang()] || i18n.en;
+  if (!/^[0-9a-f]{64}$/.test(checksum)) return;
+  try {
+    await navigator.clipboard.writeText(checksum);
+    status.textContent = copy['dl.copied'];
+  } catch (_) {
+    status.textContent = copy['dl.copy.failed'];
+  }
+});
 document.querySelector('[data-download-checksums]').addEventListener('click', function(event) {
   if (event.currentTarget.getAttribute('data-release-bound') !== 'true') event.preventDefault();
 });
