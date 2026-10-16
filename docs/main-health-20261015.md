@@ -14,9 +14,11 @@ installed-client or production-provider behavior.
   development and test databases. Credentials remain in ignored local files.
 - Chrome profile: `../walter-qa-browser`, named **Walter Gateway QA**. Provider
   sign-in is pending the user; no passwords or browser-session data belong here.
-- Ubuntu 24.04.3 ARM64 is being prepared in Parallels for GNOME native acceptance.
-  Storage was initially insufficient; it is now available. Installation and
-  native acceptance are still pending.
+- Ubuntu 24.04.3 ARM64 is installed as **Walter Gateway QA Ubuntu** in Parallels
+  (VM `b72a1b50-d73b-4ca4-bcbf-422234645360`, shared-network address
+  `10.211.55.7`). Host folder sharing is disabled. First login, guest tools,
+  and native acceptance are pending; the console did not accept automated
+  login clicks and the user has been asked to complete first login.
 
 ## Integrated changes and checks
 
@@ -25,7 +27,12 @@ installed-client or production-provider behavior.
 [CI 38842936044](https://github.com/webcook-ai/walter/actions/runs/38842936044).
 It updates the secure Go/frontend baseline, moves trusted CI to Node 24, and
 fixes calendar-dependent Activity fixtures. Exact-main CI is tracked separately
-in [38843931116](https://github.com/webcook-ai/walter/actions/runs/38843931116).
+in [38843931116](https://github.com/webcook-ai/walter/actions/runs/38843931116)
+also passed. Deployment [38844819250](https://github.com/webcook-ai/walter/actions/runs/38844819250)
+stopped its still-active disposable clone after 45 seconds during audit startup;
+live production was not changed. The integration extends bounded startup
+windows and HTTP timeouts without removing readiness, audit, or cleanup gates.
+The longer window still needs a successful production-clone deployment run.
 
 [PR #263](https://github.com/webcook-ai/walter/pull/263) integrates the original
 heads of dependency PRs #231, #233, #236, #238, #239, #240, #242, #243, #249,
@@ -46,8 +53,10 @@ Completed local checks:
 - Architecture/security lints and the current-tree secret scan.
 - Both gateway and admin Docker images build with the pinned Go 1.27.2 builder
   and start their CLI help with container networking disabled.
-- 170 download/dashboard browser tests for the customer fixes. A final combined
-  run under Playwright 1.64 and final exact-head CI remain required.
+- All 170 download/dashboard browser tests pass together under Playwright 1.64
+  on the combined branch. A reproduced logout-test race was repaired by using
+  the real navigation control; its provider-persistence assertions also pass
+  five consecutive focused runs. Final exact-head CI remains required.
 - The optional real-backend Activity browser test passes with PostgreSQL and
   fresh synthetic tenant/device records. It does not prove live-provider capture.
 - The bootstrap's 100 release/evidence/aggregation Python tests and macOS smoke
