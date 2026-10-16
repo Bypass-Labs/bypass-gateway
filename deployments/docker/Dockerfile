@@ -26,7 +26,7 @@
 # ---------- Builder stage ----------------------------------------------------
 # Pin both the toolchain version and image digest. Dependabot should update the
 # tag and digest together after CI passes.
-FROM golang:1.27-alpine@sha256:4c9fe60190a2a3350ddc51de80d0224b8a6698d12bdfc999fee45ea9d6c46dbc AS build
+FROM golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d AS build
 
 # VERSION is injected at build time and stamped into the binary via -ldflags.
 # CI should pass `--build-arg VERSION=<git-describe>` so the daemon's
