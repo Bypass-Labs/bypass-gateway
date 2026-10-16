@@ -93,6 +93,14 @@ navigation control instead; keep every provider sign-out and persistence
 assertion. The repaired test passes five consecutive runs. Final combined
 170-test execution and exact-head CI remain required before merging.
 
+Deployment follow-up files: `scripts/deploy-demo.sh` and this task record.
+Exact-main CI passed, but deploy run 38844819250 stopped its still-active
+production-clone candidate after 45 seconds while audit initialization had not
+finished. Live production was not touched. Give candidate, live restart, and
+rollback bounded 180-attempt startup windows and bound each HTTP probe. Keep
+the isolated clone, two readiness probes, audit integrity validation, cleanup,
+and rollback gates intact. Deployment must still prove readiness before success.
+
 # Task: Deep production extension telemetry and enforcement qualification
 
 Files: `extension/src/content/fetch-hook.js`,
