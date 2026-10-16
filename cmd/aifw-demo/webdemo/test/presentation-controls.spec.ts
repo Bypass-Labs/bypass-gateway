@@ -756,6 +756,12 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('application history entry uses Russian i18n and opens the localized history sheet', async ({ page }) => {
+    let releaseHistory!: () => void;
+    const historyResponse = new Promise<void>(resolve => { releaseHistory = resolve; });
+    await page.route('**/api/admin/policy/history*', async route => {
+      await historyResponse;
+      return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({ events:[] }) });
+    });
     await page.setViewportSize({ width:1440, height:900 });
     await page.goto('/app?tenant=acme&view=apps&lang=ru');
     const history = page.getByRole('button', { name: 'История версий', exact: true });
@@ -768,6 +774,9 @@ test.describe('presentation-safe controls', () => {
     const resize = drawer.getByRole('separator', { name:'Resize side panel' });
     await expect(resize).toBeVisible();
     await resize.focus();
+    releaseHistory();
+    await expect(page.locator('#drawerBody')).toContainText('Подходящие публикации политики не найдены.');
+    await expect(resize).toBeFocused();
     await resize.press('ArrowRight');
     await expect.poll(() => drawer.evaluate(element => element.getBoundingClientRect().width)).toBeLessThan(initialWidth);
     await expect(page.locator('#drawerFoot .btn.done')).toHaveText('Закрыть');
@@ -4166,6 +4175,64 @@ test.describe('presentation-safe controls', () => {
     await expect(detailRU.locator('[data-activity-application-evidence]'))
       .toContainText('application_not_denylisted');
   });
+
+  for (const lang of ['en', 'ru']) for (const width of [1440, 390]) {
+    test(`rule publication review is localized and warning-gated in ${lang} at ${width}px`, async ({ page }) => {
+      const ru = lang === 'ru';
+      const writes: Array<Record<string, any>> = [];
+      page.on('request', request => {
+        if (new URL(request.url()).pathname === '/api/admin/policy/rules' && request.method() === 'POST') {
+          writes.push(request.postDataJSON());
+        }
+      });
+      await page.route('**/api/admin/policy/rules/preview*', route => {
+        const body = route.request().postDataJSON();
+        return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({
+          expected_revision:body.expected_revision, current_version:'policy-v1', rule_version:1,
+          preview_hash:'localized-review-hash', operation:'policy.rule_create.draft',
+          summary:'Create rule "Review guard" version 1 as draft with configured action monitor.',
+          validation:{ valid:true, errors:[], warnings:[
+            'This rule applies across every application and role.',
+            'Unrecognized diagnostic <img src=x onerror=alert(1)>',
+          ] },
+        }) });
+      });
+      await page.setViewportSize({ width, height:900 });
+      await page.goto(`/app?view=rules&lang=${lang}`);
+      await page.getByRole('button', { name:ru?'Создать правило':'Create rule', exact:true }).click();
+      await page.locator('#policyRuleName').fill('Review guard');
+      await expect(page.locator('#policyRuleActivationReason')).toHaveText(ru
+        ? 'Активация недоступна: добавьте хотя бы одно условие по приложению, роли, типу данных или ключевому слову.'
+        : 'Activation unavailable: add at least one application, role, data type, or keyword condition.');
+      await page.locator('#policyRuleKeywords').fill('review-marker');
+      await page.locator('#policyReviewDraft').click();
+      const body = page.locator('#drawerBody');
+      await expect(body.locator('.policy-band h3')).toHaveText(ru?'Создание черновика правила':'Create rule draft');
+      await expect(body).toContainText(ru?'Версия правила: 1':'Rule version: 1');
+      await expect(body).not.toContainText('policy.rule_create');
+      await expect(body.locator('.policy-validation strong')).toHaveText(ru?'Проверка пройдена':'Validation passed');
+      await expect(body).toContainText(ru
+        ? 'Правило применяется ко всем приложениям и ролям.'
+        : 'This rule applies across every application and role.');
+      await expect(body).toContainText('Unrecognized diagnostic <img src=x onerror=alert(1)>');
+      await expect(body.locator('img')).toHaveCount(0);
+      await expect(page.locator('#drawerFoot').getByRole('button', { name:ru?'Отмена':'Cancel', exact:true })).toBeVisible();
+      await page.locator('#policyConfirmRuleWrite').click();
+      await expect(page.locator('#policyDrawerError')).toHaveText(ru
+        ? 'Проверьте и подтвердите предупреждения проверки перед публикацией.'
+        : 'Review and acknowledge the validation warnings before publishing.');
+      expect(writes).toHaveLength(0);
+      await expect(page.locator('#policyAcknowledgeRuleWarnings')).toBeFocused();
+      await page.getByLabel(ru
+        ? 'Я проверил(а) и принимаю эти предупреждения проверки.'
+        : 'I reviewed and accept these validation warnings.').check();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.locator('#policyConfirmRuleWrite').click();
+      await expect.poll(() => writes.length).toBe(1);
+      expect(writes[0]).toMatchObject({ save_as:'draft', acknowledge_warnings:true, preview_hash:'localized-review-hash' });
+      await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+    });
+  }
 
   test('manual rules are saved as server-backed Draft versions', async ({ page }) => {
     const writes: Array<{ body:Record<string, any>; key:string|null }> = [];
