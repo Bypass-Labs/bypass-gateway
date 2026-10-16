@@ -20,8 +20,8 @@ Results: baseline short Go suite and 202 frontend tests passed. Both publication
 metadata/heading regressions failed before the fix. The full browser run exposed
 a separate history-response focus race; a deferred-response test reproduced it,
 and the repair passed five consecutive runs. Final `make all`, demo-package
-short race tests, 202 frontend tests, 251 browser tests (five pre-existing visual
-checks skipped by their environment gate), secret scan, format and diff checks
+short race tests, 202 frontend tests, 251 browser tests (five opt-in Activity
+and installed-product checks skipped by their environment gate), secret scan, format and diff checks
 passed. OCR selected both changed source files; both were reviewed, with direct
 review of both test files and the two progress documents (6/6 files, none skipped).
 
