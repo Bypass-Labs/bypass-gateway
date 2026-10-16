@@ -1,0 +1,148 @@
+# Local WebCook / Walter gateway development
+
+The gateway repository is `webcook-ai/walter`. The local `webcook/` directory
+is a separate frontend project. The product architecture reference is
+[TECHNICAL-ARCHITECTURE.md](TECHNICAL-ARCHITECTURE.md); the full requirements are
+in [AI_Gateway_TRD.md](AI_Gateway_TRD.md).
+
+## This machine
+
+- Checkout: `/Users/stepan/dev/walter-local`
+- Branch: `dev/local-gateway`, based on `origin/main` at `bda8682` (fetched
+  2026-10-15). `main` is the remote default and includes the latest onboarding
+  and audited frontend dependency changes missing from `develop`.
+- Application: <http://127.0.0.1:48081/app>
+- Demo workspace: <http://127.0.0.1:48081/demo>
+- Login: `developer@example.test`; password is `DEMO_ADMIN_PASSWORD` in the
+  private, ignored `.env.demo` in this checkout.
+- PostgreSQL: existing Homebrew PostgreSQL 16 at `127.0.0.1:5432`, local user
+  `stepan`, development database `walter_local_dev`.
+- Integration database: `walter_local_test`, separate from application data.
+- Go `1.26.5`, Node `26.8.2`, npm `11.19.1` were used for verification.
+
+The original `/Users/stepan/dev/walter` checkout retains its existing work and
+server on port 8181. Use `walter-local` for new development.
+
+## Run and edit
+
+```bash
+cd /Users/stepan/dev/walter-local
+./scripts/dev-local.sh
+```
+
+The launcher loads this checkout's `.env.demo`, rebuilds `bin/aifw-demo`, and
+starts the control plane and gateway on loopback. Stop it with Ctrl-C. Restart
+the same command after edits: the HTML, CSS, JavaScript, and configuration
+fixtures are embedded in the Go binary, so a browser refresh alone does not
+load source changes.
+
+To stop an already-running instance, identify its PID with
+`lsof -nP -iTCP:48081 -sTCP:LISTEN`, verify the command is `aifw-demo`, and send
+`kill -TERM <PID>`. Do not stop the separate instance on 8181.
+
+The setup session left a detached server running. Its PID is recorded in
+`logs/dev-server.pid` and its output in `logs/dev-server.log`.
+
+```bash
+curl -fsS http://127.0.0.1:48081/healthz
+curl -fsS http://127.0.0.1:48081/readyz
+```
+
+This configuration uses `AIFW_DEMO_SCRIPTED_ONLY=1`: real policy enforcement,
+database persistence, and audit paths with deterministic local LLM responses.
+No provider keys are needed. Live provider calls and the AI setup wizard need
+separate credentials; see the root README and `.env.example`. Native signup is
+enabled only in this local configuration for onboarding development.
+
+Startup applies the embedded database migrations (currently version 43) and
+seeds the demo data. Keep `AIFW_DEMO_AUDIT_HMAC_KEY` stable across restarts.
+Do not point integration tests at the development database: tests create and
+remove database state.
+
+To reproduce dependency installation, use `npm ci` in the repository root and
+in `extension/`. To recreate local configuration, start with `.env.example`,
+set the database URL and login credentials, generate the audit key with
+`openssl rand -hex 32`, and set `.env.demo` permissions to `0600`. Create the
+dedicated databases with PostgreSQL's `createdb` before first startup.
+
+## Where features belong
+
+| Area | Source |
+| --- | --- |
+| Control plane, login, organizations, enrollment, application API | `cmd/aifw-demo/` |
+| Main application UI | `cmd/aifw-demo/webdemo/app.html` and sibling assets/modules |
+| Standalone inference proxy | `cmd/aifw/`, `internal/proxy/`, `internal/llmclient/` |
+| Identity, policy, rules, normalization | `internal/identity/`, `internal/policy/`, `internal/detection/` |
+| Application policy and routing | `internal/applicationpolicy/`, `internal/trafficrouting/` |
+| Durable stores and migrations | `internal/store/pgstore/`, `internal/store/migrate/sql/` |
+| Audit and compliance | `internal/audit/`, `internal/compliance/`, `internal/dashboard/` |
+| Browser extension | `extension/src/` (build output in `extension/dist/`) |
+| Desktop endpoint client and CLI | `cmd/wcf-client/`, `cmd/wcf/` |
+| Demo tenant, catalog, users, and policy fixtures | `configs/demo/` |
+
+`aifw-demo` is the actual control plane despite its historical name. It also
+starts the real proxy and a fake upstream on ephemeral loopback ports. The
+standalone `aifw` executable is a separate deployment option; see “Running the
+daemon locally” in the root README. `web/dashboard` and `web/setup` are legacy
+UI packages and must stay out of runtime binaries.
+
+## Verify changes
+
+```bash
+make all demo-build wcf
+go test -short -count=1 -race ./...
+npm run test:unit
+npm --prefix extension test
+npm --prefix extension run typecheck
+npm --prefix extension run build
+```
+
+Database integration tests, serialized across packages:
+
+```bash
+AIFW_DEV=1 \
+TEST_DATABASE_URL='postgres://stepan@127.0.0.1:5432/walter_local_test?sslmode=disable' \
+AIFW_TEST_DATABASE_URL='postgres://stepan@127.0.0.1:5432/walter_local_test?sslmode=disable' \
+go test -p 1 -tags=integration ./cmd/aifw-demo ./internal/store/migrate \
+  ./internal/store/pgstore ./internal/audit ./internal/dashboard -count=1
+```
+
+For the managed Playwright suite, install its Chromium with
+`npx playwright install chromium`, then run the following in Bash. It starts
+a separate test server on 48082. Run it after the integration tests finish.
+
+```bash
+set -a
+source .env.demo
+set +a
+PLAYWRIGHT_START_SERVER=1 DEMO_URL=http://127.0.0.1:48082 \
+AIFW_DEMO_DATABASE_URL='postgres://stepan@127.0.0.1:5432/walter_local_test?sslmode=disable' \
+npm run test:e2e:release
+```
+
+Check `.github/workflows/ci.yml` for the full release gates, including
+architecture lints, secret scanning, dependency audits, static analysis, and
+cross-platform packaging. Local development verification does not qualify
+desktop installers or a production deployment.
+
+## Verification record (2026-10-15)
+
+- `make all demo-build wcf`: passed, including formatting, vet, and all Go tests.
+- PostgreSQL lifecycle/store/audit/dashboard integration tests: all five packages passed.
+- Frontend unit tests: 202 passed across 16 files.
+- Extension: 156 tests passed; TypeScript and bundle build passed.
+- All six architecture/security lint scripts passed.
+- Development database migrated and seeded; all five readiness components ready.
+- Full Go race-detector suite passed.
+- Browser login, all 13 main dashboard sections, and a gateway-backed demo
+  scenario passed without page errors or failed local responses.
+- Playwright Chromium installed; three existing managed-server browser tests
+  passed (demo controls, login, desktop navigation/core controls). The full
+  visual snapshot suite was not run.
+- Secret scan passed; local server restart and persistent database readiness passed.
+- Existing dependency audit findings: one high (`source-map-js`) and two moderate
+  (`vitest` and `@vitest/mocker`), all development dependencies. `npm audit
+  --audit-level=high` currently fails, so resolve these in a focused dependency
+  update before expecting every shipping gate to pass. Extension audit: clean.
+
+Dependencies were installed from the committed lockfiles without upgrades.

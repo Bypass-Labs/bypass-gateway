@@ -1,3 +1,39 @@
+# Task: Local gateway development setup (2026-10-15)
+
+Files: `scripts/dev-local.sh`, `docs/local-development.md`, `tasks/todo.md`.
+Local-only state: `.env.demo`, `bin/`, `logs/`, and dedicated PostgreSQL
+databases `walter_local_dev` and `walter_local_test`.
+
+- [v] Locate WebCook Gateway references and preserve the original dirty checkout.
+- [v] Fetch origin and create `dev/local-gateway` from default branch `origin/main`.
+- [v] Install locked dependencies and establish build/test results.
+- [v] Configure isolated local database, scripted providers, and login credentials.
+- [v] Add a repeatable development launch command and document the code map.
+- [v] Verify readiness, browser login, dashboard, and a real UI scenario.
+- [v] Record validation results and leave the local server running.
+
+## Local setup results
+
+- `make all demo-build wcf` and `go test -short -count=1 -race ./...` passed.
+- All five PostgreSQL integration packages passed against `walter_local_test`.
+- Frontend: 202/202 unit tests; extension: 156/156 tests, typecheck, and build.
+- All six architecture/security lints, shell syntax, diff checks, and the
+  current-tree secret scan passed.
+- Python Playwright with Chrome verified real UI login, all 13 main dashboard
+  sections, and a successful gateway-backed demo scenario, with no page errors
+  or failed local responses. Screenshots are in ignored `logs/`.
+- Installed Playwright Chromium. Three existing managed-server browser tests
+  passed: demo controls, rejected/accepted login, and all desktop application
+  navigation/core controls. The full visual snapshot suite was not run.
+- Restarted the development server and verified all five readiness components
+  against its persistent database. Detached process logs: `logs/dev-server.log`;
+  PID file: `logs/dev-server.pid`; URL: `http://127.0.0.1:48081/app`.
+- Existing root npm audit findings remain: one high and two moderate, all dev
+  dependencies. They block the high-severity audit release gate; lockfiles were
+  preserved. Extension dependency audit is clean.
+- No provider credentials are required in scripted mode. Live provider traffic,
+  desktop installer qualification, and production deployment were not exercised.
+
 # Task: Deep production extension telemetry and enforcement qualification
 
 Files: `extension/src/content/fetch-hook.js`,
