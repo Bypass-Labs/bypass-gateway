@@ -37,6 +37,13 @@ changed files; all 13 were reviewed against the resolved rules. The other 13
 documentation, test, and dependency files were reviewed directly; lockfiles
 were also checked through clean installation and module verification.
 
+The first PR CI run passed Go, PostgreSQL, and extension jobs, but exposed seven
+Activity browser fixtures whose fixed July/August timestamps had aged out of
+the default date filter. Pin each affected browser clock to its fixture period.
+An invitation test also now checks the required destination and joined flag
+without racing the dashboard's canonical tenant/view query parameters.
+All 149 presentation-control browser tests pass together after these repairs.
+
 # Task: Deep production extension telemetry and enforcement qualification
 
 Files: `extension/src/content/fetch-hook.js`,
