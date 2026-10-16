@@ -110,8 +110,8 @@ preview now includes its server-calculated proposed rule version. A deferred
 policy-history response also preserves an operator's existing focus in the
 drawer. Both defects were reproduced first. Local verification passes:
 `make all`, demo-package short race tests, 202 frontend tests, and the complete
-functional browser run (251 passed; five existing environment-gated visual
-checks skipped). The history focus regression also passed five consecutive runs.
+functional browser run (251 passed, including five screenshot checks; five
+opt-in Activity/installed-product checks skipped). The history focus regression also passed five consecutive runs.
 The checkpoint is awaiting exact-head CI, merge, and production requalification.
 
 ## Issue disposition
