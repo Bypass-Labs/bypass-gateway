@@ -571,7 +571,7 @@ test.describe('real extension Activity qualification', () => {
     await expect(allowedEvidence).toContainText('application_not_denylisted');
 
     await page.locator('#wcSheetFoot').getByRole('button', { name: 'Close', exact: true }).click();
-    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'RU', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
     await expect(page.locator(`[data-id="${allowedRequestID}"]`)).toBeVisible();
     await page.locator(`[data-id="${allowedRequestID}"]`).click();

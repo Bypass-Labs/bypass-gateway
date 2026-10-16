@@ -44,6 +44,16 @@ An invitation test also now checks the required destination and joined flag
 without racing the dashboard's canonical tenant/view query parameters.
 All 149 presentation-control browser tests pass together after these repairs.
 
+Issue #168: reproduced the hidden EN/RU control at 390px, then added the same
+language choices to mobile/tablet navigation with 44px touch targets and focus
+restoration. Verified EN → RU → EN framework sets, all three Russian framework
+tabs, and no horizontal overflow at 320, 390, 768, and 1440px. All 152 control
+browser tests and 202 frontend unit tests pass. Review covered app.html and
+both affected browser-test files. A separately enabled real-server Activity
+test exposed an older assertion expecting model metadata in the list row;
+the current UI places that metadata in event details. That assertion needs
+repair before claiming the optional Activity qualification passes.
+
 # Task: Deep production extension telemetry and enforcement qualification
 
 Files: `extension/src/content/fetch-hook.js`,

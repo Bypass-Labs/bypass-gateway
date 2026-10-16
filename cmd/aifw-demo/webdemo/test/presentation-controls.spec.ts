@@ -596,7 +596,7 @@ test.describe('presentation-safe controls', () => {
     );
     await page.getByRole('button', { name:'Cancel', exact:true }).click();
 
-    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'RU', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('lang','ru');
     const sensitiveRU = page.locator('.g2-sec').filter({
       has: page.getByRole('heading', { name:'Конфиденциальные данные', exact:true }),
@@ -2075,38 +2075,58 @@ test.describe('presentation-safe controls', () => {
     await expect(technical).not.toContainText('Windows client');
   });
 
-  test('switching from EN to RU refreshes the populated demo compliance frameworks locally', async ({ page }) => {
-    let dashboardRequests = 0;
-    page.on('request', request => {
-      if (new URL(request.url()).pathname.startsWith('/api/dashboard/')) dashboardRequests++;
+  for (const width of [1440, 768, 390, 320]) {
+    test(`switching from EN to RU refreshes the populated demo compliance frameworks locally at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      let dashboardRequests = 0;
+      page.on('request', request => {
+        if (new URL(request.url()).pathname.startsWith('/api/dashboard/')) dashboardRequests++;
+      });
+
+      const renderedFrameworks = () => page.locator('#wcCompRoot [data-fw]').evaluateAll(
+        buttons => buttons.map(button => button.getAttribute('data-fw')),
+      );
+      await page.goto('/app?tenant=meridian&demo=1&view=compliance');
+      await expect.poll(renderedFrameworks).toEqual(['soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001']);
+      await expect(page.locator('[data-demo-compliance]')).toBeVisible();
+      await expect(page.locator('[data-demo-sample-label]')).toHaveText('Sample data');
+      await expect(page.locator('#wcCompRoot .crow')).toHaveCount(6);
+
+      if (width <= 900) await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+      await page.getByRole('group', { name: 'Dashboard language' })
+        .getByRole('button', { name: 'RU', exact: true }).click();
+
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+      if (width <= 900) {
+        await expect(page.locator('#mobileMenuButton')).toBeFocused();
+        await expect(page.locator('#mobileMenuButton')).toHaveAttribute('aria-expanded', 'false');
+      }
+      await expect(page.getByRole('heading', { name: 'Соответствие', exact: true })).toBeVisible();
+      await expect.poll(renderedFrameworks).toEqual([
+        'soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001', '152fz', '243fz', 'aiethics',
+      ]);
+      await page.locator('[data-fw="152fz"]').click();
+      await expect(page.locator('#wcCompRoot .crow')).toHaveCount(5);
+      await expect(page.locator('[data-demo-sample-label]')).toHaveText('Пример данных');
+      await expect(page.locator('#wcCompRoot .an-stats .k')).toHaveText(['Контроли', 'Выполнено', 'Частично', 'Нет доказательств', 'Совпадения']);
+      await expect(page.locator('#wcCompRoot .dt-head.dt-ctrl')).toContainText('ID контроля');
+      await expect(page.locator('#wcCompRoot .dt-head.dt-ctrl')).toContainText('Доказательства');
+      await expect(page.locator('#wcCompRoot .crow').first()).toContainText('Выполнено');
+      for (const framework of ['243fz', 'aiethics']) {
+        await page.locator(`[data-fw="${framework}"]`).click();
+        await expect(page.locator('#wcCompRoot .crow').first()).toBeVisible();
+      }
+      if (width <= 900) await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+      await expect(page.getByRole('group', { name: 'Dashboard language' })
+        .getByRole('button', { name: 'RU', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await page.getByRole('group', { name: 'Dashboard language' })
+        .getByRole('button', { name: 'EN', exact: true }).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+      await expect.poll(renderedFrameworks).toEqual(['soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001']);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      expect(dashboardRequests).toBe(0);
     });
-
-    const renderedFrameworks = () => page.locator('#wcCompRoot [data-fw]').evaluateAll(
-      buttons => buttons.map(button => button.getAttribute('data-fw')),
-    );
-    await page.goto('/app?tenant=meridian&demo=1&view=compliance');
-    await expect.poll(renderedFrameworks).toEqual(['soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001']);
-    await expect(page.locator('[data-demo-compliance]')).toBeVisible();
-    await expect(page.locator('[data-demo-sample-label]')).toHaveText('Sample data');
-    await expect(page.locator('#wcCompRoot .crow')).toHaveCount(6);
-
-    await page.getByRole('group', { name: 'Dashboard language' })
-      .getByRole('button', { name: 'RU', exact: true }).click();
-
-    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
-    await expect(page.getByRole('heading', { name: 'Соответствие', exact: true })).toBeVisible();
-    await expect.poll(renderedFrameworks).toEqual([
-      'soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001', '152fz', '243fz', 'aiethics',
-    ]);
-    await page.locator('[data-fw="152fz"]').click();
-    await expect(page.locator('#wcCompRoot .crow')).toHaveCount(5);
-    await expect(page.locator('[data-demo-sample-label]')).toHaveText('Пример данных');
-    await expect(page.locator('#wcCompRoot .an-stats .k')).toHaveText(['Контроли', 'Выполнено', 'Частично', 'Нет доказательств', 'Совпадения']);
-    await expect(page.locator('#wcCompRoot .dt-head.dt-ctrl')).toContainText('ID контроля');
-    await expect(page.locator('#wcCompRoot .dt-head.dt-ctrl')).toContainText('Доказательства');
-    await expect(page.locator('#wcCompRoot .crow').first()).toContainText('Выполнено');
-    expect(dashboardRequests).toBe(0);
-  });
+  }
 
   test('compliance and audit evidence recompose into complete phone cards', async ({ page }) => {
     const controlDescription = 'Access evidence includes gateway requests, enrolled clients, immutable audit records, and the complete verification state for this control.';
@@ -4133,7 +4153,7 @@ test.describe('presentation-safe controls', () => {
     await expect(evidence).toContainText('application_not_denylisted');
 
     await page.locator('#wcSheetFoot').getByRole('button',{name:'Close',exact:true}).click();
-    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'RU', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('lang','ru');
     await page.locator('#wcRows .card[data-id="allow-inherit-001"]').click();
     const detailRU=page.locator('#wcSheetBody');
@@ -4664,7 +4684,7 @@ test.describe('presentation-safe controls', () => {
     await page.locator('#wcIntentSeg').getByRole('button', { name:'Block' }).click();
 
     await page.getByRole('button', { name:'Done', exact:true }).click();
-    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'RU', exact: true }).click();
     await page.locator('.arow [data-open="chatgpt"]').click();
     await expect(page.locator('[data-application-policy-state]')).toHaveText('Изменение подготовлено — оно вступит в силу после публикации ревизии.');
   });
