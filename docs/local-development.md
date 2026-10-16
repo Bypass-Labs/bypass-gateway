@@ -8,9 +8,9 @@ in [AI_Gateway_TRD.md](AI_Gateway_TRD.md).
 ## This machine
 
 - Checkout: `/Users/stepan/dev/walter-local`
-- Branch: `dev/local-gateway`, based on `origin/main` at `b495207` (integrated
-  2026-10-15). `main` is the remote default and includes the latest onboarding
-  and audited frontend dependency changes missing from `develop`.
+- Branch: `dev/local-gateway`, with `origin/main` at `030e3b0` integrated on
+  2026-10-16. Local launcher/configuration commits are preserved. `main` is
+  the remote default and includes the current policy-review and Downloads fixes.
 - Application: <http://127.0.0.1:48081/app>
 - Demo workspace: <http://127.0.0.1:48081/demo>
 - Login: `developer@example.test`; password is `DEMO_ADMIN_PASSWORD` in the
@@ -40,8 +40,8 @@ To stop an already-running instance, identify its PID with
 `lsof -nP -iTCP:48081 -sTCP:LISTEN`, verify the command is `aifw-demo`, and send
 `kill -TERM <PID>`. Do not stop the separate instance on 8181.
 
-The setup session left a detached server running. Its PID is recorded in
-`logs/dev-server.pid` and its output in `logs/dev-server.log`.
+The setup session left the server running. Find its current PID with the
+listener command above; the launcher prints its startup and request logs.
 
 ```bash
 curl -fsS http://127.0.0.1:48081/healthz
@@ -146,3 +146,8 @@ desktop installers or a production deployment.
 
 Dependencies were installed from the committed lockfiles. The refreshed server
 uses the merged main source and retains its existing development database.
+
+On 2026-10-16, main `030e3b0` was merged without discarding the local setup.
+The rebuilt server passed all five readiness checks, normal browser login,
+dashboard loading, and demo navigation with no browser errors. Database
+migrations remain at version 43; the original checkout on 8181 is untouched.
