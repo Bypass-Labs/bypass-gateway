@@ -1,7 +1,7 @@
 # Main health and backlog qualification — 2026-10-15
 
 This is an in-progress evidence record, refreshed on 2026-10-16 UTC: **zero open
-PRs and 20 open issues**. It is not a declaration that every open issue
+PRs and 19 open issues**. It is not a declaration that every open issue
 has passed acceptance. The requested endpoint is healthy main, zero open PRs,
 and zero open issues. A source fix or synthetic fixture does not by itself prove
 installed-client or production-provider behavior.
@@ -24,8 +24,16 @@ installed-client or production-provider behavior.
   later. Native desktop acceptance remains pending; SSH is not a GUI session.
 - The refreshed local checkout includes `b495207`; the gateway restarted and
   all five readiness components passed with its existing development database.
-- Two dedicated production QA organizations were created through normal signup
-  and onboarding. Credentials and browser state remain in ignored private files.
+- Dedicated production QA organizations were created through normal signup
+  and onboarding, with a separate viewer invited through the normal join flow.
+  Credentials and browser state remain in ignored private files.
+- Two isolated Linux users enrolled actual native clients into separate QA
+  organizations. One-shot enrollment and signed-policy synchronization do not
+  start desktop routing or modify the GNOME user's trust/service state.
+- The Linux installed-product test launcher is ready at
+  `/home/parallels/run-walter-installed-journey.sh`, with exact candidate hashes.
+  It must run from the normal signed-in GNOME session and validates a local
+  development build, not a published release.
 
 ## Integrated changes and checks
 
@@ -101,7 +109,7 @@ release-authority checks were bypassed.
 | #126 | Closed not planned: explicitly deferred F99 roadmap item archived as planning history; no implementation claim. |
 | #184 | Enrollment/service source fix already merged. Needs a fresh supported Linux desktop: ordinary enrollment, enabled/active user service, logout/login/reboot, routing and CA persistence. |
 | #183 | Capture/content defaults and provider decoders have source fixes. Needs logged-in ChatGPT multi-chunk, Claude, and Gemini traffic, idempotence, and privacy-off acceptance. |
-| #182 | PRs #223/#225 implemented manual endpoint groups, role binding, and RU copy. Needs authenticated two-tenant CRUD, endpoint role sync, persistence, direct-role reflection, SSO read-only, and EN/RU desktop/mobile acceptance. |
+| #182 | Closed completed. Four live EN/RU desktop/390px group journeys passed create/bind/assign/reload/rebind/direct-role-change/delete and cross-tenant rejection. The real ARM64 client synchronizer and signed-bundle verifier accepted finance → engineering → removed → engineering → deleted. PostgreSQL runtime-restart, SSO read-only fixture, legacy membership, and isolation checks passed. Native desktop routing remains separate under #184. |
 | #179 | Owner's earlier runner allowlist change has successful historical runs. Needs fresh tagged macOS candidate and publication evidence; no runner scope was broadened during cleanup. |
 | #174 | Current release source permits ad-hoc macOS without the production signing authority secret. Needs a fresh successful ad-hoc candidate and published exact artifact. |
 | #172 | Reusable-workflow permission chain is fixed in source. Needs a fresh successful tagged release matrix. |
@@ -109,7 +117,7 @@ release-authority checks were bypassed.
 | #141 | Shared Mac Studio runner configuration exists. Needs current-source package qualification and publication on the isolated runner; signing is conditional on configured credentials. |
 | #136 | Grok envelope/current-prompt attribution has source regression coverage. Needs fresh logged-in Grok REST/WebSocket and current installed Windows client. |
 | #135 | Grok false-card/cross-role paths have source fixes. Needs same-tenant native QA with real provider traffic, policy roles, privacy settings, and mode transitions. |
-| #132 | Reproduced raw `pol.tag.manual` and untranslated built-in content. Fixed in `3f462e7`; EN/RU desktop/mobile editor tests pass. Needs deployed fresh tenant-admin and distinct least-privileged role, draft persistence/governed publication, and isolation verification. Product/provider names such as ChatGPT remain proper names. |
+| #132 | Fixed raw translation keys and built-in labels. Live EN/RU desktop/390px manual draft editing/validation/save/reload passed. Anonymous calls return 401; viewer/pending admin mutations return 403; completed workspaces receive the current 409 onboarding-draft rejection. Fresh AI assist returned a labeled fallback scaffold, so model-generated drafting remains unverified. Governed publication is still incomplete after automation assumptions about warning acknowledgment/idempotent setup were exposed. |
 | #131 | Claude capture and application-block fixes exist. Needs the packaged enrolled macOS extension, live allowed/blocked traffic, privacy-off behavior, retry, and Activity evidence. |
 | #130 | Event-to-rule and evidence UX fixes exist; browser controls and enabled PostgreSQL Activity checks pass. Needs the full authenticated deployed event → prefill/edit/validate/save/publish/enforce/return journey. |
 | #129 | Acceptance umbrella remains open until its child customer journeys, native capture, and isolation checks pass. CI/demo fixtures alone are insufficient. |
