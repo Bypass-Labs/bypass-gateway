@@ -93,14 +93,22 @@ func rsaJWK(pub *rsa.PublicKey, kid string) map[string]interface{} {
 }
 
 // secp256k1JWK returns a JWK dict pointing at secp256k1 (not a JOSE curve).
-func secp256k1JWK(kid string) map[string]interface{} {
+func secp256k1JWK(t *testing.T, kid string) map[string]interface{} {
+	t.Helper()
 	// Generate a point on P-256 but label the curve secp256k1 — parser must reject.
-	priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	point, err := priv.PublicKey.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
 	return map[string]interface{}{
 		"kty": "EC",
 		"crv": "secp256k1",
 		"kid": kid,
-		"x":   b64(priv.PublicKey.X.Bytes()),
-		"y":   b64(priv.PublicKey.Y.Bytes()),
+		"x":   b64(point[1:33]),
+		"y":   b64(point[33:]),
 	}
 }
