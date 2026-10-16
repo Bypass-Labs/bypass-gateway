@@ -218,3 +218,15 @@ exclusion acceptance continues under #58/#68 using the correlated QA admin/devic
 tenant; provider sign-ins remain separate.
 The independent report, exact commands, checksums and full native logs are at
 `/Users/stepan/dev/walter-qa-evidence/2026-10-16/windows-forward-compat/REPORT.md`.
+
+At 22:02–22:07 UTC, Windows guest-command execution stopped returning results.
+Both normal-user and service-context version probes timed out. Parallels still
+reports the VM running, but current guest/client health cannot be freshly checked.
+Independent #58/#68 QA stopped before any routing-policy mutation; its prior
+about:blank Chrome screenshot proves rendering only. The baseline remains
+unchanged by this task. No restart, watcher change or Parallels Tools update was
+attempted. Inspect the guest and recover the command channel before resuming the
+approved routing matrix; preserve the earlier successful #31 evidence separately.
+The blocker and exact bounded commands are retained at
+`/Users/stepan/dev/walter-qa-evidence/2026-10-16/windows-routing/independent/REPORT.md`
+and the adjacent `host-diagnostics/` directory.

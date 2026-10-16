@@ -1482,6 +1482,33 @@ outside Git. Preserve original routing settings and the enrollment backup.
   - [v] Fresh normal login passed at 21:52:16 UTC: organization_admin/admin,
     actual auth/session tenant exactly matches independent enrolled Windows tenant.
     Private state renewed, no policy mutations. Prior helper failures preserved.
-- [ ] Inspect available Windows browser automation and define the installed-browser
-  routing/exclusion matrix before changing any policy. Independent #31 smoke owns
-  the VM until its explicit handoff.
+- [v] Inspect available Windows browser automation and define the installed-browser
+  routing/exclusion matrix before changing any policy. Independent QA owned Windows
+  and the QA B tenant until its 22:06 UTC handback. Chrome155 captured about:blank
+  using a dedicated profile, ordinary PAC/TLS defaults and native exit0 at
+  22:01:29 UTC. The earlier empty
+  output/file-sharing failure is preserved without an inferred exit status.
+- [v] Review the concrete matrix: preserve full settings, signed bundle and PAC;
+  exercise Windows ai_only/all/all_plus_exclusions through dashboard controls;
+  capture PUT plus independent uncached GET and live bundle/PAC; prove native
+  browser AI/non-AI routing and exclusions with positive/near-miss controls.
+  Explicitly distinguish HTTP paths from Chrome HTTPS origin-only PAC input.
+- [ ] Execute the approved independent matrix, verifying fresh sync and unchanged
+  client PID after updates, then one idle-guarded restart for persistence.
+  Preserve failed cases, stop at an actionable defect, and restore the complete
+  baseline through the UI with final GET/bundle/PAC/browser verification.
+  - [v] Stop before any policy mutation after two read-only ScheduledTasks guard
+    commands timed out at the 30-second transport deadline. Preserve both failures
+    and verify no pending host helper. These are not product acceptance failures.
+  - [v] Isolate transport: plain normal-user `cmd.exe /c ver` also timed out after
+    25 seconds at 22:05:52 UTC. No numeric guest exit or output was available;
+    host helper cleanup verified. Independent QA stopped and returned ownership.
+  - [v] Inspect the host without changing the guest: VM reports running, disks
+    have ample free space, and Parallels logs show guest execution-session errors.
+    One separate read-only service-context probe also timed out after 12 seconds.
+    No host prlctl remains. Computer Use denied access to the VM window; user was
+    asked whether the desktop responds. No reboot, tool update or task change.
+  - [ ] Resume only after the command channel and current guest/task state are
+    verified. No routing policy mutations occurred; the full matrix is unexecuted.
+- [ ] Review raw independent evidence and either close only satisfied acceptance
+  or reproduce/fix the smallest demonstrated product defect.
