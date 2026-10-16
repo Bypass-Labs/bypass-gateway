@@ -138,7 +138,7 @@ func TestJWKS_RejectsWeakRSAModulus(t *testing.T) {
 }
 
 func TestJWKS_RejectsNonJOSECurve(t *testing.T) {
-	doc := jwkDoc{Keys: []jwk{jwkFromMap(secp256k1JWK("k1"))}}
+	doc := jwkDoc{Keys: []jwk{jwkFromMap(secp256k1JWK(t, "k1"))}}
 	body, _ := json.Marshal(doc)
 	js := newJWKSServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Write(body)

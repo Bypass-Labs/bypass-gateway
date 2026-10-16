@@ -1,3 +1,42 @@
+# Task: Restore healthy main and clear verified backlog (2026-10-15)
+
+Scope: review and integrate 16 dependency PRs; reproduce or verify 23 open
+issues; fix surviving defects; merge only verified changes and close items
+with evidence. Preserve existing release, authentication, and policy controls.
+
+Expected files: dependency manifests/lockfiles, affected `.github/workflows/`,
+`deployments/docker/Dockerfile`, macOS qualification/evidence pins and tests,
+`internal/identity/*test.go`, focused source/tests for reproducible issues,
+`docs/main-health-20261015.md`, and `tasks/todo.md`. Update this list as the
+investigation identifies concrete source changes.
+
+- [v] Establish local baseline; inventory open PRs/issues and repository rules.
+- [ ] Review every PR with OCR delegation file/rule coverage.
+- [ ] Integrate compatible updates on an isolated branch and repair baseline CI.
+- [ ] Record each issue's reproduction, fix history, acceptance checks, and status.
+- [ ] Fix remaining reproducible defects with regression coverage.
+- [ ] Run Go, database, frontend, browser, extension, vulnerability, and relevant release checks.
+- [ ] Create a reviewed integration PR and verify its exact-head CI before merging.
+- [ ] Resolve superseded PRs and close verified issues with supporting evidence.
+- [ ] Confirm healthy main and zero open PRs/issues; refresh the local dev checkout.
+
+Evidence inventory: `/private/tmp/walter-cleanup-issues.json`,
+`/private/tmp/walter-cleanup-prs.json`, `/private/tmp/walter-cleanup-review/`.
+
+Checkpoint: repair the shared CI baseline before integrating dependency PRs.
+The trusted reusable CI workflow comes from `main`, so its Node 24 upgrade must
+land before Vitest 5 can be evaluated. This checkpoint retains Vitest 4 while
+updating its vulnerable packages, Go to 1.26.9, and x/text to 0.41.0.
+All exact macOS evidence toolchain checks and fixtures use the same Go version.
+
+Validation: `make all`, full short Go race suite, staticcheck, govulncheck
+(no reachable vulnerabilities), 202 frontend tests, npm audit (zero findings),
+100 Python release/evidence/aggregation tests, macOS smoke safety contract,
+secret scan, and `git diff --check` passed. OCR delegation selected 13 of 26
+changed files; all 13 were reviewed against the resolved rules. The other 13
+documentation, test, and dependency files were reviewed directly; lockfiles
+were also checked through clean installation and module verification.
+
 # Task: Deep production extension telemetry and enforcement qualification
 
 Files: `extension/src/content/fetch-hook.js`,

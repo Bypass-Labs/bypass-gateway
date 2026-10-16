@@ -407,7 +407,7 @@ The full file-by-file mapping with TRD section references lives in `docs/AI_Gate
 
 Requirements:
 
-- Go 1.25.12 or later (the module version declared in `go.mod`)
+- Go 1.26.9 or later (the module version declared in `go.mod`)
 - `make` (optional but recommended)
 - A Linux or macOS host (amd64 / arm64)
 

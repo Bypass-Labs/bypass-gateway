@@ -166,19 +166,16 @@ func TestJWKS_ServesEd25519(t *testing.T) {
 }
 
 func TestJWKS_ServesECDSA_P384(t *testing.T) {
-	priv, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-	xb, yb := priv.PublicKey.X.Bytes(), priv.PublicKey.Y.Bytes()
-	// Ensure length matches curve.
-	padded := func(b []byte, n int) []byte {
-		if len(b) >= n {
-			return b
-		}
-		out := make([]byte, n)
-		copy(out[n-len(b):], b)
-		return out
+	priv, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
 	}
-	xb = padded(xb, 48)
-	yb = padded(yb, 48)
+	point, err := priv.PublicKey.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// SEC 1 uncompressed P-384 points contain a prefix and two 48-byte coordinates.
+	xb, yb := point[1:49], point[49:]
 	doc := map[string]interface{}{
 		"keys": []interface{}{
 			map[string]interface{}{

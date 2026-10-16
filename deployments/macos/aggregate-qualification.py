@@ -2298,7 +2298,7 @@ def validate_desktop_activity_import(
         label,
     )
     require_sha256(receipt, "go_executable_sha256", label)
-    require_exact(receipt, "go_version", "go1.25.12", label)
+    require_exact(receipt, "go_version", "go1.26.9", label)
     for field in ("tenant_id_sha256", "device_id_sha256"):
         require_exact(receipt, field, payload[field], label)
     for field, expected in (
@@ -2716,7 +2716,7 @@ def validate_extension_import(
         }
     )
     require_exact(receipt, "go_environment_sha256", go_environment_sha256, label)
-    require_exact(receipt, "go_version", "go1.25.12", label)
+    require_exact(receipt, "go_version", "go1.26.9", label)
     require_exact(receipt, "goos", "darwin", label)
     expected_goarch = {"arm64": "arm64", "x86_64": "amd64"}.get(
         payload["host_architecture"]
