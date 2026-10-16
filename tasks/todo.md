@@ -1318,7 +1318,7 @@ Files: cmd/aifw-demo/webdemo/test/download-production.spec.ts, .github/workflows
 
 # Task: Close policy-detail defects found by independent production QA (2026-10-16)
 
-Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, `tasks/todo.md`.
+Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`, `tasks/todo.md`.
 
 - [v] Preserve independent evidence: Russian 390px Guided policy actions overflow to 422px; custom rule telemetry still uses English system copy.
 - [v] Add failing browser regressions for action containment and localized rule telemetry states (four failures; initial missing role fixture corrected before recording defect evidence).
@@ -1326,5 +1326,10 @@ Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentatio
 - [v] Apply bounded wrapping, EN/RU telemetry copy, and exact matched-rule navigation without changing enforcement or authoring behavior; six focused cases pass, including missing-rule and Escape/focus behavior.
 - [v] Address the same review's English RU accessible names on navigation, notifications, account, assistant, drawer close/resize and scope input. Failing interaction regression recorded before correction; all 12 focused browser cases and 202 unit tests pass. The first full-suite run was stopped before completion to include this known accessibility gap.
 - [v] Verify 12 focused browser cases, 202 frontend units, full browser suite (265 passed, six explicit opt-in skips, 3.8m), and `make all`; review all three changed files with OCR rules plus host review. No unresolved findings.
-- [ ] Commit, obtain exact-head CI, merge and verify exact-main deployment.
+- [v] Commit initial fixes at `9b387dd`; PR270 CI38961271109 passed all four checks. Independent exact-candidate preview found further rule-history focus and Russian accessibility/copy gaps, so merge remains pending.
+- [v] Finish the independent candidate review (10m07s, FAIL), preserve its complete findings and reproduce the remaining rule-history/focus and localization defects before changing the candidate. Eleven new regressions fail on the original source, including a delayed history response overwriting a new editor; the RU prefill test's initially incorrect label was corrected before recording its valid focus failure. Additional file in scope: `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js` to retain the existing focus-restoration source contract for the replacement-control lookup.
+- [v] Correct the consolidated findings: retain the original drawer opener, resolve refreshed rule/event controls on close, return event-prefill Escape to its Activity card, keep focus inside history, and ignore history responses after that view is replaced. Localize the reported shell/rule/editor labels and history interface copy while preserving stored audit content. Eighteen focused browser cases and all 202 unit tests pass; the existing source contract now checks the resolved focus target.
+- [v] Verify the final full browser suite (276 passed, six explicit opt-in skips, 3.9m), 202 unit tests and `make all`. OCR rule resolution and host review cover all four changed files with no unresolved findings.
+- [ ] Repeat exact-head CI and independent candidate acceptance.
+- [ ] Merge and verify exact-main deployment.
 - [ ] Repeat independent live EN/RU desktop/mobile acceptance before closing #130.
