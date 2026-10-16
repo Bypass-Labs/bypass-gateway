@@ -1571,6 +1571,85 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('.outcome-guide')).toHaveCount(0);
   });
 
+  for (const width of [1440,390]) {
+    test(`Activity controls are localized and keep filtering usable in Russian at ${width}px`, async ({ page }) => {
+      await freezeActivityFixtureClock(page);
+      await page.setViewportSize({width,height:900});
+      await page.route('**/api/admin/activity*', route => route.fulfill({
+        status:200,contentType:'application/json',body:JSON.stringify({
+          events:[{request_id:'localized-activity',timestamp:'2026-07-19T12:00:00Z',username:'qa@example.test',source:'extension',provider:'openai',model:'gpt-test',verdict:'block',status_code:403,user_prompt:'localization marker'}],
+          matched_total:1,buffer_limit:1000,history_scope:'durable_tenant_history',
+        }),
+      }));
+      await page.goto('/app?tenant=acme&view=activity&lang=ru');
+      await expect(page.locator('#wcSearch')).toHaveAttribute('aria-label','Поиск событий');
+      await expect(page.locator('#wcSearch')).toHaveAttribute('placeholder','Поиск событий…');
+      await expect(page.locator('#wcActRoot')).toContainText('Сохранённая история организации');
+      await expect(page.locator('#wcRows .time')).toHaveText('1 дн. назад');
+      await expect(page.locator('#wcActRoot .meta-row .count')).toHaveText('События: 1 из 1');
+      await expect(page.locator('#wcSort')).toHaveAttribute('aria-label','Сортировка событий');
+      await expect(page.locator('#wcSort option:checked')).toHaveText('Сначала новые');
+      await expect(page.locator('#wcDenX')).toHaveAttribute('aria-label','Компактно');
+      await page.locator('[data-statblocked]').click();
+      await expect(page.locator('#wcRows .card.v-Blocked')).toHaveCount(1);
+      await page.locator('[data-clearall]').click();
+      await page.getByRole('button',{name:'⏸ Пауза',exact:true}).click();
+      await expect(page.locator('#wcLiveBtn')).toHaveText('▶ В реальном времени');
+      await page.getByRole('button',{name:'Фильтры',exact:true}).click();
+      await expect(page.locator('#wcSheetTitle')).toHaveText('Фильтры');
+      await page.locator('#wcSheetBody .fsec-head').filter({hasText:'Источник'}).click();
+      await page.locator('#wcSheetBody .opt').filter({hasText:'Веб-браузер'}).click();
+      await page.locator('#wcSheetFoot').getByRole('button',{name:'Показать события: 1',exact:true}).click();
+      await expect(page.locator('#wcRows .card')).toHaveCount(1);
+      await page.locator('#wcSearch').fill('no matching marker');
+      await expect(page.locator('#wcRows')).toContainText('Нет событий, соответствующих фильтрам');
+      await page.locator('[data-clearall]').click();
+      await expect(page.locator('#wcRows .card')).toHaveCount(1);
+      await expect(page.locator('#wcSearch')).toHaveValue('');
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
+    });
+  }
+
+  for (const lang of ['en','ru']) {
+    test(`Activity search preserves keyboard input and selection during live refresh in ${lang}`, async ({ page }) => {
+      await page.clock.install({time:new Date(FIXED_ACTIVITY_FIXTURE_TIME)});
+      await page.setViewportSize({width:390,height:900});
+      let activityRequests=0;
+      await page.route('**/api/admin/activity*', route => {
+        activityRequests++;
+        return route.fulfill({
+        status:200,contentType:'application/json',body:JSON.stringify({
+          events:[{request_id:'keyboard-activity',timestamp:'2026-07-19T12:00:00Z',source:'extension',provider:'openai',verdict:'monitor',user_prompt:'walter qa marker'}],
+          matched_total:1,buffer_limit:1000,history_scope:'durable_tenant_history',
+        }),
+        });
+      });
+      await page.goto(`/app?tenant=acme&view=activity&lang=${lang}`);
+      const search=page.locator('#wcSearch');
+      await search.pressSequentially('walter qa');
+      await expect(search).toHaveValue('walter qa');
+      await expect(search).toBeFocused();
+      await expect(page.locator('#wcRows .card')).toHaveCount(1);
+      await search.press('Home');
+      await search.press('ArrowRight');
+      await search.press('Shift+ArrowRight');
+      const requestsBeforeRefresh=activityRequests;
+      await page.clock.runFor(8000);
+      await expect.poll(()=>activityRequests).toBeGreaterThan(requestsBeforeRefresh);
+      await expect(search).toHaveValue('walter qa');
+      await expect(search).toBeFocused();
+      await expect.poll(()=>search.evaluate((e:HTMLInputElement)=>[e.selectionStart,e.selectionEnd])).toEqual([1,2]);
+      await page.keyboard.type('A');
+      await expect(search).toHaveValue('wAlter qa');
+      await expect(page.locator('#wcRows .card')).toHaveCount(1);
+      // End has platform-specific behavior on macOS; move the caret using arrows.
+      for(let i=0;i<7;i++) await search.press('ArrowRight');
+      await page.keyboard.type(' missing');
+      await expect(search).toHaveValue('wAlter qa missing');
+      await expect(page.locator('#wcRows .card')).toHaveCount(0);
+    });
+  }
+
   test('activity localizes Web Browser and preserves observed versus current policy provenance on 390px mobile', async ({ page }) => {
     await freezeActivityFixtureClock(page);
     await page.route('**/api/admin/policy*', route => {
@@ -3041,7 +3120,9 @@ test.describe('presentation-safe controls', () => {
       .locator('xpath=..').locator('[data-release-validation]');
     await expect(russianValidation).toContainText('синхронизацию подписанной политики');
     await expect(russianValidation).toContainText('обновление на месте с v1.0.9');
-    await expect(russianValidation).toContainText('Системная маршрутизация Windows');
+    await expect(russianValidation).toContainText('Маршрутизация Windows в сеансе пользователя');
+    await expect(russianValidation).toContainText('доверие к CA для всех пользователей устройства');
+    await expect(russianValidation).toContainText('инспекция HTTPS');
     await expect(russianValidation).toContainText('блокировка Claude политикой');
     await expect(page.locator('[data-i18n="setup.linux.3.desc"]')).toContainText('кнопку Enable routing');
   });
