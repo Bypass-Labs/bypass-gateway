@@ -1,3 +1,106 @@
+# Task: Restore healthy main and clear verified backlog (2026-10-15)
+
+Scope: review and integrate 16 dependency PRs; reproduce or verify 23 open
+issues; fix surviving defects; merge only verified changes and close items
+with evidence. Preserve existing release, authentication, and policy controls.
+
+Expected files: dependency manifests/lockfiles, affected `.github/workflows/`,
+`deployments/docker/Dockerfile`, macOS qualification/evidence pins and tests,
+`internal/identity/*test.go`, focused source/tests for reproducible issues,
+`docs/main-health-20261015.md`, and `tasks/todo.md`. Update this list as the
+investigation identifies concrete source changes.
+
+- [v] Establish local baseline; inventory open PRs/issues and repository rules.
+- [v] Review every PR with OCR delegation file/rule coverage.
+- [v] Integrate compatible updates on an isolated branch and repair baseline CI.
+- [v] Record each issue's reproduction, fix history, acceptance checks, and status.
+- [ ] Fix remaining reproducible defects with regression coverage.
+- [ ] Run Go, database, frontend, browser, extension, vulnerability, and relevant release checks.
+- [ ] Create a reviewed integration PR and verify its exact-head CI before merging.
+- [ ] Resolve superseded PRs and close verified issues with supporting evidence.
+- [ ] Confirm healthy main and zero open PRs/issues; refresh the local dev checkout.
+
+Evidence inventory: `/private/tmp/walter-cleanup-issues.json`,
+`/private/tmp/walter-cleanup-prs.json`, `/private/tmp/walter-cleanup-review/`.
+
+Checkpoint: repair the shared CI baseline before integrating dependency PRs.
+The trusted reusable CI workflow comes from `main`, so its Node 24 upgrade must
+land before Vitest 5 can be evaluated. This checkpoint retains Vitest 4 while
+updating its vulnerable packages, Go to 1.26.9, and x/text to 0.41.0.
+All exact macOS evidence toolchain checks and fixtures use the same Go version.
+
+Validation: `make all`, full short Go race suite, staticcheck, govulncheck
+(no reachable vulnerabilities), 202 frontend tests, npm audit (zero findings),
+100 Python release/evidence/aggregation tests, macOS smoke safety contract,
+secret scan, and `git diff --check` passed. OCR delegation selected 13 of 26
+changed files; all 13 were reviewed against the resolved rules. The other 13
+documentation, test, and dependency files were reviewed directly; lockfiles
+were also checked through clean installation and module verification.
+
+The first PR CI run passed Go, PostgreSQL, and extension jobs, but exposed seven
+Activity browser fixtures whose fixed July/August timestamps had aged out of
+the default date filter. Pin each affected browser clock to its fixture period.
+An invitation test also now checks the required destination and joined flag
+without racing the dashboard's canonical tenant/view query parameters.
+All 149 presentation-control browser tests pass together after these repairs.
+
+Issue #168: reproduced the hidden EN/RU control at 390px, then added the same
+language choices to mobile/tablet navigation with 44px touch targets and focus
+restoration. Verified EN → RU → EN framework sets, all three Russian framework
+tabs, and no horizontal overflow at 320, 390, 768, and 1440px. All 152 control
+browser tests and 202 frontend unit tests pass. Review covered app.html and
+both affected browser-test files. A separately enabled real-server Activity
+test exposed an older assertion expecting model metadata in the list row;
+the current UI places that metadata in event details. The repaired assertion
+passes in the enabled PostgreSQL-backed Activity test with a fresh tenant.
+This synthetic API traffic does not replace live provider/extension checks.
+
+Issue #132 follow-up files: `cmd/aifw-demo/webdemo/onboarding.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Reproduce the raw `pol.tag.manual` key in a failing browser regression.
+- [v] Localize built-in rule labels, template group names, manual/template tags,
+  and Russian example copy while preserving directory and custom names.
+- [v] Verify desktop/mobile EN/RU editing and full browser/unit suites:
+  152 browser-control tests and 202 frontend tests pass. OCR review selected
+  and reviewed onboarding.html (1/1, no skipped files); both excluded test
+  and task files were reviewed directly. Production least-privilege and
+  customer acceptance remain pending deployment and fresh verification.
+
+Issue #125 follow-up files: `cmd/aifw-demo/webdemo/get-started.html`,
+`cmd/aifw-demo/webdemo/test/download-onboarding.spec.ts`,
+`cmd/aifw-demo/download_metadata_test.go`, and `tasks/todo.md`. The Go source
+contract currently requires permanently hidden macOS signing/validation text;
+update it to require the initially closed disclosure proven by browser tests.
+
+- [v] Inspect the live 390px Downloads page: Windows/macOS/browser cards have
+  no installation disclosure; their existing metadata is hidden with CSS.
+- [v] Add a failing EN/RU desktop/mobile regression for accessible details.
+- [v] Put metadata, checksums/copy, and installation guidance in closed native
+  disclosures and simplify platform copy without changing artifact binding.
+- [v] Pass all 170 download/dashboard browser tests, 202 frontend unit tests,
+  and targeted Go download contracts. Verify copy denial recovers visibly;
+  inspect EN/RU mobile screenshots against published metadata. Align Russian
+  Windows CA guidance with the actual LocalMachine trust implementation.
+  OCR reviewed the selected page (1/1); all three excluded test/task files
+  were reviewed directly. No remaining review findings.
+- [ ] Verify live artifact bytes and complete customer walkthrough after deploy.
+
+Integrated browser verification exposed a test-only navigation race at the
+Firebase-backed 401 sign-out check: returning the async `nav()` promise from
+`page.evaluate` races its expected document teardown. Click the real Overview
+navigation control instead; keep every provider sign-out and persistence
+assertion. The repaired test passes five consecutive runs. Final combined
+170-test execution and exact-head CI remain required before merging.
+
+Deployment follow-up files: `scripts/deploy-demo.sh` and this task record.
+Exact-main CI passed, but deploy run 38844819250 stopped its still-active
+production-clone candidate after 45 seconds while audit initialization had not
+finished. Live production was not touched. Give candidate, live restart, and
+rollback bounded 180-attempt startup windows and bound each HTTP probe. Keep
+the isolated clone, two readiness probes, audit integrity validation, cleanup,
+and rollback gates intact. Deployment must still prove readiness before success.
+
 # Task: Local gateway development setup (2026-10-15)
 
 Files: `scripts/dev-local.sh`, `docs/local-development.md`, `tasks/todo.md`.
@@ -33,6 +136,10 @@ databases `walter_local_dev` and `walter_local_test`.
   preserved. Extension dependency audit is clean.
 - No provider credentials are required in scripted mode. Live provider traffic,
   desktop installer qualification, and production deployment were not exercised.
+
+Local setup refresh: merge current origin/main `b495207` while preserving the
+local launcher and private configuration. The dependency fixes supersede the
+initial npm audit findings recorded above. Rebuild and recheck readiness.
 
 # Task: Deep production extension telemetry and enforcement qualification
 

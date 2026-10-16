@@ -20,7 +20,9 @@ HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:48081/readyz}"
 ROLLBACK_HEALTH_URL="${ROLLBACK_HEALTH_URL:-http://127.0.0.1:48081/healthz}"
 PREFLIGHT_ADDR="${PREFLIGHT_ADDR:-127.0.0.1:48082}"
 PREFLIGHT_HEALTH_URL="${PREFLIGHT_HEALTH_URL:-http://127.0.0.1:48082/readyz}"
-PREFLIGHT_ATTEMPTS="${PREFLIGHT_ATTEMPTS:-45}"
+# Cold starts verify the immutable audit chain and top up elapsed demo days.
+# Give the production clone and live restart time to finish that work.
+PREFLIGHT_ATTEMPTS="${PREFLIGHT_ATTEMPTS:-180}"
 
 # systemctl --user needs these when invoked from a non-login context (CI runner).
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -562,12 +564,12 @@ if ! systemctl --user restart "$SERVICE"; then
 fi
 
 echo "==> Waiting for health"
-for i in $(seq 1 30); do
-  if curl -fsS -o /dev/null "$HEALTH_URL"; then
+for i in $(seq 1 180); do
+  if curl -fsS --max-time 2 -o /dev/null "$HEALTH_URL"; then
     if [ "$NGINX_APPLIED" -eq 1 ]; then
       sudo rm -f "$NGINX_BACKUP" || true
     fi
-    echo "==> Healthy after ${i}s — deploy OK ($VERSION)"
+    echo "==> Healthy after ${i} readiness checks — deploy OK ($VERSION)"
     exit 0
   fi
   sleep 1
@@ -581,9 +583,9 @@ if [ -f "$PREVIOUS_BIN" ]; then
   warn_binary_only_rollback
   restore_previous_binary
   systemctl --user restart "$SERVICE"
-  for i in $(seq 1 15); do
-    if curl -fsS -o /dev/null "$ROLLBACK_HEALTH_URL"; then
-      echo "==> Rollback healthy after ${i}s" >&2
+  for i in $(seq 1 180); do
+    if curl -fsS --max-time 2 -o /dev/null "$ROLLBACK_HEALTH_URL"; then
+      echo "==> Rollback healthy after ${i} readiness checks" >&2
       exit 1
     fi
     sleep 1

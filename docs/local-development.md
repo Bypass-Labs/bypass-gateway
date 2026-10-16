@@ -8,7 +8,7 @@ in [AI_Gateway_TRD.md](AI_Gateway_TRD.md).
 ## This machine
 
 - Checkout: `/Users/stepan/dev/walter-local`
-- Branch: `dev/local-gateway`, based on `origin/main` at `bda8682` (fetched
+- Branch: `dev/local-gateway`, based on `origin/main` at `b495207` (integrated
   2026-10-15). `main` is the remote default and includes the latest onboarding
   and audited frontend dependency changes missing from `develop`.
 - Application: <http://127.0.0.1:48081/app>
@@ -18,7 +18,7 @@ in [AI_Gateway_TRD.md](AI_Gateway_TRD.md).
 - PostgreSQL: existing Homebrew PostgreSQL 16 at `127.0.0.1:5432`, local user
   `stepan`, development database `walter_local_dev`.
 - Integration database: `walter_local_test`, separate from application data.
-- Go `1.26.5`, Node `26.8.2`, npm `11.19.1` were used for verification.
+- Go `1.26.9`, Node `26.8.2`, npm `11.19.1` were used for verification.
 
 The original `/Users/stepan/dev/walter` checkout retains its existing work and
 server on port 8181. Use `walter-local` for new development.

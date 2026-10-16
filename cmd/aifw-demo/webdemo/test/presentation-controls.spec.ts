@@ -596,7 +596,7 @@ test.describe('presentation-safe controls', () => {
     );
     await page.getByRole('button', { name:'Cancel', exact:true }).click();
 
-    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'RU', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('lang','ru');
     const sensitiveRU = page.locator('.g2-sec').filter({
       has: page.getByRole('heading', { name:'Конфиденциальные данные', exact:true }),
@@ -680,7 +680,7 @@ test.describe('presentation-safe controls', () => {
     expect(JSON.stringify(restartedPreviewBodies)).not.toContain('wci_');
 
     await restartedPage.getByRole('button', { name:'Join organization' }).click();
-    await expect(restartedPage).toHaveURL(/\/app\?joined=1$/);
+    await expect(restartedPage).toHaveURL(url => url.pathname === '/app' && url.searchParams.get('joined') === '1');
     expect(restartedJoinBodies).toContainEqual({ kind:'invitation_resume', expected_revision:0 });
     expect(JSON.stringify(restartedJoinBodies)).not.toContain('credential');
     await expect.poll(() => resumeDeletes).toBe(1);
@@ -1563,6 +1563,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('activity localizes Web Browser and preserves observed versus current policy provenance on 390px mobile', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     await page.route('**/api/admin/policy*', route => {
       const request = route.request();
       if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy') return route.fallback();
@@ -1760,6 +1761,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('Create rule from event reuses the governed editor with bounded prefill and can return to the request', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     const previews: Array<Record<string, any>> = [];
     const writes: Array<Record<string, any>> = [];
     page.on('request', request => {
@@ -1833,6 +1835,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('Create rule from event rejects empty-safe prefill and retains focus when the editor cannot open', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     await page.route('**/api/admin/activity*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -1890,6 +1893,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('Activity reports governed server drafts and marks their count unavailable on read failure', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     let policyAvailable = true;
     await page.route('**/api/admin/policy*', route => {
       const request = route.request();
@@ -1960,6 +1964,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('allowed requests expose no irrelevant rule-creation action', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     await page.route('**/api/admin/policy*', route => {
       const request = route.request();
       if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy') return route.fallback();
@@ -2015,6 +2020,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('Shadow AI is identified without becoming a fourth request verdict', async ({ page }) => {
+    await freezeActivityFixtureClock(page, '2026-08-03T18:00:00Z');
     await page.route('**/api/admin/activity*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -2069,38 +2075,58 @@ test.describe('presentation-safe controls', () => {
     await expect(technical).not.toContainText('Windows client');
   });
 
-  test('switching from EN to RU refreshes the populated demo compliance frameworks locally', async ({ page }) => {
-    let dashboardRequests = 0;
-    page.on('request', request => {
-      if (new URL(request.url()).pathname.startsWith('/api/dashboard/')) dashboardRequests++;
+  for (const width of [1440, 768, 390, 320]) {
+    test(`switching from EN to RU refreshes the populated demo compliance frameworks locally at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      let dashboardRequests = 0;
+      page.on('request', request => {
+        if (new URL(request.url()).pathname.startsWith('/api/dashboard/')) dashboardRequests++;
+      });
+
+      const renderedFrameworks = () => page.locator('#wcCompRoot [data-fw]').evaluateAll(
+        buttons => buttons.map(button => button.getAttribute('data-fw')),
+      );
+      await page.goto('/app?tenant=meridian&demo=1&view=compliance');
+      await expect.poll(renderedFrameworks).toEqual(['soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001']);
+      await expect(page.locator('[data-demo-compliance]')).toBeVisible();
+      await expect(page.locator('[data-demo-sample-label]')).toHaveText('Sample data');
+      await expect(page.locator('#wcCompRoot .crow')).toHaveCount(6);
+
+      if (width <= 900) await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+      await page.getByRole('group', { name: 'Dashboard language' })
+        .getByRole('button', { name: 'RU', exact: true }).click();
+
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+      if (width <= 900) {
+        await expect(page.locator('#mobileMenuButton')).toBeFocused();
+        await expect(page.locator('#mobileMenuButton')).toHaveAttribute('aria-expanded', 'false');
+      }
+      await expect(page.getByRole('heading', { name: 'Соответствие', exact: true })).toBeVisible();
+      await expect.poll(renderedFrameworks).toEqual([
+        'soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001', '152fz', '243fz', 'aiethics',
+      ]);
+      await page.locator('[data-fw="152fz"]').click();
+      await expect(page.locator('#wcCompRoot .crow')).toHaveCount(5);
+      await expect(page.locator('[data-demo-sample-label]')).toHaveText('Пример данных');
+      await expect(page.locator('#wcCompRoot .an-stats .k')).toHaveText(['Контроли', 'Выполнено', 'Частично', 'Нет доказательств', 'Совпадения']);
+      await expect(page.locator('#wcCompRoot .dt-head.dt-ctrl')).toContainText('ID контроля');
+      await expect(page.locator('#wcCompRoot .dt-head.dt-ctrl')).toContainText('Доказательства');
+      await expect(page.locator('#wcCompRoot .crow').first()).toContainText('Выполнено');
+      for (const framework of ['243fz', 'aiethics']) {
+        await page.locator(`[data-fw="${framework}"]`).click();
+        await expect(page.locator('#wcCompRoot .crow').first()).toBeVisible();
+      }
+      if (width <= 900) await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+      await expect(page.getByRole('group', { name: 'Dashboard language' })
+        .getByRole('button', { name: 'RU', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await page.getByRole('group', { name: 'Dashboard language' })
+        .getByRole('button', { name: 'EN', exact: true }).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+      await expect.poll(renderedFrameworks).toEqual(['soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001']);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      expect(dashboardRequests).toBe(0);
     });
-
-    const renderedFrameworks = () => page.locator('#wcCompRoot [data-fw]').evaluateAll(
-      buttons => buttons.map(button => button.getAttribute('data-fw')),
-    );
-    await page.goto('/app?tenant=meridian&demo=1&view=compliance');
-    await expect.poll(renderedFrameworks).toEqual(['soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001']);
-    await expect(page.locator('[data-demo-compliance]')).toBeVisible();
-    await expect(page.locator('[data-demo-sample-label]')).toHaveText('Sample data');
-    await expect(page.locator('#wcCompRoot .crow')).toHaveCount(6);
-
-    await page.getByRole('group', { name: 'Dashboard language' })
-      .getByRole('button', { name: 'RU', exact: true }).click();
-
-    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
-    await expect(page.getByRole('heading', { name: 'Соответствие', exact: true })).toBeVisible();
-    await expect.poll(renderedFrameworks).toEqual([
-      'soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001', '152fz', '243fz', 'aiethics',
-    ]);
-    await page.locator('[data-fw="152fz"]').click();
-    await expect(page.locator('#wcCompRoot .crow')).toHaveCount(5);
-    await expect(page.locator('[data-demo-sample-label]')).toHaveText('Пример данных');
-    await expect(page.locator('#wcCompRoot .an-stats .k')).toHaveText(['Контроли', 'Выполнено', 'Частично', 'Нет доказательств', 'Совпадения']);
-    await expect(page.locator('#wcCompRoot .dt-head.dt-ctrl')).toContainText('ID контроля');
-    await expect(page.locator('#wcCompRoot .dt-head.dt-ctrl')).toContainText('Доказательства');
-    await expect(page.locator('#wcCompRoot .crow').first()).toContainText('Выполнено');
-    expect(dashboardRequests).toBe(0);
-  });
+  }
 
   test('compliance and audit evidence recompose into complete phone cards', async ({ page }) => {
     const controlDescription = 'Access evidence includes gateway requests, enrolled clients, immutable audit records, and the complete verification state for this control.';
@@ -3424,7 +3450,7 @@ test.describe('presentation-safe controls', () => {
       body: JSON.stringify({ error: 'session revoked' }),
     }));
 
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('overview'));
+    await page.locator('.side-link[data-view="overview"]').click();
     await expect(page).toHaveURL(/\/login\?return_to=/, { timeout: 10_000 });
     await expect(page.locator('#loginForm')).toBeVisible();
     await waitForFirebaseObserver(page);
@@ -4090,6 +4116,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('verified allowed application evidence is customer-readable in EN and RU', async ({ page }) => {
+    await freezeActivityFixtureClock(page);
     const event={
       request_id:'allow-inherit-001', timestamp:'2026-07-13T10:00:00Z',
       username:'analyst@acme.test', provider:'Gemini', model:'gemini-test',
@@ -4126,7 +4153,7 @@ test.describe('presentation-safe controls', () => {
     await expect(evidence).toContainText('application_not_denylisted');
 
     await page.locator('#wcSheetFoot').getByRole('button',{name:'Close',exact:true}).click();
-    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'RU', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('lang','ru');
     await page.locator('#wcRows .card[data-id="allow-inherit-001"]').click();
     const detailRU=page.locator('#wcSheetBody');
@@ -4657,7 +4684,7 @@ test.describe('presentation-safe controls', () => {
     await page.locator('#wcIntentSeg').getByRole('button', { name:'Block' }).click();
 
     await page.getByRole('button', { name:'Done', exact:true }).click();
-    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'RU', exact: true }).click();
     await page.locator('.arow [data-open="chatgpt"]').click();
     await expect(page.locator('[data-application-policy-state]')).toHaveText('Изменение подготовлено — оно вступит в силу после публикации ревизии.');
   });
@@ -5835,11 +5862,21 @@ test.describe('presentation-safe controls', () => {
         await expect(page.getByRole('heading', { name: current.heading })).toBeVisible();
         await expect(page.getByText(current.syncLocal)).toBeVisible();
         await expect(page.locator('#polCreateBtn')).toHaveText(current.createButton);
+        if (current.lang === 'ru') {
+          await expect(page.locator('.ob-pol-chip.scope')).toHaveText([
+            'Персональные данные', 'Секреты и учётные данные', 'Инъекции в промпт',
+          ]);
+          await expect(page.locator('#obBody')).not.toContainText('PII detection');
+          await expect(page.locator('#obBody')).not.toContainText('Secrets & credentials');
+          await expect(page.locator('#obBody')).not.toContainText('Prompt injection');
+        }
 
         await page.getByRole('button', { name: current.createButton }).click();
         await expect(page.locator('#pm_name')).toBeVisible();
         await expect(page.locator('#pm_desc')).toBeVisible();
         await expect(page.locator('#pm_bindings .ob-group-chip')).toHaveCount(9);
+        await expect(page.locator('#pm_bindings .ob-group-chip[data-grp="engineering"]'))
+          .toHaveText(current.lang === 'ru' ? 'Разработка' : 'Engineering');
         await expect(page.locator('#pm_rego')).not.toBeVisible();
         await expect(page.getByText(current.draftNotice)).toBeVisible();
         await expect(page.locator('#pm_bind_summary')).toHaveText(current.scopeAll);
@@ -5867,7 +5904,8 @@ test.describe('presentation-safe controls', () => {
         await manualSave.click();
         await expect(page.locator('[data-policy-edit="0"]')).toContainText('Contractor guard');
         await expect(page.locator('[data-policy-edit="0"]')).toContainText(current.localOnly);
-        await expect(page.locator('[data-policy-edit="0"]')).toContainText('Legal');
+        await expect(page.locator('[data-policy-edit="0"]')).toContainText(current.lang === 'ru' ? 'Юридический отдел' : 'Legal');
+        await expect(page.locator('[data-policy-edit="0"]')).not.toContainText('pol.tag.');
 
         await page.getByRole('button', { name: current.createButton }).click();
         await page.locator('#pm_bindings .ob-group-chip[data-grp="finance"]').click();
@@ -5909,7 +5947,7 @@ test.describe('presentation-safe controls', () => {
 
         await expect(page.locator('[data-policy-edit="1"]')).toContainText(aiCopy.nameV2);
         await expect(page.locator('[data-policy-edit="1"]')).toContainText(current.localOnly);
-        await expect(page.locator('[data-policy-edit="1"]')).toContainText('Finance');
+        await expect(page.locator('[data-policy-edit="1"]')).toContainText(current.lang === 'ru' ? 'Финансы' : 'Finance');
         const closedScroll = await page.evaluate(() => ({
           client: document.documentElement.clientWidth,
           scroll: document.documentElement.scrollWidth,
