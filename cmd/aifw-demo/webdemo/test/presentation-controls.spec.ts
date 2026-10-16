@@ -5862,11 +5862,21 @@ test.describe('presentation-safe controls', () => {
         await expect(page.getByRole('heading', { name: current.heading })).toBeVisible();
         await expect(page.getByText(current.syncLocal)).toBeVisible();
         await expect(page.locator('#polCreateBtn')).toHaveText(current.createButton);
+        if (current.lang === 'ru') {
+          await expect(page.locator('.ob-pol-chip.scope')).toHaveText([
+            'Персональные данные', 'Секреты и учётные данные', 'Инъекции в промпт',
+          ]);
+          await expect(page.locator('#obBody')).not.toContainText('PII detection');
+          await expect(page.locator('#obBody')).not.toContainText('Secrets & credentials');
+          await expect(page.locator('#obBody')).not.toContainText('Prompt injection');
+        }
 
         await page.getByRole('button', { name: current.createButton }).click();
         await expect(page.locator('#pm_name')).toBeVisible();
         await expect(page.locator('#pm_desc')).toBeVisible();
         await expect(page.locator('#pm_bindings .ob-group-chip')).toHaveCount(9);
+        await expect(page.locator('#pm_bindings .ob-group-chip[data-grp="engineering"]'))
+          .toHaveText(current.lang === 'ru' ? 'Разработка' : 'Engineering');
         await expect(page.locator('#pm_rego')).not.toBeVisible();
         await expect(page.getByText(current.draftNotice)).toBeVisible();
         await expect(page.locator('#pm_bind_summary')).toHaveText(current.scopeAll);
@@ -5894,7 +5904,8 @@ test.describe('presentation-safe controls', () => {
         await manualSave.click();
         await expect(page.locator('[data-policy-edit="0"]')).toContainText('Contractor guard');
         await expect(page.locator('[data-policy-edit="0"]')).toContainText(current.localOnly);
-        await expect(page.locator('[data-policy-edit="0"]')).toContainText('Legal');
+        await expect(page.locator('[data-policy-edit="0"]')).toContainText(current.lang === 'ru' ? 'Юридический отдел' : 'Legal');
+        await expect(page.locator('[data-policy-edit="0"]')).not.toContainText('pol.tag.');
 
         await page.getByRole('button', { name: current.createButton }).click();
         await page.locator('#pm_bindings .ob-group-chip[data-grp="finance"]').click();
@@ -5936,7 +5947,7 @@ test.describe('presentation-safe controls', () => {
 
         await expect(page.locator('[data-policy-edit="1"]')).toContainText(aiCopy.nameV2);
         await expect(page.locator('[data-policy-edit="1"]')).toContainText(current.localOnly);
-        await expect(page.locator('[data-policy-edit="1"]')).toContainText('Finance');
+        await expect(page.locator('[data-policy-edit="1"]')).toContainText(current.lang === 'ru' ? 'Финансы' : 'Finance');
         const closedScroll = await page.evaluate(() => ({
           client: document.documentElement.clientWidth,
           scroll: document.documentElement.scrollWidth,
