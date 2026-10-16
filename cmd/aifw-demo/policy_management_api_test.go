@@ -840,6 +840,50 @@ func TestPolicyAIProposal_ClarifiesAmbiguityAndRedactsSecrets(t *testing.T) {
 	}
 }
 
+func TestRuleWritePreviewReportsProposedVersionWithoutMutating(t *testing.T) {
+	server := newPolicyManagementTestServer()
+	request := ruleWriteRequest{
+		ExpectedRevision: 1, Name: "Versioned review", Action: ruleActionMonitor,
+		Conditions: ruleConditions{Keywords: []string{"review-marker"}}, SaveAs: "draft",
+	}
+	checkPreview := func(wantVersion int64, operation string) {
+		t.Helper()
+		res := performPolicyRequest(t, server, http.MethodPost, "/api/admin/policy/rules/preview?tenant_id=acme", request, "")
+		if res.Code != http.StatusOK {
+			t.Fatalf("preview status=%d body=%s", res.Code, res.Body.String())
+		}
+		body := decodePolicyResponse[struct {
+			RuleVersion int64  `json:"rule_version"`
+			Operation   string `json:"operation"`
+			PreviewHash string `json:"preview_hash"`
+		}](t, res)
+		if body.RuleVersion != wantVersion || body.Operation != operation || body.PreviewHash == "" {
+			t.Fatalf("preview=%+v, want version=%d operation=%s", body, wantVersion, operation)
+		}
+		snapshot, err := server.rt.policyStore.Snapshot(t.Context(), "acme")
+		if err != nil || snapshot.Revision != int64(request.ExpectedRevision) {
+			t.Fatalf("preview mutated revision: %d, err=%v", snapshot.Revision, err)
+		}
+	}
+	checkPreview(1, "policy.rule_create.draft")
+	created := performPolicyRequest(t, server, http.MethodPost, "/api/admin/policy/rules?tenant_id=acme", request, "preview-version-create")
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create status=%d body=%s", created.Code, created.Body.String())
+	}
+	request.RuleID = decodePolicyResponse[struct {
+		Rule policyRuleDTO `json:"rule"`
+	}](t, created).Rule.ID
+	request.ExpectedRevision = 2
+	checkPreview(2, "policy.rule_edit.draft")
+	request.SaveAs = "active"
+	checkPreview(2, "policy.rule_edit.active")
+	request.ExpectedRevision = 1
+	stale := performPolicyRequest(t, server, http.MethodPost, "/api/admin/policy/rules/preview?tenant_id=acme", request, "")
+	if stale.Code != http.StatusConflict {
+		t.Fatalf("stale preview status=%d body=%s", stale.Code, stale.Body.String())
+	}
+}
+
 func TestRulePublicationRequiresBoundPreviewAndSupportsAtomicBulk(t *testing.T) {
 	server := newPolicyManagementTestServer()
 	direct := ruleWriteRequest{

@@ -127,6 +127,7 @@ type policyOperationPreviewDTO struct {
 	Exceptions       []string              `json:"exceptions"`
 	Validation       *ruleValidationResult `json:"validation,omitempty"`
 	Rule             *policyRuleDTO        `json:"rule,omitempty"`
+	RuleVersion      int64                 `json:"rule_version,omitempty"`
 	TargetRevision   int64                 `json:"target_revision,omitempty"`
 }
 
@@ -2291,7 +2292,7 @@ func (s *demoServer) prepareRuleWritePreview(ctx context.Context, tenantID strin
 	return normalized, policyOperationPreviewDTO{
 		ExpectedRevision: snapshot.Revision, CurrentVersion: snapshot.Version,
 		Operation: operation + "." + saveAs, PreviewHash: hash, Summary: summary,
-		Validation: &normalized.Validation, Exceptions: []string{},
+		Validation: &normalized.Validation, Exceptions: []string{}, RuleVersion: normalized.Version,
 	}, nil
 }
 
