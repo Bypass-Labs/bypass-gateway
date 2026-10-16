@@ -1382,3 +1382,106 @@ Independent live evidence is retained outside Git in
 `walter-qa-evidence/2026-10-16/independent-activity/live-final/REPORT.md`.
 Earlier FAIL evidence is preserved. The original checkout and its 8181 server
 remain untouched; local development serves the integrated main on 48081.
+
+## Task: Independently execute #31 release-source fixtures on Windows
+
+Files: `tasks/todo.md` and the final setup/evidence record in
+`docs/local-development.md`; private QA staging and
+evidence under `walter-qa-vm/windows-fixture/` and
+`walter-qa-evidence/2026-10-16/windows-forward-compat/`. The guest uses a dedicated
+QA directory, with no product configuration, watcher, execution-policy or registry
+changes. Exact source is v1.0.267 (`7cc4816`); installed-client evidence stays separate.
+
+- [v] Inspect issue31's exact acceptance and release fixture. Independent audit
+  found the historical filter omits both unknown-field and signed-posture tests.
+- [v] Resume the existing Windows VM and inspect architecture, command identity,
+  existing toolchain and installed-client health without changing enrollment:
+  ARM64 guest, normal user `stepan`, no Go on PATH, installed v1.0.267 signature
+  valid, same client PID2596. Enrollment/authentication/policy readiness remain
+  false; routing ready and TLS trusted. PowerShell stays Restricted.
+- [v] Stage verified official Go1.26.9 Windows ARM64 archive and unchanged
+  exact-release source under the normal user's dedicated QA directory. Go archive
+  SHA-256 matches go.dev; the release archive and all 1,069 source-file hashes are
+  retained. Extraction completed without policy, watcher or enrollment changes.
+- [v] Have independent QA execute the exact unknown-field and signed-posture
+  tests on Windows, record all selected test names, results and integrity controls.
+  - [v] Preserve the first native run: all four tests and three posture subtests
+    reported PASS, but PowerShell returned no numeric process exit code. The
+    wrapper returned 125 explicitly; no product failure or full acceptance claimed.
+  - [v] Repair only the private runner's exit-code capture and perform one bounded
+    warm-cache confirmation with the same source, command and installed-client checks:
+    21:40:53.652–21:40:57.985 UTC, native/transport exit 0, four tests plus three
+    posture subtests passed, no skips. All 1,069 source files and artifact hashes
+    still match; desktop PID2596 is unchanged. Original wrapper125 retained.
+- [v] Pair fixture evidence with current installed artifact/version/health;
+  close only if the complete #31 acceptance is proven, otherwise record its precise
+  remaining boundary. Preserve running client, watcher and private enrollment state.
+
+### Windows enrollment capability follow-up
+
+Files remain `tasks/todo.md` and `docs/local-development.md`; private evidence
+stays outside Git. The fixture is complete independently of this follow-up.
+
+- [v] Recheck the normal-user command transport without changing execution policy:
+  identity is unelevated, the existing isolated QA request is readable/valid, and
+  no enrollment snapshot exists. The watcher is Running, so no enrollment mutation
+  was attempted. Inspect its current stage before deciding whether a safe idle
+  window exists; preserve watcher ownership of installations.
+- [v] Verify the watcher finished successfully without an update: Ready at
+  21:42:49 UTC, last result 0, next scheduled run 22:01 UTC, no MSI process.
+  Its log confirms unchanged published bytes. No watcher setting was changed.
+- [v] During this idle window, protect and verify a backup of the existing profile,
+  then run the signed installed client's bounded normal-user `--enroll-only` path
+  with the already prepared isolated QA enrollment request. Recheck watcher state
+  immediately before stopping the existing client. Restore the original config and
+  restart if enrollment fails; preserve private logs and do not change execution policy.
+  - [v] Stop the long direct-command helper after it stalled before guest execution:
+    no snapshot, no enrollment process, original PID2596 unchanged. Host transport
+    terminated with -9 after SIGTERM did not finish it; private transport evidence
+    retained. This is not a client enrollment verdict.
+  - [v] Verify no pending helper remains, then split backup and bounded native
+    enrollment into short commands. Do not retry a failed native enrollment or
+    change the guest execution policy. Backup verified at 21:46:33 UTC with protected
+    user/SYSTEM ACL; native enrollment passed exit 0 at 21:47:17 UTC, new PID3568.
+- [v] Inspect signed policy readiness after restart, then have independent QA
+  verify exact-MSI startup/health and bounded proxy traffic before closing #31.
+  - [v] Root check at 21:47:32 UTC: enrolled/authenticated, policy sync, policy,
+    enforcement, proxy and overall readiness all true; policy_source=gateway,
+    TLS trusted, routing ready, no sync error. Restricted execution policy unchanged.
+    Independent installed-MSI smoke subsequently passed separately from setup.
+- [v] Record the installed-client acceptance boundary and publish the corrected
+  #31 fixture command and independent result. Do not close without healthy enrolled
+  MSI/proxy evidence. Exact EXE/MSI signatures Valid, all readiness true, fresh
+  gateway policy, and ordinary Windows PowerShell delivered upstream401 through
+  installed proxy8400 at 21:51:01–21:51:04 UTC with untouched TLS defaults. Preserve
+  the separate curl/Schannel revocation-check failure after CONNECT200; it is not
+  claimed fixed. Independent QA assessed the documented fixture-plus-smoke route
+  PASS. Closed #31 with qa-verified at 21:53:46 UTC, evidence comment6225408142.
+
+## Results: Windows fixture and enrollment
+
+Independent exact-release native tests and healthy signed installed-MSI acceptance
+passed. Local Windows development now has verified Go/source staging and a healthy
+enrolled client. The original profile/routing snapshot, failed transport attempts,
+fixture wrapper125 and curl revocation limitation remain private evidence. No
+execution-policy or watcher change, new native package, or product source change.
+
+## Task: Establish the same-tenant Windows routing acceptance fixture (#58/#68)
+
+Files: `tasks/todo.md`, `docs/local-development.md`; private browser/VM evidence
+outside Git. Preserve original routing settings and the enrollment backup.
+
+- [v] Verify the existing QA B dashboard session through the normal login flow and
+  correlate its tenant with the newly enrolled Windows client. Do not substitute
+  another tenant, a stale persisted policy, or host-side browser routing evidence.
+  - [v] Stop and re-plan after two preflight harness failures: the first checked
+    session data before it arrived; the second stale-session flow did not observe
+    a login response. No policy mutation occurred. Preserve that helper, then use
+    a fresh browser and the previously verified normal login-page flow, capturing
+    any visible sign-in failure instead of repeating the stale-session path.
+  - [v] Fresh normal login passed at 21:52:16 UTC: organization_admin/admin,
+    actual auth/session tenant exactly matches independent enrolled Windows tenant.
+    Private state renewed, no policy mutations. Prior helper failures preserved.
+- [ ] Inspect available Windows browser automation and define the installed-browser
+  routing/exclusion matrix before changing any policy. Independent #31 smoke owns
+  the VM until its explicit handoff.

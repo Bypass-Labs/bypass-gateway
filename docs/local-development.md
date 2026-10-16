@@ -171,3 +171,50 @@ and recorded zero browser/network errors. Issue #130 is closed with evidence at
 Native/provider qualification and the explicitly deferred AI verification remain
 open; the issue handoff is outside Git at
 `/Users/stepan/dev/walter-qa-evidence/2026-10-16/open-issue-handoff.json`.
+
+## Windows release-source fixture environment
+
+The existing Parallels Windows 11 VM now has an isolated QA toolchain at
+`C:\Users\stepan\AppData\Local\WalterGatewayQA\forward-compat-20261016`.
+Its `go\bin\go.exe` is Go 1.26.9 for Windows ARM64; source is extracted into
+`walter-v1.0.267` from exact release commit
+`7cc4816898cc8709d7ed23b50df69c333c0606f2`. The archive checksum and all 1,069
+source files were independently verified. No global PATH or PowerShell execution
+policy change was needed.
+
+Independent QA used normal-user Windows execution with `GOOS=windows`,
+`GOARCH=amd64` (matching the shipped MSI, using Windows x64 emulation),
+`GOTOOLCHAIN=local`, `GOWORK=off`, and dedicated cache/module/temp directories.
+From that source directory, the exact test selection is:
+
+```text
+go test -p 1 -parallel 1 -mod=readonly -count=1 -v -timeout 90s -run '^(TestPolicyBundleDecodeToleratesUnknownFields|TestUndecodableFirstBundleHonorsSignedFailSafePosture|TestInvalidV2SyncDoesNotReplaceLastKnownGoodPolicyOrFallback|TestInvalidOnlineProofCannotReplacePersistedLastKnownGood)$' ./cmd/wcf-client
+```
+
+All four tests and three posture subtests passed with numeric exit 0 on
+2026-10-16 at 21:40:53–21:40:58 UTC. The first cold run also reported PASS,
+but its wrapper could not capture the numeric exit; that evidence is preserved
+alongside the single corrected confirmation. The historical #31 regex omitted
+both core forward-compatibility tests and must not be reused.
+
+The fixture verifies unknown-field compatibility, authenticated fail-safe
+posture and last-known-good policy retention using synthetic local inputs.
+It does not alone establish healthy enrolled installed-client traffic. At the
+start, v1.0.267 was proxy-ready and TLS-trusted but unenrolled, with policy and
+enforcement readiness false. A protected profile backup was then verified and
+the signed installed client's normal-user `--enroll-only` command completed with
+exit 0. After restart, all readiness checks passed with fresh gateway policy,
+enrollment and authentication. The backup remains under
+`C:\Users\stepan\AppData\Local\WalterGatewayQA\before-enrollment-20261016`;
+execution policy and the update watcher are unchanged.
+
+Independent installed-MSI review then verified both signatures, fresh signed
+gateway policy and upstream HTTP 401 through the actual proxy using ordinary
+Windows PowerShell with untouched TLS defaults. That completes the documented
+fixture-plus-smoke route; [issue #31 is closed with QA evidence](https://github.com/webcook-ai/walter/issues/31#issuecomment-6225408142).
+Default curl/Schannel separately failed its revocation check after CONNECT200;
+that limitation remains recorded and is not claimed fixed. Windows routing and
+exclusion acceptance continues under #58/#68 using the correlated QA admin/device
+tenant; provider sign-ins remain separate.
+The independent report, exact commands, checksums and full native logs are at
+`/Users/stepan/dev/walter-qa-evidence/2026-10-16/windows-forward-compat/REPORT.md`.
