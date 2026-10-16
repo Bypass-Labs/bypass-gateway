@@ -3061,6 +3061,14 @@ const i18n = {
     'd.fa.export_limit': 'Export exceeds the {n}-record safety limit. Narrow the active filters and try again.',
     'd.fa.export_incomplete': 'Only {n} of {total} matching records were returned. No partial file was downloaded.',
     'd.fa.search': 'Search users, providers, models…',
+    'd.fa.search_events':'Search events','d.fa.search_events_hint':'Search events…','d.fa.filters':'Filters','d.fa.clear':'Clear all','d.fa.remove_filter':'Remove filter','d.fa.open_event':'Open event details',
+    'd.fa.pause':'Pause','d.fa.live':'Live','d.fa.resumed':'Live tail resumed','d.fa.paused':'Paused — new events buffer on the Live button',
+    'd.fa.sort':'Sort events','d.fa.newest':'Newest first','d.fa.oldest':'Oldest first','d.fa.slowest':'Slowest first','d.fa.most_tokens':'Most tokens',
+    'd.fa.density':'Row density','d.fa.comfortable':'Comfortable','d.fa.compact':'Compact','d.fa.show_events':'Show {n} events','d.fa.event_count':'{n} of {total} events','d.fa.load_more':'Load {n} more ({remaining} remaining)',
+    'd.fa.now':'now','d.fa.days_ago':'{n}d ago','d.fa.requests_label':'Requests','d.fa.users_label':'Users','d.fa.errors_label':'Errors','d.fa.export_csv':'Export CSV','d.fa.no_provider':'No provider traffic yet.',
+    'd.fa.scope_durable':'Scope: durable tenant history','d.fa.scope_durable_limit':'Scope: durable tenant history · newest {n} requests retained for this tenant',
+    'd.fa.scope_process':'Scope: current gateway process','d.fa.scope_process_limit':'Scope: current gateway process · newest {n} requests',
+    'd.fa.scope_rule':'Rule evidence: {rule} · durable structured outcomes, last 30 days','d.fa.rule_matches':'Showing matches for rule','d.fa.rule_metadata':'Read-only durable metadata — raw prompts and responses are not retained here.','d.fa.clear_rule':'Clear rule filter',
     'd.fa.all_providers': 'All providers', 'd.fa.all_models': 'All models',
     'd.fa.all_users': 'All users', 'd.fa.all_statuses': 'All statuses',
     'd.fa.all_verdicts': 'All verdicts', 'd.fa.all_rule_outcomes': 'All rule outcomes',
@@ -3557,6 +3565,14 @@ const i18n = {
     'd.fa.export_limit': 'Экспорт превышает безопасный предел в {n} записей. Сузьте активные фильтры и повторите попытку.',
     'd.fa.export_incomplete': 'Получено только {n} из {total} подходящих записей. Неполный файл не был скачан.',
     'd.fa.search': 'Поиск пользователей, провайдеров, моделей…',
+    'd.fa.search_events':'Поиск событий','d.fa.search_events_hint':'Поиск событий…','d.fa.filters':'Фильтры','d.fa.clear':'Сбросить всё','d.fa.remove_filter':'Удалить фильтр','d.fa.open_event':'Открыть сведения о запросе',
+    'd.fa.pause':'Пауза','d.fa.live':'В реальном времени','d.fa.resumed':'Обновление в реальном времени возобновлено','d.fa.paused':'Пауза — новые события накапливаются на кнопке «В реальном времени»',
+    'd.fa.sort':'Сортировка событий','d.fa.newest':'Сначала новые','d.fa.oldest':'Сначала старые','d.fa.slowest':'Сначала медленные','d.fa.most_tokens':'Больше всего токенов',
+    'd.fa.density':'Плотность строк','d.fa.comfortable':'Свободно','d.fa.compact':'Компактно','d.fa.show_events':'Показать события: {n}','d.fa.event_count':'События: {n} из {total}','d.fa.load_more':'Показать ещё {n} (осталось: {remaining})',
+    'd.fa.now':'сейчас','d.fa.days_ago':'{n} дн. назад','d.fa.requests_label':'Запросы','d.fa.users_label':'Пользователи','d.fa.errors_label':'Ошибки','d.fa.export_csv':'Экспорт CSV','d.fa.no_provider':'Запросов к провайдерам пока нет.',
+    'd.fa.scope_durable':'Сохранённая история организации','d.fa.scope_durable_limit':'Сохранённая история организации · последние {n} запросов',
+    'd.fa.scope_process':'История текущего процесса шлюза','d.fa.scope_process_limit':'История текущего процесса шлюза · последние {n} запросов',
+    'd.fa.scope_rule':'Сведения по правилу: {rule} · сохранённые результаты за последние 30 дней','d.fa.rule_matches':'Совпадения по правилу','d.fa.rule_metadata':'Сохранённые метаданные доступны только для чтения. Исходные запросы и ответы здесь не хранятся.','d.fa.clear_rule':'Сбросить фильтр по правилу',
     'd.fa.all_providers': 'Все провайдеры', 'd.fa.all_models': 'Все модели',
     'd.fa.all_users': 'Все пользователи', 'd.fa.all_statuses': 'Все статусы',
     'd.fa.all_verdicts': 'Все вердикты', 'd.fa.all_rule_outcomes': 'Все результаты правил',
@@ -10952,7 +10968,7 @@ function wcFmtAgo(ts){
   const then = typeof ts==='number'?ts:Date.parse(ts);
   if(!Number.isFinite(then)) return '—';
   const m=Math.max(0,Math.floor((Date.now()-then)/60000));
-  return m<1?'now':m<60?m+'m ago':m<1440?Math.floor(m/60)+'h ago':Math.floor(m/1440)+'d ago';
+  return m<1?t('d.fa.now'):m<60?t('d.ov.m_ago',{n:m}):m<1440?t('d.ov.h_ago',{n:Math.floor(m/60)}):t('d.fa.days_ago',{n:Math.floor(m/1440)});
 }
 function wcNum(n){return Number(n||0).toLocaleString(currentLang==='ru'?'ru-RU':'en-US');}
 function wcNormEvent(e,i){
@@ -11108,7 +11124,7 @@ function wcFacetSheet({title,facetDefs,filtersObj,openSet,baseFor,onChange,apply
       body.appendChild(sec);
     }
   };
-  const clear=wcMkBtn('Clear all','',()=>{facetDefs.forEach(f=>filtersObj[f.key].clear());onChange();rebuild();apply.textContent=applyLabel();});
+  const clear=wcMkBtn(t('d.fa.clear'),'',()=>{facetDefs.forEach(f=>filtersObj[f.key].clear());onChange();rebuild();apply.textContent=applyLabel();});
   rebuild(); apply.textContent=applyLabel();
   wcSheet({title,body,foot:[clear,apply]});
 }
@@ -11403,17 +11419,17 @@ async function wcAlerts(){
 
 /* ============================== ACTIVITY ============================== */
 const WC_FACETS=[
-  {key:'provider',label:'Provider',get:e=>e.provider},
-  {key:'model',label:'Model',get:e=>e.model},
-  {key:'user',label:'User',get:e=>e.user},
-  {key:'source',label:'Source',get:e=>wcSourceLabel(e.source)},
-  {key:'verdict',label:'Verdict',get:e=>e.verdict},
-  {key:'status',label:'HTTP status',get:e=>String(e.status||0)},
+  {key:'provider',get label(){return t('d.fa.provider');},get:e=>e.provider},
+  {key:'model',get label(){return t('d.fa.model');},get:e=>e.model},
+  {key:'user',get label(){return t('d.fa.user');},get:e=>e.user},
+  {key:'source',get label(){return t('d.fa.source');},get:e=>wcSourceLabel(e.source)},
+  {key:'verdict',get label(){return t('d.fa.verdict');},get:e=>e.verdict},
+  {key:'status',get label(){return t('d.fa.http_status');},get:e=>String(e.status||0)},
 ];
 function wcActPasses(e,skipKey){
   const f=wcState.activity.filters;
   for(const fd of WC_FACETS){ if(fd.key===skipKey) continue; const s=f[fd.key]; if(s.size&&!s.has(fd.get(e))) return false; }
-  const q=wcState.activity.search.toLowerCase();
+  const q=wcState.activity.search.trim().toLowerCase();
   const evidence=[e.detection,...(e.matched||[]),...(e.rule_outcomes||[]).map(outcome=>outcome.rule_id||'')].join(' ');
   if(q && !((e.id+' '+e.user+' '+e.provider+' '+e.model+' '+e.prompt+' '+e.response+' '+e.host+' '+e.path+' '+e.source+' '+evidence).toLowerCase().includes(q))) return false;
   return true;
@@ -11480,6 +11496,9 @@ async function wcActivity(){
 function wcActClearEvidence(){ try{ if(typeof actFilters!=='undefined'&&actFilters) actFilters.evidence_rule_id=''; if(typeof syncActivityGlobalsToWindow==='function') syncActivityGlobalsToWindow(); }catch(_){} wcState.activity.evidenceRule=''; wcActivity(); }
 function wcActPaint(){
   const root=document.getElementById('wcActRoot'); if(!root) return;
+  const focusedSearch=root.querySelector('#wcSearch');
+  const searchSelection=focusedSearch&&document.activeElement===focusedSearch
+    ? [focusedSearch.selectionStart,focusedSearch.selectionEnd,focusedSearch.selectionDirection] : null;
   const A=wcState.activity;
   const list=wcActFiltered();
   const inWindow=A.events;
@@ -11498,35 +11517,35 @@ function wcActPaint(){
   }).join('');
   // chips row
   let chips='';
-  for(const f of WC_FACETS) for(const v of A.filters[f.key]) chips+=`<span class="chip">${esc(v)}<button data-rm="${f.key}|${esc(v)}" aria-label="Remove filter">✕</button></span>`;
-  if(nFilters||A.search) chips+=`<button class="chip clear" data-clearall>Clear all</button>`;
+  for(const f of WC_FACETS) for(const v of A.filters[f.key]) chips+=`<span class="chip">${esc(v)}<button data-rm="${f.key}|${esc(v)}" aria-label="${esc(t('d.fa.remove_filter'))}">✕</button></span>`;
+  if(nFilters||A.search) chips+=`<button class="chip clear" data-clearall>${esc(t('d.fa.clear'))}</button>`;
   // rows
   const shown=list.slice(0,A.shown);
   const rowsHTML = shown.length ? shown.map(e=>`
-    <div class="card v-${e.vcls}" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="Open event details">
+    <div class="card v-${e.vcls}" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="${esc(t('d.fa.open_event'))}">
       <span class="time" data-label="${esc(t('d.fa.time'))}">${wcFmtAgo(e.ts)}</span>
       <span class="user" data-label="${esc(t('d.fa.user'))}" title="${esc(e.user)}">${esc(e.user)}</span>
       <span class="pm" data-label="${esc(t('d.fa.source'))}" data-activity-source="${esc(e.source)}"><span class="model">${esc(wcSourceLabel(e.source))}</span></span>
       <span class="app" data-label="${esc(t('d.fa.application'))}" title="${esc(e.shadowAI?e.host:e.provider)}">${esc(wcAppName(e.provider))}${e.shadowAI?`<small class="shadow-ai-row-tag">Shadow AI</small>`:''}</span>
       <span class="prompt" data-label="${esc(t('d.fa.prompt_col'))}">${e.prompt?('“'+esc(e.prompt)+'”'):`<span style="font-style:normal;color:var(--faint)">${esc(t('d.fa.prompt_unavailable'))}</span>`}</span>
       <span class="badge-wrap"><span class="badge b-${e.vcls}">${esc(e.verdict)}</span></span>
-    </div>`).join('') : `<div class="empty"><b>No events match</b>Loosen a filter or widen the time range — the gateway is still recording.</div>`;
+    </div>`).join('') : `<div class="empty"><b>${esc(t('d.fa.no_match'))}</b>${esc(t('d.fa.no_match_hint'))}</div>`;
   const more=list.length-A.shown;
   const durableScope=A.historyScope==='durable_tenant_history';
   const scopeNote=A.evidenceRule
-    ? `Rule evidence: ${esc(A.evidenceRule)} · durable structured outcomes, last 30 days`
+    ? t('d.fa.scope_rule',{rule:A.evidenceRule})
     : durableScope
-      ? (A.bufferLimit?`Scope: durable tenant history · newest ${wcNum(A.bufferLimit)} requests retained for this tenant`:'Scope: durable tenant history')
-      : (A.bufferLimit?`Scope: current gateway process · newest ${wcNum(A.bufferLimit)} requests`:'Scope: current gateway process');
-  const evBanner=A.evidenceRule?`<div class="notice" style="margin:6px 0 10px"><h4>Showing matches for rule <span class="mono">${esc(A.evidenceRule)}</span></h4><p>Read-only durable metadata — raw prompts and responses are not retained here.${A.evidenceNotice?' '+esc(A.evidenceNotice):''}</p><div class="acts"><button class="btn sm" id="wcEvClear">Clear rule filter</button></div></div>`:'';
-  root.innerHTML=pageHead({title:t('d.crumb.activity'),desc:esc(t('d.hd.activity.sub')),actions:'<button class="btn" id="wcActExport">Export CSV</button>'})+evBanner+`
+      ? t(A.bufferLimit?'d.fa.scope_durable_limit':'d.fa.scope_durable',{n:wcNum(A.bufferLimit)})
+      : t(A.bufferLimit?'d.fa.scope_process_limit':'d.fa.scope_process',{n:wcNum(A.bufferLimit)});
+  const evBanner=A.evidenceRule?`<div class="notice" style="margin:6px 0 10px"><h4>${esc(t('d.fa.rule_matches'))} <span class="mono">${esc(A.evidenceRule)}</span></h4><p>${esc(t('d.fa.rule_metadata'))}${A.evidenceNotice?' '+esc(A.evidenceNotice):''}</p><div class="acts"><button class="btn sm" id="wcEvClear">${esc(t('d.fa.clear_rule'))}</button></div></div>`:'';
+  root.innerHTML=pageHead({title:t('d.crumb.activity'),desc:esc(t('d.hd.activity.sub')),actions:`<button class="btn" id="wcActExport">${esc(t('d.fa.export_csv'))}</button>`})+evBanner+`
     <div class="widget" style="margin-bottom:10px"><div class="an-stats">
-      <div class="an-stat"><span class="k">Requests</span><div class="v">${wcNum(total)}</div></div>
-      <div class="an-stat"><span class="k">Users</span><div class="v">${wcNum(users)}</div></div>
-      <button class="an-stat" data-statblocked><span class="k">Blocked</span><div class="v ${blocked?'bad':''}">${wcNum(blocked)}</div></button>
-      <div class="an-stat"><span class="k">Errors</span><div class="v ${errs?'bad':''}">${wcNum(errs)}</div></div>
-      <div class="an-stat"><span class="k">Average latency</span><div class="v">${formatMetricCount(lat,'second')}</div></div>
-      <div class="an-stat"><span class="k">Tokens</span><div class="v">${wcNum(tok)}</div></div>
+      <div class="an-stat"><span class="k">${esc(t('d.fa.requests_label'))}</span><div class="v">${wcNum(total)}</div></div>
+      <div class="an-stat"><span class="k">${esc(t('d.fa.users_label'))}</span><div class="v">${wcNum(users)}</div></div>
+      <button class="an-stat" data-statblocked><span class="k">${esc(t('d.outcome.blocked'))}</span><div class="v ${blocked?'bad':''}">${wcNum(blocked)}</div></button>
+      <div class="an-stat"><span class="k">${esc(t('d.fa.errors_label'))}</span><div class="v ${errs?'bad':''}">${wcNum(errs)}</div></div>
+      <div class="an-stat"><span class="k">${esc(t('d.fa.avg_latency'))}</span><div class="v">${formatMetricCount(lat,'second')}</div></div>
+      <div class="an-stat"><span class="k">${esc(t('d.fa.tokens'))}</span><div class="v">${wcNum(tok)}</div></div>
     </div></div>
     ${wcOutcomeGuideDismissed()?'':`<section class="outcome-guide" aria-labelledby="wcOutcomeGuideTitle">
       <div class="outcome-guide-head"><div class="outcome-guide-head-main"><strong id="wcOutcomeGuideTitle">${esc(t('d.outcome.guide.title'))}</strong><span>${esc(t('d.outcome.guide.sub'))}</span></div><button type="button" class="outcome-guide-close" id="wcOutcomeGuideDismiss" aria-label="${esc(t('d.outcome.guide.dismiss'))}" title="${esc(t('d.outcome.guide.dismiss'))}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
@@ -11537,40 +11556,39 @@ function wcActPaint(){
       </div>
     </section>`}
     <div class="subtle" style="padding:0 2px 6px">${esc(scopeNote)}</div>
-    <div class="hscroll" style="padding:2px 0 4px" id="wcProviders">${provChips||'<span class="subtle">No provider traffic yet.</span>'}</div>
+    <div class="hscroll" style="padding:2px 0 4px" id="wcProviders">${provChips||`<span class="subtle">${esc(t('d.fa.no_provider'))}</span>`}</div>
     <div class="toolbar">
       <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
-        <input id="wcSearch" type="search" placeholder="Search events…" aria-label="Search events" value="${esc(A.search)}"></div>
-      <button class="filters-btn ${nFilters?'has':''}" id="wcFiltersBtn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M4.5 8h7M7 12h2"/></svg><span>Filters</span>${nFilters?`<span class="cnt">${nFilters}</span>`:''}</button>
-      <button class="live-btn2 btn sm" id="wcLiveBtn" style="min-height:40px">${A.live?'⏸ Pause':'▶ Live'}${A.buffered?` <span style="font-family:var(--mono)">${A.buffered}</span>`:''}</button>
+        <input id="wcSearch" type="search" placeholder="${esc(t('d.fa.search_events_hint'))}" aria-label="${esc(t('d.fa.search_events'))}" value="${esc(A.search)}"></div>
+      <button class="filters-btn ${nFilters?'has':''}" id="wcFiltersBtn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M4.5 8h7M7 12h2"/></svg><span>${esc(t('d.fa.filters'))}</span>${nFilters?`<span class="cnt">${nFilters}</span>`:''}</button>
+      <button class="live-btn2 btn sm" id="wcLiveBtn" style="min-height:40px">${A.live?'⏸ '+esc(t('d.fa.pause')):'▶ '+esc(t('d.fa.live'))}${A.buffered?` <span style="font-family:var(--mono)">${A.buffered}</span>`:''}</button>
     </div>
     <div class="chipsrow hscroll" style="padding:0 0 2px">${chips}</div>
-    <div class="meta-row"><span class="count">${wcNum(list.length)} of ${wcNum(inWindow.length)} events</span><span class="spacer"></span>
-      <select class="sort-select" id="wcSort" aria-label="Sort events">
-        <option value="time-new" ${A.sort==='time-new'?'selected':''}>Newest first</option>
-        <option value="time-old" ${A.sort==='time-old'?'selected':''}>Oldest first</option>
-        <option value="latency" ${A.sort==='latency'?'selected':''}>Slowest first</option>
-        <option value="tokens" ${A.sort==='tokens'?'selected':''}>Most tokens</option></select>
-      <div class="density" role="group" aria-label="Row density">
-        <button id="wcDenC" class="${A.density==='comfortable'?'on':''}" aria-label="Comfortable"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12M2 8h12M2 13h12"/></svg></button>
-        <button id="wcDenX" class="${A.density==='compact'?'on':''}" aria-label="Compact"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 2.5h12M2 5.5h12M2 8.5h12M2 11.5h12M2 14h12"/></svg></button>
+    <div class="meta-row"><span class="count">${esc(t('d.fa.event_count',{n:wcNum(list.length),total:wcNum(inWindow.length)}))}</span><span class="spacer"></span>
+      <select class="sort-select" id="wcSort" aria-label="${esc(t('d.fa.sort'))}">
+        <option value="time-new" ${A.sort==='time-new'?'selected':''}>${esc(t('d.fa.newest'))}</option>
+        <option value="time-old" ${A.sort==='time-old'?'selected':''}>${esc(t('d.fa.oldest'))}</option>
+        <option value="latency" ${A.sort==='latency'?'selected':''}>${esc(t('d.fa.slowest'))}</option>
+        <option value="tokens" ${A.sort==='tokens'?'selected':''}>${esc(t('d.fa.most_tokens'))}</option></select>
+      <div class="density" role="group" aria-label="${esc(t('d.fa.density'))}">
+        <button id="wcDenC" class="${A.density==='comfortable'?'on':''}" aria-label="${esc(t('d.fa.comfortable'))}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12M2 8h12M2 13h12"/></svg></button>
+        <button id="wcDenX" class="${A.density==='compact'?'on':''}" aria-label="${esc(t('d.fa.compact'))}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 2.5h12M2 5.5h12M2 8.5h12M2 11.5h12M2 14h12"/></svg></button>
       </div></div>
     <div class="list ${A.density==='compact'?'compact':''}"><div class="cards-shell">
       <div class="dt-head dt-activity"><span>${esc(t('d.fa.time'))}</span><span>${esc(t('d.fa.user'))}</span><span>${esc(t('d.fa.source'))}</span><span>${esc(t('d.fa.application'))}</span><span>${esc(t('d.fa.prompt_col'))}</span><span class="num">${esc(t('d.fa.verdict'))}</span></div>
       <div id="wcRows">${rowsHTML}</div>
-      ${more>0?`<button class="load-more" id="wcLoadMore">Load ${Math.min(25,more)} more (${more} remaining)</button>`:''}
+      ${more>0?`<button class="load-more" id="wcLoadMore">${esc(t('d.fa.load_more',{n:Math.min(25,more),remaining:more}))}</button>`:''}
     </div></div>`;
   // wiring
   const outcomeDismiss=root.querySelector('#wcOutcomeGuideDismiss'); if(outcomeDismiss) outcomeDismiss.onclick=wcDismissOutcomeGuide;
-  root.querySelector('[data-statblocked]').onclick=()=>{A.filters.verdict=new Set(['Blocked']);A.shown=25;wcActPaint();};
+  root.querySelector('[data-statblocked]').onclick=()=>{A.filters.verdict=new Set([t('d.outcome.blocked')]);A.shown=25;wcActPaint();};
   root.querySelectorAll('#wcProviders .pchip').forEach(b=>b.onclick=()=>{const s=A.filters.provider,p=b.dataset.p;s.has(p)?s.delete(p):s.add(p);A.shown=25;wcActPaint();});
   root.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const [k,v]=b.dataset.rm.split('|');A.filters[k].delete(v);A.shown=25;wcActPaint();});
   const ca=root.querySelector('[data-clearall]'); if(ca) ca.onclick=()=>{wcActClearFilters();wcActPaint();};
-  const si=root.querySelector('#wcSearch'); si.oninput=e=>{A.search=e.target.value.trim();A.shown=25;wcActPaintRowsOnly();updateSearchMeta();};
-  function updateSearchMeta(){}
-  root.querySelector('#wcFiltersBtn').onclick=()=>wcFacetSheet({title:'Filters',facetDefs:WC_FACETS,filtersObj:A.filters,openSet:A.openFacets,
-    baseFor:k=>A.events.filter(e=>wcActPasses(e,k)),onChange:()=>{A.shown=25;wcActPaint();},applyLabel:()=>`Show ${wcActFiltered().length} events`});
-  root.querySelector('#wcLiveBtn').onclick=()=>{A.live=!A.live;if(A.live){A.buffered=0;wcActivity();showToast('Live tail resumed');}else{showToast('Paused — new events buffer on the Live button');wcActPaint();}};
+  const si=root.querySelector('#wcSearch'); si.oninput=e=>{A.search=e.target.value;A.shown=25;wcActPaint();};
+  root.querySelector('#wcFiltersBtn').onclick=()=>wcFacetSheet({title:t('d.fa.filters'),facetDefs:WC_FACETS,filtersObj:A.filters,openSet:A.openFacets,
+    baseFor:k=>A.events.filter(e=>wcActPasses(e,k)),onChange:()=>{A.shown=25;wcActPaint();},applyLabel:()=>t('d.fa.show_events',{n:wcNum(wcActFiltered().length)})});
+  root.querySelector('#wcLiveBtn').onclick=()=>{A.live=!A.live;if(A.live){A.buffered=0;wcActivity();showToast(t('d.fa.resumed'));}else{showToast(t('d.fa.paused'));wcActPaint();}};
   root.querySelector('#wcSort').onchange=e=>{A.sort=e.target.value;wcActPaint();};
   root.querySelector('#wcDenC').onclick=()=>{A.density='comfortable';wcActPaint();};
   root.querySelector('#wcDenX').onclick=()=>{A.density='compact';wcActPaint();};
@@ -11578,8 +11596,8 @@ function wcActPaint(){
   const lm=root.querySelector('#wcLoadMore'); if(lm) lm.onclick=()=>{A.shown+=25;wcActPaint();};
   const evc=root.querySelector('#wcEvClear'); if(evc) evc.onclick=wcActClearEvidence;
   wcActWireRows(root);
+  if(searchSelection){si.focus({preventScroll:true});si.setSelectionRange(...searchSelection);}
 }
-function wcActPaintRowsOnly(){ wcActPaint(); }
 function wcActWireRows(root){
   root.querySelectorAll('#wcRows .card').forEach(r=>{
     const open=()=>wcOpenEvent(r.dataset.id);
@@ -11606,7 +11624,7 @@ function wcActStartPolling(){
       const delta=Math.max(0,fresh.length-(A.lastCount||0));
       A.lastCount=fresh.length;
       if(A.live){ A.events=fresh; A.bufferLimit=act.bufferLimit||A.bufferLimit; A.historyScope=act.historyScope||A.historyScope; A.buffered=0; wcActPaint(); }
-      else if(delta){ A.buffered=(A.buffered||0)+delta; const lb=document.getElementById('wcLiveBtn'); if(lb) lb.innerHTML=`▶ Live <span style="font-family:var(--mono)">${A.buffered}</span>`; }
+      else if(delta){ A.buffered=(A.buffered||0)+delta; const lb=document.getElementById('wcLiveBtn'); if(lb) lb.innerHTML=`▶ ${esc(t('d.fa.live'))} <span style="font-family:var(--mono)">${A.buffered}</span>`; }
     }catch(_){}
   },8000);
 }
