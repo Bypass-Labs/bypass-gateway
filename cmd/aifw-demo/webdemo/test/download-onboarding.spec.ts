@@ -178,6 +178,56 @@ async function closeAuxiliaryPages(context: BrowserContext, primary: Page) {
 }
 
 test.describe('download-to-organization handoff', () => {
+  test('platform installation details expose checksums and guidance through keyboard-accessible disclosures', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await serveDownloadPage(page, packagedMacOSPublishedMetadata());
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const lang of ['en', 'ru']) {
+        await page.goto(`/get-started?lang=${lang}`);
+        const windows = page.locator('[data-download-artifact="wcf-client-windows-amd64.msi"]');
+        await expect(windows).toHaveAttribute('data-release-bound', 'true');
+        const cards = page.locator('.dl-card');
+        await expect(cards).toHaveCount(4);
+        for (const card of await cards.all()) {
+          const details = card.locator(':scope > details.dl-install-details');
+          const summary = details.locator(':scope > summary');
+          await expect(summary).toHaveText(lang === 'ru' ? 'Подробности установки' : 'Installation details');
+          await expect(details).not.toHaveAttribute('open', '');
+          expect(await card.innerText()).not.toMatch(/evaluation|qualification|attestation|SHA-256|оценочн|квалификац/i);
+          await summary.focus();
+          await page.keyboard.press('Enter');
+          await expect(details).toHaveAttribute('open', '');
+          await expect(summary).toBeFocused();
+          await expect(details.locator('.dl-disclosure')).toBeVisible();
+          await expect(details.locator('[data-release-checksum]')).toBeVisible();
+          await expect(details.locator('[data-release-version]')).toHaveText('v1.2.3');
+          await page.keyboard.press('Space');
+          await expect(details).not.toHaveAttribute('open', '');
+          await expect(summary).toBeFocused();
+        }
+        const details = cards.first().locator('details.dl-install-details');
+        await details.locator('summary').click();
+        await expect(details.locator('[data-release-filename]')).toHaveText('wcf-client-windows-amd64.msi');
+        await expect(details.locator('[data-release-version]')).toHaveText('v1.2.3');
+        await expect(details.locator('[data-release-checksum]')).toHaveText('a'.repeat(64));
+        await details.getByRole('button', { name: lang === 'ru' ? 'Копировать SHA-256' : 'Copy SHA-256', exact: true }).click();
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('a'.repeat(64));
+        const size = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+        expect(size.scroll).toBeLessThanOrEqual(size.client + 1);
+      }
+    }
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, 'writeText', {
+        value: async () => { throw new Error('Clipboard permission denied'); },
+      });
+    });
+    const details = page.locator('.dl-card').first().locator('details.dl-install-details');
+    await details.getByRole('button', { name: 'Копировать SHA-256', exact: true }).click();
+    await expect(details.getByRole('status')).toContainText('Не удалось скопировать');
+    await expect(details.locator('[data-release-checksum]')).toBeVisible();
+  });
+
   test('ad-hoc macOS alpha download requires a passing native qualification', async ({ page }) => {
     for (const current of [
       { state: 'native_alpha_smoke_passed' as const, enabled: true },
@@ -209,14 +259,14 @@ test.describe('download-to-organization handoff', () => {
         {
           url: '/get-started?lang=en',
           linkName: 'Download for macOS',
-          reqs: 'Target: macOS 12, 13, 14, 15, or 26 · Intel or Apple silicon',
+          reqs: 'macOS 12, 13, 14, 15, or 26 · Intel or Apple silicon',
           setupTitle: 'Run the installer',
           joinText: 'Join Organization',
         },
         {
           url: '/get-started?lang=ru',
           linkName: 'Скачать для macOS',
-          reqs: 'Целевая система: macOS 12, 13, 14, 15 или 26 · Intel или Apple silicon',
+          reqs: 'macOS 12, 13, 14, 15 или 26 · Intel или Apple silicon',
           setupTitle: 'Запустите установщик',
           joinText: 'Подключиться к организации',
         },
@@ -323,7 +373,10 @@ test.describe('download-to-organization handoff', () => {
     await expect(page.getByRole('link', { name: 'Download AMD64 standalone binary' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Download ARM64 .deb' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Download ARM64 .rpm' })).toBeVisible();
-    await expect(page.locator('[data-i18n="dl.linux.desc"]')).toContainText('architecture-specific, not universal');
+    const details = page.locator('.dl-card--linux > .dl-install-details');
+    await details.locator(':scope > summary').click();
+    await expect(details.locator('[data-i18n="dl.linux.permissions"]')).toContainText('architecture-specific, not universal');
+    await expect(details.locator('[data-release-filename]')).toHaveText('wcf-client-linux-amd64.deb');
   });
 
   test('Linux recommendation switches to ARM64 rpm when the client looks like Fedora on aarch64', async ({ page }) => {
