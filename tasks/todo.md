@@ -1370,6 +1370,15 @@ Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentatio
 - [v] Finish the independent candidate review (10m07s, FAIL), preserve its complete findings and reproduce the remaining rule-history/focus and localization defects before changing the candidate. Eleven new regressions fail on the original source, including a delayed history response overwriting a new editor; the RU prefill test's initially incorrect label was corrected before recording its valid focus failure. Additional file in scope: `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js` to retain the existing focus-restoration source contract for the replacement-control lookup.
 - [v] Correct the consolidated findings: retain the original drawer opener, resolve refreshed rule/event controls on close, return event-prefill Escape to its Activity card, keep focus inside history, and ignore history responses after that view is replaced. Localize the reported shell/rule/editor labels and history interface copy while preserving stored audit content. Eighteen focused browser cases and all 202 unit tests pass; the existing source contract now checks the resolved focus target.
 - [v] Verify the final full browser suite (276 passed, six explicit opt-in skips, 3.9m), 202 unit tests and `make all`. OCR rule resolution and host review cover all four changed files with no unresolved findings.
-- [ ] Repeat exact-head CI and independent candidate acceptance.
-- [ ] Merge and verify exact-main deployment.
-- [ ] Repeat independent live EN/RU desktop/mobile acceptance before closing #130.
+- [v] Repeat exact-head CI and independent candidate acceptance: head `7e1aae9` passed CI38964494254 and 12m05s of active independent EN/RU desktop/mobile review. Candidate-preview evidence is retained separately from production acceptance.
+- [v] Merge and verify exact-main deployment: main `ae34932`, CI38966430427 and deploy38967817349 passed. Production health and all five readiness checks passed; independent live Chrome verified the deployed app SHA-256 matches the approved candidate.
+- [v] Repeat independent live EN/RU desktop/mobile acceptance before closing #130: 30 fresh contexts, all four views passed with the exact deployed hash, no HTML/API interception, 1,037 GET-only requests and zero browser/network errors. Live review was 21:14:24–21:18:38 UTC (4m14s), separate from the 12m05s candidate review. Closed #130 with `qa-verified` and evidence comment6224908784; the actual macOS/Claude journey remains under #129/#131.
+
+## Results: Policy-detail production acceptance
+
+PR270 merged as `ae34932`; CI38966430427, deployment38967817349,
+production smoke38967913220 and public qualification38967913168 passed.
+Independent live evidence is retained outside Git in
+`walter-qa-evidence/2026-10-16/independent-activity/live-final/REPORT.md`.
+Earlier FAIL evidence is preserved. The original checkout and its 8181 server
+remain untouched; local development serves the integrated main on 48081.

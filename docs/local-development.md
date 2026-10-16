@@ -156,3 +156,18 @@ The PR source passed `make all`, 202 frontend unit tests, and the full browser
 suite: 276 passed, six explicit opt-in checks skipped. These skips include live
 provider/native qualification; they are not evidence that those journeys passed.
 Database migrations remain at version 43; the original checkout on 8181 is untouched.
+
+The exact main revision also passed all four CI jobs in run `38966430427`,
+deployment `38967817349`, super-admin production smoke `38967913220`, and
+public download qualification `38967913168`. The latter verified all four
+language/width combinations and nine enabled download buttons against the
+published media types and checksums. The public native release remains
+`v1.0.267`; these checks do not qualify an installed macOS/Windows/Linux journey.
+
+Independent live UI verification also passed for EN/RU at 1440px and 390px:
+30 fresh browser contexts received the exact reviewed HTML without interception,
+and recorded zero browser/network errors. Issue #130 is closed with evidence at
+<https://github.com/webcook-ai/walter/issues/130#issuecomment-6224908784>.
+Native/provider qualification and the explicitly deferred AI verification remain
+open; the issue handoff is outside Git at
+`/Users/stepan/dev/walter-qa-evidence/2026-10-16/open-issue-handoff.json`.
