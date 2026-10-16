@@ -18,7 +18,7 @@ investigation identifies concrete source changes.
 - [v] Run Go, database, frontend, browser, extension, vulnerability, and relevant build checks. Installed-platform acceptance remains tracked below.
 - [v] Create a reviewed integration PR and verify its exact-head CI before merging.
 - [v] Resolve all original PRs, including rebased #259/#261; GitHub reports zero open PRs.
-- [ ] Close remaining verified issues with supporting evidence (20 remain after #168).
+- [ ] Close remaining verified issues with supporting evidence (19 remain after #168 and #182).
 - [ ] Confirm healthy main and zero open PRs/issues; refresh the local dev checkout.
 
 Evidence inventory: `/private/tmp/walter-cleanup-issues.json`,
@@ -111,6 +111,14 @@ main. #168 is closed after eight fresh public/authenticated browser cases at
 The local checkout and gateway were refreshed. Linux VM CLI/build tooling is
 ready; the user will sign into GNOME and provider QA accounts later. macOS
 runner preflight 38854353405 remains queued. See the main-health record.
+
+#182 acceptance completed: four live EN/RU desktop/390px group journeys passed
+with real native enrollments in two tenants. The Linux client verifier accepted
+the signed finance/engineering/removal/reassignment/deletion sequence. Five
+database/handler tests also prove runtime-restart persistence, SSO read-only
+fixtures, legacy compatibility, and tenant isolation. The issue is closed.
+#132 manual editor/reload passes live; remote AI fell back to a scaffold and the
+governed publication path is still incomplete. Do not claim those gates passed.
 
 # Task: Deep production extension telemetry and enforcement qualification
 
