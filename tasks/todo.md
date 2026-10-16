@@ -51,8 +51,21 @@ tabs, and no horizontal overflow at 320, 390, 768, and 1440px. All 152 control
 browser tests and 202 frontend unit tests pass. Review covered app.html and
 both affected browser-test files. A separately enabled real-server Activity
 test exposed an older assertion expecting model metadata in the list row;
-the current UI places that metadata in event details. That assertion needs
-repair before claiming the optional Activity qualification passes.
+the current UI places that metadata in event details. The repaired assertion
+passes in the enabled PostgreSQL-backed Activity test with a fresh tenant.
+This synthetic API traffic does not replace live provider/extension checks.
+
+Issue #132 follow-up files: `cmd/aifw-demo/webdemo/onboarding.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Reproduce the raw `pol.tag.manual` key in a failing browser regression.
+- [v] Localize built-in rule labels, template group names, manual/template tags,
+  and Russian example copy while preserving directory and custom names.
+- [v] Verify desktop/mobile EN/RU editing and full browser/unit suites:
+  152 browser-control tests and 202 frontend tests pass. OCR review selected
+  and reviewed onboarding.html (1/1, no skipped files); both excluded test
+  and task files were reviewed directly. Production least-privilege and
+  customer acceptance remain pending deployment and fresh verification.
 
 # Task: Deep production extension telemetry and enforcement qualification
 
