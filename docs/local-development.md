@@ -8,7 +8,7 @@ in [AI_Gateway_TRD.md](AI_Gateway_TRD.md).
 ## This machine
 
 - Checkout: `/Users/stepan/dev/walter-local`
-- Branch: `dev/local-gateway`, with `origin/main` at `e0f4c63` integrated on
+- Branch: `dev/local-gateway`, with `origin/main` at `ae34932` integrated on
   2026-10-16. Local launcher/configuration commits are preserved. `main` is
   the remote default and includes the policy-review, Activity and Downloads fixes.
 - Application: <http://127.0.0.1:48081/app>
@@ -147,9 +147,12 @@ desktop installers or a production deployment.
 Dependencies were installed from the committed lockfiles. The refreshed server
 uses the merged main source and retains its existing development database.
 
-On 2026-10-16, main `e0f4c63` was merged without discarding the local setup.
-The running server was rebuilt after `8b445ca` and passed all five readiness
-checks, normal browser login, dashboard loading, and demo navigation without
-browser errors. The later changes add documentation, tests and workflows only;
-runtime source is unchanged and readiness was rechecked after integration.
+On 2026-10-16, main `ae34932` (PR #270) was merged without discarding the local
+setup. The server was rebuilt from that integrated source and passed all five
+readiness checks, normal browser login, dashboard loading, and demo navigation
+without browser errors. Its served app SHA-256 matches the reviewed source:
+`2d669e916c667d72f307986a66514739916bf5e11a80375e130e846d0a9f90b9`.
+The PR source passed `make all`, 202 frontend unit tests, and the full browser
+suite: 276 passed, six explicit opt-in checks skipped. These skips include live
+provider/native qualification; they are not evidence that those journeys passed.
 Database migrations remain at version 43; the original checkout on 8181 is untouched.
