@@ -1235,6 +1235,37 @@ Files: `cmd/wcf-client/proxyenv_other.go`, `cmd/wcf-client/proxyenv_linux.go`,
 - [ ] Run Linux-native unit/integration tests plus amd64/arm64 build and package checks.
 - [ ] Exercise enrollment, signed policy, HTTPS allow/monitor/block, all managed/custom rule classes, Activity evidence, restart/offline cache, and cleanup as an installed Linux user.
 
+## Activity Russian controls — 2026-10-16
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`, `tasks/todo.md`.
+
+- [v] Reproduce #130 on production: Russian Activity retains English history,
+  search/filter/live/sort/density controls and relative timestamps. Four actual
+  EN/RU event-to-rule/native enforcement journeys pass independently of this UI defect.
+- [v] Add a failing desktop/mobile browser regression for Activity controls and filtering.
+- [v] Localize the Activity controls, history/evidence notes, counts, empty states,
+  filter sheet, relative time, and their accessible names using existing i18n.
+- [v] Reproduce two additional live Activity bugs: the Russian Blocked summary
+  returns zero rows despite five blocked events; typing `walter qa` leaves only
+  `w` and loses search focus. The initial full browser run passed 253 tests
+  with five opt-in skips, so add keyboard and summary-click coverage.
+- [v] Add failing regressions, preserve search text/focus/caret across repaint,
+  and use the current language's verdict for the Blocked summary filter.
+- [v] Verify focused regressions, `make all`, all 202 unit tests and the complete
+  browser suite (255 passed, five opt-in skips); review all source/test/plan changes.
+- [ ] Merge through exact-head CI and repeat the deployed production presentation
+  check. Preserve all enforcement behavior.
+
+Baseline: exact pre-change app passed PR #266's full browser/unit/build checks;
+main `030e3b0` webdemo, integration, and extension CI lanes are green.
+Both new browser cases failed on the English search label before the fix and
+pass afterward. Update the existing unit source assertion for the localized
+history template; its durable-versus-process scope contract remains unchanged.
+Four additional keyboard/filter regression cases failed before the interaction
+fixes and pass afterward, including search selection retained through a live poll.
+
 ## Rule-engine parity qualification — 2026-07-19 (completed)
 
 Files: `extension/src/background/detector.ts`, `extension/src/background/runtime-policy.ts`,

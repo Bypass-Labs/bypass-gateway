@@ -264,7 +264,8 @@ describe('presentation control contracts', () => {
   test('fleet activity workspace carries durable history scope through fetch and polling', () => {
     expect(app).toContain("A.historyScope=act.historyScope||''");
     expect(app).toContain("A.historyScope==='durable_tenant_history'");
-    expect(app).toContain("Scope: durable tenant history · newest ${wcNum(A.bufferLimit)} requests retained for this tenant");
+    expect(app).toContain("t(A.bufferLimit?'d.fa.scope_durable_limit':'d.fa.scope_durable',{n:wcNum(A.bufferLimit)})");
+    expect(app).toContain("Scope: durable tenant history · newest {n} requests retained for this tenant");
     expect(app).toContain("A.historyScope=act.historyScope||A.historyScope");
   });
 
