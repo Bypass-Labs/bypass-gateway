@@ -2,10 +2,16 @@ import { expect, test, type Browser, type Download, type Response, type TestInfo
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 
 const sourcePath = join(process.cwd(), 'cmd/aifw-demo/webdemo/get-started.html');
 const sum = (body: Buffer) => createHash('sha256').update(body).digest('hex');
+// Published object types, including the release workflow's explicit macOS type.
+const contentTypes: Record<string, string> = {
+  '.msi': 'application/x-cfb', '.zip': 'application/zip',
+  '.deb': 'application/x-deb', '.rpm': 'application/x-rpm',
+  '.pkg': 'application/x-xar', '': 'application/x-elf',
+};
 type Artifact = { filename: string; download_url: string; sha256: string };
 
 async function verifyDownloads(browser: Browser, origin: string, info: TestInfo) {
@@ -106,10 +112,11 @@ async function verifyDownloads(browser: Browser, origin: string, info: TestInfo)
       const contentType = (await response!.headerValue('content-type')) || '';
       const length = await response!.headerValue('content-length');
       const digest = sum(body);
-      evidence.downloads.push({ cta: href, url: download.url(), status: response!.status(), filename: download.suggestedFilename(), content_type: contentType, bytes: body.length, sha256: digest, expected_sha256: artifact!.sha256 });
+      const expectedType = contentTypes[extname(artifact!.filename)];
+      evidence.downloads.push({ cta: href, url: download.url(), status: response!.status(), filename: download.suggestedFilename(), content_type: contentType, expected_content_type: expectedType, bytes: body.length, sha256: digest, expected_sha256: artifact!.sha256 });
       expect(response!.status()).toBe(200);
-      expect(contentType).not.toBe('');
-      expect(contentType).not.toMatch(/text\/html|application\/json/i);
+      expect(expectedType, 'every published artifact needs a media-type contract').toBeDefined();
+      expect(contentType.split(';', 1)[0].trim().toLowerCase(), `download content type mismatch: ${artifact!.filename}`).toBe(expectedType);
       if (length !== null) expect(Number(length)).toBe(body.length);
       expect(body.length).toBeGreaterThan(0);
       expect(download.suggestedFilename()).toBe(artifact!.filename);
@@ -131,8 +138,9 @@ async function verifyDownloads(browser: Browser, origin: string, info: TestInfo)
 }
 
 test.describe('public download gate contract', () => {
-  for (const corrupt of [false, true]) {
-    test(corrupt ? 'rejects corrupted attachment bytes' : 'qualifies every published CTA and leaves unpublished macOS disabled', async ({ browser }, info) => {
+  for (const fault of ['none', 'bytes', 'content-type']) {
+    const name = fault === 'bytes' ? 'rejects corrupted attachment bytes' : fault === 'content-type' ? 'rejects incorrect attachment content type' : 'qualifies every published CTA and leaves unpublished macOS disabled';
+    test(name, async ({ browser }, info) => {
       test.setTimeout(90_000);
       const source = await readFile(sourcePath);
       const filenames = ['wcf-client-windows-amd64.msi', 'wcf-sensor-chrome.zip', ...['amd64', 'arm64'].flatMap(arch => ['', '.deb', '.rpm'].map(ext => `wcf-client-linux-${arch}${ext}`))];
@@ -152,8 +160,8 @@ test.describe('public download gate contract', () => {
           response.writeHead(302, { location: `/v1.2.3/${artifact.filename}` }).end();
         } else if (url.pathname.startsWith('/v1.2.3/')) {
           const filename = url.pathname.slice('/v1.2.3/'.length);
-          const body = corrupt ? Buffer.from('corrupted fixture\n') : bytes;
-          response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': body.length, 'content-disposition': `attachment; filename="${filename}"` }).end(body);
+          const body = fault === 'bytes' ? Buffer.from('corrupted fixture\n') : bytes;
+          response.writeHead(200, { 'content-type': fault === 'content-type' ? 'image/png' : contentTypes[extname(filename)], 'content-length': body.length, 'content-disposition': `attachment; filename="${filename}"` }).end(body);
         } else {
           response.writeHead(204).end();
         }
@@ -162,7 +170,8 @@ test.describe('public download gate contract', () => {
       const address = server.address() as { port: number };
       try {
         const result = verifyDownloads(browser, `http://127.0.0.1:${address.port}`, info);
-        if (corrupt) await expect(result).rejects.toThrow(/download checksum mismatch/);
+        if (fault === 'bytes') await expect(result).rejects.toThrow(/download checksum mismatch/);
+        else if (fault === 'content-type') await expect(result).rejects.toThrow(/download content type mismatch/);
         else await result;
       } finally {
         await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
