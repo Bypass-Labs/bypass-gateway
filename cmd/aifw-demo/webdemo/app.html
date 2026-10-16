@@ -2848,6 +2848,12 @@ const i18n = {
     'd.rk.e.edit':'Edit rule','d.rk.e.sub':'Review validation and effective impact before publication','d.rk.e.tab.structured':'Structured fields','d.rk.e.tab.json':'JSON representation','d.rk.e.appshelp':'Comma-separated application IDs. Empty means every supported application.','d.rk.e.roleshelp':'Comma-separated role IDs. Empty means every role.','d.rk.e.jsonlabel':'Editable JSON policy representation','d.rk.e.jsonhelp':'Only the displayed rule fields are accepted. Apply the representation before requesting a server validation preview.','d.rk.e.applyrep':'Apply representation','d.rk.e.resetrep':'Reset from structured fields','d.rk.e.repmatch':'This representation matches the structured fields.','d.rk.e.aireview':'I reviewed the AI interpretation, conditions, exceptions, and action after the latest edit.','d.rk.e.pubready':'Publication readiness','d.rk.e.cancel':'Cancel','d.rk.e.reviewdraft':'Review draft','d.rk.e.reviewact':'Review activation',
     'd.rk.onboarding.title':'Onboarding draft — not enforced','d.rk.onboarding.sub':'Review the setup draft in the governed rule editor before saving','d.rk.onboarding.notice':'This setup Rego is reference material, not a published rule. Translate and review the intended scope in the supported fields below; activation stays unavailable until the governed rule has a condition.','d.rk.onboarding.summary':'Review setup source','d.rk.onboarding.bindings':'Local draft group labels','d.rk.onboarding.rego':'Setup Rego source',
     'd.rk.review.title':'Review rule publication','d.rk.review.sub':'Preview bound to the current immutable policy revision','d.rk.review.proposed':'Proposed policy representation','d.rk.review.nochange':'No rule changes until publication. A conflict requires a fresh preview.','d.rk.review.save':'Save as draft','d.rk.review.replace':'Publish active replacement','d.rk.review.activate':'Activate rule','d.rk.review.invalid':'Activation is unavailable until every validation error is resolved.',
+    'd.rk.review.create.draft':'Create rule draft','d.rk.review.create.active':'Create and activate rule','d.rk.review.edit.draft':'Save revised rule draft','d.rk.review.edit.active':'Publish updated active rule','d.rk.review.version':'Rule version: {version}',
+    'd.rk.review.validating':'Validating…','d.rk.review.ack':'I reviewed and accept these validation warnings.','d.rk.review.ackrequired':'Review and acknowledge the validation warnings before publishing.','d.rk.review.human':'Human review acknowledgement will be recorded with this publication.','d.rk.review.saved':'Saved as',
+    'd.rk.validation.pending':'Validation has not run.','d.rk.validation.passed':'Validation passed','d.rk.validation.attention':'Validation requires attention','d.rk.validation.clear':'No errors or warnings.',
+    'd.rk.validation.catalog':'Application catalog is unavailable.','d.rk.validation.condition':'Add at least one application, role, data type, or keyword condition.','d.rk.validation.unreachable':'The exception matches the complete rule scope, so the rule is unreachable.','d.rk.validation.broad':'This rule applies across every application and role.','d.rk.validation.broadblock':'Block applies across all supported applications.','d.rk.validation.unknownapp':'Unknown application: {name}.','d.rk.validation.unknownrole':'Unknown role: {name}.','d.rk.validation.overlap':'An active rule has a potentially overlapping scope with a conflicting action: {name}.',
+    'd.rk.ready.draftjson':'Draft unavailable: apply the edited JSON representation first.','d.rk.ready.draftname':'Draft unavailable: enter a rule name.','d.rk.ready.draftactive':'Draft unavailable: disable the active rule before saving a revised Draft.','d.rk.ready.draft':'Draft is available; validation issues can be resolved before activation.',
+    'd.rk.ready.activejson':'Activation unavailable: apply the edited JSON representation first.','d.rk.ready.activename':'Activation unavailable: enter a rule name.','d.rk.ready.condition':'Activation unavailable: add at least one application, role, data type, or keyword condition.','d.rk.ready.approvalactive':'Activation unavailable: this high-impact Block rule requires approval. Disable the active rule before saving a revised Draft for approval.','d.rk.ready.approval':'Activation unavailable: this high-impact Block rule requires approval. Save as Draft, then Submit for approval from the rule list.','d.rk.ready.human':'Activation unavailable: confirm human review of the AI interpretation and policy fields.','d.rk.ready.replace':'Activation is available as an atomic active replacement.','d.rk.ready.active':'Activation is available after server validation and impact review.',
     'd.rk.dt.api_key':'API key or secret','d.rk.dt.ssn':'Social Security number','d.rk.dt.credit_card':'Credit card','d.rk.dt.prompt_injection':'Prompt injection',
     'd.rk.ai.title':'Create rules with AI','d.rk.ai.sub':'Natural-language intent becomes server-side Draft proposals only','d.rk.ai.human':'Human review is mandatory','d.rk.ai.humanbody':'AI proposes structured conditions, exceptions, and Monitor or Block actions. It cannot activate, approve, or silently publish an enforcing rule.','d.rk.ai.instruction':'Policy instruction','d.rk.ai.placeholder':'Monitor API keys in ChatGPT for developers, but block them for contractors.','d.rk.ai.help':'Name the action, applications or roles, sensitive data, and any exceptions. Ambiguous requests return clarification questions.','d.rk.ai.create':'Create proposals for review','d.rk.ai.interpreting':'Interpreting…','d.rk.ai.clarify':'Clarification required','d.rk.ai.curassume':'Current assumptions: ','d.rk.ai.tryrevised':'Try revised instruction','d.rk.ai.created':'Proposals created','d.rk.ai.reviewbeforeact':'Review every generated Draft before activation.','d.rk.ai.assumptions':'Assumptions','d.rk.ai.reviewcreated':'Review created drafts','d.rk.ai.retry':'Retry identical proposal','d.rk.ai.reload':'Reload and review','d.rk.ai.createmanually':'Create manually','d.rk.ai.rule':'Rule',
     'd.pol.hdr':'Policies','d.pol.hdr.sub':'What each subject can access, which rules protect it, and the resulting OPA policy.','d.pol.guided':'Guided','d.pol.code':'Code',
@@ -3325,6 +3331,12 @@ const i18n = {
     'd.rk.e.edit':'Изменить правило','d.rk.e.sub':'Проверьте валидацию и итоговое влияние перед публикацией','d.rk.e.tab.structured':'Поля','d.rk.e.tab.json':'JSON-представление','d.rk.e.appshelp':'ID приложений через запятую. Пусто — все поддерживаемые приложения.','d.rk.e.roleshelp':'ID ролей через запятую. Пусто — все роли.','d.rk.e.jsonlabel':'Редактируемое JSON-представление политики','d.rk.e.jsonhelp':'Принимаются только показанные поля. Примените представление перед запросом серверной проверки.','d.rk.e.applyrep':'Применить представление','d.rk.e.resetrep':'Сбросить к полям','d.rk.e.repmatch':'Представление совпадает с полями.','d.rk.e.aireview':'Я проверил интерпретацию ИИ, условия, исключения и действие после последнего изменения.','d.rk.e.pubready':'Готовность к публикации','d.rk.e.cancel':'Отмена','d.rk.e.reviewdraft':'Проверить черновик','d.rk.e.reviewact':'Проверить активацию',
     'd.rk.onboarding.title':'Черновик из мастера — не применяется','d.rk.onboarding.sub':'Проверьте черновик настройки в управляемом редакторе правил перед сохранением','d.rk.onboarding.notice':'Rego из мастера — это справочный материал, а не опубликованное правило. Перенесите и проверьте нужный охват в поддерживаемых полях ниже; активация недоступна, пока у управляемого правила нет условия.','d.rk.onboarding.summary':'Проверить исходный черновик','d.rk.onboarding.bindings':'Локальные ярлыки групп черновика','d.rk.onboarding.rego':'Исходный Rego из мастера',
     'd.rk.review.title':'Проверка публикации правила','d.rk.review.sub':'Предпросмотр привязан к текущей неизменяемой ревизии политики','d.rk.review.proposed':'Предлагаемое представление политики','d.rk.review.nochange':'Правило не изменится до публикации. При конфликте нужен новый предпросмотр.','d.rk.review.save':'Сохранить как черновик','d.rk.review.replace':'Опубликовать активную замену','d.rk.review.activate':'Активировать правило','d.rk.review.invalid':'Активация недоступна, пока не исправлены все ошибки проверки.',
+    'd.rk.review.create.draft':'Создание черновика правила','d.rk.review.create.active':'Создание и активация правила','d.rk.review.edit.draft':'Сохранение новой версии черновика','d.rk.review.edit.active':'Публикация обновлённого активного правила','d.rk.review.version':'Версия правила: {version}',
+    'd.rk.review.validating':'Проверка…','d.rk.review.ack':'Я проверил(а) и принимаю эти предупреждения проверки.','d.rk.review.ackrequired':'Проверьте и подтвердите предупреждения проверки перед публикацией.','d.rk.review.human':'Подтверждение проверки человеком будет записано вместе с этой публикацией.','d.rk.review.saved':'Сохранено со статусом',
+    'd.rk.validation.pending':'Проверка ещё не выполнена.','d.rk.validation.passed':'Проверка пройдена','d.rk.validation.attention':'Проверка требует внимания','d.rk.validation.clear':'Ошибок и предупреждений нет.',
+    'd.rk.validation.catalog':'Каталог приложений недоступен.','d.rk.validation.condition':'Добавьте хотя бы одно условие по приложению, роли, типу данных или ключевому слову.','d.rk.validation.unreachable':'Исключение покрывает всю область действия правила, поэтому правило не сможет сработать.','d.rk.validation.broad':'Правило применяется ко всем приложениям и ролям.','d.rk.validation.broadblock':'Блокировка применяется ко всем поддерживаемым приложениям.','d.rk.validation.unknownapp':'Неизвестное приложение: {name}.','d.rk.validation.unknownrole':'Неизвестная роль: {name}.','d.rk.validation.overlap':'У активного правила может пересекаться область действия при противоположном действии: {name}.',
+    'd.rk.ready.draftjson':'Черновик недоступен: сначала примените изменения в JSON.','d.rk.ready.draftname':'Черновик недоступен: введите название правила.','d.rk.ready.draftactive':'Черновик недоступен: отключите активное правило перед сохранением новой версии черновика.','d.rk.ready.draft':'Черновик доступен; ошибки проверки можно исправить до активации.',
+    'd.rk.ready.activejson':'Активация недоступна: сначала примените изменения в JSON.','d.rk.ready.activename':'Активация недоступна: введите название правила.','d.rk.ready.condition':'Активация недоступна: добавьте хотя бы одно условие по приложению, роли, типу данных или ключевому слову.','d.rk.ready.approvalactive':'Активация недоступна: это правило блокировки с широким воздействием требует одобрения. Отключите активное правило перед сохранением новой версии черновика для одобрения.','d.rk.ready.approval':'Активация недоступна: это правило блокировки с широким воздействием требует одобрения. Сохраните черновик, затем отправьте его на одобрение из списка правил.','d.rk.ready.human':'Активация недоступна: подтвердите проверку интерпретации ИИ и полей политики человеком.','d.rk.ready.replace':'Активация доступна как атомарная замена активного правила.','d.rk.ready.active':'Активация доступна после проверки сервером и оценки влияния.',
     'd.rk.dt.api_key':'API-ключ или секрет','d.rk.dt.ssn':'Номер соц. страхования','d.rk.dt.credit_card':'Кредитная карта','d.rk.dt.prompt_injection':'Инъекция промпта',
     'd.rk.ai.title':'Создать правила с ИИ','d.rk.ai.sub':'Запрос на естественном языке становится только черновыми предложениями на сервере','d.rk.ai.human':'Проверка человеком обязательна','d.rk.ai.humanbody':'ИИ предлагает структурированные условия, исключения и действия Монитор или Блок. Он не может включить, одобрить или незаметно опубликовать применяемое правило.','d.rk.ai.instruction':'Инструкция политики','d.rk.ai.placeholder':'Мониторить API-ключи в ChatGPT для разработчиков, но блокировать для подрядчиков.','d.rk.ai.help':'Укажите действие, приложения или роли, чувствительные данные и исключения. Неоднозначные запросы вернут уточняющие вопросы.','d.rk.ai.create':'Создать предложения на проверку','d.rk.ai.interpreting':'Интерпретация…','d.rk.ai.clarify':'Требуется уточнение','d.rk.ai.curassume':'Текущие допущения: ','d.rk.ai.tryrevised':'Попробовать уточнённую инструкцию','d.rk.ai.created':'Предложения созданы','d.rk.ai.reviewbeforeact':'Проверьте каждый созданный черновик перед активацией.','d.rk.ai.assumptions':'Допущения','d.rk.ai.reviewcreated':'Проверить созданные черновики','d.rk.ai.retry':'Повторить идентичное предложение','d.rk.ai.reload':'Перезагрузить и проверить','d.rk.ai.createmanually':'Создать вручную','d.rk.ai.rule':'Правило',
     'd.pol.hdr':'Политики','d.pol.hdr.sub':'Доступ каждого субъекта, защищающие его правила и итоговая политика OPA.','d.pol.guided':'Пошагово','d.pol.code':'Код',
@@ -6148,7 +6160,10 @@ window.openPolicyHistory = async (scope = 'all', trigger) => {
       <span>${esc(fmtTime(event.created_at))}</span>
       <div class="policy-cell-actions"><button type="button" class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">${esc(t('d.ph.inspect'))}</button>${currentPolicyHead?.can_manage&&Number(event.revision)!==Number(currentPolicyHead.revision)?`<button type="button" class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">${esc(t('d.pol.mr.restore'))}</button>`:''}</div>
     </div>`).join('')}</div>` : `<div class="policy-empty">${esc(t('d.ph.no_matching_publications'))}</div>`;
-    document.querySelector('#drawer .drawer-close')?.focus();
+    const drawer = document.getElementById('drawer');
+    if (drawer.classList.contains('open') && !drawer.contains(document.activeElement)) {
+      drawer.querySelector('.drawer-close')?.focus();
+    }
   } catch (error) {
     body.innerHTML = `<div class="policy-error" role="alert" tabindex="-1">${esc(policyErrorMessage(error))}</div>`;
     foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${esc(t('d.rk.d.close'))}</button><button type="button" class="btn primary" data-policy-history-scope="${esc(scope)}" onclick="openPolicyHistory(this.dataset.policyHistoryScope,this)">${esc(t('d.ph.retry_history'))}</button>`;
@@ -6501,13 +6516,33 @@ function ruleTelemetryMarkup(rule) {
 }
 
 function ruleValidationMarkup(validation) {
-  if (!validation) return '<div class="policy-validation">Validation has not run.</div>';
+  if (!validation) return `<div class="policy-validation">${tr('d.rk.validation.pending')}</div>`;
   const errors = Array.isArray(validation.errors) ? validation.errors : [];
   const warnings = Array.isArray(validation.warnings) ? validation.warnings : [];
-  return `<div class="policy-validation"><strong>${validation.valid?'Validation passed':'Validation requires attention'}</strong>
-    ${errors.length?`<ul>${errors.map(value=>`<li style="color:var(--danger-fg)">${esc(value)}</li>`).join('')}</ul>`:''}
-    ${warnings.length?`<ul>${warnings.map(value=>`<li style="color:var(--warning-fg)">${esc(value)}</li>`).join('')}</ul>`:''}
-    ${!errors.length&&!warnings.length?'<div class="policy-note">No errors or warnings.</div>':''}
+  const diagnostic = value => {
+    const keys = {
+      'Application catalog is unavailable.':'catalog',
+      'Add at least one application, role, data type, or keyword condition.':'condition',
+      'The exception matches the complete rule scope, so the rule is unreachable.':'unreachable',
+      'This rule applies across every application and role.':'broad',
+      'Block applies across all supported applications.':'broadblock',
+    };
+    if (Object.hasOwn(keys,value)) return tr('d.rk.validation.'+keys[value]);
+    for (const [prefix,key] of [
+      ['Unknown application: ','unknownapp'],
+      ['Unknown role: ','unknownrole'],
+      ['An active rule has a potentially overlapping scope with a conflicting action: ','overlap'],
+    ]) {
+      if (typeof value === 'string' && value.startsWith(prefix) && value.endsWith('.')) {
+        return tr('d.rk.validation.'+key,{name:value.slice(prefix.length,-1)});
+      }
+    }
+    return value; // Preserve new server diagnostics until a translation is available.
+  };
+  return `<div class="policy-validation"><strong>${tr(validation.valid?'d.rk.validation.passed':'d.rk.validation.attention')}</strong>
+    ${errors.length?`<ul>${errors.map(value=>`<li style="color:var(--danger-fg)">${esc(diagnostic(value))}</li>`).join('')}</ul>`:''}
+    ${warnings.length?`<ul>${warnings.map(value=>`<li style="color:var(--warning-fg)">${esc(diagnostic(value))}</li>`).join('')}</ul>`:''}
+    ${!errors.length&&!warnings.length?`<div class="policy-note">${tr('d.rk.validation.clear')}</div>`:''}
   </div>`;
 }
 
@@ -7454,20 +7489,20 @@ function syncPolicyRuleEditorActions() {
   if (draft) draft.disabled = !nameReady || activeRule || representationPending;
   if (activate) activate.disabled = !nameReady || !hasCondition || approvalRequired || aiReviewMissing || representationPending;
   if (draftReason) draftReason.textContent = representationPending
-    ? 'Draft unavailable: apply the edited JSON representation first.'
+    ? tr('d.rk.ready.draftjson')
     : !nameReady
-    ? 'Draft unavailable: enter a rule name.'
-    : activeRule ? 'Draft unavailable: disable the active rule before saving a revised Draft.' : 'Draft is available; validation issues can be resolved before activation.';
+    ? tr('d.rk.ready.draftname')
+    : activeRule ? tr('d.rk.ready.draftactive') : tr('d.rk.ready.draft');
   if (activationReason) activationReason.textContent = representationPending
-    ? 'Activation unavailable: apply the edited JSON representation first.'
+    ? tr('d.rk.ready.activejson')
     : !nameReady
-    ? 'Activation unavailable: enter a rule name.'
-    : !hasCondition ? 'Activation unavailable: add at least one application, role, data type, or keyword condition.'
+    ? tr('d.rk.ready.activename')
+    : !hasCondition ? tr('d.rk.ready.condition')
       : approvalRequired ? (activeRule
-        ? 'Activation unavailable: this high-impact Block rule requires approval. Disable the active rule before saving a revised Draft for approval.'
-        : 'Activation unavailable: this high-impact Block rule requires approval. Save as Draft, then Submit for approval from the rule list.')
-        : aiReviewMissing ? 'Activation unavailable: confirm human review of the AI interpretation and policy fields.'
-          : activeRule ? 'Activation is available as an atomic active replacement.' : 'Activation is available after server validation and impact review.';
+        ? tr('d.rk.ready.approvalactive')
+        : tr('d.rk.ready.approval'))
+        : aiReviewMissing ? tr('d.rk.ready.human')
+          : activeRule ? tr('d.rk.ready.replace') : tr('d.rk.ready.active');
 }
 window.syncPolicyRuleEditorActions = syncPolicyRuleEditorActions;
 
@@ -7516,7 +7551,7 @@ window.previewPolicyRuleWriteFromForm = async event => {
   }
   const foot = document.getElementById('drawerFoot');
   const button = event.submitter || foot.querySelector('[type="submit"]');
-  setPolicyButtonBusy(button,true,'Validating…');
+  setPolicyButtonBusy(button,true,tr('d.rk.review.validating'));
   try {
     const preview = await previewTenantRuleWrite(request);
     pendingPolicyCommit = {
@@ -7529,18 +7564,19 @@ window.previewPolicyRuleWriteFromForm = async event => {
     document.getElementById('drawerSubtitle').textContent = tr('d.rk.review.sub');
     document.getElementById('drawerBody').innerHTML = `
       <div id="policyDrawerError" class="policy-error" role="alert" tabindex="-1" hidden></div>
-      <div class="policy-band warning"><h3>${esc(preview.operation||'Rule publication')}</h3><p>${esc(preview.summary)}</p></div>
+      <div class="policy-band warning"><h3>${tr('d.rk.review.'+(request.rule_id?'edit':'create')+'.'+request.save_as)}</h3>
+        ${Number.isSafeInteger(preview.rule_version)&&preview.rule_version>0?`<p>${tr('d.rk.review.version',{version:preview.rule_version})}</p>`:''}</div>
       ${rulePolicyRepresentationMarkup(request,tr('d.rk.review.proposed'))}
       ${ruleValidationMarkup(preview.validation)}
-      ${preview.validation?.warnings?.length?'<label style="display:block;margin-top:12px"><input type="checkbox" id="policyAcknowledgeRuleWarnings"> I reviewed and accept these validation warnings.</label>':''}
-      ${request.human_reviewed?'<p class="policy-note">Human review acknowledgement will be recorded with this publication.</p>':''}
+      ${preview.validation?.warnings?.length?`<label style="display:block;margin-top:12px"><input type="checkbox" id="policyAcknowledgeRuleWarnings"> ${tr('d.rk.review.ack')}</label>`:''}
+      ${request.human_reviewed?`<p class="policy-note">${tr('d.rk.review.human')}</p>`:''}
       <p class="policy-note">${tr('d.rk.review.nochange')}</p>`;
     const activeReplacement = request.save_as === 'active' && request.rule_id && form.dataset.ruleStatus === 'active';
     const confirmationLabel = request.save_as === 'draft'
       ? tr('d.rk.review.save')
       : activeReplacement ? tr('d.rk.review.replace') : tr('d.rk.review.activate');
     const activationInvalid = request.save_as === 'active' && preview.validation?.valid === false;
-    foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">Cancel</button><button type="button" class="btn primary" id="policyConfirmRuleWrite" onclick="commitPendingPolicyRuleWrite()" ${activationInvalid?'disabled aria-describedby="policyRuleInvalidConfirmation"':''}>${confirmationLabel}</button>`;
+    foot.innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${tr('d.rk.e.cancel')}</button><button type="button" class="btn primary" id="policyConfirmRuleWrite" onclick="commitPendingPolicyRuleWrite()" ${activationInvalid?'disabled aria-describedby="policyRuleInvalidConfirmation"':''}>${confirmationLabel}</button>`;
     if (activationInvalid) document.getElementById('drawerBody').insertAdjacentHTML('beforeend',`<p id="policyRuleInvalidConfirmation" class="policy-error" role="alert">${tr('d.rk.review.invalid')}</p>`);
     document.getElementById('policyConfirmRuleWrite')?.focus();
   } catch (error) {
@@ -7554,7 +7590,7 @@ window.commitPendingPolicyRuleWrite = async () => {
   const button = document.getElementById('policyConfirmRuleWrite');
   const warningAcknowledgement = document.getElementById('policyAcknowledgeRuleWarnings');
   if (!pendingPolicyCommit.commitRequest && warningAcknowledgement && !warningAcknowledgement.checked) {
-    policyDrawerError(new Error('Review and acknowledge the validation warnings before publishing.'));
+    policyDrawerError(new Error(tr('d.rk.review.ackrequired')));
     warningAcknowledgement.focus();
     return;
   }
@@ -7580,8 +7616,9 @@ window.commitPendingPolicyRuleWrite = async () => {
     pendingPolicyCommit = null;
     setPolicyDrawerMutationBusy(false);
     closeDrawer();
-    showToast(`${name} saved as ${ruleStatusLabel(result.rule?.status)}.`);
-    policyLive(`${name} saved as ${ruleStatusLabel(result.rule?.status)}.`);
+    const savedMessage = `${name} · ${tr('d.rk.review.saved')} ${ruleStatusLabel(result.rule?.status)}.`;
+    showToast(savedMessage);
+    policyLive(savedMessage);
     const url = new URL(location.href);
     if (onboardingNextIndex !== null) {
       url.searchParams.set('new','1');

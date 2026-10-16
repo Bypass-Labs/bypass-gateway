@@ -1,5 +1,30 @@
 # Task: Restore healthy main and clear verified backlog (2026-10-15)
 
+## Policy review localization — issue #132 (2026-10-16)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`,
+`cmd/aifw-demo/policy_management_api.go`,
+`cmd/aifw-demo/policy_management_api_test.go`, `tasks/todo.md`,
+and the existing acceptance record `docs/main-health-20261015.md`.
+
+- [v] Reproduce raw operation codes and English review/validation copy in EN/RU browser coverage, including mobile and warning acknowledgement.
+- [v] Return the server-calculated proposed rule version as additive preview metadata; verify create/edit versions and revision conflict behavior.
+- [v] Localize rule review, validation, and publication readiness without changing mutation or approval controls; preserve unknown server diagnostics.
+- [v] Fix the existing policy-history load race found by the full browser run: preserve keyboard focus on the resize control when the response arrives. Add a deferred-response regression in the same browser test file and keep the fix in `app.html`.
+- [v] Run baseline/final Go and frontend checks, full functional browser coverage, and OCR review.
+- [ ] Merge only after exact-head CI passes.
+- [ ] Repeat production acceptance and update durable evidence and remaining issue status.
+
+Results: baseline short Go suite and 202 frontend tests passed. Both publication
+metadata/heading regressions failed before the fix. The full browser run exposed
+a separate history-response focus race; a deferred-response test reproduced it,
+and the repair passed five consecutive runs. Final `make all`, demo-package
+short race tests, 202 frontend tests, 251 browser tests (five pre-existing visual
+checks skipped by their environment gate), secret scan, format and diff checks
+passed. OCR selected both changed source files; both were reviewed, with direct
+review of both test files and the two progress documents (6/6 files, none skipped).
+
 Scope: review and integrate 16 dependency PRs; reproduce or verify 23 open
 issues; fix surviving defects; merge only verified changes and close items
 with evidence. Preserve existing release, authentication, and policy controls.

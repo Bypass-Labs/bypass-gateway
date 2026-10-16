@@ -34,6 +34,9 @@ installed-client or production-provider behavior.
   `/home/parallels/run-walter-installed-journey.sh`, with exact candidate hashes.
   It must run from the normal signed-in GNOME session and validates a local
   development build, not a published release.
+- Sanitized acceptance records and screenshots are archived under
+  `../walter-qa-evidence/2026-10-16/`, with hashes in `manifest.json`.
+  Credential files and browser sessions are excluded.
 
 ## Integrated changes and checks
 
@@ -101,6 +104,16 @@ Every selected source file was reviewed; excluded tests, documentation,
 lockfiles, and Go module files received direct review. No source control or
 release-authority checks were bypassed.
 
+The next console checkpoint localizes the rule-publication heading, validation,
+warning acknowledgement, readiness explanations, and save confirmation. The
+preview now includes its server-calculated proposed rule version. A deferred
+policy-history response also preserves an operator's existing focus in the
+drawer. Both defects were reproduced first. Local verification passes:
+`make all`, demo-package short race tests, 202 frontend tests, and the complete
+functional browser run (251 passed; five existing environment-gated visual
+checks skipped). The history focus regression also passed five consecutive runs.
+The checkpoint is awaiting exact-head CI, merge, and production requalification.
+
 ## Issue disposition
 
 | Issue | Evidence and remaining acceptance |
@@ -117,9 +130,9 @@ release-authority checks were bypassed.
 | #141 | Shared Mac Studio runner configuration exists. Needs current-source package qualification and publication on the isolated runner; signing is conditional on configured credentials. |
 | #136 | Grok envelope/current-prompt attribution has source regression coverage. Needs fresh logged-in Grok REST/WebSocket and current installed Windows client. |
 | #135 | Grok false-card/cross-role paths have source fixes. Needs same-tenant native QA with real provider traffic, policy roles, privacy settings, and mode transitions. |
-| #132 | Fixed raw translation keys and built-in labels. Live EN/RU desktop/390px manual draft editing/validation/save/reload passed. Anonymous calls return 401; viewer/pending admin mutations return 403; completed workspaces receive the current 409 onboarding-draft rejection. Fresh AI assist returned a labeled fallback scaffold, so model-generated drafting remains unverified. Governed publication is still incomplete after automation assumptions about warning acknowledgment/idempotent setup were exposed. |
+| #132 | Fixed raw translation keys and built-in labels. Live EN/RU desktop/390px manual draft editing/validation/save/reload passed; three drafts reached durable governed rule storage. Anonymous calls return 401; viewer/pending admin mutations return 403; completed workspaces receive the current 409 onboarding-draft rejection. Fresh AI assist returned a labeled fallback scaffold, so model-generated drafting remains unverified. A further live review defect (raw operation code and English validation in RU) is repaired locally with EN/RU desktop/mobile regression coverage; production requalification remains pending. |
 | #131 | Claude capture and application-block fixes exist. Needs the packaged enrolled macOS extension, live allowed/blocked traffic, privacy-off behavior, retry, and Activity evidence. |
-| #130 | Event-to-rule and evidence UX fixes exist; browser controls and enabled PostgreSQL Activity checks pass. Needs the full authenticated deployed event → prefill/edit/validate/save/publish/enforce/return journey. |
+| #130 | First live EN desktop journey passes with the real ARM64 client's supported process mode: Anthropic 401 → durable Activity → editable prefill → return to event → scoped Block rule publication → signed policy sync → exact marker 403 and negative probe 401. The blocked Activity record contains the exact rule and matching policy/bundle versions with verified metadata. RU/mobile and final-source checks remain; this does not qualify desktop routing or logged-in provider capture. |
 | #129 | Acceptance umbrella remains open until its child customer journeys, native capture, and isolation checks pass. CI/demo fixtures alone are insufficient. |
 | #127 | Retrospective/process follow-up requires a durable acceptance audit, fresh release/native evidence, and disposition of its action items. Not closed as a fixed code defect. |
 | #125 | Fixed in `02f1714`. Live EN/RU desktop/390px native disclosures, keyboard/focus, checksum clipboard, and overflow checks pass. All nine enabled download actions (eight artifacts plus the Linux recommendation) downloaded successfully; filenames, content types, bytes, and SHA-256 match published metadata. No page errors or failed responses. The required independent ten-minute customer walkthrough remains pending. |
