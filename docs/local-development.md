@@ -140,9 +140,9 @@ desktop installers or a production deployment.
   passed (demo controls, login, desktop navigation/core controls). The full
   visual snapshot suite was not run.
 - Secret scan passed; local server restart and persistent database readiness passed.
-- Existing dependency audit findings: one high (`source-map-js`) and two moderate
-  (`vitest` and `@vitest/mocker`), all development dependencies. `npm audit
-  --audit-level=high` currently fails, so resolve these in a focused dependency
-  update before expecting every shipping gate to pass. Extension audit: clean.
+- The initial dependency audit findings were resolved on main. Clean installs
+  after integrating `b495207` report zero findings in both root and extension
+  dependencies. Vitest is 5.0.4 and Playwright is 1.64.0.
 
-Dependencies were installed from the committed lockfiles without upgrades.
+Dependencies were installed from the committed lockfiles. The refreshed server
+uses the merged main source and retains its existing development database.
