@@ -3120,7 +3120,9 @@ test.describe('presentation-safe controls', () => {
       .locator('xpath=..').locator('[data-release-validation]');
     await expect(russianValidation).toContainText('синхронизацию подписанной политики');
     await expect(russianValidation).toContainText('обновление на месте с v1.0.9');
-    await expect(russianValidation).toContainText('Системная маршрутизация Windows');
+    await expect(russianValidation).toContainText('Маршрутизация Windows в сеансе пользователя');
+    await expect(russianValidation).toContainText('доверие к CA для всех пользователей устройства');
+    await expect(russianValidation).toContainText('инспекция HTTPS');
     await expect(russianValidation).toContainText('блокировка Claude политикой');
     await expect(page.locator('[data-i18n="setup.linux.3.desc"]')).toContainText('кнопку Enable routing');
   });
