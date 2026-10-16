@@ -1,5 +1,30 @@
 # Task: Restore healthy main and clear verified backlog (2026-10-15)
 
+## Policy review localization — issue #132 (2026-10-16)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`,
+`cmd/aifw-demo/policy_management_api.go`,
+`cmd/aifw-demo/policy_management_api_test.go`, `tasks/todo.md`,
+and the existing acceptance record `docs/main-health-20261015.md`.
+
+- [v] Reproduce raw operation codes and English review/validation copy in EN/RU browser coverage, including mobile and warning acknowledgement.
+- [v] Return the server-calculated proposed rule version as additive preview metadata; verify create/edit versions and revision conflict behavior.
+- [v] Localize rule review, validation, and publication readiness without changing mutation or approval controls; preserve unknown server diagnostics.
+- [v] Fix the existing policy-history load race found by the full browser run: preserve keyboard focus on the resize control when the response arrives. Add a deferred-response regression in the same browser test file and keep the fix in `app.html`.
+- [v] Run baseline/final Go and frontend checks, full functional browser coverage, and OCR review.
+- [ ] Merge only after exact-head CI passes.
+- [ ] Repeat production acceptance and update durable evidence and remaining issue status.
+
+Results: baseline short Go suite and 202 frontend tests passed. Both publication
+metadata/heading regressions failed before the fix. The full browser run exposed
+a separate history-response focus race; a deferred-response test reproduced it,
+and the repair passed five consecutive runs. Final `make all`, demo-package
+short race tests, 202 frontend tests, 251 browser tests (five opt-in Activity
+and installed-product checks skipped by their environment gate), secret scan, format and diff checks
+passed. OCR selected both changed source files; both were reviewed, with direct
+review of both test files and the two progress documents (6/6 files, none skipped).
+
 Scope: review and integrate 16 dependency PRs; reproduce or verify 23 open
 issues; fix surviving defects; merge only verified changes and close items
 with evidence. Preserve existing release, authentication, and policy controls.
@@ -15,9 +40,10 @@ investigation identifies concrete source changes.
 - [v] Integrate compatible updates on an isolated branch and repair baseline CI.
 - [v] Record each issue's reproduction, fix history, acceptance checks, and status.
 - [ ] Fix remaining reproducible defects with regression coverage.
-- [ ] Run Go, database, frontend, browser, extension, vulnerability, and relevant release checks.
-- [ ] Create a reviewed integration PR and verify its exact-head CI before merging.
-- [ ] Resolve superseded PRs and close verified issues with supporting evidence.
+- [v] Run Go, database, frontend, browser, extension, vulnerability, and relevant build checks. Installed-platform acceptance remains tracked below.
+- [v] Create a reviewed integration PR and verify its exact-head CI before merging.
+- [v] Resolve all original PRs, including rebased #259/#261; GitHub reports zero open PRs.
+- [ ] Close remaining verified issues with supporting evidence (18 remain after #168, #182, and owner-accepted product review #56).
 - [ ] Confirm healthy main and zero open PRs/issues; refresh the local dev checkout.
 
 Evidence inventory: `/private/tmp/walter-cleanup-issues.json`,
@@ -84,14 +110,15 @@ update it to require the initially closed disclosure proven by browser tests.
   Windows CA guidance with the actual LocalMachine trust implementation.
   OCR reviewed the selected page (1/1); all three excluded test/task files
   were reviewed directly. No remaining review findings.
-- [ ] Verify live artifact bytes and complete customer walkthrough after deploy.
+- [v] Verify every enabled live artifact CTA, byte hash, filename, content type, and EN/RU disclosure/keyboard behavior after deployment.
+- [ ] Complete the independent ten-minute customer walkthrough required by #125.
 
 Integrated browser verification exposed a test-only navigation race at the
 Firebase-backed 401 sign-out check: returning the async `nav()` promise from
 `page.evaluate` races its expected document teardown. Click the real Overview
 navigation control instead; keep every provider sign-out and persistence
 assertion. The repaired test passes five consecutive runs. Final combined
-170-test execution and exact-head CI remain required before merging.
+170-test execution and exact-head CI passed before merging.
 
 Deployment follow-up files: `scripts/deploy-demo.sh` and this task record.
 Exact-main CI passed, but deploy run 38844819250 stopped its still-active
@@ -140,6 +167,23 @@ databases `walter_local_dev` and `walter_local_test`.
 Local setup refresh: merge current origin/main `b495207` while preserving the
 local launcher and private configuration. The dependency fixes supersede the
 initial npm audit findings recorded above. Rebuild and recheck readiness.
+
+Main checkpoint: #263 merged at `6c265de`; rebased #261 was an exact duplicate,
+and updated #259 (Vitest 5.0.4) merged at `b495207`. Final main CI 38853891628,
+deploy 38854812575, and smoke 38854882435 all passed. Production app bytes match
+main. #168 is closed after eight fresh public/authenticated browser cases at
+320/390/768/1440px and all eight live checker APIs in two QA organizations.
+The local checkout and gateway were refreshed. Linux VM CLI/build tooling is
+ready; the user will sign into GNOME and provider QA accounts later. macOS
+runner preflight 38854353405 remains queued. See the main-health record.
+
+#182 acceptance completed: four live EN/RU desktop/390px group journeys passed
+with real native enrollments in two tenants. The Linux client verifier accepted
+the signed finance/engineering/removal/reassignment/deletion sequence. Five
+database/handler tests also prove runtime-restart persistence, SSO read-only
+fixtures, legacy compatibility, and tenant isolation. The issue is closed.
+#132 manual editor/reload passes live; remote AI fell back to a scaffold and the
+governed publication path is still incomplete. Do not claim those gates passed.
 
 # Task: Deep production extension telemetry and enforcement qualification
 
