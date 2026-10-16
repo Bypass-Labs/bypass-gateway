@@ -8,7 +8,7 @@ in [AI_Gateway_TRD.md](AI_Gateway_TRD.md).
 ## This machine
 
 - Checkout: `/Users/stepan/dev/walter-local`
-- Branch: `dev/local-gateway`, with `origin/main` at `8b445ca` integrated on
+- Branch: `dev/local-gateway`, with `origin/main` at `e0f4c63` integrated on
   2026-10-16. Local launcher/configuration commits are preserved. `main` is
   the remote default and includes the policy-review, Activity and Downloads fixes.
 - Application: <http://127.0.0.1:48081/app>
@@ -147,7 +147,9 @@ desktop installers or a production deployment.
 Dependencies were installed from the committed lockfiles. The refreshed server
 uses the merged main source and retains its existing development database.
 
-On 2026-10-16, main `8b445ca` was merged without discarding the local setup.
-The rebuilt server passed all five readiness checks, normal browser login,
-dashboard loading, and demo navigation with no browser errors. Database
-migrations remain at version 43; the original checkout on 8181 is untouched.
+On 2026-10-16, main `e0f4c63` was merged without discarding the local setup.
+The running server was rebuilt after `8b445ca` and passed all five readiness
+checks, normal browser login, dashboard loading, and demo navigation without
+browser errors. The later changes add documentation, tests and workflows only;
+runtime source is unchanged and readiness was rechecked after integration.
+Database migrations remain at version 43; the original checkout on 8181 is untouched.
