@@ -1,7 +1,7 @@
 # Main health and backlog qualification — 2026-10-15
 
 This is an in-progress evidence record, refreshed on 2026-10-16 UTC: **zero open
-PRs and 19 open issues**. It is not a declaration that every open issue
+PRs and 18 open issues** before the next console-fix PR. It is not a declaration that every open issue
 has passed acceptance. The requested endpoint is healthy main, zero open PRs,
 and zero open issues. A source fix or synthetic fixture does not by itself prove
 installed-client or production-provider behavior.
@@ -139,7 +139,7 @@ The checkpoint is awaiting exact-head CI, merge, and production requalification.
 | #68 | Windows all-traffic/PAC source fix exists. Needs enrolled current client, AI/all mode transitions, restart, routing and telemetry verification. |
 | #61 | Gemini streaming decoder fixes exist. Needs logged-in real Gemini StreamGenerate capture in the installed extension. |
 | #58 | Windows exclusion source fix exists. Needs exact/near-miss host/path/regex/contains routing checks, removal and restart/restoration in a native fixture. |
-| #56 | Product evidence review remains a product decision, not an unresolved code defect by inference. Review configured/effective action and override clarity against current evidence. |
+| #56 | Closed completed after the owner explicitly accepted the current presentation. Live native evidence shows separate configured/effective actions, an initially collapsed technical provenance disclosure, published/staged policy fields, and successful exact rule-ID search. Separate platform/provider qualification remains open. |
 | #31 | Unknown signed-bundle fields have forward-compatibility coverage while invalid bundles remain fail-closed. Needs current installed Windows client proof with the actual bundle path. |
 
 ## Completion gates
