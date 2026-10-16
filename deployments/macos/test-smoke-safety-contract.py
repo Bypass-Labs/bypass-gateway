@@ -277,7 +277,7 @@ for committed_source_boundary in (
     "'GOENV=off'",
     "'GOWORK=off'",
     "'GOFLAGS=-mod=readonly'",
-    "source_go_version\" == '1.25.12'",
+    "source_go_version\" == '1.26.9'",
     'cd "$root_source_dir"',
     'build -buildvcs=false -trimpath',
     'enrollment-smoke-gateway 0555',
