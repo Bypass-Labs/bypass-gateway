@@ -1255,8 +1255,8 @@ Files: `cmd/aifw-demo/webdemo/app.html`,
   and use the current language's verdict for the Blocked summary filter.
 - [v] Verify focused regressions, `make all`, all 202 unit tests and the complete
   browser suite (255 passed, five opt-in skips); review all source/test/plan changes.
-- [ ] Merge through exact-head CI and repeat the deployed production presentation
-  check. Preserve all enforcement behavior.
+- [v] Merge through exact-head CI and repeat deployed EN/RU desktop/mobile presentation
+  checks on main `8b445ca`; exact-main CI, deployment and production smoke passed.
 
 Baseline: exact pre-change app passed PR #266's full browser/unit/build checks;
 main `030e3b0` webdemo, integration, and extension CI lanes are green.
@@ -1298,9 +1298,20 @@ Files: `docs/production-stability.md`,
   including accountable owner, backups, evidence, worker/incident timers and sign-off.
 - [v] Validate issue-form YAML, required fields, unique IDs and repository links;
   review the form plus both documentation/plan files with no unresolved findings.
-- [ ] Merge through required CI after #267. Do not claim protected gates,
+- [v] Merge through required CI after #267 (PR #268, main `04d9154`). Do not claim protected gates,
   named assignments, or historical native qualification were completed by documentation.
 
 Validation scope: documentation and issue-form configuration only. The parent
 source passed `make all`, 202 unit tests and 255 browser tests (five opt-in skips).
 This change adds no runtime code, protected checks, permissions or account assignments.
+
+## Task: Repeatable public download promotion gate (#127 A4)
+Files: cmd/aifw-demo/webdemo/test/download-production.spec.ts, .github/workflows/public-downloads-production-smoke.yml, tasks/todo.md
+
+- [v] Add the real browser download verifier with EN/RU desktop/mobile checks and retained URL/status/type/filename/size/SHA evidence.
+- [v] Prove the verifier against local HTTP download fixtures: valid bytes pass, corrupt bytes fail, and unpublished macOS stays disabled.
+  - [v] Correct the fixture's post-download `/join` response: HTTP 204 left navigation pending; an HTML landing page fixes the fixture. Evidence is retained on disk and waits are bounded; original-page and popup download events are supported.
+- [v] Add read-only automation after successful main deployments and main release publications, retaining evidence for 30 days.
+- [v] Review all three files; validate workflow structure, authority and exact test selection. Full browser suite: 257 passed, 6 opt-in checks skipped. Explicit live check: passed, four UI combinations and all nine browser downloads.
+- [v] Tighten the attachment media-type contract before merging: the wrong-type regression first failed because image/png was accepted, then all three contracts passed after requiring the published type per package format. Final full browser suite: 258 passed, six opt-in checks skipped (3.7m); live qualification: four views and nine exact-type/checksum downloads passed (31.1s). The historical #114 audit exposed that nonempty/non-HTML alone is insufficient.
+- [ ] Supervise PR/main CI, deployment and the new qualification workflow. This post-deployment check does not itself configure branch protection or qualify native installers.
