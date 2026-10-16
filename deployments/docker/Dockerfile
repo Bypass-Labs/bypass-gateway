@@ -26,7 +26,7 @@
 # ---------- Builder stage ----------------------------------------------------
 # Pin both the toolchain version and image digest. Dependabot should update the
 # tag and digest together after CI passes.
-FROM golang:1.26-alpine@sha256:0178a641fbb4858c5f1b48e34bdaabe0350a330a1b1149aabd498d0699ff5fb2 AS build
+FROM golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d AS build
 
 # VERSION is injected at build time and stamped into the binary via -ldflags.
 # CI should pass `--build-arg VERSION=<git-describe>` so the daemon's
@@ -63,7 +63,7 @@ RUN go build -trimpath \
 # NO HEALTHCHECK directive: container orchestrators (Kubernetes, Compose)
 # drive readiness/liveness through /readyz and /healthz — baking a HEALTHCHECK
 # here duplicates that responsibility and hides failures from the orchestrator.
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:f5b485ea962d9bd1186b2f6b3a061191539b905b82ec395de78cbfae51f20e35
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:1b7b9f0f0e0a1d2155f531db587cc48ec26aaf97ab64364225f5bf18a054e66a
 
 # OCI metadata — only the two labels container registries actually index on.
 LABEL org.opencontainers.image.title="aifw" \
