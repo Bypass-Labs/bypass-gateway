@@ -1287,3 +1287,13 @@ and `tasks/todo.md` (adjust this list before any additional file change).
 - [v] Align browser and gateway normalisation, rule matching, signed-bundle controls, and priority resolution.
 - [v] Add complete managed-pack, combo tester, and custom-rule parity regression coverage.
 - [v] Prove the repaired behavior in a fresh DB-backed dashboard + packaged-extension user journey: two accounts joined one organization, 51 managed probes passed in each installed profile, 9 combo partial negatives passed, custom lifecycle and priority behavior synced, and real simulated AI Monitor/Block traffic appeared in Activity with policy-verified evidence.
+
+## Task: Repeatable public download promotion gate (#127 A4)
+Files: cmd/aifw-demo/webdemo/test/download-production.spec.ts, .github/workflows/public-downloads-production-smoke.yml, tasks/todo.md
+
+- [v] Add the real browser download verifier with EN/RU desktop/mobile checks and retained URL/status/type/filename/size/SHA evidence.
+- [v] Prove the verifier against local HTTP download fixtures: valid bytes pass, corrupt bytes fail, and unpublished macOS stays disabled.
+  - [v] Correct the fixture's post-download `/join` response: HTTP 204 left navigation pending; an HTML landing page fixes the fixture. Evidence is retained on disk and waits are bounded; original-page and popup download events are supported.
+- [v] Add read-only automation after successful main deployments and main release publications, retaining evidence for 30 days.
+- [v] Review all three files; validate workflow structure, authority and exact test selection. Full browser suite: 257 passed, 6 opt-in checks skipped. Explicit live check: passed, four UI combinations and all nine browser downloads.
+- [ ] Supervise PR/main CI, deployment and the new qualification workflow. This post-deployment check does not itself configure branch protection or qualify native installers.
