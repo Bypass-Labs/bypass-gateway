@@ -236,7 +236,9 @@ describe('presentation control contracts', () => {
     expect(app).toContain("wcRuleRowClick(event,this.closest('.rlr').dataset.rule)");
     expect(app).toContain('trapModalFocus(event, modal);');
     expect(app).toContain("if (event.key === 'Escape')");
-    expect(app).toContain('if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();');
+    // The target may be the replacement rule/event control after a list refresh.
+    expect(app).toContain('let target = drawerReturnFocus;');
+    expect(app).toContain('if (target?.isConnected) target.focus();');
     // #drawer restyled to the canonical wcSheet panel look (flex column, body scrolls).
     expect(app).toContain('.drawer-body{padding:18px 22px 24px;overflow-y:auto;overflow-wrap:anywhere;flex:1;}');
     expect(app).toContain('.drawer{width:100vw;}');
