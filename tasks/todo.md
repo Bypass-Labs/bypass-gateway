@@ -1255,8 +1255,8 @@ Files: `cmd/aifw-demo/webdemo/app.html`,
   and use the current language's verdict for the Blocked summary filter.
 - [v] Verify focused regressions, `make all`, all 202 unit tests and the complete
   browser suite (255 passed, five opt-in skips); review all source/test/plan changes.
-- [ ] Merge through exact-head CI and repeat the deployed production presentation
-  check. Preserve all enforcement behavior.
+- [v] Merge through exact-head CI and repeat deployed EN/RU desktop/mobile presentation
+  checks on main `8b445ca`; exact-main CI, deployment and production smoke passed.
 
 Baseline: exact pre-change app passed PR #266's full browser/unit/build checks;
 main `030e3b0` webdemo, integration, and extension CI lanes are green.
@@ -1287,6 +1287,23 @@ and `tasks/todo.md` (adjust this list before any additional file change).
 - [v] Align browser and gateway normalisation, rule matching, signed-bundle controls, and priority resolution.
 - [v] Add complete managed-pack, combo tester, and custom-rule parity regression coverage.
 - [v] Prove the repaired behavior in a fresh DB-backed dashboard + packaged-extension user journey: two accounts joined one organization, 51 managed probes passed in each installed profile, 9 combo partial negatives passed, custom lifecycle and priority behavior synced, and real simulated AI Monitor/Block traffic appeared in Activity with policy-verified evidence.
+
+## Production stability checklist and release issue form — 2026-10-16
+
+Files: `docs/production-stability.md`,
+`.github/ISSUE_TEMPLATE/release-qualification.yml`, `tasks/todo.md`.
+
+- [v] Reconcile #127 A1–A15 against current workflows and the recorded action audit.
+- [v] Add the reusable production-stability checklist and release/process issue form,
+  including accountable owner, backups, evidence, worker/incident timers and sign-off.
+- [v] Validate issue-form YAML, required fields, unique IDs and repository links;
+  review the form plus both documentation/plan files with no unresolved findings.
+- [v] Merge through required CI after #267 (PR #268, main `04d9154`). Do not claim protected gates,
+  named assignments, or historical native qualification were completed by documentation.
+
+Validation scope: documentation and issue-form configuration only. The parent
+source passed `make all`, 202 unit tests and 255 browser tests (five opt-in skips).
+This change adds no runtime code, protected checks, permissions or account assignments.
 
 ## Task: Repeatable public download promotion gate (#127 A4)
 Files: cmd/aifw-demo/webdemo/test/download-production.spec.ts, .github/workflows/public-downloads-production-smoke.yml, tasks/todo.md
