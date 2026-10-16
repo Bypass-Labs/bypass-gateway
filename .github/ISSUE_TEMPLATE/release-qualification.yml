@@ -1,0 +1,95 @@
+name: Release or production qualification
+description: Track accountable ownership and exact-build customer acceptance.
+title: "[QUALIFICATION] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Follow the [production-stability checklist](https://github.com/webcook-ai/walter/blob/main/docs/production-stability.md).
+        Start with pending evidence; this form does not certify a release or replace protected checks.
+        Do not include credentials, runner tokens, browser sessions or private conversations.
+  - type: input
+    id: release_owner
+    attributes:
+      label: Accountable release owner
+      description: Name the person who will review evidence and post the terminal readiness decision.
+      placeholder: "@owner"
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Current acceptance contract
+      description: Identify affected customer journeys, platforms, issues and the contract this supersedes, if any.
+      placeholder: "Scope, acceptance criteria and explicitly excluded behavior"
+    validations:
+      required: true
+  - type: textarea
+    id: ownership
+    attributes:
+      label: Regression owners and backups
+      description: Name an owner and backup for each surface, including each applicable native platform.
+      placeholder: |
+        Signup/onboarding/isolation — owner: ; backup:
+        Download metadata and EN/RU UI — owner: ; backup:
+        Release workflow/publication — owner: ; backup:
+        Windows/Linux/macOS native QA — owners: ; backups:
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Exact source and release identity
+      description: Fill known identities; explicitly mark those still pending. Link runs rather than copying secrets.
+      placeholder: |
+        PR(s) and reviewed head(s):
+        Main SHA and exact-main CI:
+        Deployment run and live source/build:
+        Tag, candidate run/attempt and publication run, or N/A reason:
+    validations:
+      required: true
+  - type: textarea
+    id: lanes
+    attributes:
+      label: Worker lanes and timing
+      description: At most two active production DEV lanes. First diff/test is due within 20 minutes; commit/PR or exact blocker within 45 minutes.
+      placeholder: |
+        Owner, branch, worktree, terminal gate:
+        Assigned UTC; first diff/test UTC + link; commit/PR or blocker UTC + link:
+        Last evidence UTC and lead intervention:
+        For P0 incidents: acknowledgement, owner/reproduction, first diff/test, deployment-failure inspection timestamps:
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Acceptance evidence and unresolved boundaries
+      description: Use pass with exact-build evidence, pending, blocked with cause, or N/A with reason. CI smoke does not substitute for native/provider acceptance.
+      placeholder: |
+        Fresh signup/onboarding, same-name accounts, retries/login and tenant isolation:
+        EN/RU desktop/390px, keyboard/focus, console/network/404:
+        Every enabled download: URL/status/filename/content type/bytes/SHA-256:
+        Independent customer walkthrough, when required:
+        Windows, Linux and macOS exact-artifact acceptance and cleanup:
+        Remaining blockers, owners and next steps:
+    validations:
+      required: true
+  - type: dropdown
+    id: decision
+    attributes:
+      label: Current disposition
+      options:
+        - Planning or acceptance pending
+        - DEV fixed; deployment or QA pending
+        - Released; QA pending
+        - Partially qualified or blocked
+        - Customer-ready; owner sign-off and all applicable evidence linked
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: signoff
+    attributes:
+      label: Terminal release-owner sign-off
+      description: Leave pending during work. Only the named release owner posts the final decision with their identity, UTC time and the checklist's complete terminal evidence block.
+      placeholder: Pending — no readiness claim yet.
