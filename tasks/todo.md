@@ -67,6 +67,25 @@ Issue #132 follow-up files: `cmd/aifw-demo/webdemo/onboarding.html`,
   and task files were reviewed directly. Production least-privilege and
   customer acceptance remain pending deployment and fresh verification.
 
+Issue #125 follow-up files: `cmd/aifw-demo/webdemo/get-started.html`,
+`cmd/aifw-demo/webdemo/test/download-onboarding.spec.ts`,
+`cmd/aifw-demo/download_metadata_test.go`, and `tasks/todo.md`. The Go source
+contract currently requires permanently hidden macOS signing/validation text;
+update it to require the initially closed disclosure proven by browser tests.
+
+- [v] Inspect the live 390px Downloads page: Windows/macOS/browser cards have
+  no installation disclosure; their existing metadata is hidden with CSS.
+- [v] Add a failing EN/RU desktop/mobile regression for accessible details.
+- [v] Put metadata, checksums/copy, and installation guidance in closed native
+  disclosures and simplify platform copy without changing artifact binding.
+- [v] Pass all 170 download/dashboard browser tests, 202 frontend unit tests,
+  and targeted Go download contracts. Verify copy denial recovers visibly;
+  inspect EN/RU mobile screenshots against published metadata. Align Russian
+  Windows CA guidance with the actual LocalMachine trust implementation.
+  OCR reviewed the selected page (1/1); all three excluded test/task files
+  were reviewed directly. No remaining review findings.
+- [ ] Verify live artifact bytes and complete customer walkthrough after deploy.
+
 # Task: Deep production extension telemetry and enforcement qualification
 
 Files: `extension/src/content/fetch-hook.js`,
