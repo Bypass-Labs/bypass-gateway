@@ -481,7 +481,6 @@ test.describe('real extension Activity qualification', () => {
     await expect(page.locator('#wcRows .card')).toHaveCount(4);
     await expect(page.locator(`[data-id="${allowedRequestID}"]`)).toContainText('Allowed');
     await expect(page.locator(`[data-id="${allowedRequestID}"]`)).toContainText('Gemini');
-    await expect(page.locator(`[data-id="${allowedRequestID}"]`)).toContainText('gemini-2.5-flash');
     await expect(page.locator(`[data-id="${managedRequestID}"]`)).toContainText('Monitored');
     await expect(page.locator(`[data-id="${customRequestID}"]`)).toContainText('Blocked');
     await expect(page.locator(`[data-id="${applicationRequestID}"]`)).toContainText('Blocked');
@@ -551,6 +550,7 @@ test.describe('real extension Activity qualification', () => {
     await page.locator(`[data-id="${allowedRequestID}"]`).click();
     detail = page.locator('#wcSheetBody');
     technical = detail.locator('[data-activity-technical]');
+    await expect(detail.locator('.activity-context-grid')).toContainText('gemini-2.5-flash');
     await expect(detail.locator('[data-activity-primary]'))
       .toContainText('This request was allowed because the application is not on the denylist.');
     if (!['0', 'false', 'off', 'disabled'].includes(
@@ -571,7 +571,7 @@ test.describe('real extension Activity qualification', () => {
     await expect(allowedEvidence).toContainText('application_not_denylisted');
 
     await page.locator('#wcSheetFoot').getByRole('button', { name: 'Close', exact: true }).click();
-    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'RU', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
     await expect(page.locator(`[data-id="${allowedRequestID}"]`)).toBeVisible();
     await page.locator(`[data-id="${allowedRequestID}"]`).click();

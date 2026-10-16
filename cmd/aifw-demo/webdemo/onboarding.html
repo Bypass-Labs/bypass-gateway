@@ -821,7 +821,14 @@ const T = {
     'pol.default.t':'Default policy draft','pol.default.s':'Preview for all users using the detection rules selected in this draft.',
     'pol.default.meta.status':'Status','pol.default.meta.enforcement':'Enforcement','pol.default.meta.scope':'Scope','pol.default.meta.version':'Version','pol.default.meta.evidence':'Runtime evidence','pol.default.meta.change':'Change source',
     'pol.default.state.draft':'Draft','pol.default.state.not_enforced':'Not enforced','pol.default.state.scope_all':'Everyone in this local draft','pol.default.state.version_local':'Local browser draft','pol.default.state.no_evidence':'No runtime evidence yet','pol.default.state.local_change':'This onboarding browser only',
-    'pol.tag.default':'default draft','pol.tag.custom':'manual start','pol.tag.ai':'AI-assisted','pol.tag.rec':'template',
+    'pol.tag.default':'default draft','pol.tag.custom':'manual start','pol.tag.manual':'manual start','pol.tag.ai':'AI-assisted','pol.tag.rec':'template','pol.tag.recommended':'template',
+    'group.engineering':'Engineering','group.sales':'Sales','group.marketing':'Marketing','group.finance':'Finance','group.legal':'Legal','group.hr':'HR','group.support':'Customer Support','group.product':'Product','group.executive':'Executive',
+    'rule.pii.name':'PII detection','rule.pii.desc':'Names, emails, SSN, phone numbers',
+    'rule.secrets.name':'Secrets & credentials','rule.secrets.desc':'API keys, tokens, private keys',
+    'rule.injection.name':'Prompt injection','rule.injection.desc':'Jailbreaks and indirect injection attacks',
+    'rule.mnpi.name':'Financial MNPI','rule.mnpi.desc':'Material non-public information',
+    'rule.code.name':'Source code leakage','rule.code.desc':'Internal repo fingerprints',
+    'rule.pci.name':'Payment card data','rule.pci.desc':'Credit card numbers and CVV patterns',
     'pol.local.only':'Saved in this browser only. Not enforced or published.',
     'pol.bind.label':'Bound to','pol.bind.all':'Everyone',
     'pol.view':'Review draft','pol.add':'Add','pol.add_to_my':'Add as draft','pol.added':'Drafted',
@@ -1145,23 +1152,30 @@ const T = {
     'pol.default.t':'Черновик политики по умолчанию','pol.default.s':'Предпросмотр для всех с правилами, выбранными в черновике.',
     'pol.default.meta.status':'Статус','pol.default.meta.enforcement':'Применение','pol.default.meta.scope':'Охват','pol.default.meta.version':'Версия','pol.default.meta.evidence':'Runtime-доказательства','pol.default.meta.change':'Источник изменений',
     'pol.default.state.draft':'Черновик','pol.default.state.not_enforced':'Не применяется','pol.default.state.scope_all':'Все в этом локальном черновике','pol.default.state.version_local':'Локальный черновик браузера','pol.default.state.no_evidence':'Пока нет runtime-доказательств','pol.default.state.local_change':'Только в этом браузере мастера',
-    'pol.tag.default':'черновик по умолчанию','pol.tag.custom':'ручной старт','pol.tag.ai':'с подсказкой AI','pol.tag.rec':'шаблон',
+    'pol.tag.default':'черновик по умолчанию','pol.tag.custom':'ручной старт','pol.tag.manual':'ручной старт','pol.tag.ai':'с подсказкой AI','pol.tag.rec':'шаблон','pol.tag.recommended':'шаблон',
+    'group.engineering':'Разработка','group.sales':'Продажи','group.marketing':'Маркетинг','group.finance':'Финансы','group.legal':'Юридический отдел','group.hr':'Кадры','group.support':'Поддержка клиентов','group.product':'Продукт','group.executive':'Руководство',
+    'rule.pii.name':'Персональные данные','rule.pii.desc':'Имена, электронная почта, SSN, номера телефонов',
+    'rule.secrets.name':'Секреты и учётные данные','rule.secrets.desc':'API-ключи, токены, закрытые ключи',
+    'rule.injection.name':'Инъекции в промпт','rule.injection.desc':'Обход ограничений и косвенные атаки через промпт',
+    'rule.mnpi.name':'Непубличная финансовая информация','rule.mnpi.desc':'Существенная непубличная информация',
+    'rule.code.name':'Утечка исходного кода','rule.code.desc':'Отпечатки внутренних репозиториев',
+    'rule.pci.name':'Данные платёжных карт','rule.pci.desc':'Номера кредитных карт и шаблоны CVV',
     'pol.local.only':'Сохранено только в этом браузере. Не публикуется и не применяется.',
     'pol.bind.label':'Привязка','pol.bind.all':'Все',
     'pol.view':'Проверить черновик','pol.add':'Добавить','pol.add_to_my':'Добавить как черновик','pol.added':'В черновике',
     'pol.del':'Удалить','pol.del.confirm':'Удалить эту политику?',
     'pol.rec.heading':'Рекомендуется для вашей отрасли',
-    'pol.rec.eng.t':'Защита инженерных данных','pol.rec.eng.s':'Инженеры могут использовать код; секреты заблокированы для всех; PII заблокированы вне Engineering.',
-    'pol.rec.cs.t':'Защита клиентских данных','pol.rec.cs.s':'Sales и Support не могут отправлять PII клиентов в ИИ. Личный ChatGPT перенаправляется на одобренные инструменты.',
+    'pol.rec.eng.t':'Защита инженерных данных','pol.rec.eng.s':'Разработчики могут использовать код; секреты заблокированы для всех; персональные данные заблокированы вне группы разработки.',
+    'pol.rec.cs.t':'Защита клиентских данных','pol.rec.cs.s':'Продажи и поддержка не могут отправлять персональные данные клиентов в ИИ. Личный ChatGPT перенаправляется на одобренные инструменты.',
 	    'pol.rec.oh.t':'Ограничение по рабочим часам','pol.rec.oh.s':'Блокировать ИИ вне 8:00–18:00 в рабочие дни. Режим мониторинга в рабочие часы.',
 	    'pol.rec.mnpi.t':'Защита от MNPI (топ-менеджмент)','pol.rec.mnpi.s':'Блокировать непубличную финансовую информацию для руководства и финансистов.',
 	    'pol.ai.eyebrow':'AI-помощник',
 	    'pol.ai.title':'Заполнить этот черновик с помощью AI',
 	    'pol.ai.desc':'Опишите политику простым языком. AI заполнит этот же черновик для проверки.',
-    'pol.ai.s1':'Блокировать API-ключи для всех, кроме Engineering — им можно использовать код',
-    'pol.ai.s2':'Sales и Marketing не могут отправлять номера карт и SSN в ChatGPT',
+    'pol.ai.s1':'Блокировать API-ключи для всех, кроме группы разработки — ей можно использовать код',
+    'pol.ai.s2':'Продажи и маркетинг не могут отправлять номера карт и SSN в ChatGPT',
     'pol.ai.s3':'Разрешать ИИ только в рабочие часы (8:00–18:00)',
-	    'pol.ai.s4':'Finance и Executive: блокировать непубличную информацию (MNPI)',
+	    'pol.ai.s4':'Финансы и руководство: блокировать непубличную информацию (MNPI)',
 	    'pol.ai.bind':'Привязка к группам SSO',
 	    'pol.ai.bind.hint':'Для подключённых групп Entra показано число участников; иначе это шаблоны имён в локальном черновике.',
 	    'pol.ai.bind.local':'Группы IdP ещё не подключены. Эти привязки остаются локальными ярлыками черновика до синхронизации каталога или последующего создания групп.',
@@ -1174,7 +1188,7 @@ const T = {
 	    'pol.ai.apply':'Сохранить черновик','pol.ai.discard':'Отменить','pol.ai.edit':'Rego вручную',
 	    'pol.man.new_eyebrow':'Черновик политики','pol.man.edit_eyebrow':'Редактирование черновика',
 	    'pol.man.new_title':'Подготовить черновик политики',
-	    'pol.man.name':'Название','pol.man.name.ph':'напр. Защита секретов Engineering',
+	    'pol.man.name':'Название','pol.man.name.ph':'напр. Защита секретов разработки',
 	    'pol.man.desc':'Описание','pol.man.desc.ph':'Что эта политика обеспечивает и зачем',
 	    'pol.man.bind':'Привязка к группам SSO','pol.man.bind.hint':'Выберите группы для черновика. Пустая привязка означает черновик для всех.',
 	    'pol.man.notice':'Только черновик. Сохранение здесь обновляет локальный черновик в браузере и ничего не публикует и не включает.',
@@ -1431,15 +1445,15 @@ window.activateChoice = event => {
 
 // Common group-name templates. Counts remain zero until an IdP returns real data.
 let ssoGroups = [
-  { id: 'engineering', name: 'Engineering', count: 0 },
-  { id: 'sales', name: 'Sales', count: 0 },
-  { id: 'marketing', name: 'Marketing', count: 0 },
-  { id: 'finance', name: 'Finance', count: 0 },
-  { id: 'legal', name: 'Legal', count: 0 },
-  { id: 'hr', name: 'HR', count: 0 },
-  { id: 'support', name: 'Customer Support', count: 0 },
-  { id: 'product', name: 'Product', count: 0 },
-  { id: 'executive', name: 'Executive', count: 0 },
+  { id: 'engineering', name: 'Engineering', count: 0, template: true },
+  { id: 'sales', name: 'Sales', count: 0, template: true },
+  { id: 'marketing', name: 'Marketing', count: 0, template: true },
+  { id: 'finance', name: 'Finance', count: 0, template: true },
+  { id: 'legal', name: 'Legal', count: 0, template: true },
+  { id: 'hr', name: 'HR', count: 0, template: true },
+  { id: 'support', name: 'Customer Support', count: 0, template: true },
+  { id: 'product', name: 'Product', count: 0, template: true },
+  { id: 'executive', name: 'Executive', count: 0, template: true },
 ];
 function ssoTotalUsers() { return ssoGroups.reduce((s, g) => s + g.count, 0); }
 
@@ -1538,15 +1552,15 @@ function disconnectEntra() {
   entraError = '';
   // Reset to group-name templates without claiming synced members.
   ssoGroups = [
-    { id: 'engineering', name: 'Engineering', count: 0 },
-    { id: 'sales', name: 'Sales', count: 0 },
-    { id: 'marketing', name: 'Marketing', count: 0 },
-    { id: 'finance', name: 'Finance', count: 0 },
-    { id: 'legal', name: 'Legal', count: 0 },
-    { id: 'hr', name: 'HR', count: 0 },
-    { id: 'support', name: 'Customer Support', count: 0 },
-    { id: 'product', name: 'Product', count: 0 },
-    { id: 'executive', name: 'Executive', count: 0 },
+    { id: 'engineering', name: 'Engineering', count: 0, template: true },
+    { id: 'sales', name: 'Sales', count: 0, template: true },
+    { id: 'marketing', name: 'Marketing', count: 0, template: true },
+    { id: 'finance', name: 'Finance', count: 0, template: true },
+    { id: 'legal', name: 'Legal', count: 0, template: true },
+    { id: 'hr', name: 'HR', count: 0, template: true },
+    { id: 'support', name: 'Customer Support', count: 0, template: true },
+    { id: 'product', name: 'Product', count: 0, template: true },
+    { id: 'executive', name: 'Executive', count: 0, template: true },
   ];
   persistConfigurationDraft();
   renderAccount();
@@ -1895,7 +1909,7 @@ restoreConfigurationDraft();
 
 function groupName(id) {
   const g = ssoGroups.find(x => x.id === id);
-  return g ? g.name : id;
+  return g ? (g.template ? t('group.' + g.id) : g.name) : id;
 }
 
 function policyBindingDraftHint() {
@@ -2959,8 +2973,8 @@ function openRuleDetail(id) {
     examples: [],
     regexSample: null,
   };
-  const title = rule ? rule.name : id;
-  const desc = rule ? rule.desc : '';
+  const title = rule ? ruleText(rule, 'name') : id;
+  const desc = rule ? ruleText(rule, 'desc') : '';
   const patternsHtml = det.patterns.map(p => `<div class="ob-pat">${escHtml(p)}</div>`).join('');
   const examplesHtml = det.examples.map(e => `<div class="ob-ex">${escHtml(e.text)}<mark>${escHtml(e.hit)}</mark>${escHtml(e.after)}</div>`).join('');
   document.getElementById('obDrawerEyebrow').innerHTML = `<span class="dot"></span><span>${t('s3.drawer.managed')}</span>`;
@@ -3148,6 +3162,14 @@ const RULE_FALLBACK = [
   { id:'pci',      name:'Payment card data',        desc:'Credit card numbers and CVV patterns',     enabled:false, color:'#EAF3DE', iconColor:'#27500A' },
 ];
 
+function ruleText(rule, field) {
+  // Only translate our built-in copy; preserve catalog overrides and custom text.
+  const builtin = !rule.custom && RULE_FALLBACK.find(r => r.id === rule.id);
+  return builtin && rule[field] === builtin[field]
+    ? t('rule.' + rule.id + '.' + field)
+    : rule[field];
+}
+
 async function renderSecurity() {
   // Render immediately with fallback rules, then load from API in background
   if (state.rules.length === 0) state.rules = RULE_FALLBACK.map(r => ({...r}));
@@ -3250,8 +3272,8 @@ function renderDetectTab(el) {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
             </span>
             <div>
-              <div class="ob-rule-name">${escHtml(r.name)} ${tag}</div>
-              <div class="ob-rule-sub">${escHtml(r.desc)}</div>
+              <div class="ob-rule-name">${escHtml(ruleText(r, 'name'))} ${tag}</div>
+              <div class="ob-rule-sub">${escHtml(ruleText(r, 'desc'))}</div>
             </div>
           </div>
           <button class="ob-toggle ${r.enabled?'on':''}" onclick="event.stopPropagation();toggleRule(${i})" title="${r.enabled?t('s3.drawer.disable'):t('s3.drawer.enable')}"></button>
@@ -3407,7 +3429,7 @@ function renderPoliciesBody() {
           <span class="gchip">${t('pol.bind.all')}</span>
         </div>
         <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px;">
-          ${state.rules.filter(r=>r.enabled).map(r=>'<span class="ob-pol-chip scope">'+escHtml(r.name)+'</span>').join('')}
+          ${state.rules.filter(r=>r.enabled).map(r=>'<span class="ob-pol-chip scope">'+escHtml(ruleText(r, 'name'))+'</span>').join('')}
         </div>
       </div>
       <div class="ob-pol-card-actions">
@@ -3767,7 +3789,7 @@ window.openPolicyManualEditor = (idx, seed) => {
       <div class="ob-group-list" id="pm_bindings">
         ${ssoGroups.map(g => `
           <button type="button" class="ob-group-chip ${draft.bindings.includes(g.id)?'on':''}" data-grp="${escHtml(g.id)}">
-            ${escHtml(g.name)} ${g.count > 0 ? `<span class="ob-group-chip-count">${g.count}</span>` : ''}
+            ${escHtml(groupName(g.id))} ${g.count > 0 ? `<span class="ob-group-chip-count">${g.count}</span>` : ''}
           </button>
         `).join('')}
       </div>
@@ -4081,7 +4103,7 @@ async function renderReview() {
 
   const enfLabel = t('enf.' + state.enforcementMode);
   const enabledRules = state.rules.filter(r=>r.enabled);
-  const rulesLabel = enabledRules.length + ' ' + t('s6.rules.enabled') + (enabledRules.length ? ': ' + enabledRules.map(r=>r.name).slice(0,3).join(', ') + (enabledRules.length > 3 ? '...' : '') : '');
+  const rulesLabel = enabledRules.length + ' ' + t('s6.rules.enabled') + (enabledRules.length ? ': ' + enabledRules.map(r=>ruleText(r, 'name')).slice(0,3).join(', ') + (enabledRules.length > 3 ? '...' : '') : '');
   const compParts = state.compliance.map(c=>t('comp.'+c));
   if (state.customCompliance) compParts.push(state.customCompliance);
   const complianceLabel = compParts.length ? compParts.join(', ') : t('s6.v.none');
