@@ -8,8 +8,8 @@ in [AI_Gateway_TRD.md](AI_Gateway_TRD.md).
 ## This machine
 
 - Checkout: `/Users/stepan/dev/walter-local`
-- Branch: `dev/local-gateway`, with `origin/main` at `ae34932` integrated on
-  2026-10-16. Local launcher/configuration commits are preserved. `main` is
+- Branch: `dev/local-gateway`, with `origin/main` at `4f8ed25` integrated on
+  2026-10-17. Local launcher/configuration commits are preserved. `main` is
   the remote default and includes the policy-review, Activity and Downloads fixes.
 - Application: <http://127.0.0.1:48081/app>
 - Demo workspace: <http://127.0.0.1:48081/demo>
@@ -230,3 +230,58 @@ approved routing matrix; preserve the earlier successful #31 evidence separately
 The blocker and exact bounded commands are retained at
 `/Users/stepan/dev/walter-qa-evidence/2026-10-16/windows-routing/independent/REPORT.md`
 and the adjacent `host-diagnostics/` directory.
+
+## Local stability refresh (2026-10-17)
+
+The local checkout now includes main `4f8ed25d94319de5906e9745574e952ee56634ff`
+(PR #277), merged locally as `8dc95653c2b3476e3364519e72e5ee1438382766`.
+The merged product tree exactly matches reviewed PR head `5a90efa`, whose four
+CI jobs passed. This includes the native test-isolation and download-fixture
+repairs from PR #276 and the existing Russian custom-rules caption correction.
+Only local documentation, the launcher and task history differ from main.
+
+The server was rebuilt and restarted on loopback port 48081. Health, all five
+readiness components, and a fresh normal browser sign-in passed at 21:36 UTC,
+with no page errors or failed local responses. The served app SHA-256 is
+`4cbd32fc97475189189ec98b3334eef65623330e6cd3f0e8198751ec88468b84`, matching
+this checkout's source. The private `.env.demo`, audit key, launcher and existing
+databases were preserved. The original checkout and port 8181 were untouched.
+The process and private log manifest are at
+`/Users/stepan/.config/bypass-gateway-qa/local-development/server-stability-20261017.json`.
+
+Main `637f41d8` passed CI, deployment, authenticated admin smoke and public
+download qualification. At this local refresh checkpoint, the newer `4f8ed25`
+post-merge CI/deployment checks are running separately; local readiness is not
+a claim that this newer production deployment has completed.
+Evidence is under
+`/Users/stepan/dev/walter-qa-evidence/2026-10-17/stability/local-development`.
+
+## Current VM development readiness (2026-10-17)
+
+Windows 11 ARM64 guest commands are working again. The installed signed
+v1.0.267 client remains available, and the browser-launch regression passed
+natively with no skipped test. Native browser routing and exclusions still need
+the installed-client acceptance matrix; source tests do not satisfy #58/#68.
+
+Ubuntu 24.04 ARM64 has working guest commands, Go 1.26.9, Node 24.22.0,
+a local PostgreSQL-backed gateway on loopback port 8081, and the verified
+v1.0.267 DEB. The native client has not been enrolled or launched. Its disabled
+service before enrollment is expected. Real GNOME enrollment, service handoff,
+logout/reboot, trust and routing acceptance remain pending under #184.
+
+Fedora 44 KDE boots into Plasma setup but has no account, guest tools or SSH
+connection yet. Parallels mouse/keyboard capture is not working for the Linux
+consoles; the pending manual Begin Setup check will distinguish the input paths.
+Do not treat a visible desktop or a staged package as completed acceptance.
+
+The isolated macOS release VM is running macOS 26.3.1. At the last verified
+checkpoint (21:26:51 UTC), Parallels Tools was not installed and no guest IP was
+reported. No runner account or credential note has been created by this task.
+The organization runner group is correctly restricted to this repository and
+its three release/smoke workflows, but has zero registered runners. Guest tools,
+account setup, toolchain installation and an actual tagged candidate are still
+required; #179/#174/#172/#141 remain open.
+
+Provider account sign-ins and credit-dependent AI drafting verification are
+user-deferred. DNS changes are also deferred; the branding and localization
+branches remain separate from the stability deployment.

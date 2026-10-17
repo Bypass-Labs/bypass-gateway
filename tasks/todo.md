@@ -1525,13 +1525,13 @@ launcher, both local databases, and the original dirty `walter` checkout.
 - [v] Confirm the dedicated port 48081 server was stopped; restart it using the
   existing private configuration. Health and all five readiness checks pass.
   Fresh browser sign-in reaches `/app` with no page errors or failed local requests.
-- [ ] Merge reviewed main after the isolated Russian caption correction passes
+- [v] Merge reviewed main after the isolated Russian caption correction passes
   all four PR checks and its merged tree matches the reviewed tree. Follow the
   exact-main CI, deployment and live qualification separately while preparing
   local development; do not report that production gate complete before it passes.
-- [ ] Rebuild and restart only the owned port 48081 server; verify health,
+- [v] Rebuild and restart only the owned port 48081 server; verify health,
   readiness, authenticated browser entry, and served source bytes.
-- [ ] Record the exact source and current VM readiness in the development guide,
+- [v] Record the exact source and current VM readiness in the development guide,
   keeping deferred provider, AI, and native acceptance limitations explicit.
 
 # Task: Make native Windows client unit fixtures independent of host state (2026-10-17)
@@ -1556,3 +1556,14 @@ Files: cmd/wcf-client/auth.go, cmd/wcf-client/dashboard_security_test.go, tasks/
 - [v] Replace the OS command fixture with a restored in-process launcher; the exact callback state test passes on native macOS, Ubuntu ARM64 and Windows ARM64 (Windows now runs instead of skipping).
 - [v] Full `make all` passes all 35 Go test packages, formatting, vet and builds; full client race tests pass; independent 4/4-file review has no findings and diff-check is clean.
 - [ ] Merge only after exact-head CI succeeds and verify resulting main.
+
+## Results: local stability refresh
+
+Integrated reviewed main `4f8ed25` as local merge `8dc9565`; only task-history
+conflicts required resolution. Preserved the local completed history and all new
+upstream sections. Product source equals the reviewed main tree; private config,
+launcher and both databases remain intact. Rebuilt and restarted only the owned
+48081 process (new PID 19172). Health/all five readiness checks, served HTML hash,
+and a fresh UI login passed without browser or local HTTP errors. Updated the
+guide with exact revisions and the current Windows/Linux/macOS limitations.
+Post-merge production qualification continues separately under PR #277.
