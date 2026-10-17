@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"net/url"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -287,21 +286,16 @@ func TestDashboardAuthCallbackConsumesStateOnce(t *testing.T) {
 }
 
 func TestSelfServeLoginEndpointIssuesCallbackState(t *testing.T) {
-	var opener string
-	switch runtime.GOOS {
-	case "darwin":
-		opener = "open"
-	case "linux":
-		opener = "xdg-open"
-	default:
-		t.Skip("temporary desktop opener is only configured for Unix test hosts")
+	originalOpenBrowser := openBrowser
+	t.Cleanup(func() { openBrowser = originalOpenBrowser })
+	var openedURL string
+	openBrowser = func(target string) error {
+		if openedURL != "" {
+			t.Fatal("login opened more than one browser")
+		}
+		openedURL = target
+		return nil
 	}
-
-	binDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(binDir, opener), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatalf("write fake browser opener: %v", err)
-	}
-	t.Setenv("PATH", binDir)
 
 	cfg := &Config{
 		Mode:          "selfserve",
@@ -317,6 +311,14 @@ func TestSelfServeLoginEndpointIssuesCallbackState(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d body=%s", rec.Code, http.StatusOK, rec.Body.String())
 	}
+	login, err := url.Parse(openedURL)
+	if err != nil || login.Scheme != "https" || login.Host != "gateway.example" || login.Path != "/login" {
+		t.Fatalf("opened login URL = %q, parse error = %v", openedURL, err)
+	}
+	callback, err := url.Parse(login.Query().Get("callback"))
+	if err != nil || callback.Scheme != "http" || callback.Host != "127.0.0.1:8401" || callback.Path != "/auth/callback" {
+		t.Fatalf("login callback = %q, parse error = %v", login.Query().Get("callback"), err)
+	}
 	d.stateMu.Lock()
 	defer d.stateMu.Unlock()
 	if len(d.authStates) != 1 {
@@ -325,6 +327,9 @@ func TestSelfServeLoginEndpointIssuesCallbackState(t *testing.T) {
 	for state := range d.authStates {
 		if len(state) != 32 {
 			t.Fatalf("issued state length = %d, want 32", len(state))
+		}
+		if got := callback.Query().Get("state"); got != state {
+			t.Fatalf("callback state = %q, want issued state %q", got, state)
 		}
 	}
 }
