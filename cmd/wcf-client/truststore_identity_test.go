@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -75,7 +76,8 @@ func TestPersistedCATrustIdentityRoundTripAndMismatchProtection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := info.Mode().Perm(); got&0o077 != 0 {
+	// Windows mode bits do not represent Unix group/other permissions.
+	if got := info.Mode().Perm(); runtime.GOOS != "windows" && got&0o077 != 0 {
 		t.Fatalf("trust identity permissions = %o, want no group/other access", got)
 	}
 

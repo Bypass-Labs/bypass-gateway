@@ -1333,3 +1333,17 @@ Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentatio
 - [ ] Repeat exact-head CI and independent candidate acceptance.
 - [ ] Merge and verify exact-main deployment.
 - [ ] Repeat independent live EN/RU desktop/mobile acceptance before closing #130.
+
+# Task: Make native Windows client unit fixtures independent of host state (2026-10-17)
+
+Files: `cmd/wcf-client/quota_test.go`, `cmd/wcf-client/truststore_identity_test.go`, `cmd/wcf-client/uninstall_state.go`, `cmd/wcf-client/uninstall_state_test.go`, `tasks/todo.md`.
+
+- [v] Run the full Windows client suite: 11 failures, 387 top-level passes, 5 explicit top-level skips. Preserve raw JSON, failure names, and installed-client after-check.
+- [v] Repeat on a separate, clean main729cd21 worktree with Node available: the same 11 failures, 386 top-level passes, 5 explicit top-level skips. Preserve the earlier baseline with extra PAC skips caused by the missing process-local Node PATH.
+- [v] Prove both file-mode tests are unchanged between main729cd21 and the tested development source.
+- [v] Correct POSIX mode-bit expectations on Windows while keeping persistence and trust-identity mismatch assertions active; focused native Windows checks pass.
+- [v] Re-plan isolation after call-chain review: registry remapping cannot prove Crypt32 store isolation. Use three unexported callbacks defaulting to the existing production checks, following existing command-dependency test conventions; no registry overrides or trust-store mutations.
+- [v] Isolate uninstall transaction fixtures with temporary callbacks restored through test cleanup; retain original transaction assertions and add eight refusal cases for routing/trust capture errors, orphaned routing, and active trust without ownership configuration. All focused native Windows cases pass without skips.
+- [v] Review complete diff before native candidate upload; reject production guard changes or broad skips. Root and independent OCR review cover all five files with no actionable findings; four candidate code hashes verified in both VMs.
+- [v] Run focused regressions, then complete native suites: Windows 398 top-level passes, zero failures, 5 existing skips (830 passes/7 skips including subtests); Linux and macOS full client suites pass. Focused race checks also pass. Windows installed v1.0.267 retains its PID, executable hash, enrollment, routing and TLS readiness; execution policy remains Restricted.
+- [ ] Commit a single reviewed fix, open PR, and require exact-head CI before merge.
