@@ -37,3 +37,4 @@ html[dir="rtl"] .steps > li::after { left:auto; right:16px; }
   html[dir="rtl"] .sidebar { left:auto; right:0; transform:translateX(100%); }
   html[dir="rtl"] .sidebar.open { transform:translateX(0); }
 }
+@media(min-width:621px) { html[dir="rtl"] .flow-arrow { transform:scaleX(-1); } }

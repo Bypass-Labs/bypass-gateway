@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="es" dir="ltr">
+<head>
+<script src="/assets/locale.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/logo-shield.svg">
+<link rel="icon" href="/favicon.ico?v=2" sizes="any">
+<title>Documentación — Bypass Gateway</title>
+<meta name="description" content="Cómo funciona Bypass Gateway: incorporación, políticas, creación de políticas, reglas, OPA, sincronización, enrutamiento de dispositivos y auditoría.">
+<style>
+  :root {
+    --bg: #FAFAF8; --bg-subtle: #F1F1ED; --surface: #FFFFFF;
+    --ink: #16181D; --ink-2: #434A54; --ink-3: #6B7280;
+    --border: #E4E4DE; --border-2: #D3D3CB;
+    --accent: #b92b17; --accent-on:#fff; --accent-bright: #e8391f; --accent-soft: rgba(232,57,31,0.09);
+    --allow: #00b56a; --block: #d91440; --escalate: #a3671c; --uninspected: #746a64;
+    --info-bg: #E9F1FB; --info-fg: #0C447C;
+    --warn-bg: #F8F0E1; --warn-fg: #8a5a12;
+    --code-bg: #0E1116; --code-ink: #D6DBE3; --code-muted: #7D8590; --code-line: #1F242C;
+    --font-sans: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sidebar-w: 264px;
+    --toc-w: 200px;
+    --content: 780px;
+    --radius: 10px;
+    --shadow: 0 1px 2px rgb(16 24 32 / .05), 0 6px 24px rgb(16 24 32 / .04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161311; --bg-subtle: #211b18; --surface: #29211d;
+      --ink: #f5f4f0; --ink-2: #b8aaa1; --ink-3: #ab9c92;
+      --border: rgba(255,255,255,0.09); --border-2: rgba(255,255,255,0.15);
+      --accent: #ff6b54; --accent-on:#161311; --accent-bright: #e8391f; --accent-soft: rgba(232,57,31,0.09);
+      --info-bg: rgba(38,110,190,0.14); --info-fg: #9cc4f0;
+      --warn-bg: rgba(163,103,28,0.16); --warn-fg: #e2b877;
+      --code-bg: #0a0e13; --code-line: #1a222d;
+      --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 30px rgb(0 0 0 / .3);
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #FAFAF8; --bg-subtle: #F1F1ED; --surface: #FFFFFF;
+    --ink: #16181D; --ink-2: #434A54; --ink-3: #6B7280;
+    --border: #E4E4DE; --border-2: #D3D3CB;
+    --accent: #b92b17; --accent-on:#fff; --accent-bright: #e8391f; --accent-soft: rgba(232,57,31,0.09);
+    --info-bg: #E9F1FB; --info-fg: #0C447C; --warn-bg: #F8F0E1; --warn-fg: #8a5a12;
+    --code-bg: #0E1116; --code-line: #1F242C;
+    --shadow: 0 1px 2px rgb(16 24 32 / .05), 0 6px 24px rgb(16 24 32 / .04);
+  }
+  :root[data-theme="dark"] {
+    --bg: #161311; --bg-subtle: #211b18; --surface: #29211d;
+    --ink: #f5f4f0; --ink-2: #b8aaa1; --ink-3: #ab9c92;
+    --border: rgba(255,255,255,0.09); --border-2: rgba(255,255,255,0.15);
+    --accent: #ff6b54; --accent-on:#161311; --accent-bright: #e8391f; --accent-soft: rgba(232,57,31,0.09);
+    --info-bg: rgba(38,110,190,0.14); --info-fg: #9cc4f0; --warn-bg: rgba(163,103,28,0.16); --warn-fg: #e2b877;
+    --code-bg: #0a0e13; --code-line: #1a222d;
+    --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 30px rgb(0 0 0 / .3);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 16px; line-height: 1.65; -webkit-font-smoothing: antialiased; }
+
+  /* Top bar */
+  .topbar { position: sticky; top: 0; z-index: 60; height: 60px; display: flex; align-items: center; gap: 16px; padding: 0 22px; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; }
+  .brand .wordmark { height: 27px; width: auto; color: var(--ink); display: block; }
+  .brand-tag { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); border-inline-start: 1px solid var(--border-2); padding-inline-start: 11px; }
+  .topbar-spacer { flex: 1; }
+  .topbar a.tb-link { font-size: 13.5px; color: var(--ink-2); text-decoration: none; padding: 7px 12px; border-radius: 8px; }
+  .topbar a.tb-link:hover { color: var(--ink); background: var(--bg-subtle); }
+  .tb-cta { font-size: 13.5px; font-weight: 600; color: #120a08; background: #e8391f; padding: 8px 16px; border-radius: 8px; text-decoration: none; }
+  .tb-cta:hover { background: #ff4a2c; }
+  .theme-btn { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; }
+  .theme-btn:hover { color: var(--ink); border-color: var(--border-2); }
+  .theme-btn svg { width: 16px; height: 16px; }
+  .lang-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .lang-toggle a { font-size: 12px; padding: 6px 11px; color: var(--ink-3); text-decoration: none; }
+  .lang-toggle a.on { background: var(--bg-subtle); color: var(--ink); font-weight: 600; }
+  .lang-toggle a:not(.on):hover { color: var(--ink); }
+  .menu-btn { display: none; }
+
+  .shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0,1fr); max-width: 1360px; margin: 0 auto; }
+
+  /* Sidebar nav */
+  .sidebar { position: sticky; top: 60px; align-self: start; height: calc(100vh - 60px); overflow-y: auto; padding: 26px 16px 60px 22px; border-inline-end: 1px solid var(--border); }
+  .sidebar .sb-group { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); margin: 22px 0 8px 10px; }
+  .sidebar .sb-group:first-child { margin-top: 0; }
+  .sidebar a { display: block; font-size: 13.5px; color: var(--ink-2); text-decoration: none; padding: 6px 10px; border-radius: 7px; border-inline-start: 2px solid transparent; }
+  .sidebar a:hover { color: var(--ink); background: var(--bg-subtle); }
+  .sidebar a.active { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+  /* Content */
+  main { padding: 40px clamp(20px, 5vw, 72px) 120px; min-width: 0; }
+  .doc { max-width: var(--content); }
+  .kicker { font-size: 12.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+  h1.page-title { font-family: var(--font-display); font-size: clamp(2rem, 4vw, 2.9rem); line-height: 1.08; letter-spacing: -0.02em; font-weight: 600; margin: 0 0 14px; text-wrap: balance; }
+  .lede { font-size: 1.15rem; color: var(--ink-2); line-height: 1.6; margin: 0 0 8px; max-width: 68ch; }
+  section.doc-section { padding-top: 56px; scroll-margin-top: 80px; }
+  section.doc-section > h2 { font-family: var(--font-display); font-size: 1.7rem; letter-spacing: -0.015em; font-weight: 600; margin: 0 0 6px; display: flex; align-items: baseline; gap: 12px; }
+  section.doc-section > h2 .num { font-size: 0.85rem; font-weight: 600; color: var(--accent); font-family: var(--font-mono); }
+  h3 { font-size: 1.18rem; font-weight: 600; letter-spacing: -0.01em; margin: 34px 0 8px; }
+  h4 { font-size: 1rem; font-weight: 600; margin: 22px 0 4px; }
+  p { margin: 0 0 16px; color: var(--ink); }
+  .doc-section p, .doc-section li { color: var(--ink-2); }
+  a.inline { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  a.inline:hover { border-bottom-color: var(--accent); }
+  strong { color: var(--ink); font-weight: 600; }
+  code { font-family: var(--font-mono); font-size: 0.86em; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; color: var(--ink); }
+  ul, ol { margin: 0 0 18px; padding-inline-start: 22px; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--ink-3); }
+
+  /* Figure / screenshot */
+  figure { margin: 26px 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); background: var(--surface); }
+  figcaption { font-size: 13px; color: var(--ink-3); margin-top: 10px; padding-inline-start: 2px; }
+  figcaption b { color: var(--ink-2); font-weight: 600; }
+
+  /* Callouts */
+  .note { display: grid; grid-template-columns: auto 1fr; gap: 12px; margin: 22px 0; padding: 14px 16px; border-radius: 10px; background: var(--info-bg); color: var(--info-fg); font-size: 14.5px; line-height: 1.55; }
+  .note.warn { background: var(--warn-bg); color: var(--warn-fg); }
+  .note .ni { width: 18px; height: 18px; margin-top: 2px; }
+  .note p { margin: 0; color: inherit; }
+  .note strong { color: inherit; }
+
+  /* Code block */
+  pre { margin: 20px 0; background: var(--code-bg); color: var(--code-ink); border: 1px solid var(--code-line); border-radius: 12px; padding: 18px 20px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; }
+  pre .c { color: var(--code-muted); }
+  pre .k { color: #7ee3b0; }
+  pre .s { color: #e2b877; }
+
+  /* Property table */
+  .ptable { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14.5px; }
+  .ptable th, .ptable td { text-align:start; padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .ptable th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); font-weight: 600; }
+  .ptable td:first-child { white-space: nowrap; }
+  .ptable code { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+
+  /* Pills */
+  .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; font-family: var(--font-mono); }
+  .pill.allow { background: color-mix(in srgb, var(--allow) 15%, transparent); color: var(--allow); }
+  .pill.block { background: color-mix(in srgb, var(--block) 14%, transparent); color: var(--block); }
+  .pill.monitor { background: var(--warn-bg); color: var(--escalate); }
+
+  /* Step list */
+  .steps { list-style: none; counter-reset: step; padding: 0; margin: 24px 0; }
+  .steps > li { counter-increment: step; position: relative; padding: 0 0 22px 52px; margin: 0; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: -2px; width: 34px; height: 34px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 15px; display: grid; place-items: center; font-family: var(--font-mono); }
+  .steps > li::after { content: ""; position: absolute; left: 16px; top: 36px; bottom: 2px; width: 1.5px; background: var(--border); }
+  .steps > li:last-child::after { display: none; }
+  .steps h4 { margin: 4px 0 4px; }
+  .steps p { margin: 0 0 4px; font-size: 14.5px; }
+
+  /* Diagram cards */
+  .diagram { margin: 26px 0; padding: 26px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+  .flow { display: flex; align-items: stretch; gap: 12px; flex-wrap: wrap; }
+  .flow-node { flex: 1; min-width: 150px; border: 1px solid var(--border); border-radius: 11px; padding: 14px 15px; background: var(--bg-subtle); }
+  .flow-node .fn-t { font-weight: 600; font-size: 14.5px; margin-bottom: 3px; display: flex; align-items: center; gap: 7px; }
+  .flow-node .fn-d { font-size: 12.5px; color: var(--ink-3); line-height: 1.45; }
+  .flow-node.accent { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: var(--accent-soft); }
+  .flow-node.block-tint { border-color: color-mix(in srgb, var(--block) 35%, var(--border)); background: color-mix(in srgb, var(--block) 7%, transparent); }
+  .flow-arrow { align-self: center; color: var(--ink-3); font-size: 18px; display: grid; place-items: center; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .dot.allow { background: var(--allow); } .dot.block { background: var(--block); } .dot.mon { background: var(--escalate); }
+
+  /* Eval ladder */
+  .ladder { margin: 22px 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .ladder .rung { display: grid; grid-template-columns: 30px 1fr auto; gap: 14px; align-items: center; padding: 13px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .ladder .rung:last-child { border-bottom: none; }
+  .ladder .rung .rn { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
+  .ladder .rung .rt { font-size: 14.5px; }
+  .ladder .rung .rt b { font-weight: 600; }
+  .ladder .rung .rt code { font-size: 12px; }
+
+  /* Flow-node icons */
+  .fn-ic { width: 30px; height: 30px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; margin-bottom: 9px; }
+  .fn-ic svg { width: 16px; height: 16px; }
+  .flow-node .fn-step { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); margin-bottom: 3px; }
+
+  /* Verdict fork */
+  .verdict-row { display: flex; gap: 12px; margin-top: 16px; }
+  .vc { flex: 1; display: flex; align-items: center; gap: 11px; padding: 13px 16px; border-radius: 11px; border: 1px solid; font-size: 14px; color: var(--ink); }
+  .vc b { font-weight: 600; }
+  .vc .vc-d { color: var(--ink-3); font-size: 13px; }
+  .vc.allow { background: color-mix(in srgb, var(--allow) 10%, transparent); border-color: color-mix(in srgb, var(--allow) 32%, var(--border)); }
+  .vc.block { background: color-mix(in srgb, var(--block) 8%, transparent); border-color: color-mix(in srgb, var(--block) 28%, var(--border)); }
+  .vc .dot { width: 10px; height: 10px; }
+  @media (max-width: 620px) { .verdict-row { flex-direction: column; } }
+
+  /* Routing lanes */
+  .lanes { display: flex; flex-direction: column; gap: 12px; }
+  .lane { display: grid; grid-template-columns: 168px 1fr; gap: 16px; align-items: center; }
+  .lane-h { font-weight: 600; font-size: 14px; }
+  .lane-h .ls { display: block; font-size: 12px; color: var(--ink-3); font-weight: 400; margin-top: 1px; }
+  .lane-track { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .lane-chip { font-size: 11.5px; padding: 5px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-subtle); color: var(--ink-2); font-family: var(--font-mono); }
+  .lane-chip.gw { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); color: var(--accent); font-weight: 600; }
+  .lane-chip.direct { background: transparent; border-style: dashed; color: var(--ink-3); }
+  .lane-to { color: var(--ink-3); font-size: 13px; }
+  @media (max-width: 620px) { .lane { grid-template-columns: 1fr; gap: 6px; } }
+
+  /* Platform tabs */
+  .ptabs { display: flex; gap: 6px; margin: 18px 0 4px; border-bottom: 1px solid var(--border); }
+  .ptab { font: inherit; font-size: 14px; font-weight: 600; color: var(--ink-3); background: none; border: none; border-bottom: 2px solid transparent; padding: 9px 4px; margin-inline-end: 16px; cursor: pointer; }
+  .ptab:hover { color: var(--ink); }
+  .ptab.on { color: var(--accent); border-bottom-color: var(--accent); }
+  .ppanel { display: none; }
+  .ppanel.on { display: block; }
+
+  /* Example enrollment credentials */
+  .creds { margin: 18px 0; border: 1px solid var(--border-2); border-radius: 11px; background: var(--bg-subtle); overflow: hidden; }
+  .creds-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); padding: 9px 15px; border-bottom: 1px solid var(--border); }
+  .creds-row { display: grid; grid-template-columns: 130px 1fr; gap: 14px; align-items: center; padding: 11px 15px; }
+  .creds-row + .creds-row { border-top: 1px solid var(--border); }
+  .creds-row .ck { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .creds-row .cv { font-family: var(--font-mono); font-size: 13px; color: var(--ink); word-break: break-all; user-select: all; }
+  .creds-note { padding: 9px 15px; font-size: 12.5px; color: var(--ink-3); border-top: 1px solid var(--border); }
+  @media (max-width: 560px) { .creds-row { grid-template-columns: 1fr; gap: 3px; } }
+
+  /* Interactive policy builder */
+  .pbx { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 22px 0; }
+  @media (max-width: 780px) { .pbx { grid-template-columns: 1fr; } }
+  .pbx-col { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); padding: 18px 20px; }
+  .pbx-h { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); margin-bottom: 15px; }
+  .pbx-field { margin-bottom: 15px; }
+  .pbx-field:last-child { margin-bottom: 0; }
+  .pbx-label { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .pbx-when { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; margin-bottom: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { font: inherit; font-size: 12.5px; font-family: var(--font-mono); padding: 5px 11px; border-radius: 8px; border: 1px solid var(--border-2); background: var(--bg-subtle); color: var(--ink-2); cursor: pointer; }
+  .chip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--accent); font-weight: 600; }
+  .trow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; }
+  .trow .tn { font-family: var(--font-mono); font-size: 12.5px; }
+  .tri, .seg { display: inline-flex; border: 1px solid var(--border-2); border-radius: 8px; overflow: hidden; flex: none; }
+  .tri button, .seg button { font: inherit; font-size: 11.5px; padding: 5px 11px; background: transparent; border: none; cursor: pointer; color: var(--ink-3); border-inline-start: 1px solid var(--border-2); }
+  .tri button:first-child, .seg button:first-child { border-inline-start: none; }
+  .seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .tri button.on.allow { background: color-mix(in srgb, var(--allow) 16%, transparent); color: var(--allow); font-weight: 600; }
+  .tri button.on.deny { background: color-mix(in srgb, var(--block) 14%, transparent); color: var(--block); font-weight: 600; }
+  .tri button.on.off { background: var(--bg-subtle); color: var(--ink-2); font-weight: 600; }
+  .pbx-select { font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--border-2); border-radius: 8px; background: var(--surface); color: var(--ink); width: 100%; }
+  .pbx-verdict { margin-top: 4px; padding: 14px 16px; border-radius: 11px; border: 1px solid var(--border); }
+  .pbx-verdict.allow { background: color-mix(in srgb, var(--allow) 9%, transparent); border-color: color-mix(in srgb, var(--allow) 30%, var(--border)); }
+  .pbx-verdict.block { background: color-mix(in srgb, var(--block) 8%, transparent); border-color: color-mix(in srgb, var(--block) 28%, var(--border)); }
+  .pbx-verdict.monitor { background: var(--warn-bg); border-color: color-mix(in srgb, var(--escalate) 30%, var(--border)); }
+  .pv-top { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; color: var(--ink); }
+  .pv-reason { font-family: var(--font-mono); font-size: 11.5px; margin-inline-start: auto; padding: 2px 9px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); color: var(--ink-2); }
+  .pv-exp { font-size: 13px; color: var(--ink-2); margin-top: 7px; line-height: 1.5; }
+  .pbx-data { margin-top: 15px; }
+  .pbx-data summary { font-size: 12.5px; color: var(--ink-3); cursor: pointer; user-select: none; }
+  .pbx-data pre { margin-top: 9px; font-size: 11.5px; }
+
+  .footer { border-top: 1px solid var(--border); margin-top: 80px; padding: 26px clamp(20px,5vw,72px); font-size: 13px; color: var(--ink-3); display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
+  .footer a { color: var(--ink-2); text-decoration: none; }
+  .footer a:hover { color: var(--ink); }
+
+  @media (max-width: 940px) {
+    .shell { grid-template-columns: 1fr; }
+    .sidebar { position: fixed; top: 60px; left: 0; width: 280px; background: var(--bg); z-index: 55; transform: translateX(-100%); transition: transform .2s ease; border-inline-end: 1px solid var(--border); }
+    .sidebar.open { transform: translateX(0); }
+    .menu-btn { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; }
+    .menu-btn svg { width: 18px; height: 18px; }
+    .topbar .hide-sm { display: none; }
+  }
+  @media (max-width: 620px) {
+    html { scroll-padding-top: 124px; }
+    body, .shell, main, .doc, .doc-section { min-width: 0; max-width: 100%; }
+    .topbar {
+      height: auto;
+      min-height: 112px;
+      padding: 8px 12px;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-content: center;
+    }
+    .menu-btn, .theme-btn { width: 44px; height: 44px; flex: none; }
+    .brand { min-width: 165px; flex: 1 0 165px; gap: 7px; }
+    .brand .wordmark { width: 165px; height: auto; flex: none; }
+    .brand-tag { display: none; }
+    .topbar-spacer { display: none; }
+    .lang-toggle { flex: none; }
+    .lang-toggle a { min-height: 44px; padding: 6px 8px; display: flex; align-items: center; }
+    .tb-cta {
+      order: 5;
+      flex: 1 1 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sidebar { top: 112px; height: calc(100vh - 112px); max-width: calc(100vw - 16px); }
+    main { padding: 28px 16px 80px; }
+    section.doc-section { padding-top: 42px; scroll-margin-top: 124px; }
+    h1.page-title, section.doc-section > h2, .lede, .doc-section p, .doc-section li,
+    .note, .flow-node, .vc, .ladder .rung, .lane, .footer {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    section.doc-section > h2 { flex-wrap: wrap; }
+    ul, ol { min-width: 0; padding-inline-start: 22px; }
+    pre {
+      max-width: 100%;
+      white-space: pre-wrap;
+      overflow-x: visible;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    pre span { white-space: inherit; overflow-wrap: inherit; word-break: inherit; }
+    figure, figure img { max-width: 100%; min-width: 0; }
+    .diagram { max-width: 100%; min-width: 0; padding: 16px; }
+    .diagram .flow { min-width: 0; flex-direction: column; align-items: stretch; gap: 8px; }
+    .flow-node { width: 100%; min-width: 0; }
+    .flow-arrow { align-self: center; transform: rotate(90deg); }
+    .verdict-row { min-width: 0; }
+    .vc { align-items: flex-start; }
+    .vc > span:last-child, .vc .vc-d { min-width: 0; overflow-wrap: anywhere; }
+    .note { grid-template-columns: 18px minmax(0, 1fr); }
+    .ptable { table-layout: fixed; }
+    .ptable th, .ptable td { padding: 9px 8px; overflow-wrap: anywhere; }
+    .ptable td:first-child { white-space: normal; }
+    .ladder .rung { grid-template-columns: 24px minmax(0, 1fr); gap: 8px; }
+    .ladder .rung > :last-child { grid-column: 2; justify-self: start; }
+    .ptabs { min-width: 0; flex-wrap: wrap; }
+    .ptab { flex: 1 1 auto; margin-inline-end: 0; min-height: 44px; }
+    .trow { min-width: 0; flex-direction: column; align-items: stretch; }
+    .tri, .seg { width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+    .tri button, .seg button { min-width: 0; min-height: 44px; padding: 7px 4px; white-space: normal; }
+    .pv-top { min-width: 0; flex-wrap: wrap; }
+    .pv-reason { max-width: 100%; margin-inline-start: 0; overflow-wrap: anywhere; }
+    .lane-track, .chips { min-width: 0; }
+    .lane-chip, .chip { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+    .footer { padding: 22px 16px; }
+  }
+</style>
+<link rel="stylesheet" href="/assets/brand.css?v=1">
+<link rel="canonical" href="https://gateway.bypasslabs.ai/es/docs">
+<link rel="alternate" hreflang="en" href="https://gateway.bypasslabs.ai/docs">
+<link rel="alternate" hreflang="ru" href="https://gateway.bypasslabs.ai/ru/docs">
+<link rel="alternate" hreflang="es" href="https://gateway.bypasslabs.ai/es/docs">
+<link rel="alternate" hreflang="ar" href="https://gateway.bypasslabs.ai/ar/docs">
+<link rel="alternate" hreflang="x-default" href="https://gateway.bypasslabs.ai/docs">
+</head>
+<body>
+  <header class="topbar">
+    <button class="menu-btn" id="menuBtn" aria-label="Mostrar u ocultar la navegación"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <a class="brand" href="/es/" aria-label="Documentación de Bypass Gateway">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 761.72 116" class="wordmark" aria-hidden="true"><defs><clipPath id="fa17"><polygon points="0,0 40,0 80,100 0,100"/></clippath><clipPath id="fb17"><polygon points="40,0 100,0 100,100 80,100"/></clippath></defs><g transform="translate(-4,0)"><path d="M20 0 H100 V80 A20 20 0 0 1 80 100 H0 V20 A20 20 0 0 1 20 0 Z" fill="#E8391F" clip-path="url(#fa17)"/></g><g transform="translate(4,0)"><path d="M20 0 H100 V80 A20 20 0 0 1 80 100 H0 V20 A20 20 0 0 1 20 0 Z" fill="currentColor" clip-path="url(#fb17)"/></g><path fill="currentColor" d="M137.496 78.0V69.184H144.488V33.616H137.496V24.800000000000004H164.856Q169.72 24.800000000000004 173.32999999999998 26.434Q176.94 28.067999999999998 178.954 31.07Q180.968 34.072 180.968 38.252V39.012Q180.968 42.660000000000004 179.6 44.978Q178.232 47.296 176.37 48.55Q174.50799999999998 49.804 172.836 50.336V51.704Q174.50799999999998 52.16 176.48399999999998 53.414Q178.46 54.668 179.86599999999999 57.024Q181.272 59.379999999999995 181.272 63.18V63.94Q181.272 68.348 179.22 71.50200000000001Q177.168 74.656 173.558 76.328Q169.948 78.0 165.16 78.0ZM154.52 68.88H163.944Q167.212 68.88 169.226 67.28399999999999Q171.24 65.688 171.24 62.724000000000004V61.964Q171.24 59.0 169.264 57.403999999999996Q167.288 55.808 163.944 55.808H154.52ZM154.52 46.688H163.792Q166.90800000000002 46.688 168.92200000000003 45.092Q170.936 43.496 170.936 40.684V39.924Q170.936 37.036 168.96 35.478Q166.984 33.92 163.792 33.92H154.52ZM193.888 93.2V84.84H214.408Q216.536 84.84 216.536 82.56V73.06H215.168Q214.56 74.352 213.268 75.644Q211.976 76.936 209.772 77.772Q207.56799999999998 78.608 204.148 78.608Q199.74 78.608 196.434 76.594Q193.128 74.58 191.30399999999997 71.00800000000001Q189.48 67.436 189.48 62.8V40.304H199.05599999999998V62.04Q199.05599999999998 66.296 201.146 68.424Q203.236 70.552 207.112 70.552Q211.52 70.552 213.952 67.626Q216.384 64.7 216.384 59.456V40.304H225.96V84.688Q225.96 88.564 223.68 90.882Q221.4 93.2 217.6 93.2ZM236.6 93.2V40.304H246.024V44.864000000000004H247.392Q248.684 42.660000000000004 251.42000000000002 40.95Q254.156 39.24 259.248 39.24Q263.808 39.24 267.68399999999997 41.482Q271.56 43.724000000000004 273.916 48.056000000000004Q276.272 52.388000000000005 276.272 58.544V59.760000000000005Q276.272 65.916 273.916 70.24799999999999Q271.56 74.58 267.68399999999997 76.822Q263.808 79.064 259.248 79.064Q255.828 79.064 253.51 78.26599999999999Q251.192 77.468 249.786 76.214Q248.38 74.96 247.544 73.668H246.176V93.2ZM256.36 70.70400000000001Q260.844 70.70400000000001 263.77 67.85400000000001Q266.696 65.004 266.696 59.532V58.772000000000006Q266.696 53.3 263.732 50.45Q260.76800000000003 47.6 256.36 47.6Q251.952 47.6 248.988 50.45Q246.024 53.3 246.024 58.772000000000006V59.532Q246.024 65.004 248.988 67.85400000000001Q251.952 70.70400000000001 256.36 70.70400000000001ZM296.79200000000003 79.064Q292.764 79.064 289.572 77.65799999999999Q286.38000000000005 76.252 284.51800000000003 73.554Q282.656 70.856 282.656 66.98Q282.656 63.104 284.51800000000003 60.482Q286.38000000000005 57.86 289.68600000000004 56.53Q292.992 55.2 297.24800000000005 55.2H307.584V53.072Q307.584 50.412 305.91200000000003 48.702Q304.24 46.992000000000004 300.59200000000004 46.992000000000004Q297.02000000000004 46.992000000000004 295.27200000000005 48.626000000000005Q293.524 50.260000000000005 292.992 52.844L284.17600000000004 49.879999999999995Q285.088 46.992000000000004 287.10200000000003 44.598Q289.11600000000004 42.204 292.49800000000005 40.722Q295.88000000000005 39.24 300.744 39.24Q308.192 39.24 312.524 42.964Q316.85600000000005 46.688 316.85600000000005 53.756V67.816Q316.85600000000005 70.096 318.98400000000004 70.096H322.024V78.0H315.64000000000004Q312.82800000000003 78.0 311.004 76.632Q309.18 75.264 309.18 72.984V72.908H307.73600000000005Q307.432 73.82 306.36800000000005 75.30199999999999Q305.30400000000003 76.784 303.024 77.924Q300.744 79.064 296.79200000000003 79.064ZM298.46400000000006 71.312Q302.492 71.312 305.038 69.07Q307.584 66.828 307.584 63.104V62.344H297.932Q295.27200000000005 62.344 293.75200000000007 63.483999999999995Q292.232 64.624 292.232 66.676Q292.232 68.728 293.82800000000003 70.02Q295.42400000000004 71.312 298.46400000000006 71.312ZM344.672 79.064Q337.3 79.064 332.588 75.872Q327.87600000000003 72.68 326.88800000000003 66.752L335.704 64.472Q336.23600000000005 67.132 337.49 68.652Q338.744 70.172 340.606 70.818Q342.468 71.464 344.672 71.464Q348.016 71.464 349.612 70.286Q351.208 69.108 351.208 67.36Q351.208 65.612 349.688 64.662Q348.168 63.712 344.824 63.104L342.696 62.724000000000004Q338.744 61.964 335.476 60.634Q332.208 59.304 330.232 56.948Q328.25600000000003 54.592 328.25600000000003 50.868Q328.25600000000003 45.244 332.36 42.242000000000004Q336.464 39.24 343.15200000000004 39.24Q349.46000000000004 39.24 353.64000000000004 42.05200000000001Q357.82000000000005 44.864000000000004 359.112 49.424L350.22 52.16Q349.612 49.272000000000006 347.75 48.056000000000004Q345.88800000000003 46.84 343.15200000000004 46.84Q340.41600000000005 46.84 338.97200000000004 47.790000000000006Q337.528 48.74 337.528 50.412Q337.528 52.236000000000004 339.048 53.11Q340.56800000000004 53.984 343.15200000000004 54.44L345.28000000000003 54.82Q349.536 55.58 352.994 56.834Q356.452 58.088 358.466 60.406000000000006Q360.48 62.724000000000004 360.48 66.676Q360.48 72.604 356.18600000000004 75.834Q351.89200000000005 79.064 344.672 79.064ZM384.49600000000004 79.064Q377.124 79.064 372.41200000000003 75.872Q367.70000000000005 72.68 366.71200000000005 66.752L375.528 64.472Q376.06000000000006 67.132 377.3140000000001 68.652Q378.56800000000004 70.172 380.43000000000006 70.818Q382.29200000000003 71.464 384.49600000000004 71.464Q387.84000000000003 71.464 389.43600000000004 70.286Q391.03200000000004 69.108 391.03200000000004 67.36Q391.03200000000004 65.612 389.51200000000006 64.662Q387.992 63.712 384.648 63.104L382.52000000000004 62.724000000000004Q378.56800000000004 61.964 375.30000000000007 60.634Q372.03200000000004 59.304 370.05600000000004 56.948Q368.08000000000004 54.592 368.08000000000004 50.868Q368.08000000000004 45.244 372.184 42.242000000000004Q376.288 39.24 382.97600000000006 39.24Q389.28400000000005 39.24 393.46400000000006 42.05200000000001Q397.64400000000006 44.864000000000004 398.93600000000004 49.424L390.04400000000004 52.16Q389.43600000000004 49.272000000000006 387.57400000000007 48.056000000000004Q385.71200000000005 46.84 382.97600000000006 46.84Q380.24 46.84 378.79600000000005 47.790000000000006Q377.35200000000003 48.74 377.35200000000003 50.412Q377.35200000000003 52.236000000000004 378.87200000000007 53.11Q380.39200000000005 53.984 382.97600000000006 54.44L385.10400000000004 54.82Q389.36 55.58 392.81800000000004 56.834Q396.27600000000007 58.088 398.2900000000001 60.406000000000006Q400.30400000000003 62.724000000000004 400.30400000000003 66.676Q400.30400000000003 72.604 396.01 75.834Q391.716 79.064 384.49600000000004 79.064ZM446.05600000000004 79.064Q440.584 79.064 436.13800000000003 76.594Q431.692 74.124 429.07000000000005 69.374Q426.44800000000004 64.624 426.44800000000004 57.784V45.016Q426.44800000000004 34.756 432.22400000000005 29.246000000000002Q438.0 23.736000000000004 447.88 23.736000000000004Q457.684 23.736000000000004 463.04200000000003 28.942000000000004Q468.40000000000003 34.148 468.40000000000003 43.04V43.344H458.52000000000004V42.736000000000004Q458.52000000000004 39.924 457.34200000000004 37.644000000000005Q456.16400000000004 35.364000000000004 453.808 34.034000000000006Q451.452 32.704 447.88 32.704Q442.56 32.704 439.52 35.972Q436.48 39.24 436.48 44.864000000000004V57.936Q436.48 63.484 439.52 66.866Q442.56 70.248 448.03200000000004 70.248Q453.504 70.248 456.01200000000006 67.36Q458.52000000000004 64.472 458.52000000000004 60.064V59.304H445.904V50.792H468.40000000000003V78.0H459.12800000000004V72.908H457.76000000000005Q457.228 74.2 456.05 75.644Q454.872 77.088 452.516 78.076Q450.16 79.064 446.05600000000004 79.064ZM489.98400000000004 79.064Q485.956 79.064 482.764 77.65799999999999Q479.57200000000006 76.252 477.71000000000004 73.554Q475.848 70.856 475.848 66.98Q475.848 63.104 477.71000000000004 60.482Q479.57200000000006 57.86 482.87800000000004 56.53Q486.184 55.2 490.44000000000005 55.2H500.776V53.072Q500.776 50.412 499.10400000000004 48.702Q497.432 46.992000000000004 493.78400000000005 46.992000000000004Q490.21200000000005 46.992000000000004 488.46400000000006 48.626000000000005Q486.716 50.260000000000005 486.184 52.844L477.36800000000005 49.879999999999995Q478.28000000000003 46.992000000000004 480.29400000000004 44.598Q482.30800000000005 42.204 485.69000000000005 40.722Q489.07200000000006 39.24 493.93600000000004 39.24Q501.384 39.24 505.716 42.964Q510.04800000000006 46.688 510.04800000000006 53.756V67.816Q510.04800000000006 70.096 512.176 70.096H515.216V78.0H508.83200000000005Q506.02000000000004 78.0 504.196 76.632Q502.372 75.264 502.372 72.984V72.908H500.92800000000005Q500.624 73.82 499.56000000000006 75.30199999999999Q498.49600000000004 76.784 496.216 77.924Q493.93600000000004 79.064 489.98400000000004 79.064ZM491.65600000000006 71.312Q495.684 71.312 498.23 69.07Q500.776 66.828 500.776 63.104V62.344H491.124Q488.46400000000006 62.344 486.9440000000001 63.483999999999995Q485.42400000000004 64.624 485.42400000000004 66.676Q485.42400000000004 68.728 487.02000000000004 70.02Q488.61600000000004 71.312 491.65600000000006 71.312ZM536.648 78.0Q532.924 78.0 530.606 75.682Q528.288 73.364 528.288 69.488V48.208H518.864V40.304H528.288V28.6H537.864V40.304H548.2V48.208H537.864V67.816Q537.864 70.096 539.9920000000001 70.096H547.288V78.0ZM574.04 79.064Q568.4159999999999 79.064 564.122 76.66999999999999Q559.828 74.276 557.434 69.906Q555.04 65.536 555.04 59.608000000000004V58.696Q555.04 52.768 557.396 48.397999999999996Q559.752 44.028 564.008 41.634Q568.264 39.24 573.888 39.24Q579.436 39.24 583.54 41.71Q587.644 44.18 589.924 48.55Q592.204 52.92 592.204 58.696V61.964H564.768Q564.92 65.84 567.656 68.272Q570.3919999999999 70.70400000000001 574.3439999999999 70.70400000000001Q578.372 70.70400000000001 580.2719999999999 68.956Q582.172 67.208 583.16 65.08L590.9879999999999 69.184Q589.924 71.16 587.91 73.47800000000001Q585.896 75.796 582.5519999999999 77.43Q579.208 79.064 574.04 79.064ZM564.8439999999999 54.82H582.476Q582.172 51.552 579.854 49.576Q577.536 47.6 573.812 47.6Q569.936 47.6 567.656 49.576Q565.376 51.552 564.8439999999999 54.82ZM603.756 78.0 598.4359999999999 40.304H607.9359999999999L611.28 71.54H612.6479999999999L617.512 40.304H632.8639999999999L637.728 71.54H639.096L642.4399999999999 40.304H651.9399999999999L646.62 78.0H630.736L625.872 46.763999999999996H624.5039999999999L619.64 78.0ZM672.0039999999999 79.064Q667.9759999999999 79.064 664.7839999999999 77.65799999999999Q661.5919999999999 76.252 659.7299999999999 73.554Q657.8679999999999 70.856 657.8679999999999 66.98Q657.8679999999999 63.104 659.7299999999999 60.482Q661.5919999999999 57.86 664.8979999999999 56.53Q668.204 55.2 672.4599999999999 55.2H682.7959999999999V53.072Q682.7959999999999 50.412 681.1239999999999 48.702Q679.4519999999999 46.992000000000004 675.8039999999999 46.992000000000004Q672.2319999999999 46.992000000000004 670.4839999999999 48.626000000000005Q668.7359999999999 50.260000000000005 668.204 52.844L659.3879999999999 49.879999999999995Q660.3 46.992000000000004 662.3139999999999 44.598Q664.3279999999999 42.204 667.7099999999998 40.722Q671.0919999999999 39.24 675.9559999999999 39.24Q683.4039999999999 39.24 687.7359999999999 42.964Q692.0679999999999 46.688 692.0679999999999 53.756V67.816Q692.0679999999999 70.096 694.1959999999999 70.096H697.2359999999999V78.0H690.8519999999999Q688.04 78.0 686.2159999999999 76.632Q684.3919999999999 75.264 684.3919999999999 72.984V72.908H682.9479999999999Q682.6439999999999 73.82 681.5799999999999 75.30199999999999Q680.5159999999998 76.784 678.2359999999999 77.924Q675.9559999999999 79.064 672.0039999999999 79.064ZM673.6759999999999 71.312Q677.704 71.312 680.25 69.07Q682.7959999999999 66.828 682.7959999999999 63.104V62.344H673.1439999999999Q670.4839999999999 62.344 668.9639999999999 63.483999999999995Q667.444 64.624 667.444 66.676Q667.444 68.728 669.04 70.02Q670.6359999999999 71.312 673.6759999999999 71.312ZM708.3319999999999 93.2V84.84H728.8519999999999Q730.9799999999999 84.84 730.9799999999999 82.56V73.06H729.6119999999999Q729.0039999999999 74.352 727.7119999999999 75.644Q726.4199999999998 76.936 724.2159999999999 77.772Q722.012 78.608 718.5919999999999 78.608Q714.1839999999999 78.608 710.8779999999999 76.594Q707.5719999999999 74.58 705.7479999999998 71.00800000000001Q703.9239999999999 67.436 703.9239999999999 62.8V40.304H713.4999999999999V62.04Q713.4999999999999 66.296 715.5899999999999 68.424Q717.68 70.552 721.5559999999999 70.552Q725.9639999999999 70.552 728.396 67.626Q730.8279999999999 64.7 730.8279999999999 59.456V40.304H740.4039999999999V84.688Q740.4039999999999 88.564 738.1239999999999 90.882Q735.8439999999999 93.2 732.0439999999999 93.2Z"/></svg>
+      <span class="brand-tag">Documentación</span>
+    </a>
+    <div class="topbar-spacer"></div>
+    <a class="tb-link hide-sm" href="/es/platform">Plataforma</a>
+    <a class="tb-link hide-sm" href="/es/get-started">Desplegar</a>
+
+    <button class="theme-btn" id="themeBtn" aria-label="Cambiar tema"><svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+    <a class="tb-cta" href="/es/app?tenant=meridian&amp;demo=1">Abrir demo en directo</a>
+  </header>
+
+  <div class="shell">
+    <nav class="sidebar" id="sidebar" aria-label="Secciones de la documentación">
+      <div class="sb-group">Empezar aquí</div>
+      <a href="#intro">Introducción</a>
+      <a href="#architecture">Cómo encajan los componentes</a>
+      <a href="#onboarding">Desplegar en su organización</a>
+      <a href="#dashboard">El panel</a>
+      <div class="sb-group">Política</div>
+      <a href="#policy-model">Políticas: el modelo</a>
+      <a href="#policy-building">Crear una política</a>
+      <a href="#opa">Políticas como código (OPA)</a>
+      <a href="#rules">Reglas de detección</a>
+      <a href="#groups">Grupos y directorio</a>
+      <div class="sb-group">Dispositivos y ejecución</div>
+      <a href="#sync">Sincronización</a>
+      <a href="#device-config">Dispositivos y enrutamiento de tráfico</a>
+      <a href="#block">La experiencia de bloqueo</a>
+      <div class="sb-group">Evidencias</div>
+      <a href="#audit">Cumplimiento y cadena de auditoría</a>
+      <a href="#activity">Actividad e investigación</a>
+    </nav>
+
+    <main>
+      <div class="doc">
+        <p class="kicker">Bypass Gateway</p>
+        <h1 class="page-title">Cómo funciona la puerta de enlace</h1>
+        <p class="lede">Bypass es el punto de control entre su organización y cada modelo de IA que utiliza. Esta guía cubre todo el recorrido: desde la inscripción del primer cliente hasta la creación de las políticas que determinan lo que puede hacer cada persona y agente, y las evidencias inmutables que deja cada decisión.</p>
+
+        <!-- INTRO -->
+        <section class="doc-section" id="intro">
+          <h2><span class="num">01</span> Introducción</h2>
+          <p>Toda solicitud de IA enrutada a través de Bypass pasa por la puerta de enlace antes de llegar al proveedor del modelo. En ese punto de control, la puerta de enlace realiza cuatro acciones, en orden:</p>
+          <ol>
+            <li><strong>Confirma quién realiza la solicitud</strong> : la solicitud se vincula a una identidad verificada y a los grupos del directorio a los que pertenece.</li>
+            <li><strong>Aplica su política</strong> : los grupos de la identidad determinan una política del cortafuegos que decide qué modelos, herramientas, ámbitos de datos y temas están permitidos.</li>
+            <li><strong>Detiene ataques y filtraciones</strong> : las reglas de detección inspeccionan mensajes y respuestas en busca de secretos, datos personales, inyección de instrucciones y otros patrones que configure.</li>
+            <li><strong>Registra evidencias firmadas</strong> : cada decisión se escribe en una cadena de auditoría con evidencia de alteraciones que sirve de base para los informes de cumplimiento.</li>
+          </ol>
+          <p>La puerta de enlace sustituye directamente al endpoint de OpenAI: las aplicaciones apuntan a ella en lugar de al proveedor del modelo. En los dispositivos gestionados, el agente de escritorio enruta el tráfico de IA compatible sin pedir a los usuarios que reconfiguren cada aplicación. La extensión del navegador, por su parte, observa las llamadas a API de IA compatibles y controla los envíos de los editores compatibles antes de que la página los transmita; no enruta todo el tráfico del navegador.</p>
+          <div class="diagram">
+            <div class="flow">
+              <div class="flow-node">
+                <div class="fn-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12h8M8 8h8M8 16h5"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg></div>
+                <div class="fn-t">Solicitud</div><div class="fn-d">Una llamada de IA realizada por una persona, un producto o un agente.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg></div>
+                <div class="fn-t">Identidad</div><div class="fn-d">Confirmar la identidad de quien solicita y sus grupos.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/><path d="M9 12l2 2 4-4" stroke-linecap="round"/></svg></div>
+                <div class="fn-t">Política</div><div class="fn-d">Determinar su política y evaluarla en OPA.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+                <div class="fn-t">Detección</div><div class="fn-d">Inspeccionar el contenido en busca de secretos, datos personales e inyección.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></div>
+                <div class="fn-t">Auditoría</div><div class="fn-d">Sellar la decisión en la cadena.</div>
+              </div>
+            </div>
+            <div class="verdict-row">
+              <div class="vc allow"><span class="dot allow"></span><span><b>Permitir</b> <span class="vc-d">: se reenvía al proveedor del modelo.</span></span></div>
+              <div class="vc block"><span class="dot block"></span><span><b>Bloquear</b> <span class="vc-d">: se detiene y el usuario ve el aviso de bloqueo.</span></span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ARCHITECTURE -->
+        <section class="doc-section" id="architecture">
+          <h2><span class="num">02</span> Cómo encajan los componentes</h2>
+          <p>Bypass tiene tres planos: los <strong>clientes</strong>, la <strong>puerta de enlace</strong> que inspecciona y decide, y el <strong>plano de control</strong> : el panel, donde crea las políticas y revisa lo ocurrido. El agente de escritorio enruta el tráfico de IA compatible; la extensión del navegador observa las llamadas a API de IA compatibles del navegador y puede controlar los envíos desde los editores gestionados de las páginas antes de que estas los transmitan. No es un proxy transparente ni un intermediario MITM.</p>
+
+          <div class="diagram">
+            <div class="flow">
+              <div class="flow-node">
+                <div class="fn-t">Clientes</div>
+                <div class="fn-d">El agente de escritorio (macOS / Windows / Linux) enruta el tráfico de IA compatible. La extensión del navegador observa las llamadas a API de IA y controla los envíos desde los editores de página compatibles con la última política sincronizada, incluso sin conexión.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node accent">
+                <div class="fn-t">Puerta de enlace</div>
+                <div class="fn-d">Proxy compatible con OpenAI. Autentica a quien realiza la solicitud, evalúa la política en OPA, ejecuta la detección y transmite la respuesta, o la bloquea.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-t">Proveedores de modelos</div>
+                <div class="fn-d">Anthropic, OpenAI y otros proveedores. Solo se accede a los modelos permitidos por la política de quien realiza la solicitud.</div>
+              </div>
+            </div>
+            <div class="flow" style="margin-top:12px;">
+              <div class="flow-node" style="flex-basis:100%">
+                <div class="fn-t">Plano de control · el panel</div>
+                <div class="fn-d">Donde los administradores crean políticas, gestionan grupos y dispositivos, ajustan reglas de detección y revisan el cumplimiento y la cadena de auditoría. Publicar un cambio genera una nueva versión inmutable de la política que los clientes descargan en su siguiente sincronización.</div>
+              </div>
+            </div>
+          </div>
+          <p>Como los clientes conservan en caché el último paquete de políticas autenticado, sus decisiones conocidas siguen siendo aplicables durante una interrupción del plano de control. El ajuste de respuesta ante fallos de <a href="#device-config" class="inline">Configuración de dispositivos</a> se aplica cuando un cliente no puede inspeccionar por completo una solicitud: permitir ante fallos la deja pasar con evidencias de inspección incompleta, mientras que bloquear ante fallos la bloquea localmente.</p>
+        </section>
+
+        <!-- ONBOARDING -->
+        <section class="doc-section" id="onboarding">
+          <h2><span class="num">03</span> Desplegar en su organización</h2>
+          <p>Como administrador de la organización, configura todo una sola vez de forma centralizada y después despliega un cliente en sus dispositivos. Crea la organización y distribuye dos valores: una <strong>URL de la organización (Tenant URL)</strong> y un <strong>App ID</strong> , y cada dispositivo gestionado los utiliza para inscribirse. Nada de esto modifica la consola del proveedor de modelos; la puerta de enlace se sitúa delante de las claves que ya tiene.</p>
+
+          <div class="diagram">
+            <div class="flow">
+              <div class="flow-node">
+                <div class="fn-step">Administrador · una sola vez</div>
+                <div class="fn-t">Crear organización</div><div class="fn-d">Crear la organización. Todo queda limitado a ella.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-step">Administrador · una sola vez</div>
+                <div class="fn-t">Obtener la URL de la organización y el App ID</div><div class="fn-d">Las credenciales de inscripción que usarán sus dispositivos.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-step">Por dispositivo</div>
+                <div class="fn-t">Instalar e inscribir</div><div class="fn-d">Distribuya el cliente mediante MDM (o instálelo manualmente); se inscribe con el App ID.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node accent">
+                <div class="fn-step">Resultado</div>
+                <div class="fn-t">Visibilidad de los dispositivos</div><div class="fn-d">Los dispositivos aparecen en la flota y su tráfico se refleja en Actividad.</div>
+              </div>
+            </div>
+          </div>
+
+          <h3>1 · Crear su organización</h3>
+          <p>Regístrese con su correo electrónico o proveedor de identidad y cree una organización. Esta es su <strong>organización</strong> : todas las políticas, grupos, dispositivos y registros de auditoría pertenecen a ella. Al crearla, obtiene su <strong>App ID</strong>: el secreto de inscripción que presenta un dispositivo para demostrar que pertenece a su organización. Trátelo como una contraseña. La <strong>URL de la organización (Tenant URL)</strong> es la dirección de la puerta de enlace con la que se comunican los clientes (para el servicio alojado, <code>https://gateway.bypasslabs.ai</code>; para una puerta de enlace autoalojada, su propia dirección).</p>
+          <figure>
+            <img src="/docs/assets/13-onboarding.jpg?v=2" alt="La pantalla de incorporación guía a una organización nueva por la configuración." loading="lazy">
+            <figcaption><b>Creación de la organización.</b> La configuración guiada lleva a una organización nueva desde la creación de la cuenta hasta la obtención del App ID.</figcaption>
+          </figure>
+
+          <h3>2 · Instalar un cliente</h3>
+          <p>Dos clientes cubren el uso de IA en un dispositivo: el <strong>agente de escritorio</strong> (Windows / macOS / Linux) enruta el tráfico de IA compatible, mientras que la <strong>extensión del navegador</strong> observa las llamadas a API de IA compatibles del navegador y puede controlar los envíos de los editores gestionados antes de la solicitud de red de la página. Ambos se inscriben con el mismo par <strong>URL de la organización + App ID (Tenant URL + App ID)</strong> del paso 1. Trate el App ID como un secreto: introdúzcalo en el panel local del cliente de escritorio o en la página de opciones de la extensión, no en un comando de shell, argumento de proceso, registro ni captura de pantalla. Los valores siguientes son ilustrativos:</p>
+
+          <div class="creds">
+            <div class="creds-h">Credenciales de inscripción · ejemplo</div>
+            <div class="creds-row"><span class="ck">URL de la organización (Tenant URL)</span><span class="cv">https://gateway.bypasslabs.ai</span></div>
+            <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
+            <div class="creds-note">Los valores reales se obtienen al crear la organización (paso 1). Distribuya el App ID mediante un canal aprobado para secretos y péguelo únicamente en la interfaz local de inscripción prevista.</div>
+          </div>
+
+          <div class="ptabs" role="tablist" aria-label="Plataforma del cliente">
+            <button class="ptab on" id="platform-tab-win" data-ptab="win" role="tab" aria-selected="true" aria-controls="platform-panel-win" tabindex="0">Windows</button>
+            <button class="ptab" id="platform-tab-mac" data-ptab="mac" role="tab" aria-selected="false" aria-controls="platform-panel-mac" tabindex="-1">macOS</button>
+            <button class="ptab" id="platform-tab-linux" data-ptab="linux" role="tab" aria-selected="false" aria-controls="platform-panel-linux" tabindex="-1">Linux</button>
+            <button class="ptab" id="platform-tab-ext" data-ptab="ext" role="tab" aria-selected="false" aria-controls="platform-panel-ext" tabindex="-1">Extensión del navegador</button>
+          </div>
+
+          <div class="ppanel on" id="platform-panel-win" data-ppanel="win" role="tabpanel" aria-labelledby="platform-tab-win">
+            <h4>1 · Descargar y verificar</h4>
+            <p>Descargue el MSI para todo el equipo (<code>wcf-client.msi</code>). Antes de instalarlo a gran escala, compruebe que coincide con la suma de verificación SHA-256 publicada:</p>
+            <pre><span class="c"># PowerShell: comparar con la suma de verificación publicada</span>
+Get-FileHash .\wcf-client.msi -Algorithm SHA256</pre>
+
+            <h4>2 · Instalar el MSI</h4>
+            <p>Haga doble clic en el MSI y apruebe la solicitud de administrador, o instálelo desde una consola <strong>con privilegios elevados</strong> de PowerShell o Símbolo del sistema. Use la instalación silenciosa para MDM, GPO o cualquier despliegue automatizado:</p>
+            <pre><span class="c"># Instalación interactiva (solicitud de aprobación del administrador)</span>
+msiexec /i .\wcf-client.msi
+
+<span class="c"># Instalación silenciosa / desatendida: para Intune, SCCM, GPO o scripts</span>
+msiexec /i .\wcf-client.msi /qn /norestart</pre>
+            <p>Instala <code>wcf-client.exe</code> y un acceso directo del menú Inicio en <code>%ProgramFiles%\WCF</code>. Se ha diseñado expresamente para <em>no</em> registrar un servicio de Windows: el enrutamiento y las credenciales interactivas pertenecen al usuario con sesión iniciada. Destino: Windows 10/11, x64.</p>
+
+            <h4>3 · Inscribirse en modo organización</h4>
+            <p>Abra <strong>WCF Dashboard</strong> desde el menú Inicio, seleccione <strong>Unirse a una organización (Join Organization)</strong>, y pegue la URL de la organización y el App ID en el formulario de inscripción local. No incluya el App ID en una línea de comandos, un argumento de proceso, un registro ni una tarea de inicio.</p>
+
+            <h4>4 · Confirmar que está en ejecución</h4>
+            <p>El cliente aplica localmente la política descargada y envía telemetría autenticada; el tráfico del proveedor permanece en el dispositivo. Abra su panel local en <code>http://localhost:8401</code>, y confirme que el dispositivo aparece en <strong>Dispositivos</strong> en la consola de administración.</p>
+
+            <div class="note">
+              <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+              <p><strong>Despliegue gestionado (MDM).</strong> Distribuya el MSI silencioso mediante Intune / SCCM / GPO y configure la inscripción mediante un canal de configuración protegido y aprobado, o pida al usuario con sesión iniciada que complete el formulario local. Añada una tarea de inicio por usuario; no hay ningún servicio de Windows. Para habilitar la inspección TLS automática, conceda una aprobación de administrador independiente para instalar la CA local de la puerta de enlace en todo el dispositivo; el enrutamiento sigue limitado al usuario con sesión iniciada.</p>
+            </div>
+          </div>
+
+          <div class="ppanel" id="platform-panel-mac" data-ppanel="mac" role="tabpanel" aria-labelledby="platform-tab-mac" hidden>
+            <h4>1 · Descargar y verificar el paquete</h4>
+            <p>Use la descarga verificada de macOS en <a href="/es/get-started#downloads" class="inline">Primeros pasos</a>. El paquete universal admite Intel y Apple silicon en macOS 12, 13, 14, 15 y 26. Verifique la coincidencia completa de la suma SHA-256 publicada antes de instalarlo. Para un despliegue de producción, no continúe a menos que los metadatos de la versión documenten la firma de Apple, la notarización y la validación nativa esperadas; no omita Gatekeeper.</p>
+            <pre>shasum -a 256 wcf-client-macos-universal.pkg
+pkgutil --check-signature wcf-client-macos-universal.pkg
+spctl --assess --type install --verbose=2 wcf-client-macos-universal.pkg</pre>
+
+            <h4>2 · Instalar con aprobación del administrador</h4>
+            <p>Abra el paquete en Finder o instálelo desde una terminal con permisos de administrador:</p>
+            <pre>sudo /usr/sbin/installer \
+    -pkg ./wcf-client-macos-universal.pkg \
+    -target /</pre>
+            <p>El instalador coloca el comando en el directorio protegido del producto y no modifica <code>/usr/local/bin</code>. Se ha diseñado expresamente para no inscribir usuarios, cambiar el estado de Keychain o del proxy ni crear un LaunchAgent.</p>
+
+            <h4>3 · Inscribirse en el panel local</h4>
+            <p>Como usuario de escritorio con sesión iniciada, inicie el cliente sin <code>sudo</code>, y abra <code>http://127.0.0.1:8401</code>. Seleccione <strong>Unirse a una organización (Join Organization)</strong> y pegue allí la URL de la organización y el App ID. Espere a ver la organización y el rol esperados, junto con <strong>Política de la organización activa (Organization policy active)</strong> con versiones de política y paquete no vacías.</p>
+            <pre>"/Library/Application Support/WebCook/WCF Client/bin/wcf-client"</pre>
+
+            <h4>4 · Activar el enrutamiento y el inicio al acceder</h4>
+            <p>Seleccione <strong>Activar el proxy del sistema (Enable system proxy)</strong> en el panel y desbloquee o confirme el llavero de inicio de sesión actual si macOS lo solicita. El intermediario root instalado por el paquete autentica al propietario de esta instalación y aplica el PAC mediante SystemConfiguration; el usuario no necesita una autorización independiente con <code>networksetup</code> . Cuando el panel indique que la aplicación de políticas está lista, registre el LaunchAgent del usuario sin <code>sudo</code>:</p>
+            <pre>"/Library/Application Support/WebCook/WCF Client/bin/wcf-client" --install   <span class="c"># RunAtLoad + KeepAlive por usuario</span></pre>
+            <p>Cierre y vuelva a abrir los navegadores y las terminales después del primer cambio de enrutamiento o confianza. La instalación del paquete requiere aprobación del administrador; la inscripción, la confianza en el llavero de inicio de sesión y el LaunchAgent pertenecen al usuario con sesión iniciada, mientras que el intermediario instalado con privilegios de root realiza la modificación limitada del PAC.</p>
+
+            <div class="note">
+              <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+              <p><strong>Si Primeros pasos indica que macOS no está disponible.</strong> Deténgase. Esa versión inmutable no publicó el paquete firmado y notarizado. La publicación depende de <code>MACOS_RELEASE_ENABLED=true</code> y del flujo protegido de firma de Apple, notarización, adjunción del comprobante y validación; no lo sustituya por binarios históricos sin empaquetar ni omita Gatekeeper.</p>
+            </div>
+          </div>
+
+          <div class="ppanel" id="platform-panel-linux" data-ppanel="linux" role="tabpanel" aria-labelledby="platform-tab-linux" hidden>
+            <h4>1 · Descargar y verificar un paquete nativo</h4>
+            <p>Use el paquete Linux recomendado en la página Descargas para la arquitectura <code>amd64</code> o <code>arm64</code> del equipo. Abra <strong>Otras descargas para Linux</strong> solo si necesita un <code>.deb</code>, <code>.rpm</code>, o un binario independiente de evaluación. Verifique el archivo seleccionado con <code>checksums.txt</code>, y después instale el paquete en lugar del binario independiente de evaluación:</p>
+            <pre><span class="c"># Debian / Ubuntu: ejemplo para AMD64</span>
+grep -E '  wcf-client-linux-amd64\.deb$' checksums.txt > wcf-package-checksum.txt &&
+  test "$(wc -l < wcf-package-checksum.txt)" -eq 1 &&
+  sha256sum --check --strict wcf-package-checksum.txt &&
+  sudo apt install ./wcf-client-linux-amd64.deb</pre>
+
+            <pre><span class="c"># Fedora / RHEL: ejemplo para AMD64</span>
+grep -E '  wcf-client-linux-amd64\.rpm$' checksums.txt > wcf-package-checksum.txt &&
+  test "$(wc -l < wcf-package-checksum.txt)" -eq 1 &&
+  sha256sum --check --strict wcf-package-checksum.txt &&
+  sudo dnf install ./wcf-client-linux-amd64.rpm</pre>
+            <p>Los paquetes nativos instalan el ejecutable protegido y las dependencias de confianza de la CA del sistema y de Chromium necesarias para el enrutamiento automático. El binario independiente es una alternativa de evaluación con proxy local manual.</p>
+
+            <h4>2 · Inscribir e instalar el servicio de usuario</h4>
+            <p>Ejecute la inscripción como usuario de escritorio con sesión iniciada, nunca con <code>sudo</code>:</p>
+            <pre>wcf-client --enroll-only \
+    --tenant-url https://gateway.bypasslabs.ai \
+    --app-id    app_meridian_7f3c9a2e5b1d4f60
+wcf-client --install</pre>
+
+            <h4>3 · Activar y verificar la protección</h4>
+            <p>Abra <code>http://localhost:8401</code>, espere a que llegue la política firmada, seleccione <strong>Activar enrutamiento (Enable routing)</strong>, y apruebe solo la solicitud limitada para la CA del sistema. Confirme que la sincronización de políticas, el enrutamiento, la confianza TLS y la aplicación de políticas estén listos. Verifique el sistema operativo Linux y la versión del cliente en <strong>Dispositivos</strong>; después de enviar una solicitud de IA controlada, verifique el mismo ID de dispositivo y el origen <strong>Cliente Linux</strong> en <strong>Actividad</strong>. Reinicie Chrome o Chromium después de cambiar la confianza.</p>
+            <div class="note">
+              <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+              <p><strong>Requisitos del escritorio para el enrutamiento automático.</strong> El enrutamiento automático requiere una sesión de usuario de systemd iniciada en un escritorio de la familia GNOME con <code>gsettings</code>, o <code>KDE_SESSION_VERSION=5|6</code> con la correspondiente <code>kreadconfig5</code>/<code>kwriteconfig5</code> o <code>kreadconfig6</code>/<code>kwriteconfig6</code> . También requiere PolicyKit, las herramientas de CA de la distribución y NSS <code>certutil</code> para Chrome/Chromium instalado. Para la versión v1.0.223, evidencias nativas independientes posteriores a la publicación validaron Ubuntu 24.04 AMD64/GNOME con Chromium de snap y Fedora 44 ARM64/KDE Plasma 6 con Chromium nativo.</p>
+            </div>
+          </div>
+
+          <div class="ppanel" id="platform-panel-ext" data-ppanel="ext" role="tabpanel" aria-labelledby="platform-tab-ext" hidden>
+            <h4>1 · Verificar y cargar la extensión</h4>
+            <p>Verifique el ZIP de la versión con <code>checksums.txt</code>, extráigalo en un directorio privado permanente y abra <code>chrome://extensions</code>. Active el modo de desarrollador, seleccione <strong>Cargar extensión sin empaquetar</strong>, y seleccione el directorio que contiene <code>manifest.json</code>. El paquete actual no está publicado en ninguna tienda de extensiones de navegador.</p>
+            <h4>2 · Inscribirse desde la ventana emergente</h4>
+            <p>Abra la ventana emergente de la extensión, conceda el acceso solicitado de protección de aplicaciones HTTP y HTTPS, e introduzca el mismo par de valores <strong>URL de la organización + App ID (Tenant URL + App ID)</strong> , el mismo par que utiliza el agente de escritorio:</p>
+            <div class="creds">
+              <div class="creds-h">Inscripción · ejemplo</div>
+              <div class="creds-row"><span class="ck">URL de la organización (Tenant URL)</span><span class="cv">https://gateway.bypasslabs.ai</span></div>
+              <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
+            </div>
+            <p>Espere a que aparezca <strong>Conectado (Connected)</strong>. Cada perfil del navegador se registra como un dispositivo independiente, recibe su identidad y descarga su primer paquete de políticas; inscriba cada perfil de prueba por separado. La extensión observa el tráfico de API de IA compatible del navegador y, en las páginas de redacción gestionadas, detiene los envíos que coinciden con las políticas antes de que la página los transmita; no es un proxy transparente.</p>
+            <div class="note">
+              <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+              <p>La extensión y el agente de escritorio pueden ejecutarse a la vez. La extensión controla el uso de IA en el navegador; el agente de escritorio cubre las aplicaciones nativas y el resto del dispositivo según su <a href="#device-config" class="inline">enrutamiento de tráfico</a> .</p>
+            </div>
+          </div>
+
+          <h3>3 · Verificar la inscripción</h3>
+          <p>Tras la inscripción, envíe una solicitud controlada que gestione el cliente. Confirme la presencia del cliente en <strong>Dispositivos</strong> con su nombre de host, sistema operativo y hora de última conexión; luego confirme esa solicitud en <a href="#activity" class="inline">Actividad</a> y los contadores correspondientes de Resumen. Desde allí, configure el <a href="#device-config" class="inline">enrutamiento y la respuesta ante fallos</a> y confirme que cada dispositivo tiene la <a href="#sync" class="inline">versión de la política</a> que publicó.</p>
+
+          <div class="note">
+            <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+            <p>¿Quiere explorar antes de desplegar nada? La <a href="/es/app?tenant=meridian&amp;demo=1" class="inline">demo en directo</a> abre un espacio de trabajo de solo lectura con datos de ejemplo precargados, sin necesidad de una cuenta.</p>
+          </div>
+        </section>
+
+        <!-- DASHBOARD -->
+        <section class="doc-section" id="dashboard">
+          <h2><span class="num">04</span> El panel</h2>
+          <p>El panel se organiza en tres áreas que reflejan su forma de trabajar: <strong>Supervisar</strong> para ver lo que ocurre, <strong>Control</strong> para definir lo permitido y <strong>Dispositivos</strong> para gestionar sus dispositivos.</p>
+          <figure>
+            <img src="/docs/assets/01-overview.jpg?v=2" alt="El panel Resumen muestra alertas y tráfico." loading="lazy">
+            <figcaption><b>Resumen.</b> Primero las alertas que requieren atención y luego el tráfico: solicitudes, bloqueos, usuarios únicos y latencia durante el intervalo.</figcaption>
+          </figure>
+          <table class="ptable">
+            <thead><tr><th>Área</th><th>Pantallas</th><th>Qué responde</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Supervisar</strong></td><td>Resumen, Alertas, Actividad, Aplicaciones, Cumplimiento, Cadena de auditoría</td><td>¿Qué ocurre con mi tráfico de IA y qué requiere mi atención?</td></tr>
+              <tr><td><strong>Control</strong></td><td>Reglas, Usuarios y grupos, Políticas, Controles de protección, Integraciones</td><td>¿Qué puede hacer cada persona, grupo y agente?</td></tr>
+              <tr><td><strong>Dispositivos</strong></td><td>Dispositivos, Configuración de dispositivos</td><td>¿Qué dispositivos están inscritos y cómo enrutan el tráfico?</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- POLICY MODEL -->
+        <section class="doc-section" id="policy-model">
+          <h2><span class="num">05</span> Políticas: el modelo</h2>
+          <p>Una <strong>política</strong> es la unidad de control. Define lo que un conjunto de usuarios puede hacer con la IA: qué modelos, herramientas, ámbitos de datos y temas puede usar, con qué presupuesto y en qué modo de ejecución. Las políticas son <strong>propias del cortafuegos</strong> : se crean aquí y <em>no</em> se sincronizan desde su proveedor de identidad.</p>
+
+          <h3>Las políticas se determinan a partir de grupos del directorio o dispositivos gestionados</h3>
+          <p>Para las identidades SSO, no se asigna una política a una persona. En su lugar, cada política incluye una condición: un predicado <code>when</code> sobre atributos de identidad que la vincula a uno o más grupos del directorio:</p>
+          <pre><span class="c"># Política que se aplica a todos los miembros del grupo AllUsers</span>
+when: identity.attributes.group == <span class="s">"SG-AI-AllUsers"</span>
+
+<span class="c"># Varios grupos: usuarios avanzados O desarrolladores</span>
+when: identity.attributes.group == <span class="s">"SG-AI-PowerUsers"</span> ||
+      identity.attributes.group == <span class="s">"SG-AI-Eng-Developers"</span></pre>
+          <p>La pertenencia a grupos del directorio procede de su proveedor de identidad y cada usuario hereda todas las políticas que le corresponden. Las organizaciones sin SSO pueden crear un grupo manual que vincule dispositivos inscritos a un rol de política existente. Los grupos manuales no crean pertenencias de identidad de usuario: asignar un dispositivo cambia su rol de aplicación de políticas, que el cliente recibe en la siguiente sincronización.</p>
+
+          <div class="diagram">
+            <div class="flow">
+              <div class="flow-node">
+                <div class="fn-step">Identidad</div>
+                <div class="fn-t">Patricia Chen</div>
+                <div class="fn-d">Incluye atributos del directorio, como la pertenencia a grupos.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-step">Grupos</div>
+                <div class="fn-t">Sus grupos del directorio</div>
+                <div class="fn-d"><code>SG-AI-AllUsers</code><br><code>SG-AI-Finance</code></div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node accent">
+                <div class="fn-step">Sujeto a <code>when</code></div>
+                <div class="fn-t">Política efectiva</div>
+                <div class="fn-d">Toda política cuyo predicado <code>when</code> coincida con uno de sus grupos se aplica; la denegación prevalece sobre el permiso.</div>
+              </div>
+            </div>
+          </div>
+
+          <figure>
+            <img src="/docs/assets/02-policies.jpg?v=2" alt="La pantalla Políticas enumera las políticas del cortafuegos por grupo." loading="lazy">
+            <figcaption><b>Políticas.</b> Cada fila representa una política del cortafuegos y el grupo al que se aplica. Esta organización de ejemplo tiene once, desde un nivel básico hasta excepciones de emergencia.</figcaption>
+          </figure>
+
+          <h3>Cómo se llega a una decisión</h3>
+          <p>Cuando llega una solicitud, la puerta de enlace determina la política activa de quien la realiza y la evalúa en un orden fijo. Dos reglas rigen el resultado:</p>
+          <ul>
+            <li><strong>Se evalúa primero el número de prioridad más bajo.</strong> Una política de alcance limitado (por ejemplo, un bloqueo de secretos con prioridad 10) se evalúa antes que una política general de referencia (prioridad 100).</li>
+            <li><strong>La denegación prevalece sobre el permiso.</strong> Si cualquier componente de la política efectiva deniega la solicitud, esta se deniega; un permiso en otra parte no puede anularlo.</li>
+          </ul>
+          <div class="ladder">
+            <div class="rung"><span class="rn">1</span><span class="rt"><b>¿Hay una política activa para esta identidad?</b> Si el <code>when</code> no coincide con ningún grupo, no hay política → <code>role_no_active</code>.</span><span class="pill block">denegar</span></div>
+            <div class="rung"><span class="rn">2</span><span class="rt"><b>¿Se cumplen las condiciones ABAC?</b> Deben cumplirse las condiciones de atributos de la solicitud → de lo contrario, <code>abac_when_false</code>.</span><span class="pill block">denegar</span></div>
+            <div class="rung"><span class="rn">3</span><span class="rt"><b>¿Está permitido el modelo?</b> El modelo solicitado debe figurar en <code>models_allow</code> → de lo contrario, <code>model_denied</code>.</span><span class="pill block">denegar</span></div>
+            <div class="rung"><span class="rn">4</span><span class="rt"><b>¿Está permitida la herramienta?</b> Prevalecen las denegaciones explícitas; de lo contrario, la herramienta debe estar permitida → <code>tool_denied_explicit</code> / <code>tool_not_allowed</code>.</span><span class="pill block">denegar</span></div>
+            <div class="rung"><span class="rn">5</span><span class="rt"><b>¿Está permitido el tema y está limpio el contenido?</b> Los temas denegados y las coincidencias de detección detienen la solicitud aquí → <code>topic_denied</code> / <code>content_blocked</code>.</span><span class="pill block">denegar</span></div>
+            <div class="rung"><span class="rn">6</span><span class="rt"><b>De lo contrario</b> : la solicitud se permite y se reenvía al proveedor.</span><span class="pill allow">permitir</span></div>
+          </div>
+          <p>Se deniega todo lo que no esté permitido expresamente. Una política que no permite ningún modelo deniega todas las solicitudes por diseño: el privilegio mínimo es el valor predeterminado, no un complemento.</p>
+        </section>
+
+        <!-- BUILDING A POLICY -->
+        <section class="doc-section" id="policy-building">
+          <h2><span class="num">06</span> Crear una política</h2>
+          <p>Abra cualquier política para editarla en el <strong>editor guiado</strong>. El editor agrupa todos los controles en cuatro áreas desplegables para que pueda analizar una política en el orden en que se aplica: primero los permisos, luego los controles de protección, después la detección y, por último, las condiciones avanzadas que la mayoría de las políticas no necesitan.</p>
+          <figure>
+            <img src="/docs/assets/03-policy-detail.jpg?v=2" alt="El editor guiado de políticas muestra los permisos de acceso a modelos, herramientas y ámbitos de datos." loading="lazy">
+            <figcaption><b>El editor guiado.</b> Un resumen en lenguaje claro al principio, seguido de Permisos de acceso, Controles de protección, Reglas de detección y Opciones avanzadas.</figcaption>
+          </figure>
+
+          <h3>Permisos de acceso</h3>
+          <p>Lo que la política <em>permite</em> usar a sus usuarios. Cada campo es una lista de permitidos; se deniega todo lo que se omita.</p>
+          <table class="ptable">
+            <thead><tr><th>Permiso</th><th>Controles</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Modelos</strong></td><td>Los modelos de IA que puede invocar la política, por ejemplo, <code>claude-sonnet-4-5</code>, <code>claude-haiku-4-5</code>. Un nivel avanzado añade modelos más grandes; un nivel restringido solo incluye un modelo pequeño y rápido.</td></tr>
+              <tr><td><strong>Herramientas</strong></td><td>Las herramientas y funciones de aplicaciones que puede invocar la política, por ejemplo, <code>kb.search</code>, <code>report.generate</code>, <code>data.query</code>.</td></tr>
+              <tr><td><strong>Ámbitos de datos</strong></td><td>Los datos a los que puede acceder la política, expresados como patrones de ámbito, por ejemplo, <code>kb:*</code>, <code>reports:*</code>. Los comodines permiten una familia; los ámbitos específicos la delimitan.</td></tr>
+            </tbody>
+          </table>
+
+          <h3>Controles de protección</h3>
+          <p>Lo que la política <em>rechaza</em>, con independencia de lo que permita.</p>
+          <table class="ptable">
+            <thead><tr><th>Control de protección</th><th>Controles</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Temas bloqueados</strong></td><td>Temas que la política no permite tratar, por ejemplo, <code>compensation</code>, <code>mnpi</code>. Un tema denegado detiene la solicitud con independencia del modelo o de la herramienta.</td></tr>
+              <tr><td><strong>Política de datos personales</strong></td><td>Cómo se tratan los datos personales en un mensaje o una respuesta: <span class="pill monitor">registrar</span> : registrar esos datos; <span class="pill monitor">enmascarar</span> : eliminarlos antes de que salgan; o <span class="pill block">bloquear</span> : detener la solicitud.</td></tr>
+              <tr><td><strong>Modo de ejecución</strong></td><td><span class="pill block">bloquear</span> aplica la política: una solicitud denegada se detiene. <span class="pill monitor">supervisar</span> observa: la misma solicitud se registra, pero se deja pasar, para poder probar una política antes de aplicarla.</td></tr>
+            </tbody>
+          </table>
+          <div class="note">
+            <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+            <p><strong>Empezar el despliegue en modo Supervisar.</strong> Publique una política nueva en modo <code>monitor</code> , observe Actividad durante unos días para confirmar que solo detecta lo previsto y después cámbiela al modo <code>block</code>. Así ningún usuario se verá sorprendido por una política cuyo comportamiento aún no haya observado.</p>
+          </div>
+
+          <h3>Reglas de detección y opciones avanzadas</h3>
+          <p><strong>Las reglas de detección</strong> vinculan paquetes de reglas gestionadas y personalizadas a la política: los detectores de secretos, datos personales e inyección descritos en la <a href="#rules" class="inline">sección siguiente</a>. <strong>Opciones avanzadas</strong> incluye los controles cuyos valores predeterminados conserva la mayoría de las políticas:</p>
+          <ul>
+            <li><strong>Denegaciones explícitas</strong> : herramientas o ámbitos que se rechazan aunque un permiso más amplio los permita.</li>
+            <li><strong>Condiciones ABAC</strong> : el <code>when</code> que vincula la política a sus grupos, junto con las condiciones de atributos que debe cumplir la solicitud.</li>
+            <li><strong>Presupuestos</strong> : límites de gasto como <code>tokens_per_day</code> y <code>requests_per_minute</code>, aplicados por política.</li>
+          </ul>
+
+          <h3>Creación con IA</h3>
+          <p><strong>Editar con IA</strong> convierte una instrucción en lenguaje natural («permitir a los contratistas leer la base de conocimientos, pero nunca usar herramientas de datos») en una propuesta estructurada. La propuesta siempre es un <em>borrador</em> : una persona la revisa y la activa. La IA puede proponer, pero no puede publicar silenciosamente un cambio que aplique restricciones.</p>
+
+          <h3>Pruébelo: cómo se combinan los componentes</h3>
+          <p>Configure una política, envíe una solicitud de prueba y vea cómo se actualiza el dictamen en directo. Cada permiso, denegación y control de protección contribuye a una única decisión: este es el mismo orden de evaluación que ejecuta la puerta de enlace.</p>
+          <div class="pbx" id="pbx">
+            <div class="pbx-col">
+              <div class="pbx-h">Política</div>
+              <div class="pbx-when" dir="ltr">when: identity.attributes.group == "SG-AI-AllUsers"</div>
+              <div class="pbx-field">
+                <div class="pbx-label">Modelos <span class="pbx-hint">— puede invocar</span></div>
+                <div class="chips" data-pbx="models">
+                  <button class="chip" data-model="claude-haiku-4-5">claude-haiku-4-5</button>
+                  <button class="chip" data-model="claude-sonnet-4-5">claude-sonnet-4-5</button>
+                  <button class="chip" data-model="claude-opus-4-8">claude-opus-4-8</button>
+                </div>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Herramientas <span class="pbx-hint">— permitir · desactivado · denegar</span></div>
+                <div data-pbx="tools">
+                  <div class="trow"><span class="tn">kb.search</span><span class="tri" data-tool="kb.search"><button data-s="allow" class="allow">permitir</button><button data-s="off" class="off">desactivado</button><button data-s="deny" class="deny">denegar</button></span></div>
+                  <div class="trow"><span class="tn">data.query</span><span class="tri" data-tool="data.query"><button data-s="allow" class="allow">permitir</button><button data-s="off" class="off">desactivado</button><button data-s="deny" class="deny">denegar</button></span></div>
+                  <div class="trow"><span class="tn">report.generate</span><span class="tri" data-tool="report.generate"><button data-s="allow" class="allow">permitir</button><button data-s="off" class="off">desactivado</button><button data-s="deny" class="deny">denegar</button></span></div>
+                  <div class="trow"><span class="tn">wire.process</span><span class="tri" data-tool="wire.process"><button data-s="allow" class="allow">permitir</button><button data-s="off" class="off">desactivado</button><button data-s="deny" class="deny">denegar</button></span></div>
+                </div>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Temas bloqueados</div>
+                <div class="chips" data-pbx="topics">
+                  <button class="chip" data-topic="compensation">remuneración</button>
+                  <button class="chip" data-topic="mnpi">mnpi</button>
+                </div>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Modo de ejecución</div>
+                <div class="seg" data-pbx="mode">
+                  <button data-mode="block">bloquear</button>
+                  <button data-mode="monitor">supervisar</button>
+                </div>
+              </div>
+            </div>
+            <div class="pbx-col">
+              <div class="pbx-h">Solicitud de prueba</div>
+              <div class="pbx-field">
+                <div class="pbx-label">Modelo</div>
+                <select class="pbx-select" id="pbxReqModel" dir="ltr">
+                  <option value="claude-haiku-4-5">claude-haiku-4-5</option>
+                  <option value="claude-sonnet-4-5">claude-sonnet-4-5</option>
+                  <option value="claude-opus-4-8">claude-opus-4-8</option>
+                </select>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Herramienta</div>
+                <select class="pbx-select" id="pbxReqTool" dir="ltr">
+                  <option value="kb.search">kb.search</option>
+                  <option value="data.query">data.query</option>
+                  <option value="report.generate">report.generate</option>
+                  <option value="wire.process">wire.process</option>
+                  <option value="fraud.detect">fraud.detect (sin control de políticas)</option>
+                </select>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Tema</div>
+                <select class="pbx-select" id="pbxReqTopic">
+                  <option value="none">ninguno</option>
+                  <option value="compensation">remuneración</option>
+                  <option value="mnpi">mnpi</option>
+                </select>
+              </div>
+              <div class="pbx-verdict" id="pbxVerdict">
+                <div class="pv-top"><span class="dot" id="pbxDot"></span><span id="pbxVerdictText">Permitir</span><span class="pv-reason" id="pbxReason" dir="ltr">permitido</span></div>
+                <div class="pv-exp" id="pbxExp"></div>
+              </div>
+              <details class="pbx-data">
+                <summary>Datos OPA compilados (<code>data.roles</code>)</summary>
+                <pre id="pbxData"></pre>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <!-- OPA -->
+        <section class="doc-section" id="opa">
+          <h2><span class="num">07</span> Políticas como código (OPA)</h2>
+          <p>El editor guiado ofrece una interfaz sencilla sobre un motor preciso: cada política se compila para <strong>Open Policy Agent</strong> (OPA). Cambie cualquier política a la vista <strong>Código</strong> para ver la separación que permite operar con seguridad a gran escala.</p>
+          <figure>
+            <img src="/docs/assets/04-policy-code.jpg?v=2" alt="La vista Código muestra los datos editables de la política junto a la lógica fija de autorización en Rego." loading="lazy">
+            <figcaption><b>Vista de código.</b> Los <b>datos</b> de su política (a la izquierda, JSON editable) junto a la <b>lógica</b> de autorización (a la derecha, Rego fijo). Usted cambia los datos; la lógica está auditada y nunca se modifica mediante entradas del administrador.</figcaption>
+          </figure>
+
+          <h3>Dos entradas, una decisión</h3>
+          <p>Cada decisión de autorización es una función pura de dos documentos. Nada más —ni reloj, ni red, ni estado oculto— influye en el dictamen. Eso es precisamente lo que permite reproducir una decisión meses después durante una auditoría.</p>
+          <table class="ptable">
+            <thead><tr><th>Documento</th><th>Qué es</th></tr></thead>
+            <tbody>
+              <tr><td><code>input</code></td><td>La <strong>solicitud</strong> que se evalúa: la política determinada para quien realiza la solicitud (<code>role</code>), y los campos <code>model</code>, <code>tool</code>, <code>scopes</code>, y <code>topics</code> solicitados.</td></tr>
+              <tr><td><code>data.roles</code></td><td>Sus <strong>políticas</strong>, compiladas. Una entrada por política, identificada por su nombre, con sus permisos, denegaciones, controles de protección y presupuestos.</td></tr>
+            </tbody>
+          </table>
+
+          <h3>En qué se compila una política</h3>
+          <p>Los campos del editor se convierten en un documento de datos plano dentro de <code>data.roles["your_policy"]</code>. Este es el vocabulario completo que lee el motor:</p>
+          <pre><span class="s">"default_model_tier"</span>: {
+  <span class="k">"mode"</span>:          <span class="s">"block"</span>,        <span class="c">// block = aplicar · monitor = observar</span>
+  <span class="k">"pii_policy"</span>:    <span class="s">"log"</span>,          <span class="c">// log (registrar) · redact (enmascarar) · block (bloquear)</span>
+  <span class="k">"models_allow"</span>:  [<span class="s">"claude-sonnet-4-5"</span>, <span class="s">"claude-haiku-4-5"</span>],
+  <span class="k">"tools_allow"</span>:   [<span class="s">"kb.search"</span>, <span class="s">"report.generate"</span>, <span class="s">"data.query"</span>],
+  <span class="k">"tools_deny"</span>:    [<span class="s">"loan.review"</span>, <span class="s">"loan.approve"</span>, <span class="s">"wire.process"</span>],
+  <span class="k">"scopes_allow"</span>:  [<span class="s">"kb:*"</span>, <span class="s">"data:*"</span>, <span class="s">"reports:*"</span>],
+  <span class="k">"scopes_deny"</span>:   [],
+  <span class="k">"topics_deny"</span>:   [<span class="s">"compensation"</span>, <span class="s">"mnpi"</span>],
+  <span class="k">"budgets"</span>:       { <span class="k">"tokens_per_day"</span>: 100000, <span class="k">"requests_per_minute"</span>: 60 }
+}</pre>
+
+          <h3>La interfaz de decisión</h3>
+          <p>El módulo fijo — <code>package aifw.authz</code> — expone una regla por dimensión de la solicitud. Cada una es una función pequeña y total con un valor predeterminado seguro, de modo que una entrada sin correspondencia o con formato incorrecto solo puede producir una denegación.</p>
+
+          <h4>Modelos: lista de permitidos</h4>
+          <p>Un modelo solo está permitido si aparece en el campo <code>models_allow</code>. El valor predeterminado es <code>false</code>: una política que no permite ningún modelo deniega todas las solicitudes.</p>
+          <pre><span class="k">default</span> allow_model := false
+allow_model <span class="k">if</span> {
+  rd := data.roles[input.role]
+  input.model <span class="k">in</span> rd.models_allow
+}</pre>
+
+          <h4>Herramientas: tres dictámenes</h4>
+          <p>Las herramientas distinguen una denegación <em>explícita</em> de la simple ausencia de un permiso, de modo que una auditoría pueda diferenciar «lo rechazamos» de «nunca lo ofrecimos». Las denegaciones explícitas siempre prevalecen sobre los permisos.</p>
+          <pre><span class="k">default</span> tool_verdict := <span class="s">"not_allowed"</span>
+tool_verdict := <span class="s">"denied_explicit"</span> <span class="k">if</span> input.tool <span class="k">in</span> data.roles[input.role].tools_deny
+tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
+  <span class="k">not</span> input.tool <span class="k">in</span> data.roles[input.role].tools_deny
+  input.tool <span class="k">in</span> data.roles[input.role].tools_allow
+}</pre>
+          <table class="ptable">
+            <thead><tr><th>Dictamen</th><th>Significado</th></tr></thead>
+            <tbody>
+              <tr><td><code>allowed</code></td><td>En <code>tools_allow</code> y no en <code>tools_deny</code>.</td></tr>
+              <tr><td><code>denied_explicit</code></td><td>Incluido en <code>tools_deny</code> : se rechaza incluso si está permitido en otro lugar.</td></tr>
+              <tr><td><code>not_allowed</code></td><td>No figura en ninguna lista: no hay ningún permiso, por lo que se deniega de forma predeterminada.</td></tr>
+            </tbody>
+          </table>
+
+          <h4>Ámbitos de datos: todos deben estar permitidos</h4>
+          <p>Una solicitud suele acceder a varios ámbitos de datos a la vez. Todos deben estar permitidos para que la solicitud continúe: basta con que uno esté denegado para rechazar toda la solicitud. La coincidencia de ámbitos respeta las familias con comodines que defina (<code>kb:*</code> incluye <code>kb:article:123</code>).</p>
+          <pre>allow_scopes <span class="k">if</span> <span class="k">every</span> s <span class="k">in</span> input.scopes {
+  scope_allowed(s, data.roles[input.role])
+}</pre>
+
+          <h4>Temas: control de protección con lista de denegados</h4>
+          <p>Los temas funcionan al revés: cualquier elemento del campo <code>topics_deny</code> detiene la solicitud, independientemente del modelo o la herramienta solicitados. Así es como una política de referencia bloquea <code>compensation</code> o <code>mnpi</code> para todas las personas a las que se aplica.</p>
+
+          <h3>Denegaciones de herramientas derivadas</h3>
+          <p>La compilación cubre un caso que los datos sin procesar no expresan de forma explícita. Si una herramienta accede a un ámbito de datos que su política <em>deniega</em>, el compilador añade esa herramienta a <code>tools_deny</code> automáticamente, aunque nunca la haya mencionado. Así, una política que deniega el ámbito <code>customers:pii</code> también deniega una herramienta de «consulta del registro completo del cliente» que lo lea. Así puede definir los límites de acceso a los datos sin enumerar todas las herramientas que podrían cruzarlos.</p>
+          <pre><span class="c"># Solo se ha definido esto:</span>
+<span class="k">"scopes_deny"</span>: [<span class="s">"customers:pii"</span>]
+
+<span class="c"># La compilación deriva esto porque account.lookup_full accede a customers:pii:</span>
+<span class="k">"tools_deny"</span>: [<span class="s">"…"</span>, <span class="s">"account.lookup_full"</span>]  <span class="c">// ← añadido automáticamente</span></pre>
+
+          <h3>Denegación por defecto desde el diseño</h3>
+          <p>Cada regla tiene un valor predeterminado de denegación, por lo que los fallos se gestionan de forma segura sin excepciones especiales:</p>
+          <ul>
+            <li>Un <strong>nombre de política desconocido</strong> no tiene ninguna entrada en <code>data.roles</code> : los modelos se deniegan por defecto y todos los dictámenes de herramientas son <code>not_allowed</code>.</li>
+            <li><strong>Entrada vacía o con formato incorrecto</strong> no coincide con ninguna regla de permiso, por lo que se deniega.</li>
+            <li>Una política que <strong>no permite nada</strong> deniega todo. El privilegio mínimo es el estado de partida, no un ajuste que deba acordarse de activar.</li>
+          </ul>
+
+          <h3>Ejemplo explicado</h3>
+          <p>La misma solicitud, evaluada con dos políticas de la organización de ejemplo: entrada idéntica, datos distintos y un resultado totalmente determinado:</p>
+          <table class="ptable">
+            <thead><tr><th>Solicitud</th><th><code>default_model_tier</code></th><th><code>frontier_model_access</code></th></tr></thead>
+            <tbody>
+              <tr><td>modelo <code>claude-opus-4-8</code></td><td><span class="pill block">model_denied</span> no permitido</td><td><span class="pill allow">permitir</span> permitido</td></tr>
+              <tr><td>herramienta <code>data.query</code></td><td><span class="pill allow">permitido</span></td><td><span class="pill allow">permitido</span></td></tr>
+              <tr><td>herramienta <code>wire.process</code></td><td><span class="pill block">denied_explicit</span></td><td><span class="pill monitor">not_allowed</span></td></tr>
+              <tr><td>tema <code>compensation</code></td><td><span class="pill block">topic_denied</span></td><td><span class="pill allow">permitir</span></td></tr>
+            </tbody>
+          </table>
+
+          <div class="note warn">
+            <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+            <p>Rego es de solo lectura por un motivo: un motor de políticas que usted puede editar también puede ser editado por un atacante. La lógica permanece fija y auditada; toda su intención se expresa en los datos, que tienen versiones, son inmutables una vez publicados y permiten reproducir cualquier decisión pasada.</p>
+          </div>
+        </section>
+
+        <!-- RULES -->
+        <section class="doc-section" id="rules">
+          <h2><span class="num">08</span> Reglas de detección</h2>
+          <p>Mientras las políticas deciden <em>quién</em> puede acceder a <em>qué</em>, <strong>las reglas</strong> inspeccionan el <em>contenido</em> de una solicitud y su respuesta. Detectan lo que no puede expresar un permiso: un secreto pegado en un mensaje, un número de la Seguridad Social en una respuesta o una carga de inyección de instrucciones oculta en una página web.</p>
+          <figure>
+            <img src="/docs/assets/05-rules.jpg?v=2" alt="La pantalla Reglas enumera las reglas de detección gestionadas y personalizadas." loading="lazy">
+            <figcaption><b>Reglas.</b> Paquetes de detección gestionados y las reglas personalizadas que cree, cada una con una acción efectiva y un recuento de coincidencias recientes.</figcaption>
+          </figure>
+          <h3>Gestionadas y personalizadas</h3>
+          <ul>
+            <li><strong>Reglas gestionadas</strong> se distribuyen como paquetes con versión: claves de API y secretos, datos personales (números de la Seguridad Social, tarjetas de crédito), inyección de instrucciones y más. Se actualizan a medida que mejora la detección; usted elige cuáles están activas y si cada una bloquea o solo supervisa.</li>
+            <li><strong>Reglas personalizadas</strong> expresan condiciones específicas del negocio delimitadas por aplicación, rol, tipo de datos integrado y listas de palabras clave. No se admiten expresiones regulares personalizadas arbitrarias.</li>
+          </ul>
+          <h3>Supervisar frente a bloquear y cómo se resuelven los conflictos</h3>
+          <p>Cada regla tiene una acción. El modo <span class="pill monitor">supervisar</span> registra una coincidencia y deja pasar la solicitud; el modo <span class="pill block">bloquear</span> la detiene. Si coinciden varias reglas, prevalece el número de prioridad más bajo. A igual prioridad, bloquear prevalece sobre supervisar; si también coinciden la prioridad y la acción, el orden lexicográfico del ID de regla hace que el resultado sea determinista.</p>
+          <p>Se pueden redactar reglas nuevas a partir de instrucciones en lenguaje natural, pero, igual que con las políticas, una regla propuesta por IA sigue siendo un borrador hasta que una persona la revise y la active.</p>
+        </section>
+
+        <!-- GROUPS -->
+        <section class="doc-section" id="groups">
+          <h2><span class="num">09</span> Grupos y directorio</h2>
+          <p>Los grupos vinculan las políticas a identidades verificadas del directorio o a dispositivos inscritos. Los grupos SSO contienen personas y determinan la política mediante atributos de identidad. Los grupos manuales contienen dispositivos gestionados y vinculan esos clientes a un rol de política existente.</p>
+          <figure>
+            <img src="/docs/assets/06-users-groups.jpg?v=2" alt="La pantalla Usuarios y grupos muestra los grupos del directorio y las políticas que se les aplican." loading="lazy">
+            <figcaption><b>Usuarios y grupos.</b> Grupos sincronizados del directorio y grupos manuales de dispositivos, sus cantidades de miembros y la política que aplica cada uno.</figcaption>
+          </figure>
+          <ul>
+            <li><strong>Grupos sincronizados</strong> proceden de su proveedor de identidad mediante SSO. La pertenencia sigue al directorio: si elimina a alguien en su IdP, su acceso a la IA se actualiza en la siguiente sincronización.</li>
+            <li><strong>Grupos manuales</strong> se crean aquí para las organizaciones sin SSO. Cada uno vincula un conjunto de dispositivos inscritos a un rol de política existente; los cambios de pertenencia llegan a los clientes en la siguiente sincronización de políticas.</li>
+          </ul>
+          <p>Para los usuarios SSO, los cambios de acceso cotidianos se realizan en el proveedor de identidad. En los grupos manuales de dispositivos, añadir, quitar, volver a vincular o eliminar el grupo actualiza los roles de política de los dispositivos afectados sin modificar la propia política.</p>
+        </section>
+
+        <!-- SYNC -->
+        <section class="doc-section" id="sync">
+          <h2><span class="num">10</span> Sincronización</h2>
+          <p>Nada de lo que publica un administrador entra en vigor mediante una edición directa del sistema en ejecución. La publicación crea una nueva <strong>versión inmutable de la política</strong>; los clientes inscritos adoptan esa versión descargando un paquete a intervalos cortos.</p>
+          <div class="diagram">
+            <div class="flow">
+              <div class="flow-node accent"><div class="fn-t">1 · Publicar</div><div class="fn-d">Un administrador activa un cambio en una política, regla o dispositivo. La puerta de enlace lo consolida en una nueva versión numerada e inmutable.</div></div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node"><div class="fn-t">2 · Consultar</div><div class="fn-d">Cada cliente inscrito consulta el paquete actual aproximadamente cada 15 segundos.</div></div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node"><div class="fn-t">3 · Descargar</div><div class="fn-d">Un único paquete atómico contiene la instantánea completa del estado de ejecución de ese dispositivo.</div></div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node"><div class="fn-t">4 · Aplicar</div><div class="fn-d">El cliente cambia al nuevo paquete de forma atómica y lo aplica localmente, sin consultar al servidor en cada solicitud.</div></div>
+            </div>
+          </div>
+          <h3>Qué contiene un paquete</h3>
+          <p>Un paquete es una instantánea única y coherente, por lo que un dispositivo nunca ejecuta parte de una versión de la política y parte de otra:</p>
+          <ul>
+            <li>la <strong>versión de la política</strong> activa y la <strong>política asignada a quien realiza la solicitud</strong>;</li>
+            <li>la <strong>política de aplicaciones</strong> : qué destinos de IA están permitidos, supervisados o bloqueados;</li>
+            <li>las <strong>reglas gestionadas y personalizadas</strong>, compiladas y listas para ejecutarse;</li>
+            <li>la <strong>configuración de dispositivos</strong> : modo de enrutamiento, exclusiones y respuesta ante fallos;</li>
+            <li>un <strong>comprobante de evidencias</strong> que el cliente adjunta a los eventos que notifica.</li>
+          </ul>
+          <div class="note">
+            <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.7 1 6.4 2.6"/><path d="M21 3v6h-6"/></svg>
+            <p>Los campos del paquete se añaden de forma compatible con versiones anteriores. Un cliente anterior a un campo nuevo decodifica la parte del paquete que entiende y nunca deniega por defecto debido a un campo que no conoce; así puede incorporar funciones a la puerta de enlace sin interrumpir las flotas antiguas.</p>
+          </div>
+          <p>Para confirmar que un cambio se ha propagado, compruebe la <strong>versión de la política</strong> de un dispositivo: cuando coincida con la versión que publicó, ese dispositivo estará aplicando el cambio.</p>
+        </section>
+
+        <!-- DEVICE CONFIG -->
+        <section class="doc-section" id="device-config">
+          <h2><span class="num">11</span> Dispositivos y enrutamiento de tráfico</h2>
+          <p>Configuración de dispositivos muestra cómo los clientes gestionados enrutan el tráfico y responden a las inspecciones incompletas, además del comportamiento de los avisos de actualización de versiones firmadas. La persistencia y la entrega al cliente varían según el control, como se explica a continuación.</p>
+          <figure>
+            <img src="/docs/assets/08-device-config.jpg?v=2" alt="Configuración de dispositivos con enrutamiento de tráfico por sistema operativo y un editor de exclusiones." loading="lazy">
+            <figcaption><b>Configuración de dispositivos.</b> Enrutamiento de tráfico por sistema operativo, respuesta ante fallos y avisos de actualización manual del cliente. Aquí macOS utiliza Todo el tráfico + exclusiones con una lista explícita de exclusiones; la infraestructura WCF necesaria sigue conectándose directamente.</figcaption>
+          </figure>
+          <h3>Enrutamiento de tráfico</h3>
+          <p>Cada sistema operativo determina cuánto tráfico envía a la puerta de enlace:</p>
+          <table class="ptable">
+            <thead><tr><th>Modo</th><th>Qué enruta el cliente</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Solo tráfico de IA</strong></td><td>Solo se inspeccionan las solicitudes dirigidas a destinos de IA conocidos. Es la opción predeterminada, con impacto mínimo.</td></tr>
+              <tr><td><strong>Todo el tráfico</strong></td><td>Todo el tráfico web HTTP/HTTPS apto pasa por la puerta de enlace, excepto la infraestructura necesaria de WCF y del plano de control.</td></tr>
+              <tr><td><strong>Todo el tráfico + exclusiones</strong></td><td>El mismo tráfico web apto pasa por la puerta de enlace, salvo la infraestructura WCF necesaria y las exclusiones configuradas por host, ruta, subcadena de URL completa o expresión regular.</td></tr>
+            </tbody>
+          </table>
+          <div class="diagram">
+            <div class="lanes">
+              <div class="lane">
+                <div class="lane-h">Solo tráfico de IA<span class="ls">el valor predeterminado</span></div>
+                <div class="lane-track"><span class="lane-chip gw">Destinos de IA</span><span class="lane-to">→ puerta de enlace</span><span class="lane-chip direct">todo lo demás</span><span class="lane-to">→ directo</span></div>
+              </div>
+              <div class="lane">
+                <div class="lane-h">Todo el tráfico</div>
+                <div class="lane-track"><span class="lane-chip gw">tráfico web apto</span><span class="lane-to">→ puerta de enlace</span><span class="lane-chip direct">Infraestructura WCF</span><span class="lane-to">→ directo</span></div>
+              </div>
+              <div class="lane">
+                <div class="lane-h">Todo el tráfico + exclusiones</div>
+                <div class="lane-track"><span class="lane-chip gw">tráfico web apto no excluido</span><span class="lane-to">→ puerta de enlace</span><span class="lane-chip direct">Infraestructura WCF · host · ruta · subcadena de URL · expresión regular</span><span class="lane-to">→ directo</span></div>
+              </div>
+            </div>
+          </div>
+          <p>Los destinos necesarios de WCF y del plano de control siempre se conectan directamente para evitar bucles de enrutamiento. En <strong>Todo el tráfico + exclusiones</strong>, un editor integrado permite añadir tráfico que no pasará por la puerta de enlace. Cada exclusión se compara por <strong>host</strong>, <strong>ruta</strong>, una <strong>subcadena literal de la URL completa</strong>, o una <strong>expresión regular</strong>, de modo que un dominio interno, una ruta local o un patrón completo de URL puedan conectarse directamente.</p>
+          <h3>Respuesta ante fallos y actualizaciones</h3>
+          <ul>
+            <li><strong>Respuesta ante fallos</strong> : cuando un cliente no puede inspeccionar por completo una solicitud, <em>permitir ante fallos</em> la permite con evidencias de inspección incompleta, mientras que <em>bloquear ante fallos</em> la bloquea localmente. El ajuste se entrega en la política, pero actualmente vuelve a permitir el tráfico ante fallos al reiniciar el servidor de demo. La última política válida autenticada del cliente sigue siendo aplicable mientras el plano de control está sin conexión.</li>
+            <li><strong>Avisos de actualización del cliente</strong> : los clientes comprueban los metadatos firmados de las versiones y ofrecen la descarga del instalador inmutable cuando hay una versión más reciente. La instalación es manual; actualmente no se admite la instalación automática en todos los dispositivos.</li>
+          </ul>
+        </section>
+
+        <!-- BLOCK -->
+        <section class="doc-section" id="block">
+          <h2><span class="num">12</span> La experiencia de bloqueo</h2>
+          <p>Cuando una política o regla detiene una solicitud, la persona ve una explicación clara y serena, sin trazas de errores ni IDs de reglas internas.</p>
+          <figure>
+            <img src="/docs/assets/15-block-overlay.jpg?v=2" alt="El aviso superpuesto «Bloqueado por la política de IA de Meridian», con un ID de referencia." loading="lazy">
+            <figcaption><b>Ejemplo de aviso de bloqueo.</b> Identificado con la política de su organización y con un ID de referencia que el usuario puede enviar a TI.</figcaption>
+          </figure>
+          <p>El aviso cumple tres funciones concretas:</p>
+          <ul>
+            <li>Atribuye el bloqueo a <strong>la política de IA de su organización</strong>, con el nombre de su empresa, para que se identifique como parte de su gestión y no como un tercero desconocido.</li>
+            <li>Indica exactamente qué hacer si el usuario cree que se trata de un error: <strong>contactar con TI</strong>, y compartir el ID de referencia.</li>
+            <li>Muestra un <strong>ID de referencia</strong> : el identificador del evento de bloqueo en cola. Nunca revela qué regla interna coincidió.</li>
+          </ul>
+          <p>Cuando una puerta de enlace con auditoría persistente recibe el evento en cola, ese ID de referencia permite investigar: un administrador lo pega en <a href="#activity" class="inline">Actividad</a> y accede al evento exacto, con todo su contexto. El usuario dispone de una forma de pedir ayuda y el administrador obtiene todo lo necesario para responder. Una demo sin base de datos conserva las evidencias de bloqueo en cola y reintenta enviarlas hasta que haya persistencia de auditoría disponible.</p>
+        </section>
+
+        <!-- AUDIT -->
+        <section class="doc-section" id="audit">
+          <h2><span class="num">13</span> Cumplimiento y cadena de auditoría</h2>
+          <p>Cada decisión de la puerta de enlace se escribe en una <strong>cadena de auditoría con evidencia de alteraciones</strong> : cada registro está vinculado criptográficamente al anterior, por lo que no se puede modificar ni eliminar un registro sin romper la cadena.</p>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
+            <figure style="margin:14px 0;">
+              <img src="/docs/assets/09-compliance.jpg?v=2" alt="La pantalla Cumplimiento muestra los controles de los marcos con datos de ejemplo identificados como tales." loading="lazy">
+              <figcaption><b>Cumplimiento.</b> Controles de los marcos de cumplimiento ilustrados con datos de ejemplo identificados como tales.</figcaption>
+            </figure>
+            <figure style="margin:14px 0;">
+              <img src="/docs/assets/10-audit-chain.jpg?v=2" alt="La pantalla Cadena de auditoría muestra el resumen de la cadena de ejemplo." loading="lazy">
+              <figcaption><b>Cadena de auditoría.</b> Ejemplo de estructura de la cadena. Esta demo no verifica una cadena de auditoría del servidor.</figcaption>
+            </figure>
+          </div>
+          <p><strong>Cumplimiento</strong> vincula los controles de los marcos con los registros de la puerta de enlace que los demuestran, para responder a la pregunta del auditor —«demuestre que el acceso a la IA está controlado y se puede revisar»— con decisiones reales y no con un documento de políticas. <strong>Cadena de auditoría</strong> verifica que la cadena de registros no se haya interrumpido, lo que hace fiables esas evidencias.</p>
+        </section>
+
+        <!-- ACTIVITY -->
+        <section class="doc-section" id="activity">
+          <h2><span class="num">14</span> Actividad e investigación</h2>
+          <p>Actividad registra todas las solicitudes inspeccionadas en sus dispositivos: quién las realizó, qué modelo se usó, qué política y reglas se aplicaron y cuál fue el dictamen. Es donde un aviso impreciso («se bloqueó mi solicitud») se convierte en una respuesta concreta.</p>
+          <figure>
+            <img src="/docs/assets/11-activity.jpg?v=2" alt="La pantalla Actividad muestra las solicitudes de IA inspeccionadas, con dictámenes y filtros." loading="lazy">
+            <figcaption><b>Actividad.</b> Todas las solicitudes notificadas, filtrables por proveedor, modelo, dictamen y otros criterios. Abra cualquier evento de bloqueo recibido de forma persistente para ver todas sus evidencias, incluido el <b>ID del evento</b> que coincide con la referencia del aviso de bloqueo del usuario.</figcaption>
+          </figure>
+          <p>El flujo de trabajo cierra el ciclo desde la <a href="#block" class="inline">experiencia de bloqueo</a>: se bloquea una solicitud del usuario y este recibe un ID de referencia; lo envía a TI; cuando el evento en cola llega a una puerta de enlace con auditoría persistente, un administrador busca en Actividad, abre el evento y ve el modelo, la política, las reglas coincidentes y la marca de tiempo: todo lo necesario para decidir si el bloqueo fue correcto y, si no lo fue, qué grupo o política ajustar.</p>
+          <div class="diagram">
+            <div class="flow">
+              <div class="flow-node block-tint">
+                <div class="fn-step">1 · Usuario</div>
+                <div class="fn-t">Bloqueado</div><div class="fn-d">Ve el aviso con un <b>ID de referencia</b>.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-step">2 · Usuario → TI</div>
+                <div class="fn-t">Compartir el ID</div><div class="fn-d">«Creo que ha sido un error; esta es la referencia».</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-step">3 · Administrador</div>
+                <div class="fn-t">Buscar en Actividad</div><div class="fn-d">Tras la recepción persistente, la referencia es el <b>ID del evento</b> : una coincidencia exacta.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node accent">
+                <div class="fn-step">4 · Administrador</div>
+                <div class="fn-t">Decide y ajusta</div><div class="fn-d">Confirmar el bloqueo o corregir el grupo o la política que lo provoca.</div>
+              </div>
+            </div>
+          </div>
+          <div class="note">
+            <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <p>Tras la recepción persistente, es el mismo identificador de principio a fin: el <strong>ID de referencia</strong> del aviso de bloqueo es el <strong>ID del evento</strong> en Actividad. Una sola cadena vincula la experiencia de la persona con las evidencias del administrador.</p>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <span>Bypass Gateway — Documentación</span>
+    <a href="/es/">Inicio</a>
+    <a href="/es/platform">Plataforma</a>
+    <a href="/es/get-started">Desplegar</a>
+    <a href="/es/app?tenant=meridian&amp;demo=1">Demo interactiva</a>
+  </footer>
+
+  <script>
+    // Theme toggle (persisted), matching the rest of the product.
+    (function () {
+      const root = document.documentElement;
+      const KEY = 'wcf-docs-theme';
+      const moon = 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z';
+      const sun = 'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4';
+      try {
+        const saved = localStorage.getItem(KEY);
+        if (saved === 'dark' || saved === 'light') root.setAttribute('data-theme', saved);
+      } catch (_) {}
+      function isDark() {
+        const t = root.getAttribute('data-theme');
+        if (t) return t === 'dark';
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      }
+      const icon = document.getElementById('themeIcon');
+      function paint() {
+        const dark = isDark();
+        icon.innerHTML = dark
+          ? '<path d="' + moon + '"/>'
+          : '<circle cx="12" cy="12" r="4"/><path d="' + sun + '"/>';
+      }
+      paint();
+      document.getElementById('themeBtn').addEventListener('click', function () {
+        const next = isDark() ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try { localStorage.setItem(KEY, next); } catch (_) {}
+        paint();
+      });
+
+      // Platform tabs (Windows / macOS / Linux / extension) in the deploy section.
+      document.querySelectorAll('.ptabs').forEach(function (tablist) {
+        const tabs = Array.from(tablist.querySelectorAll('.ptab'));
+        function activate(tab, moveFocus) {
+          const key = tab.dataset.ptab;
+          const scope = tab.closest('section') || document;
+          tabs.forEach(function (candidate) {
+            const selected = candidate === tab;
+            candidate.classList.toggle('on', selected);
+            candidate.setAttribute('aria-selected', String(selected));
+            candidate.tabIndex = selected ? 0 : -1;
+          });
+          scope.querySelectorAll('.ppanel').forEach(function (panel) {
+            const selected = panel.dataset.ppanel === key;
+            panel.classList.toggle('on', selected);
+            panel.hidden = !selected;
+          });
+          if (moveFocus) tab.focus();
+        }
+        tabs.forEach(function (tab, index) {
+          tab.addEventListener('click', function () { activate(tab, false); });
+          tab.addEventListener('keydown', function (event) {
+            let next = index;
+            if (event.key === 'ArrowRight') next = (index + (document.documentElement.dir === 'rtl' ? tabs.length - 1 : 1)) % tabs.length;
+            else if (event.key === 'ArrowLeft') next = (index + (document.documentElement.dir === 'rtl' ? 1 : tabs.length - 1)) % tabs.length;
+            else if (event.key === 'Home') next = 0;
+            else if (event.key === 'End') next = tabs.length - 1;
+            else return;
+            event.preventDefault();
+            activate(tabs[next], true);
+          });
+        });
+      });
+
+      // Interactive policy builder.
+      (function () {
+        const root = document.getElementById('pbx');
+        if (!root) return;
+        const state = {
+          models: { 'claude-haiku-4-5': true, 'claude-sonnet-4-5': true, 'claude-opus-4-8': false },
+          tools: { 'kb.search': 'allow', 'data.query': 'allow', 'report.generate': 'allow', 'wire.process': 'deny' },
+          topics: { compensation: true, mnpi: false },
+          mode: 'block',
+        };
+        const reqModel = document.getElementById('pbxReqModel');
+        const reqTool = document.getElementById('pbxReqTool');
+        const reqTopic = document.getElementById('pbxReqTopic');
+
+        function paintControls() {
+          root.querySelectorAll('[data-model]').forEach(b => b.classList.toggle('on', state.models[b.dataset.model]));
+          root.querySelectorAll('[data-topic]').forEach(b => b.classList.toggle('on', state.topics[b.dataset.topic]));
+          root.querySelectorAll('[data-tool]').forEach(tri => {
+            const cur = state.tools[tri.dataset.tool] || 'off';
+            tri.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === cur));
+          });
+          root.querySelectorAll('button[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
+        }
+
+        function compiled() {
+          return {
+            custom_policy: {
+              mode: state.mode,
+              models_allow: Object.keys(state.models).filter(m => state.models[m]),
+              tools_allow: Object.keys(state.tools).filter(t => state.tools[t] === 'allow'),
+              tools_deny: Object.keys(state.tools).filter(t => state.tools[t] === 'deny'),
+              topics_deny: Object.keys(state.topics).filter(t => state.topics[t]),
+            },
+          };
+        }
+
+        function evaluate() {
+          const model = reqModel.value, tool = reqTool.value, topic = reqTopic.value;
+          if (!state.models[model]) return { v: 'block', reason: 'model_denied', exp: "{model} no figura en models_allow: la comprobación del modelo falla primero.".replaceAll("{model}", model) };
+          const t = state.tools[tool] || 'off';
+          if (t === 'deny') return { v: 'block', reason: 'tool_denied_explicit', exp: "{tool} está denegado expresamente; una denegación explícita siempre prevalece.".replaceAll("{tool}", tool) };
+          if (t !== 'allow') return { v: 'block', reason: 'tool_not_allowed', exp: "{tool} no figura en la lista de permitidos ni en la de denegados, por lo que se deniega de forma predeterminada.".replaceAll("{tool}", tool) };
+          if (topic !== 'none' && state.topics[topic]) return { v: 'block', reason: 'topic_denied', exp: "El tema «{topic}» figura en la lista de bloqueados, independientemente del modelo o de la herramienta.".replaceAll("{topic}", (reqTopic.selectedOptions[0]?.textContent || topic)) };
+          return { v: 'allow', reason: 'allowed', exp: "El modelo, la herramienta y el tema superan las comprobaciones: la solicitud se reenvía al proveedor." };
+        }
+
+        function render() {
+          paintControls();
+          document.getElementById('pbxData').textContent = JSON.stringify(compiled(), null, 2);
+          const r = evaluate();
+          const box = document.getElementById('pbxVerdict');
+          const dot = document.getElementById('pbxDot');
+          const monitored = r.v === 'block' && state.mode === 'monitor';
+          const cls = monitored ? 'monitor' : r.v;
+          box.className = 'pbx-verdict ' + cls;
+          dot.className = 'dot ' + (cls === 'allow' ? 'allow' : cls === 'monitor' ? 'mon' : 'block');
+          document.getElementById('pbxVerdictText').textContent = monitored ? "Supervisar: registrado y permitido" : (r.v === 'allow' ? "Permitir" : "Bloquear");
+          document.getElementById('pbxReason').textContent = r.reason;
+          document.getElementById('pbxExp').textContent = monitored
+            ? r.exp + " En modo Supervisar, se registra, pero no se bloquea."
+            : r.exp;
+        }
+
+        root.querySelectorAll('[data-model]').forEach(b => b.addEventListener('click', () => { state.models[b.dataset.model] = !state.models[b.dataset.model]; render(); }));
+        root.querySelectorAll('[data-topic]').forEach(b => b.addEventListener('click', () => { state.topics[b.dataset.topic] = !state.topics[b.dataset.topic]; render(); }));
+        root.querySelectorAll('[data-tool] button').forEach(b => b.addEventListener('click', () => { state.tools[b.parentElement.dataset.tool] = b.dataset.s === 'off' ? 'off' : b.dataset.s; render(); }));
+        root.querySelectorAll('button[data-mode]').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+        [reqModel, reqTool, reqTopic].forEach(sel => sel.addEventListener('change', render));
+        reqModel.value = 'claude-opus-4-8';
+        reqTool.value = 'data.query';
+        render();
+      })();
+
+      // Mobile nav toggle.
+      const sidebar = document.getElementById('sidebar');
+      document.getElementById('menuBtn').addEventListener('click', function () { sidebar.classList.toggle('open'); });
+      sidebar.addEventListener('click', function (e) { if (e.target.tagName === 'A') sidebar.classList.remove('open'); });
+
+      // Scrollspy: highlight the section in view.
+      const links = Array.from(sidebar.querySelectorAll('a[href^="#"]'));
+      const byId = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+      const spy = new IntersectionObserver((entries) => {
+        entries.forEach(en => {
+          if (en.isIntersecting) {
+            links.forEach(a => a.classList.remove('active'));
+            const a = byId.get(en.target.id);
+            if (a) a.classList.add('active');
+          }
+        });
+      }, { rootMargin: '-45% 0px -50% 0px', threshold: 0 });
+      document.querySelectorAll('section.doc-section[id]').forEach(s => spy.observe(s));
+    })();
+  </script>
+<script>BypassLocale.apply(BypassLocale.resolve());</script>
+</body>
+</html>

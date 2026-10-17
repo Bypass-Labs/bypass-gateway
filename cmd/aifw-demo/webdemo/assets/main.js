@@ -152,12 +152,17 @@
 
   /* Each replayed scenario nudges the illustrative counters — the panel feels live */
   var stats = panel.querySelectorAll(".trace-foot strong");
+  stats.forEach(function (el) {
+    var count = parseInt(el.textContent.replace(/[^0-9]/g, ""), 10);
+    if (!Number.isFinite(count)) return;
+    el.dataset.count = String(count);
+    el.textContent = new Intl.NumberFormat(document.documentElement.lang).format(count);
+  });
   function bump(el) {
-    var sep = el.textContent.indexOf(",") >= 0 ? "," : " ";
-    var n = parseInt(el.textContent.replace(/[^0-9]/g, ""), 10);
-    if (isNaN(n)) return;
-    n += 1;
-    el.textContent = n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+    var n = el.dataset.count ? Number(el.dataset.count) : parseInt(el.textContent.replace(/[^0-9]/g, ""), 10);
+    if (!Number.isFinite(n)) return;
+    el.dataset.count = String(n + 1);
+    el.textContent = new Intl.NumberFormat(document.documentElement.lang).format(n + 1);
   }
   function tickCounters(kind) {
     if (stats[0]) bump(stats[0]);

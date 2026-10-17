@@ -1,0 +1,212 @@
+[
+  {
+    "page": "docs",
+    "source_html": "<p>Bypass has three planes: the <strong>clients</strong>, the <strong>gateway</strong> that inspects and decides, and the <strong>control plane</strong> — the dashboard — where you author policy and review what happened. The desktop agent routes supported AI traffic; the browser extension observes supported browser AI API calls and can gate managed in-page composer submissions before the page sends them. It is not a transparent proxy or MITM.</p>",
+    "es_html": "<p>Bypass tiene tres planos: los <strong>clientes</strong>, la <strong>puerta de enlace</strong> que inspecciona y decide, y el <strong>plano de control</strong> : el panel, donde crea las políticas y revisa lo ocurrido. El agente de escritorio enruta el tráfico de IA compatible; la extensión del navegador observa las llamadas a API de IA compatibles del navegador y puede controlar los envíos desde los editores gestionados de las páginas antes de que estas los transmitan. No es un proxy transparente ni un intermediario MITM.</p>",
+    "ar_html": "<p>يتكوّن Bypass من ثلاثة مستويات: <strong>العملاء</strong>، و <strong>البوابة</strong> التي تفحص وتتخذ القرارات، و <strong>مستوى التحكم</strong> ؛ أي لوحة التحكم، حيث تنشئ السياسات وتراجع ما حدث. يوجّه عميل سطح المكتب حركة الذكاء الاصطناعي المدعومة؛ وترصد إضافة المتصفح استدعاءات API للذكاء الاصطناعي المدعومة ويمكنها التحكم في عمليات الإرسال من محررات الرسائل المُدارة داخل الصفحة قبل إرسالها. وليست وكيلًا شفافًا أو وسيط MITM.</p>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<p>Because clients cache the last authenticated policy bundle, its known decisions remain enforceable during a control-plane outage. The <a href=\"#device-config\" class=\"inline\">Device config</a> fail-safe setting applies instead when a client cannot completely inspect a request: fail open allows it with incomplete-inspection evidence, while fail closed blocks it locally.</p>",
+    "es_html": "<p>Como los clientes conservan en caché el último paquete de políticas autenticado, sus decisiones conocidas siguen siendo aplicables durante una interrupción del plano de control. El ajuste de respuesta ante fallos de <a href=\"#device-config\" class=\"inline\">Configuración de dispositivos</a> se aplica cuando un cliente no puede inspeccionar por completo una solicitud: permitir ante fallos la deja pasar con evidencias de inspección incompleta, mientras que bloquear ante fallos la bloquea localmente.</p>",
+    "ar_html": "<p>بما أن العملاء يخزّنون آخر حزمة سياسات مصادَق عليها مؤقتًا، تظل قراراتها المعروفة قابلة للتطبيق أثناء انقطاع مستوى التحكم. أما خيار التعامل مع الإخفاقات ضمن <a href=\"#device-config\" class=\"inline\">إعدادات الأجهزة</a> فيُطبَّق عند تعذّر فحص الطلب بالكامل على العميل: يسمح وضع السماح عند الإخفاق بمروره مع دليل على عدم اكتمال الفحص، بينما يحظره وضع الحظر عند الإخفاق محليًا.</p>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<p>Double-click the MSI and approve the administrator prompt, or install from an <strong>elevated</strong> PowerShell / Command Prompt. Use the silent form for MDM, GPO, or any scripted rollout:</p>",
+    "es_html": "<p>Haga doble clic en el MSI y apruebe la solicitud de administrador, o instálelo desde una consola <strong>con privilegios elevados</strong> de PowerShell o Símbolo del sistema. Use la instalación silenciosa para MDM, GPO o cualquier despliegue automatizado:</p>",
+    "ar_html": "<p>انقر مرتين على MSI ووافق على طلب صلاحيات المسؤول، أو استخدم نافذة <strong>بصلاحيات مرتفعة</strong> في PowerShell أو موجه الأوامر. استخدم التثبيت الصامت مع MDM أو GPO أو أي نشر آلي عبر نصوص برمجية:</p>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<p>The dashboard is organized into three areas, mirroring how you actually work: <strong>Monitor</strong> what is happening, <strong>Control</strong> what is allowed, and manage your <strong>Fleet</strong> of devices.</p>",
+    "es_html": "<p>El panel se organiza en tres áreas que reflejan su forma de trabajar: <strong>Supervisar</strong> para ver lo que ocurre, <strong>Control</strong> para definir lo permitido y <strong>Dispositivos</strong> para gestionar sus dispositivos.</p>",
+    "ar_html": "<p>تُنظَّم لوحة التحكم في ثلاثة أقسام تعكس طريقة عملك الفعلية: <strong>المراقبة</strong> لمعرفة ما يحدث، و <strong>التحكم</strong> لتحديد ما هو مسموح به، و <strong>الأجهزة</strong> لإدارة مجموعة الأجهزة لديك.</p>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<p>A <strong>policy</strong> is the unit of control. It declares what a set of users may do with AI: which models, which tools, which data scopes, which topics, at what budget, in which runtime mode. Policies are <strong>native to the firewall</strong> — you author them here, and they are <em>not</em> synced from your identity provider.</p>",
+    "es_html": "<p>Una <strong>política</strong> es la unidad de control. Define lo que un conjunto de usuarios puede hacer con la IA: qué modelos, herramientas, ámbitos de datos y temas puede usar, con qué presupuesto y en qué modo de ejecución. Las políticas son <strong>propias del cortafuegos</strong> : se crean aquí y <em>no</em> se sincronizan desde su proveedor de identidad.</p>",
+    "ar_html": "<p>تُعدّ <strong>السياسة</strong> وحدة التحكم. فهي تحدد ما يمكن لمجموعة مستخدمين فعله بالذكاء الاصطناعي: النماذج والأدوات ونطاقات البيانات والموضوعات، والميزانية ووضع التشغيل. والسياسات <strong>أصلية في جدار الحماية</strong> ؛ تُنشئها هنا، مع <em>عدم</em> مزامنتها من مزوّد الهوية.</p>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<p>What the policy <em>lets</em> its users reach. Each is an allow-list; anything omitted is denied.</p>",
+    "es_html": "<p>Lo que la política <em>permite</em> usar a sus usuarios. Cada campo es una lista de permitidos; se deniega todo lo que se omita.</p>",
+    "ar_html": "<p>ما <em>تسمح</em> السياسة لمستخدميها بالوصول إليه. وكل منها قائمة سماح؛ ويُرفض كل ما لم يُدرج فيها.</p>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<p>What the policy <em>refuses</em>, independent of what it grants.</p>",
+    "es_html": "<p>Lo que la política <em>rechaza</em>, con independencia de lo que permita.</p>",
+    "ar_html": "<p>ما <em>ترفضه</em> السياسة، بصرف النظر عما تسمح به.</p>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<tr><td><strong>PII policy</strong></td><td>How personal data in a prompt or response is handled: <span class=\"pill monitor\">log</span> record it, <span class=\"pill monitor\">redact</span> strip it before it leaves, or <span class=\"pill block\">block</span> stop the request.</td></tr>",
+    "es_html": "<tr><td><strong>Política de datos personales</strong></td><td>Cómo se tratan los datos personales en un mensaje o una respuesta: <span class=\"pill monitor\">registrar</span> : registrar esos datos; <span class=\"pill monitor\">enmascarar</span> : eliminarlos antes de que salgan; o <span class=\"pill block\">bloquear</span> : detener la solicitud.</td></tr>",
+    "ar_html": "<tr><td><strong>سياسة معلومات التعريف الشخصية</strong></td><td>كيفية التعامل مع البيانات الشخصية في الطلب أو الاستجابة: <span class=\"pill monitor\">التسجيل</span> : تسجيل البيانات؛ <span class=\"pill monitor\">إخفاء البيانات</span> : إزالتها قبل مغادرتها؛ أو <span class=\"pill block\">الحظر</span> : إيقاف الطلب.</td></tr>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<p><strong>Detection rules</strong> attach managed and custom rule packs to the policy — the secret, PII, and injection detectors covered in the <a href=\"#rules\" class=\"inline\">next section</a>. <strong>Advanced</strong> holds the controls most policies leave at their defaults:</p>",
+    "es_html": "<p><strong>Las reglas de detección</strong> vinculan paquetes de reglas gestionadas y personalizadas a la política: los detectores de secretos, datos personales e inyección descritos en la <a href=\"#rules\" class=\"inline\">sección siguiente</a>. <strong>Opciones avanzadas</strong> incluye los controles cuyos valores predeterminados conserva la mayoría de las políticas:</p>",
+    "ar_html": "<p><strong>قواعد الكشف</strong> تربط حزم القواعد المُدارة والمخصصة بالسياسة، بما فيها كواشف الأسرار ومعلومات التعريف الشخصية والحقن الموضّحة في <a href=\"#rules\" class=\"inline\">القسم التالي</a>. <strong>الإعدادات المتقدمة</strong> تتضمن الضوابط التي تُبقي معظم السياسات على قيمها الافتراضية:</p>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<figcaption><b>Code view.</b> Your policy <b>data</b> (left, editable JSON) beside the authorization <b>logic</b> (right, fixed Rego). You change the data; the logic is audited and never edited by admin input.</figcaption>",
+    "es_html": "<figcaption><b>Vista de código.</b> Los <b>datos</b> de su política (a la izquierda, JSON editable) junto a la <b>lógica</b> de autorización (a la derecha, Rego fijo). Usted cambia los datos; la lógica está auditada y nunca se modifica mediante entradas del administrador.</figcaption>",
+    "ar_html": "<figcaption><b>عرض الشفرة.</b> تظهر <b>بيانات السياسة</b> (على اليسار، بصيغة JSON قابلة للتحرير) بجانب <b>منطق</b> التفويض (على اليمين، بلغة Rego ثابتة). يمكنك تغيير البيانات؛ أما المنطق فيخضع للتدقيق ولا يُعدَّل أبدًا بمدخلات المسؤول.</figcaption>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<tr><td><code>input</code></td><td>The <strong>request</strong> being judged: the caller's resolved policy (<code>role</code>), and the <code>model</code>, <code>tool</code>, <code>scopes</code>, and <code>topics</code> it wants.</td></tr>",
+    "es_html": "<tr><td><code>input</code></td><td>La <strong>solicitud</strong> que se evalúa: la política determinada para quien realiza la solicitud (<code>role</code>), y los campos <code>model</code>, <code>tool</code>, <code>scopes</code>, y <code>topics</code> solicitados.</td></tr>",
+    "ar_html": "<tr><td><code>input</code></td><td>إن <strong>الطلب</strong> الذي يجري تقييمه: السياسة المحددة لمُرسل الطلب (<code>role</code>)، والحقول <code>model</code>, <code>tool</code>, <code>scopes</code>، و <code>topics</code> المطلوبة.</td></tr>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<tr><td><code>data.roles</code></td><td>Your <strong>policies</strong>, compiled. One entry per policy, keyed by name, holding its grants, denies, guardrails, and budgets.</td></tr>",
+    "es_html": "<tr><td><code>data.roles</code></td><td>Sus <strong>políticas</strong>, compiladas. Una entrada por política, identificada por su nombre, con sus permisos, denegaciones, controles de protección y presupuestos.</td></tr>",
+    "ar_html": "<tr><td><code>data.roles</code></td><td>تتضمن <strong>سياساتك</strong> بعد تجميعها. سجل واحد لكل سياسة، مفتاحه اسمها، ويحتوي على الأذونات وحالات الرفض وضوابط الحماية والميزانيات.</td></tr>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<p>Where policies decide <em>who</em> may reach <em>what</em>, <strong>rules</strong> inspect the <em>content</em> of a request and response. They catch the things a grant cannot express: a secret pasted into a prompt, a Social Security number in a reply, a prompt-injection payload buried in a web page.</p>",
+    "es_html": "<p>Mientras las políticas deciden <em>quién</em> puede acceder a <em>qué</em>, <strong>las reglas</strong> inspeccionan el <em>contenido</em> de una solicitud y su respuesta. Detectan lo que no puede expresar un permiso: un secreto pegado en un mensaje, un número de la Seguridad Social en una respuesta o una carga de inyección de instrucciones oculta en una página web.</p>",
+    "ar_html": "<p>بينما تحدد السياسات <em>من</em> يستطيع الوصول إلى <em>ماذا</em>, <strong>القواعد</strong> تفحص <em>المحتوى</em> في الطلب والاستجابة. وتلتقط ما لا يمكن أن يعبّر عنه إذن: سرًا ملصقًا في الطلب، أو رقم ضمان اجتماعي في الرد، أو حمولة حقن تعليمات مخفية في صفحة ويب.</p>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<p>Every rule has an action. <span class=\"pill monitor\">monitor</span> records a match and lets the request through; <span class=\"pill block\">block</span> stops it. When more than one rule matches, lower numeric priority takes precedence. At equal priority, block wins over monitor; if priority and action also tie, lexical rule ID order makes the result deterministic.</p>",
+    "es_html": "<p>Cada regla tiene una acción. El modo <span class=\"pill monitor\">supervisar</span> registra una coincidencia y deja pasar la solicitud; el modo <span class=\"pill block\">bloquear</span> la detiene. Si coinciden varias reglas, prevalece el número de prioridad más bajo. A igual prioridad, bloquear prevalece sobre supervisar; si también coinciden la prioridad y la acción, el orden lexicográfico del ID de regla hace que el resultado sea determinista.</p>",
+    "ar_html": "<p>لكل قاعدة إجراء. يسجّل وضع <span class=\"pill monitor\">المراقبة</span> المطابقة ويسمح بمرور الطلب؛ أما وضع <span class=\"pill block\">الحظر</span> فيوقفه. وعندما تتطابق أكثر من قاعدة، تتقدّم الأولوية العددية الأصغر. وعند تساوي الأولوية، يتقدّم الحظر على المراقبة؛ وإذا تساوت الأولوية والإجراء أيضًا، يجعل الترتيب المعجمي لمعرّفات القواعد النتيجة حتمية.</p>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<li>the active <strong>policy version</strong> and the caller's <strong>assigned policy</strong>;</li>",
+    "es_html": "<li>la <strong>versión de la política</strong> activa y la <strong>política asignada a quien realiza la solicitud</strong>;</li>",
+    "ar_html": "<li>تتضمن الحزمة <strong>إصدار السياسة</strong> النشط و <strong>السياسة المعيّنة لمُرسل الطلب</strong>;</li>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<li>an <strong>evidence proof</strong> the client attaches to the events it reports.</li>",
+    "es_html": "<li>un <strong>comprobante de evidencias</strong> que el cliente adjunta a los eventos que notifica.</li>",
+    "ar_html": "<li>تتضمن الحزمة <strong>إثباتًا للأدلة</strong> يرفقه العميل بالأحداث التي يبلّغ عنها.</li>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<p>Sign up with email or your identity provider, then provision an organization. This is your <strong>tenant</strong> — every policy, group, device, and audit record lives under it. Provisioning yields your <strong>App ID</strong>: the enrollment secret a device presents to prove it belongs to your org. Treat it like a password. Your <strong>Tenant URL</strong> is the gateway address clients talk to (for the hosted service, <code>https://gateway.bypasslabs.ai</code>; for a self-hosted gateway, your own).</p>",
+    "es_html": "<p>Regístrese con su correo electrónico o proveedor de identidad y cree una organización. Esta es su <strong>organización</strong> : todas las políticas, grupos, dispositivos y registros de auditoría pertenecen a ella. Al crearla, obtiene su <strong>App ID</strong>: el secreto de inscripción que presenta un dispositivo para demostrar que pertenece a su organización. Trátelo como una contraseña. La <strong>URL de la organización (Tenant URL)</strong> es la dirección de la puerta de enlace con la que se comunican los clientes (para el servicio alojado, <code>https://gateway.bypasslabs.ai</code>; para una puerta de enlace autoalojada, su propia dirección).</p>",
+    "ar_html": "<p>سجّل باستخدام البريد الإلكتروني أو مزوّد الهوية، ثم أنشئ مؤسسة. هذه هي <strong>مؤسستك</strong> ؛ وتندرج تحتها كل سياسة ومجموعة وجهاز وسجل تدقيق. وعند إنشائها تحصل على <strong>App ID</strong>: سر التسجيل الذي يقدّمه الجهاز لإثبات انتمائه إلى مؤسستك. تعامل معه ككلمة مرور. أما <strong>عنوان URL للمؤسسة (Tenant URL)</strong> فهو عنوان البوابة الذي يتصل به العملاء (للخدمة المستضافة، <code>https://gateway.bypasslabs.ai</code>؛ وللبوابة المستضافة ذاتيًا، عنوانك الخاص).</p>",
+    "reason": "Repair grammar across inline markup while preserving semantic tags and identifiers."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\"># PowerShell — compare against the published checksum</span>",
+    "es_html": "<span class=\"c\"># PowerShell: comparar con la suma de verificación publicada</span>",
+    "ar_html": "<span class=\"c\"># PowerShell: المقارنة مع قيمة التحقق المنشورة</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\"># Interactive install (admin approval prompt)</span>",
+    "es_html": "<span class=\"c\"># Instalación interactiva (solicitud de aprobación del administrador)</span>",
+    "ar_html": "<span class=\"c\"># تثبيت تفاعلي (طلب موافقة المسؤول)</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\"># Silent / unattended — for Intune, SCCM, GPO, or scripts</span>",
+    "es_html": "<span class=\"c\"># Instalación silenciosa / desatendida: para Intune, SCCM, GPO o scripts</span>",
+    "ar_html": "<span class=\"c\"># تثبيت صامت / دون تدخل: لاستخدامه مع Intune أو SCCM أو GPO أو النصوص البرمجية</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\"># per-user RunAtLoad + KeepAlive</span>",
+    "es_html": "<span class=\"c\"># RunAtLoad + KeepAlive por usuario</span>",
+    "ar_html": "<span class=\"c\"># RunAtLoad + KeepAlive لكل مستخدم</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\"># Debian / Ubuntu, AMD64 example</span>",
+    "es_html": "<span class=\"c\"># Debian / Ubuntu: ejemplo para AMD64</span>",
+    "ar_html": "<span class=\"c\"># Debian / Ubuntu: مثال لمعمارية AMD64</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\"># Fedora / RHEL, AMD64 example</span>",
+    "es_html": "<span class=\"c\"># Fedora / RHEL: ejemplo para AMD64</span>",
+    "ar_html": "<span class=\"c\"># Fedora / RHEL: مثال لمعمارية AMD64</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\"># A policy that applies to everyone in the AllUsers group</span>",
+    "es_html": "<span class=\"c\"># Política que se aplica a todos los miembros del grupo AllUsers</span>",
+    "ar_html": "<span class=\"c\"># سياسة تُطبَّق على كل أعضاء مجموعة AllUsers</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\"># Multiple groups — power users OR developers</span>",
+    "es_html": "<span class=\"c\"># Varios grupos: usuarios avanzados O desarrolladores</span>",
+    "ar_html": "<span class=\"c\"># مجموعات متعددة: مستخدمون متقدمون أو مطوّرون</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\">// block = enforce · monitor = observe</span>",
+    "es_html": "<span class=\"c\">// block = aplicar · monitor = observar</span>",
+    "ar_html": "<span class=\"c\">// block = التطبيق · monitor = المراقبة</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\">// log · redact · block</span>",
+    "es_html": "<span class=\"c\">// log (registrar) · redact (enmascarar) · block (bloquear)</span>",
+    "ar_html": "<span class=\"c\">// log (التسجيل) · redact (إخفاء البيانات) · block (الحظر)</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\"># You wrote only this:</span>",
+    "es_html": "<span class=\"c\"># Solo se ha definido esto:</span>",
+    "ar_html": "<span class=\"c\"># لم تكتب سوى هذا:</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\"># Compilation derives this, because account.lookup_full touches customers:pii:</span>",
+    "es_html": "<span class=\"c\"># La compilación deriva esto porque account.lookup_full accede a customers:pii:</span>",
+    "ar_html": "<span class=\"c\"># يُشتق هذا أثناء التجميع لأن account.lookup_full يصل إلى customers:pii:</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  },
+  {
+    "page": "docs",
+    "source_html": "<span class=\"c\">// ← added for you</span>",
+    "es_html": "<span class=\"c\">// ← añadido automáticamente</span>",
+    "ar_html": "<span class=\"c\">// ← أُضيف تلقائيًا</span>",
+    "reason": "Translate visible comment prose; keep executable command and configuration identifiers literal."
+  }
+]
