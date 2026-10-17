@@ -138,6 +138,11 @@ async function mockLinuxClient(
 }
 
 async function serveDownloadPage(page: Page, metadata: unknown = publishedMetadata()) {
+  for (const path of ['assets/locale.js', 'locales/get-started.js']) {
+    await page.route(`**/${path}`, route => route.fulfill({
+      status: 200, contentType: 'text/javascript', path: join(process.cwd(), 'cmd/aifw-demo/webdemo', path),
+    }));
+  }
   await page.route(/\/get-started(?:\?.*)?$/, route => route.fulfill({
     status: 200,
     contentType: 'text/html',
@@ -830,3 +835,38 @@ test.describe('download-to-organization handoff', () => {
     }
   });
 });
+
+for (const locale of [
+  { lang: 'es', prefix: '/es', heading: 'Descargar para Windows', retry: 'Reintentar', validationCA: 'todo el dispositivo', ca: 'todos los usuarios', routing: 'usuario' },
+  { lang: 'ar', prefix: '/ar', heading: 'تنزيل لنظام Windows', retry: 'إعادة المحاولة', validationCA: 'جميع مستخدمي', ca: 'جميع مستخدمي', routing: 'المستخدم' },
+]) {
+  for (const width of [1440, 390]) {
+    test(`localized Downloads ${locale.lang} at ${width} keeps release trust and handoff contracts`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const metadata = stablePublishedMetadataWithoutMacOS();
+      metadata.artifacts.find(artifact => artifact.filename.endsWith('.msi'))!.native_validation_state = 'upgrade_smoke_passed';
+      await serveDownloadPage(page, metadata);
+      await page.addInitScript(() => localStorage.setItem('wcf-lang', 'ru'));
+      await page.goto(locale.prefix + '/get-started?lang=ru');
+      await expect(page.locator('html')).toHaveAttribute('lang', locale.lang);
+      await expect(page.locator('html')).toHaveAttribute('dir', locale.lang === 'ar' ? 'rtl' : 'ltr');
+      await expect(page.locator('.lang-switch')).toHaveCount(0);
+      const windows = page.locator('[data-download-artifact="wcf-client-windows-amd64.msi"]');
+      await expect(windows).toHaveText(locale.heading);
+      await expect(windows).toHaveAttribute('data-release-bound', 'true');
+      await expect(windows).toHaveAttribute('href', '/downloads/wcf-client.msi?version=1.2.3');
+      await expect(page.locator('[data-i18n="dl.win.permissions"]')).toContainText(locale.ca);
+      await expect(page.locator('[data-i18n="dl.win.permissions"]')).toContainText(locale.routing);
+      const windowsCard = windows.locator('..');
+      await expect(windowsCard.locator('[data-release-validation]')).toContainText(locale.validationCA);
+      await expect(page.locator('[data-i18n="acct.cta"]')).toHaveAttribute('href', locale.prefix + '/login?signup=1');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.route('**/downloads/wcf-client.msi?version=1.2.3', route => route.fulfill({
+        status: 200, contentType: 'application/x-msi', headers: { 'Content-Disposition': 'attachment; filename="fixture.msi"' }, body: 'fixture',
+      }));
+      await windows.click();
+      await expect(page).toHaveURL(new RegExp(locale.prefix + '/join\\?source=download$'));
+      await closeAuxiliaryPages(context, page);
+    });
+  }
+}

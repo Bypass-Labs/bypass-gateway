@@ -116,15 +116,14 @@
 
   #msalSection { display: none; }
   #firebaseSection { display: block; }
+html[dir="rtl"] .login-title {letter-spacing:normal}
+html[dir="rtl"] #forgotLink {text-align:left!important}
+#loginEmail, #loginPassword {direction:ltr;unicode-bidi:isolate}
 </style>
 <link rel="stylesheet" href="/assets/brand.css?v=1">
 </head>
 <body>
 
-<div class="login-lang" role="group" aria-label="Language">
-  <button class="lang-opt" data-lang="en">EN</button>
-  <button class="lang-opt" data-lang="ru">RU</button>
-</div>
 
 <div class="login-wrap">
   <div class="login-brand">
@@ -202,9 +201,90 @@
   </div>
 </div>
 
+<script src="/assets/locale.js"></script>
+<script src="/locales/login.js"></script>
 <script type="module">
 import { buildClientCallback } from '/static/auth-callback.js';
-import { clearAuthCredentials, clearAuthSession, finishLogoutRequest, getAuthSource, getLogoutRequestSource, isLogoutRequest, needsProviderSignOut } from '/static/auth-session.js?v=1';
+import { clearAuthCredentials, clearAuthSession, finishLogoutRequest, getAuthSource, getLogoutRequestSource, isLogoutRequest, needsProviderSignOut, localizeAuthenticatedTarget as localizedAuthPath } from '/static/auth-session.js?v=1';
+
+const i18n = {
+  en: {
+    'login.title': 'Sign in to your account',
+    'login.title_signup': 'Create your account',
+    'login.subtitle': 'Secure your AI workloads with Bypass Gateway',
+    'login.subtitle_signup': '30-day free trial — no credit card required',
+    'login.google': 'Continue with Google',
+    'login.or': 'or',
+    'login.email': 'Email',
+    'login.organization': 'Organization',
+    'login.password': 'Password',
+    'login.signin': 'Sign in',
+    'login.signup': 'Create account',
+    'login.no_account': "Don't have an account?",
+    'login.signup_link': 'Sign up',
+    'login.have_account': 'Already have an account?',
+    'login.signin_link': 'Sign in',
+    'login.forgot': 'Reset password',
+    'login.forgot_enter_email': 'Enter your account email above first.',
+    'login.forgot_sent': 'Password reset email sent. Check your inbox.',
+    'login.demo_btn': 'View demo',
+    'login.demo_hint': 'Explore with sample data — no account required',
+    'login.back': '\u2190 Back to home',
+    'login.ms_signin': 'Sign in with Microsoft',
+    'login.ms_org_info': 'Sign in with your organization\'s Microsoft account',
+    'login.ms_setup': 'Open guided Entra setup',
+    'login.ms_setup_info': 'Connect Microsoft Entra from guided organization setup. Dashboard sign-in is not available from this link.',
+    'login.ms_invalid_client': 'This desktop sign-in link is invalid. Start sign-in again from the Bypass Gateway Client.',
+  },
+  ru: {
+    'login.title': 'Войти в аккаунт',
+    'login.title_signup': 'Создать аккаунт',
+    'login.subtitle': 'Защитите ИИ-нагрузки с Bypass Gateway',
+    'login.subtitle_signup': '30 дней бесплатно — без банковской карты',
+    'login.google': 'Войти через Google',
+    'login.or': 'или',
+    'login.email': 'Email',
+    'login.organization': 'Организация',
+    'login.password': 'Пароль',
+    'login.signin': 'Войти',
+    'login.signup': 'Создать аккаунт',
+    'login.no_account': 'Нет аккаунта?',
+    'login.signup_link': 'Зарегистрироваться',
+    'login.have_account': 'Уже есть аккаунт?',
+    'login.signin_link': 'Войти',
+    'login.forgot': 'Сбросить пароль',
+    'login.forgot_enter_email': 'Сначала введите email аккаунта.',
+    'login.forgot_sent': 'Письмо для сброса пароля отправлено. Проверьте почту.',
+    'login.demo_btn': 'Демо',
+    'login.demo_hint': 'Попробуйте с демо-данными — без регистрации',
+    'login.back': '\u2190 На главную',
+    'login.ms_signin': 'Войти через Microsoft',
+    'login.ms_org_info': 'Войдите с учётной записью Microsoft вашей организации',
+    'login.ms_setup': 'Открыть мастер настройки Entra',
+    'login.ms_setup_info': 'Подключите Microsoft Entra через мастер настройки организации. Вход в панель управления по этой ссылке недоступен.',
+    'login.ms_invalid_client': 'Эта ссылка для входа с настольного клиента недействительна. Запустите вход повторно из Bypass Gateway Client.',
+  }
+};
+
+Object.keys(window.BypassLocaleCatalogs.login).forEach(locale => {
+  i18n[locale] = Object.assign(i18n[locale] || {}, window.BypassLocaleCatalogs.login[locale]);
+});
+function authMessage(message) {
+  const value = String(message || '');
+  const copy = i18n[getLang()];
+  if (Object.hasOwn(copy, value)) return copy[value];
+  if (getLang() === 'en' || Object.values(copy).includes(value)) return value;
+  const http = value.match(/^(.*)\(HTTP (\d+)\)(.*)$/);
+  if (http) {
+    const template = http[1] + '(HTTP {0})' + http[3];
+    if (Object.hasOwn(copy, template)) return copy[template].replace('{0}', http[2]);
+  }
+  for (const prefix of ['Your account was created, but the verification email could not be sent. ', 'A new verification email could not be sent. ']) {
+    if (value.startsWith(prefix)) return copy[prefix] + authMessage(value.slice(prefix.length));
+  }
+  return copy['Authentication failed. Please try again.'];
+}
+applyI18n();
 
 const AUTH_CONFIG_TIMEOUT_MS = 5000;
 const FIREBASE_IMPORT_TIMEOUT_MS = 8000;
@@ -256,31 +336,17 @@ function validatedReturnTo() {
     const target = new URL(raw, location.origin);
     if (target.origin !== location.origin) return '';
 	// Only authenticated workspace destinations may survive sign-in.
-	if (target.pathname !== '/app' && target.pathname !== '/join') return '';
+	if (!/^\/(?:ru\/|es\/|ar\/)?(?:app|join)$/.test(target.pathname)) return '';
     return target.pathname + target.search + target.hash;
   } catch (_) { return ''; }
 }
 
-function currentAuthLang() {
-  const qp = new URLSearchParams(location.search).get('lang');
-  if (qp === 'en' || qp === 'ru') return qp;
-  try {
-    const stored = localStorage.getItem('wcf-lang');
-    if (stored === 'en' || stored === 'ru') return stored;
-  } catch (_) {}
-  return '';
-}
-
-function localizedAuthPath(path) {
-  const target = new URL(path, location.origin);
-  const lang = currentAuthLang();
-  if (lang) target.searchParams.set('lang', lang);
-  return target.pathname + target.search + target.hash;
-}
+function currentAuthLang() { return window.BypassLocale.resolve(); }
+function isJoinReturn(path) { return /^\/(?:ru\/|es\/|ar\/)?join(?:[?#]|$)/.test(path); }
 
 function pendingWorkspaceTarget() {
   const returnTo = validatedReturnTo();
-  if (returnTo.startsWith('/join')) return returnTo;
+  if (isJoinReturn(returnTo)) return localizedAuthPath(returnTo);
   return localizedAuthPath('/onboarding');
 }
 
@@ -654,15 +720,15 @@ function tenantDashboardTarget(tenantID) {
     const target = new URL(returnTo, location.origin);
     const targetTenant = target.searchParams.get('tenant');
     if (!targetTenant || targetTenant === tenantID) {
-      return returnTo;
+      return localizedAuthPath(returnTo);
     }
   }
-  return '/app?tenant=' + encodeURIComponent(tenantID);
+  return localizedAuthPath('/app?tenant=' + encodeURIComponent(tenantID));
 }
 
 function showError(msg) {
   const el = document.getElementById('loginError');
-  el.textContent = msg;
+  el.textContent = authMessage(msg);
   el.classList.add('show');
 }
 function hideError() {
@@ -674,7 +740,7 @@ function showLoginStatus(message) {
   el.style.display = 'block';
   el.style.background = 'var(--success-bg)';
   el.style.color = 'var(--success-fg)';
-  el.textContent = message;
+  el.textContent = authMessage(message);
 }
 
 function hideLoginStatus() {
@@ -697,14 +763,14 @@ function syncLoginControls() {
   ].forEach(control => { if (control) control.disabled = busy; });
   form.setAttribute('aria-busy', String(busy));
   if (authInFlight) {
-    submit.setAttribute('aria-label', isSignUp ? 'Creating account...' : 'Signing in...');
+    submit.setAttribute('aria-label', authMessage(isSignUp ? 'Creating account...' : 'Signing in...'));
   } else {
     submit.removeAttribute('aria-label');
   }
   if (resetButton) {
     if (passwordResetInFlight) {
       resetButton.setAttribute('aria-busy', 'true');
-      resetButton.setAttribute('aria-label', 'Sending password reset email...');
+      resetButton.setAttribute('aria-label', authMessage('Sending password reset email...'));
     } else {
       resetButton.removeAttribute('aria-busy');
       resetButton.removeAttribute('aria-label');
@@ -743,7 +809,7 @@ window.handleEmailAuth = async function(e) {
   e.preventDefault();
   if (authInFlight || passwordResetInFlight) return;
   const submittedSignUp = isSignUp;
-  const createTenantOnSignup = !validatedReturnTo().startsWith('/join');
+  const createTenantOnSignup = !isJoinReturn(validatedReturnTo());
   hideError();
   hideLoginStatus();
   setLoading(true);
@@ -961,14 +1027,14 @@ window.handleForgotPassword = async function() {
     msgEl.style.display = 'block';
     msgEl.style.background = 'var(--danger-bg)';
     msgEl.style.color = 'var(--danger-fg)';
-    msgEl.textContent = firebaseInitError || 'Password reset is not configured';
+    msgEl.textContent = authMessage(firebaseInitError || 'Password reset is not configured');
     return;
   }
   setPasswordResetLoading(true);
   msgEl.style.display = 'block';
   msgEl.style.background = 'var(--surface-2)';
   msgEl.style.color = 'var(--text-2)';
-  msgEl.textContent = 'Sending password reset email...';
+  msgEl.textContent = authMessage('Sending password reset email...');
   try {
     await withDeadline(
       sendPasswordResetEmail(auth, email),
@@ -984,7 +1050,7 @@ window.handleForgotPassword = async function() {
     msgEl.style.display = 'block';
     msgEl.style.background = 'var(--danger-bg)';
     msgEl.style.color = 'var(--danger-fg)';
-    msgEl.textContent = isDeadlineError(err) ? err.message : firebaseErrorMessage(err.code);
+    msgEl.textContent = authMessage(isDeadlineError(err) ? err.message : firebaseErrorMessage(err.code));
   } finally {
     setPasswordResetLoading(false);
   }
@@ -1010,7 +1076,7 @@ window.toggleMode = function() {
   passwordInput.setAttribute('minlength', isSignUp && nativeSignup ? '8' : '6');
   if (isSignUp && nativeSignup) passwordInput.setAttribute('maxlength', '72');
   else passwordInput.removeAttribute('maxlength');
-  const showOrganizationField = isSignUp && nativeSignup && !validatedReturnTo().startsWith('/join');
+  const showOrganizationField = isSignUp && nativeSignup && !isJoinReturn(validatedReturnTo());
   organizationField.style.display = showOrganizationField ? '' : 'none';
   organizationInput.required = showOrganizationField;
   updateForgotPasswordVisibility();
@@ -1026,86 +1092,18 @@ function updateForgotPasswordVisibility() {
 }
 
 // ─── i18n ────────────────────────────────────────────────────────────
-const i18n = {
-  en: {
-    'login.title': 'Sign in to your account',
-    'login.title_signup': 'Create your account',
-    'login.subtitle': 'Secure your AI workloads with Bypass Gateway',
-    'login.subtitle_signup': '30-day free trial — no credit card required',
-    'login.google': 'Continue with Google',
-    'login.or': 'or',
-    'login.email': 'Email',
-    'login.organization': 'Organization',
-    'login.password': 'Password',
-    'login.signin': 'Sign in',
-    'login.signup': 'Create account',
-    'login.no_account': "Don't have an account?",
-    'login.signup_link': 'Sign up',
-    'login.have_account': 'Already have an account?',
-    'login.signin_link': 'Sign in',
-    'login.forgot': 'Reset password',
-    'login.forgot_enter_email': 'Enter your account email above first.',
-    'login.forgot_sent': 'Password reset email sent. Check your inbox.',
-    'login.demo_btn': 'View demo',
-    'login.demo_hint': 'Explore with sample data — no account required',
-    'login.back': '\u2190 Back to home',
-    'login.ms_signin': 'Sign in with Microsoft',
-    'login.ms_org_info': 'Sign in with your organization\'s Microsoft account',
-    'login.ms_setup': 'Open guided Entra setup',
-    'login.ms_setup_info': 'Connect Microsoft Entra from guided organization setup. Dashboard sign-in is not available from this link.',
-    'login.ms_invalid_client': 'This desktop sign-in link is invalid. Start sign-in again from the Bypass Gateway Client.',
-  },
-  ru: {
-    'login.title': 'Войти в аккаунт',
-    'login.title_signup': 'Создать аккаунт',
-    'login.subtitle': 'Защитите ИИ-нагрузки с Bypass Gateway',
-    'login.subtitle_signup': '30 дней бесплатно — без банковской карты',
-    'login.google': 'Войти через Google',
-    'login.or': 'или',
-    'login.email': 'Email',
-    'login.organization': 'Организация',
-    'login.password': 'Пароль',
-    'login.signin': 'Войти',
-    'login.signup': 'Создать аккаунт',
-    'login.no_account': 'Нет аккаунта?',
-    'login.signup_link': 'Зарегистрироваться',
-    'login.have_account': 'Уже есть аккаунт?',
-    'login.signin_link': 'Войти',
-    'login.forgot': 'Сбросить пароль',
-    'login.forgot_enter_email': 'Сначала введите email аккаунта.',
-    'login.forgot_sent': 'Письмо для сброса пароля отправлено. Проверьте почту.',
-    'login.demo_btn': 'Демо',
-    'login.demo_hint': 'Попробуйте с демо-данными — без регистрации',
-    'login.back': '\u2190 На главную',
-    'login.ms_signin': 'Войти через Microsoft',
-    'login.ms_org_info': 'Войдите с учётной записью Microsoft вашей организации',
-    'login.ms_setup': 'Открыть мастер настройки Entra',
-    'login.ms_setup_info': 'Подключите Microsoft Entra через мастер настройки организации. Вход в панель управления по этой ссылке недоступен.',
-    'login.ms_invalid_client': 'Эта ссылка для входа с настольного клиента недействительна. Запустите вход повторно из Bypass Gateway Client.',
-  }
-};
 
-function getLang() {
-  const qp = new URLSearchParams(location.search).get('lang');
-  if (qp && i18n[qp]) { try { localStorage.setItem('wcf-lang', qp); } catch(e){} return qp; }
-  try { const s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
-  return 'en';
-}
-function setLang(l) {
-  try { localStorage.setItem('wcf-lang', l); } catch(e){}
-  const url = new URL(location.href); url.searchParams.set('lang', l); location.href = url.toString();
-}
+function getLang() { return currentAuthLang(); }
 function applyI18n() {
   const lang = getLang();
-  document.documentElement.lang = lang;
+  window.BypassLocale.apply(lang);
+  document.title = i18n[lang]['page.title'];
+  document.getElementById('loginOrganization').placeholder = i18n[lang]['organization.placeholder'];
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const k = el.getAttribute('data-i18n');
     if (i18n[lang] && i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
   });
-  document.querySelectorAll('.lang-opt').forEach(b => {
-    b.classList.toggle('on', b.dataset.lang === lang);
-    b.onclick = () => setLang(b.dataset.lang);
-  });
+
 }
 applyI18n();
 
@@ -1147,7 +1145,7 @@ if (appId) {
     msalSection.style.display = 'block';
     firebaseSection.style.display = 'none';
     msalButton.disabled = true;
-    document.getElementById('msalOrgInfo').textContent = 'Checking your organization sign-in method…';
+    document.getElementById('msalOrgInfo').textContent = authMessage('Checking your organization sign-in method…');
     if (callbackUrl && !clientCallbackSupported) {
       document.getElementById('msalOrgInfo').textContent = i18n[getLang()]['login.ms_invalid_client'];
       showError(i18n[getLang()]['login.ms_invalid_client']);
@@ -1216,7 +1214,7 @@ function setMsalLoading(on) {
   button.disabled = msalInFlight;
   if (msalInFlight) {
     button.setAttribute('aria-busy', 'true');
-    button.setAttribute('aria-label', 'Signing in with Microsoft...');
+    button.setAttribute('aria-label', authMessage('Signing in with Microsoft...'));
   } else {
     button.removeAttribute('aria-busy');
     button.removeAttribute('aria-label');

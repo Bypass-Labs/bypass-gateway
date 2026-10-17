@@ -32,8 +32,20 @@
       invitation = '';
     }
     if (!localStorage.getItem('wcf-auth-token')) {
-      const returnTo = captureError ? '/join?resume_error=' + encodeURIComponent(captureError) : '/join';
-      location.replace('/login?return_to=' + encodeURIComponent(returnTo));
+      // Remove the secret fragment before any external script loads. Only the
+      // bounded locale identifier survives the invitation/sign-in handoff.
+      const pathLocale = location.pathname.match(/^\/(ru|es|ar)(?:\/|$)/)?.[1];
+      const queryLocale = new URLSearchParams(location.search).get('lang');
+      const locale = pathLocale || (['en', 'ru', 'es', 'ar'].includes(queryLocale) ? queryLocale : 'en');
+      const prefix = locale === 'en' ? '' : '/' + locale;
+      const explicitEnglish = !pathLocale && queryLocale === 'en';
+      const returnParams = new URLSearchParams();
+      if (captureError) returnParams.set('resume_error', captureError);
+      if (explicitEnglish) returnParams.set('lang', 'en');
+      const returnTo = prefix + '/join' + (returnParams.size ? '?' + returnParams : '');
+      const loginParams = new URLSearchParams({ return_to: returnTo });
+      if (explicitEnglish) loginParams.set('lang', 'en');
+      location.replace(prefix + '/login?' + loginParams);
     }
     return captureError;
   })();
@@ -86,70 +98,86 @@
   .transition{padding:4px 0}.transition-section{padding:17px 0;border-bottom:1px solid var(--border)}.transition-section:last-child{border-bottom:0}.transition h3{font-size:13px;margin:0 0 8px}.transition ul{margin:0;padding-left:18px;color:var(--muted)}.transition li+li{margin-top:5px}
   .privacy{font-size:12px;color:var(--quiet);padding-top:12px}.page-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
   @media(max-width:760px){.topbar{height:auto;min-height:60px;padding:12px 16px}.email{display:none}main{width:min(100% - 24px,620px);margin:28px auto 48px}.layout{grid-template-columns:1fr;gap:16px}.panel{padding:20px}h1{font-size:27px}.preview-grid{grid-template-columns:1fr}.actions{display:grid}.btn{width:100%}}
+html[dir="rtl"] h1, html[dir="rtl"] h2 {letter-spacing:normal}
+html[dir="rtl"] .transition ul {padding-left:0;padding-right:18px}
+html[dir="rtl"] .download-note {border-left:0;border-right:3px solid var(--success)}
+html[dir="rtl"] .btn.busy {padding-left:15px;padding-right:36px}
+html[dir="rtl"] .btn.busy:before {left:auto;right:14px}
+#credentialInput, #previewTenant, .email {direction:ltr;unicode-bidi:isolate}
 </style>
 <link rel="stylesheet" href="/assets/brand.css?v=1">
 </head>
 <body>
 <header class="topbar">
   <div class="brand"><img class="brand-logo light" src="/logo-wordmark-light.svg" alt="bypass" style="height:22px;width:auto"><img class="brand-logo dark" src="/logo-wordmark-dark.svg" alt="bypass" style="height:22px;width:auto"></div>
-  <div class="account"><span class="email" id="accountEmail"></span><button class="link-button" id="logoutButton" type="button">Sign out</button></div>
+  <div class="account"><span class="email" id="accountEmail"></span><button class="link-button" id="logoutButton" type="button" data-i18n="Sign out">Sign out</button></div>
 </header>
 <main>
   <div class="heading">
-    <div class="eyebrow">Workspace setup</div>
-    <h1>Join an organization</h1>
-    <p>Connect to your company workspace for managed policy, shared visibility, and organization administration. You need an App ID or an invitation from an administrator.</p>
-    <div class="download-note" id="downloadNote">Your download opened in another tab. Finish this step to connect it to an organization, or continue with an individual workspace.</div>
+    <div class="eyebrow" data-i18n="Workspace setup">Workspace setup</div>
+    <h1 data-i18n="Join an organization">Join an organization</h1>
+    <p data-i18n="Connect to your company workspace for managed policy, shared visibility, and organization administration. You need an App ID or an invitation from an administrator.">Connect to your company workspace for managed policy, shared visibility, and organization administration. You need an App ID or an invitation from an administrator.</p>
+    <div class="download-note" id="downloadNote" data-i18n="Your download opened in another tab. Finish this step to connect it to an organization, or continue with an individual workspace.">Your download opened in another tab. Finish this step to connect it to an organization, or continue with an individual workspace.</div>
   </div>
   <div class="layout">
     <section class="panel" aria-labelledby="joinHeading">
       <div class="status-strip" id="workspaceStatus"><span class="status-dot" aria-hidden="true"></span><div><strong id="workspaceStatusTitle"></strong><span id="workspaceStatusDetail"></span></div></div>
-      <h2 id="joinHeading">Organization details</h2>
-      <p>We verify the organization before making any changes.</p>
-      <div class="mode-control" role="group" aria-label="Credential type">
-        <button type="button" id="modeAppID" aria-pressed="true">App ID</button>
-        <button type="button" id="modeInvitation" aria-pressed="false">Invitation</button>
+      <h2 id="joinHeading" data-i18n="Organization details">Organization details</h2>
+      <p data-i18n="We verify the organization before making any changes.">We verify the organization before making any changes.</p>
+      <div class="mode-control" role="group" aria-label="Credential type" data-i18n-aria="Credential type">
+        <button type="button" id="modeAppID" aria-pressed="true" data-i18n="App ID">App ID</button>
+        <button type="button" id="modeInvitation" aria-pressed="false" data-i18n="Invitation">Invitation</button>
       </div>
       <form id="joinForm" novalidate>
-        <label for="credentialInput"><span id="credentialLabel">Organization App ID</span> <span class="required" aria-hidden="true">*</span></label>
+        <label for="credentialInput"><span id="credentialLabel" data-i18n="Organization App ID">Organization App ID</span> <span class="required" aria-hidden="true">*</span></label>
         <input class="input" id="credentialInput" name="credential" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="credentialHelp joinMessage">
-        <div class="field-help" id="credentialHelp">Paste the App ID provided by your organization administrator.</div>
+        <div class="field-help" id="credentialHelp" data-i18n="Paste the App ID provided by your organization administrator.">Paste the App ID provided by your organization administrator.</div>
         <div class="message" id="joinMessage" role="alert" aria-live="assertive"><strong id="messageTitle"></strong><span id="messageRecovery"></span></div>
         <div class="actions">
-          <button class="btn" id="previewButton" type="submit">Review organization</button>
-          <button class="btn secondary" id="skipButton" type="button">Do this later</button>
+          <button class="btn" id="previewButton" type="submit" data-i18n="Review organization">Review organization</button>
+          <button class="btn secondary" id="skipButton" type="button" data-i18n="Do this later">Do this later</button>
         </div>
       </form>
       <div class="preview" id="previewPanel" aria-live="polite">
-        <h2>Confirm membership</h2>
-        <p>Check the organization and access level before joining.</p>
+        <h2 data-i18n="Confirm membership">Confirm membership</h2>
+        <p data-i18n="Check the organization and access level before joining.">Check the organization and access level before joining.</p>
         <dl class="preview-grid">
-          <div class="datum"><dt>Organization</dt><dd id="previewTenant"></dd></div>
-          <div class="datum"><dt>Access</dt><dd id="previewRole"></dd></div>
+          <div class="datum"><dt data-i18n="Organization">Organization</dt><dd id="previewTenant"></dd></div>
+          <div class="datum"><dt data-i18n="Access">Access</dt><dd id="previewRole"></dd></div>
         </dl>
         <p class="field-help" id="previewExpiry"></p>
         <div class="actions">
-          <button class="btn primary" id="joinButton" type="button">Join organization</button>
-          <button class="btn" id="editButton" type="button">Edit details</button>
+          <button class="btn primary" id="joinButton" type="button" data-i18n="Join organization">Join organization</button>
+          <button class="btn" id="editButton" type="button" data-i18n="Edit details">Edit details</button>
         </div>
       </div>
     </section>
     <aside class="panel" aria-labelledby="transitionHeading">
-      <h2 id="transitionHeading">What happens to local setup</h2>
-      <p>Your installation is kept. Organization-managed identity and policy replace only their local counterparts.</p>
+      <h2 id="transitionHeading" data-i18n="What happens to local setup">What happens to local setup</h2>
+      <p data-i18n="Your installation is kept. Organization-managed identity and policy replace only their local counterparts.">Your installation is kept. Organization-managed identity and policy replace only their local counterparts.</p>
       <div class="transition">
-        <div class="transition-section"><h3>Preserved</h3><ul><li>Device identity and local installation</li><li>Proxy, TLS, and update preferences</li><li>Local request history</li></ul></div>
-        <div class="transition-section"><h3>Not transferred automatically</h3><ul><li>Local detector and routing preferences must be reviewed separately</li></ul></div>
-        <div class="transition-section"><h3>Organization managed</h3><ul><li>Browser workspace membership and signed session</li><li>Managed policy in the organization workspace</li></ul></div>
+        <div class="transition-section"><h3 data-i18n="Preserved">Preserved</h3><ul><li data-i18n="Device identity and local installation">Device identity and local installation</li><li data-i18n="Proxy, TLS, and update preferences">Proxy, TLS, and update preferences</li><li data-i18n="Local request history">Local request history</li></ul></div>
+        <div class="transition-section"><h3 data-i18n="Not transferred automatically">Not transferred automatically</h3><ul><li data-i18n="Local detector and routing preferences must be reviewed separately">Local detector and routing preferences must be reviewed separately</li></ul></div>
+        <div class="transition-section"><h3 data-i18n="Organization managed">Organization managed</h3><ul><li data-i18n="Browser workspace membership and signed session">Browser workspace membership and signed session</li><li data-i18n="Managed policy in the organization workspace">Managed policy in the organization workspace</li></ul></div>
       </div>
-      <p class="privacy">This browser step does not reconfigure installed clients. Credentials are sent only for verification and are never included in analytics. Invitation links are removed from browser history immediately.</p>
+      <p class="privacy" data-i18n="This browser step does not reconfigure installed clients. Credentials are sent only for verification and are never included in analytics. Invitation links are removed from browser history immediately.">This browser step does not reconfigure installed clients. Credentials are sent only for verification and are never included in analytics. Invitation links are removed from browser history immediately.</p>
     </aside>
   </div>
   <div class="page-status" id="pageStatus" role="status" aria-live="polite"></div>
 </main>
+<script src="/assets/locale.js"></script>
+<script src="/locales/join.js"></script>
 <script type="module">
-import { clearAuthSession, createProviderLogoutPath, getAuthSource, needsProviderSignOut } from '/static/auth-session.js?v=1';
+import { clearAuthSession, createProviderLogoutPath, getAuthSource, needsProviderSignOut, localizeAuthenticatedTarget } from '/static/auth-session.js?v=1';
 import { captureInvitationResume, clearInvitationResume, createJoinRequestKey, credentialKind, joinAPI, persistWorkspaceSession } from '/static/join-flow.js?v=3';
+
+const lang = window.BypassLocale.resolve();
+const copy = window.BypassLocaleCatalogs.join[lang];
+function t(key, ...args) { return copy[key].replace(/\{(\d+)\}/g, (_, index) => String(args[Number(index)])); }
+window.BypassLocale.apply(lang);
+document.title = t('Join an organization — Bypass Gateway');
+document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
 
 const token = () => { try { return localStorage.getItem('wcf-auth-token') || ''; } catch (_) { return ''; } };
 const email = (() => { try { return localStorage.getItem('wcf-auth-email') || ''; } catch (_) { return ''; } })();
@@ -172,9 +200,9 @@ function setBusy(button, busy, label) {
 
 function showMessage(error, type = 'error') {
   elements.joinMessage.className = 'message show ' + type;
-  elements.messageTitle.textContent = error?.message || String(error || 'The request could not be completed.');
-  const reference = error?.correlationID ? ` Reference: ${error.correlationID}.` : '';
-  elements.messageRecovery.textContent = (error?.recovery || '') + reference;
+  elements.messageTitle.textContent = (Object.hasOwn(copy, error?.message) ? t(error.message) : lang === 'en' && error?.message ? error.message : t('The request could not be completed.'));
+  const reference = error?.correlationID ? ' ' + t('Reference: {0}.', error.correlationID) : '';
+  elements.messageRecovery.textContent = (Object.hasOwn(copy, error?.recovery) ? t(error.recovery) : lang === 'en' ? (error?.recovery || '') : t('Check your connection and try again.')) + reference;
   elements.credentialInput.setAttribute('aria-invalid', type === 'error' ? 'true' : 'false');
 }
 
@@ -200,10 +228,10 @@ function selectKind(kind, clearResume = kind === 'app_id') {
   }
   elements.modeAppID.setAttribute('aria-pressed', String(kind === 'app_id'));
   elements.modeInvitation.setAttribute('aria-pressed', String(kind === 'invitation'));
-  elements.credentialLabel.textContent = kind === 'invitation' ? 'Invitation code' : 'Organization App ID';
+  elements.credentialLabel.textContent = kind === 'invitation' ? t('Invitation code') : t('Organization App ID');
   elements.credentialHelp.textContent = kind === 'invitation'
-    ? 'Paste the invitation code sent by your organization administrator.'
-    : 'Paste the App ID provided by your organization administrator.';
+    ? t('Paste the invitation code sent by your organization administrator.')
+    : t('Paste the App ID provided by your organization administrator.');
   resetPreview();
   clearMessage();
   elements.credentialInput.focus();
@@ -215,16 +243,16 @@ async function redirectForAuthentication(error, credential = elements.credential
     try { await captureInvitationResume(credential); } catch (_) {}
   }
   clearAuthSession();
-  location.replace('/login?return_to=%2Fjoin');
+  location.replace(localizeAuthenticatedTarget('/login?return_to=' + encodeURIComponent(localizeAuthenticatedTarget('/join', lang)), lang));
   return true;
 }
 
 function showWorkspaceStatus(payload) {
   if (payload.workspace_type === 'individual') {
     elements.workspaceStatus.classList.add('show');
-    elements.workspaceStatusTitle.textContent = 'Individual workspace active';
-    elements.workspaceStatusDetail.textContent = 'You can keep using it or join an organization now.';
-    elements.skipButton.textContent = 'Open individual workspace';
+    elements.workspaceStatusTitle.textContent = t('Individual workspace active');
+    elements.workspaceStatusDetail.textContent = t('You can keep using it or join an organization now.');
+    elements.skipButton.textContent = t('Open individual workspace');
     elements.skipButton.dataset.openExisting = 'true';
   }
 }
@@ -237,17 +265,17 @@ async function loadStatus() {
     if (payload.token && payload.tenant_id) persistWorkspaceSession(payload);
     if (payload.workspace_type === 'organization_admin' || payload.workspace_type === 'organization_member') {
       await clearInvitationResume();
-      location.replace('/app?tenant=' + encodeURIComponent(payload.tenant_id));
+      location.replace(localizeAuthenticatedTarget('/app?tenant=' + encodeURIComponent(payload.tenant_id), lang));
       return;
     }
     showWorkspaceStatus(payload);
-    elements.pageStatus.textContent = 'Workspace status loaded.';
+    elements.pageStatus.textContent = t('Workspace status loaded.');
     if (payload.invitation_resume_available === true) {
       state.resumeAvailable = true;
       selectKind('invitation', false);
       elements.credentialInput.value = '';
-      elements.credentialInput.placeholder = 'Invitation restored securely';
-      elements.credentialHelp.textContent = 'This invitation was restored securely after sign-in. Review it before joining.';
+      elements.credentialInput.placeholder = t('Invitation restored securely');
+      elements.credentialHelp.textContent = t('This invitation was restored securely after sign-in. Review it before joining.');
       await reviewOrganization('invitation_resume', '', { focus: false });
     } else if (captureError || new URLSearchParams(location.search).has('resume_error')) {
       showMessage({
@@ -284,7 +312,7 @@ elements.editButton.addEventListener('click', () => {
 });
 
 async function reviewOrganization(kind, credential, { focus = true } = {}) {
-  setBusy(elements.previewButton, true, 'Checking');
+  setBusy(elements.previewButton, true, t('Checking'));
   try {
     const body = { kind };
     if (kind !== 'invitation_resume') body.credential = credential;
@@ -294,9 +322,9 @@ async function reviewOrganization(kind, credential, { focus = true } = {}) {
     state.preview = { ...payload, credential: kind === 'invitation_resume' ? '' : credential, kind };
     state.requestKey = createJoinRequestKey();
     elements.previewTenant.textContent = payload.organization.tenant_id;
-    elements.previewRole.textContent = payload.organization.role === 'viewer' ? 'Viewer' : 'Member';
+    elements.previewRole.textContent = payload.organization.role === 'viewer' ? t('Viewer') : t('Member');
     elements.previewExpiry.textContent = payload.organization.expires_at
-      ? 'Invitation expires ' + new Date(payload.organization.expires_at).toLocaleString() + '.' : '';
+      ? t('Invitation expires {0}.', new Date(payload.organization.expires_at).toLocaleString(lang)) : '';
     elements.previewPanel.classList.add('show');
     if (focus) elements.joinButton.focus();
     return true;
@@ -304,7 +332,7 @@ async function reviewOrganization(kind, credential, { focus = true } = {}) {
     if (!await redirectForAuthentication(error, credential)) showMessage(error);
     return false;
   } finally {
-    setBusy(elements.previewButton, false, 'Checking');
+    setBusy(elements.previewButton, false, t('Checking'));
   }
 }
 
@@ -325,7 +353,7 @@ elements.joinForm.addEventListener('submit', async event => {
 elements.joinButton.addEventListener('click', async () => {
   if (!state.preview) return;
   clearMessage();
-  setBusy(elements.joinButton, true, 'Joining');
+  setBusy(elements.joinButton, true, t('Joining'));
   try {
     const body = {
       kind: state.preview.kind,
@@ -338,31 +366,31 @@ elements.joinButton.addEventListener('click', async () => {
     });
     persistWorkspaceSession(payload);
     await clearInvitationResume();
-    elements.pageStatus.textContent = 'Organization membership saved.';
-    location.replace(payload.next_url || '/app');
+    elements.pageStatus.textContent = t('Organization membership saved.');
+    location.replace(localizeAuthenticatedTarget(payload.next_url || '/app', lang));
   } catch (error) {
     if (await redirectForAuthentication(error, state.preview?.credential)) return;
     showMessage(error);
     if (error.code === 'revision_conflict' || error.code === 'idempotency_conflict') resetPreview();
-  } finally { setBusy(elements.joinButton, false, 'Joining'); }
+  } finally { setBusy(elements.joinButton, false, t('Joining')); }
 });
 
 elements.skipButton.addEventListener('click', async () => {
   clearMessage();
   if (elements.skipButton.dataset.openExisting === 'true') {
     await clearInvitationResume();
-    location.replace('/app');
+    location.replace(localizeAuthenticatedTarget('/app', lang));
     return;
   }
-  setBusy(elements.skipButton, true, 'Preparing');
+  setBusy(elements.skipButton, true, t('Preparing'));
   try {
     const payload = await joinAPI('/api/onboarding/skip', { method: 'POST', token: token(), body: {} });
     persistWorkspaceSession(payload);
-    location.replace(payload.next_url || '/app');
+    location.replace(localizeAuthenticatedTarget(payload.next_url || '/app', lang));
   } catch (error) {
     if (!await redirectForAuthentication(error)) showMessage(error);
   }
-  finally { setBusy(elements.skipButton, false, 'Preparing'); }
+  finally { setBusy(elements.skipButton, false, t('Preparing')); }
 });
 
 elements.logoutButton.addEventListener('click', async () => {
@@ -373,7 +401,7 @@ elements.logoutButton.addEventListener('click', async () => {
   }
   clearAuthSession();
   await clearInvitationResume();
-  location.replace(target);
+  location.replace(localizeAuthenticatedTarget(target, lang));
 });
 
 loadStatus();

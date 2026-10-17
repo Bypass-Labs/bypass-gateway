@@ -9,10 +9,11 @@ const apiPath = join(webdemoDir, 'api.js');
 async function serveLogin(page: Page) {
   await page.route(/\/(?:login|app|join|onboarding)(?:\?.*)?$/, route => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/login') {
+    const path = url.pathname.replace(/^\/(ru|es|ar)(?=\/)/, '');
+    if (path === '/login') {
       return route.fulfill({ status: 200, contentType: 'text/html', path: join(webdemoDir, 'login.html') });
     }
-    if (url.pathname === '/app' || url.pathname === '/join' || url.pathname === '/onboarding') {
+    if (path === '/app' || path === '/join' || path === '/onboarding') {
       return route.fulfill({
         status: 200,
         contentType: 'text/html',
@@ -26,6 +27,11 @@ async function serveLogin(page: Page) {
       status: 200,
       contentType: 'text/javascript',
       path: join(webdemoDir, name),
+    }));
+  }
+  for (const path of ['assets/locale.js', 'locales/login.js', 'locales/onboarding.js', 'locales/join.js']) {
+    await page.route(`**/${path}`, route => route.fulfill({
+      status: 200, contentType: 'text/javascript', path: join(webdemoDir, path),
     }));
   }
   // The stalled-JSON origin deliberately never finishes unhandled responses.
@@ -42,6 +48,9 @@ async function serveLogin(page: Page) {
       path: join(webdemoDir, 'assets/fonts', `${family}-latin.woff2`),
     }));
   }
+  await page.route('**/assets/fonts/noto-sans-arabic.ttf', route => route.fulfill({
+    status: 200, contentType: 'font/ttf', path: join(webdemoDir, 'assets/fonts/noto-sans-arabic.ttf'),
+  }));
 }
 
 async function serveRealOnboarding(page: Page) {
@@ -1136,7 +1145,7 @@ test.describe('native (non-Firebase) signup', () => {
       await page.fill('#loginOrganization', 'Новая Компания');
       await page.click('#btnSubmit');
 
-      await expect(page).toHaveURL(/\/onboarding\?lang=ru$/);
+      await expect(page).toHaveURL(/\/ru\/onboarding$/);
       await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
       await expect(page.locator('.ob-title')).toHaveText('Добро пожаловать в Bypass Gateway');
       await expect(page.locator('#orgName')).toHaveValue('Новая Компания');
@@ -1182,7 +1191,8 @@ test.describe('invitation authentication handoff', () => {
     }));
   });
 
-  test('never puts an invitation in an HTTP URL or browser storage and resumes it after stale-session login', async ({ page, context }) => {
+  for (const locale of [{ prefix: '', restored: 'Invitation restored securely' }, { prefix: '/ru', restored: 'Приглашение безопасно восстановлено' }, { prefix: '/es', restored: 'Invitación recuperada de forma segura' }, { prefix: '/ar', restored: 'استُعيدت الدعوة بأمان' }]) {
+  test(`never leaks an invitation and resumes after stale-session login (${locale.prefix || 'en'})`, async ({ page, context }) => {
     const invitation = 'wci_' + 'Q'.repeat(43);
     const requestedURLs: string[] = [];
     const previewBodies: Array<Record<string, unknown>> = [];
@@ -1239,8 +1249,8 @@ test.describe('invitation authentication handoff', () => {
       });
     });
 
-    await page.goto('/join#invite=' + invitation);
-    await expect(page).toHaveURL(/\/login\?return_to=%2Fjoin$/);
+    await page.goto(locale.prefix + '/join#invite=' + invitation);
+    await expect(page).toHaveURL(new RegExp(locale.prefix + '/login\\?return_to=' + encodeURIComponent(locale.prefix + '/join') + '$'));
     await page.waitForLoadState('load');
     expect(page.url()).not.toContain(invitation);
     expect(await page.evaluate(() => sessionStorage.getItem('wcf-pending-invitation'))).toBeNull();
@@ -1254,8 +1264,8 @@ test.describe('invitation authentication handoff', () => {
       localStorage.setItem('wcf-auth-email', 'invitee@example.com');
       localStorage.setItem('wcf-auth-source', 'builtin');
     });
-    await page.goto('/join');
-    await expect(page).toHaveURL(/\/login\?return_to=%2Fjoin$/);
+    await page.goto(locale.prefix + '/join');
+    await expect(page).toHaveURL(new RegExp(locale.prefix + '/login\\?return_to=' + encodeURIComponent(locale.prefix + '/join') + '$'));
     await page.waitForLoadState('load');
     expect(await page.evaluate(() => sessionStorage.getItem('wcf-pending-invitation'))).toBeNull();
     expect(statusAuthorizations).toEqual(['Bearer stale-session']);
@@ -1265,15 +1275,294 @@ test.describe('invitation authentication handoff', () => {
       localStorage.setItem('wcf-auth-email', 'invitee@example.com');
       localStorage.setItem('wcf-auth-source', 'builtin');
     });
-    await page.goto('/join');
+    await page.goto(locale.prefix + '/join');
     await expect(page.locator('#credentialInput')).toHaveValue('');
-    await expect(page.locator('#credentialInput')).toHaveAttribute('placeholder', 'Invitation restored securely');
+    await expect(page.locator('#credentialInput')).toHaveAttribute('placeholder', locale.restored);
     await expect(page.locator('#modeInvitation')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#previewTenant')).toHaveText('acme');
-    await expect(page).toHaveURL(/\/join$/);
+    await expect(page).toHaveURL(new RegExp(locale.prefix + '/join$'));
     expect(requestedURLs.some(url => url.includes(invitation))).toBe(false);
     expect(previewBodies).toContainEqual({ kind:'invitation_resume' });
     expect(JSON.stringify(previewBodies)).not.toContain(invitation);
     expect(statusAuthorizations).toEqual(['Bearer stale-session', 'Bearer fresh-session']);
   });
+  }
 });
+
+for (const locale of [
+  { lang: 'en', prefix: '', title: 'Sign in to your account', error: 'Invalid email or password', join: 'Organization details', empty: 'Enter an App ID or invitation.' },
+  { lang: 'ru', prefix: '/ru', title: 'Войти в аккаунт', error: 'Неверная почта или пароль', join: 'Данные организации', empty: 'Введите App ID или приглашение.' },
+  { lang: 'es', prefix: '/es', title: 'Iniciar sesión en su cuenta', error: 'Correo o contraseña incorrectos', join: 'Datos de la organización', empty: 'Introduzca un App ID o una invitación.' },
+  { lang: 'ar', prefix: '/ar', title: 'تسجيل الدخول إلى حسابك', error: 'البريد الإلكتروني أو كلمة المرور غير صحيحين', join: 'تفاصيل المؤسسة', empty: 'أدخل معرّف تطبيق أو دعوة.' },
+]) {
+  for (const width of [1440, 390]) {
+    test(`auth locale journey ${locale.lang} at ${width}: errors, invitation return and form direction`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await serveLogin(page);
+      await page.route(/\/join(?:\?.*)?$/, route => route.fulfill({ status: 200, contentType: 'text/html', path: join(webdemoDir, 'join.html') }));
+      await page.route('**/static/join-flow.js*', route => route.fulfill({ status: 200, contentType: 'text/javascript', path: join(webdemoDir, 'join-flow.js') }));
+      await page.route('**/api/auth/config', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"nativeSignup":true}' }));
+      let accepted = false;
+      await page.route('**/api/auth/login', route => route.fulfill({
+        status: accepted ? 200 : 401, contentType: 'application/json',
+        body: accepted ? JSON.stringify({ token: 'locale-fixture-session', email: 'locale@example.com', needs_onboarding: true }) : '{}',
+      }));
+      await page.route('**/api/onboarding/status*', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"workspace_type":"pending","needs_onboarding":true}' }));
+      await page.route('**/api/onboarding/invitation/resume', route => route.fulfill({ status: 204 }));
+      await page.addInitScript(() => localStorage.setItem('wcf-lang', 'ru'));
+      const returnTo = locale.prefix + '/join';
+      await page.goto(locale.prefix + '/login?return_to=' + encodeURIComponent(returnTo));
+      await expect(page.locator('html')).toHaveAttribute('lang', locale.lang);
+      await expect(page.locator('html')).toHaveAttribute('dir', locale.lang === 'ar' ? 'rtl' : 'ltr');
+      await expect(page.locator('#loginTitle')).toHaveText(locale.title);
+      await expect(page.locator('.login-lang')).toHaveCount(0);
+      await expect(page.locator('.login-demo-btn')).toHaveAttribute('href', locale.prefix + '/app?tenant=meridian&demo=1');
+      await expect(page.locator('#loginToggleLink')).toBeVisible();
+      await page.locator('#loginEmail').fill('locale@example.com');
+      await page.locator('#loginPassword').fill('fixture-password');
+      await page.locator('#btnSubmit').focus();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#loginError')).toHaveText(locale.error);
+      accepted = true;
+      await page.locator('#btnSubmit').click();
+      await expect(page).toHaveURL(new RegExp(locale.prefix + '/join$'));
+      await expect(page.locator('#joinHeading')).toHaveText(locale.join);
+      await expect(page.locator('html')).toHaveAttribute('lang', locale.lang);
+      await page.locator('#previewButton').click();
+      await expect(page.locator('#messageTitle')).toHaveText(locale.empty);
+      await expect(page.locator('#credentialInput')).toBeFocused();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await page.evaluate(() => localStorage.getItem('wcf-lang'))).toBe('ru');
+      if (locale.lang === 'ar') await expect(page.locator('#credentialInput')).toHaveCSS('direction', 'ltr');
+    });
+  }
+}
+
+for (const locale of [
+  { lang: 'es', title: 'Empiece con Bypass Gateway', required: 'Se requiere el nombre de la organización', close: 'Cerrar' },
+  { lang: 'ar', title: 'ابدأ باستخدام Bypass Gateway', required: 'يلزم اسم المؤسسة', close: 'إغلاق' },
+]) {
+  for (const width of [1440, 390]) {
+    test(`onboarding locale journey ${locale.lang} at ${width} keeps drafts, links and keyboard usable`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await serveLogin(page);
+      await serveRealOnboarding(page);
+      await page.route('**/api/auth/config', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"setupAssistant":true}' }));
+      const setupStarts: Record<string, unknown>[] = [];
+      const greeting = locale.lang === 'ar' ? 'لنبدأ إعداد مؤسستك.' : 'Empecemos a configurar su organización.';
+      await page.route('**/api/setup/start', route => {
+        setupStarts.push(route.request().postDataJSON());
+        return route.fulfill({ json: { conversation_id: 'locale-fixture', greeting } });
+      });
+      await page.route('**/api/org/lookup*', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"found":false}' }));
+      await page.route('**/api/admin/catalog*', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+      await page.route('**/api/admin/roles*', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+      await page.route('**/api/downloads/metadata', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"artifacts":[]}' }));
+      await page.addInitScript(() => {
+        localStorage.setItem('wcf-auth-token', 'onboarding-locale-fixture');
+        localStorage.setItem('wcf-auth-email', 'locale@example.com');
+        localStorage.setItem('wcf-lang', 'ru');
+      });
+      await page.goto('/' + locale.lang + '/onboarding');
+      await expect(page.locator('.ob-title')).toHaveText(locale.title);
+      await expect(page.locator('html')).toHaveAttribute('dir', locale.lang === 'ar' ? 'rtl' : 'ltr');
+      const headerBounds = await page.locator('#exitLink').evaluate(link => {
+        const rect = link.getBoundingClientRect();
+        const frame = document.querySelector('.ob-frame')!.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, frameLeft: frame.left, frameRight: frame.right };
+      });
+      expect(headerBounds.left).toBeGreaterThanOrEqual(headerBounds.frameLeft);
+      expect(headerBounds.right).toBeLessThanOrEqual(headerBounds.frameRight);
+      await page.locator('[onclick="setAccountType(\'org\')"]').click();
+      await page.locator('#obNext').click();
+      await expect(page.locator('.ob-field-err-msg')).toHaveText(locale.required);
+      await page.locator('#orgName').fill('Locale Fixture');
+      await page.locator('#orgEmail').fill('locale@example.com');
+      // Page language is an explicit URL choice; it must not write the old browser-global preference.
+      await page.getByRole('button', { name: 'English', exact: true }).click();
+      await expect(page).toHaveURL(/\/onboarding\?lang=en$/);
+      await expect(page.locator('#orgName')).toHaveValue('Locale Fixture');
+      await page.getByRole('button', { name: locale.lang === 'ar' ? 'العربية الفصحى' : 'Español', exact: true }).click();
+      await expect(page).toHaveURL(new RegExp('/' + locale.lang + '/onboarding$'));
+      expect(await page.evaluate(() => localStorage.getItem('wcf-lang'))).toBe('ru');
+      await page.locator('#obNext').click();
+      await page.locator('.ob-uc-card').first().click();
+      await page.locator('#obNext').click();
+      await expect(page.locator('a[href="/' + locale.lang + '/get-started#downloads"]').first()).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.locator('#obNext').click();
+      await page.locator('.ob-rule-row').first().click();
+      await expect(page.locator('#obDrawer')).toHaveAttribute('aria-hidden', 'false');
+      await expect(page.locator('.ob-drawer-close')).toHaveAttribute('aria-label', locale.close);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#obDrawer')).toHaveAttribute('aria-hidden', 'true');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.locator('#obHelp').click();
+      await expect(page.locator('#cpMsgs')).toContainText(greeting);
+      expect(setupStarts).toEqual([{ tenant: 'Locale Fixture', lang: locale.lang }]);
+    });
+  }
+}
+
+for (const scenario of [
+  { name: 'explicit English login', login: '/login?lang=en', target: '/app?tenant=acme&lang=en' },
+  { name: 'explicit English with return query and fragment', login: '/login?lang=en&return_to=' + encodeURIComponent('/app?tenant=acme&view=roles#editor'), target: '/app?tenant=acme&view=roles&lang=en#editor' },
+  { name: 'explicit English return target', login: '/login?return_to=' + encodeURIComponent('/app?tenant=acme&lang=en#editor'), target: '/app?tenant=acme&lang=en#editor' },
+  { name: 'ordinary implicit English login', login: '/login', target: '/app?tenant=acme' },
+  { name: 'explicit path beats English query', login: '/es/login?lang=en', target: '/es/app?tenant=acme' },
+]) {
+  test(`authenticated locale handoff preserves ${scenario.name}`, async ({ page }) => {
+    await serveLogin(page);
+    await page.route('**/api/auth/config', route => route.fulfill({ json: { nativeSignup: true } }));
+    await page.route('**/api/auth/login', route => route.fulfill({ json: { token: 'auth-locale-fixture', email: 'locale@example.com', tenant_id: 'acme' } }));
+    await page.goto(scenario.login);
+    // Public links remain canonical and never turn an implicit visit into a saved preference override.
+    await expect(page.locator('.login-demo-btn')).toHaveAttribute('href', scenario.login.startsWith('/es/') ? '/es/app?tenant=meridian&demo=1' : '/app?tenant=meridian&demo=1');
+    await page.locator('#loginEmail').fill('locale@example.com');
+    await page.locator('#loginPassword').fill('fixture-password');
+    await page.locator('#btnSubmit').click();
+    await expect(page).toHaveURL(new URL(scenario.target, page.url()).href);
+  });
+}
+
+for (const pending of [false, true]) {
+  test(`onboarding language change resets ${pending ? 'pending' : 'existing'} setup conversation without losing the draft`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await serveLogin(page);
+    await serveRealOnboarding(page);
+    await page.route('**/api/auth/config', route => route.fulfill({ json: { setupAssistant: true } }));
+    await page.route('**/api/org/lookup*', route => route.fulfill({ json: { found: false } }));
+    await page.route('**/api/admin/catalog*', route => route.fulfill({ json: [] }));
+    await page.route('**/api/admin/roles*', route => route.fulfill({ json: [] }));
+    let releaseFirst = () => {};
+    const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+    const starts: Record<string, unknown>[] = [];
+    await page.route('**/api/setup/start', async route => {
+      const body = route.request().postDataJSON();
+      starts.push(body);
+      if (pending && starts.length === 1) await firstGate;
+      return route.fulfill({ json: { conversation_id: 'fixture-' + body.lang, greeting: body.lang === 'es' ? 'Bienvenido a la ayuda remota.' : 'Welcome to remote setup help.' } });
+    });
+    const messages: Record<string, unknown>[] = [];
+    await page.route('**/api/demo/help-chat', route => route.fulfill({ status: 503, json: { error: 'fixture unavailable' } }));
+    await page.route('**/api/setup/message', route => {
+      messages.push(route.request().postDataJSON());
+      return route.fulfill({ json: { response: 'Your English setup conversation is active.' } });
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem('wcf-auth-token', 'onboarding-locale-fixture');
+      localStorage.setItem('wcf-auth-email', 'locale@example.com');
+    });
+    await page.goto('/es/onboarding');
+    await page.locator('[onclick="setAccountType(\'org\')"]').click();
+    await page.locator('#orgName').fill('Preserved Draft');
+    await page.locator('#obHelp').click();
+    await expect.poll(() => starts.length).toBe(1);
+    if (!pending) await expect(page.locator('#cpMsgs')).toContainText('Bienvenido a la ayuda remota.');
+    await page.locator('.cp-close').click();
+    await page.getByRole('button', { name: 'English', exact: true }).click();
+    await expect(page.locator('#orgName')).toHaveValue('Preserved Draft');
+    await page.locator('#obHelp').click();
+    await expect(page.locator('#cpMsgs')).toContainText('Welcome to remote setup help.');
+    expect(starts.map(start => start.lang)).toEqual(['es', 'en']);
+    if (pending) {
+      const oldResponse = page.waitForResponse(response => response.url().endsWith('/api/setup/start') && response.request().postDataJSON().lang === 'es');
+      releaseFirst();
+      await (await oldResponse).finished();
+      await expect(page.locator('#cpMsgs')).not.toContainText('Bienvenido a la ayuda remota.');
+    } else {
+      await expect(page.locator('#cpMsgs')).toContainText('Bienvenido a la ayuda remota.');
+    }
+    await page.locator('#cpInput').fill('Continue the setup');
+    await page.locator('#cpSend').click();
+    await expect(page.locator('#cpMsgs')).toContainText('Your English setup conversation is active.');
+    expect(messages).toEqual([{ conversation_id: 'fixture-en', message: 'Continue the setup' }]);
+  });
+}
+
+for (const screen of ['join', 'onboarding']) {
+  for (const scenario of [
+    { name: 'explicit English', prefix: '', query: '?lang=en', language: 'en' },
+    { name: 'implicit English', prefix: '', query: '', language: '' },
+    { name: 'Arabic path before English query', prefix: '/ar', query: '?lang=en', language: 'ar' },
+  ]) {
+    test(`${screen} app handoff retains ${scenario.name}`, async ({ page }) => {
+      await serveLogin(page);
+      await serveRealOnboarding(page);
+      await page.route(/\/join(?:\?.*)?$/, route => route.fulfill({ contentType: 'text/html', path: join(webdemoDir, 'join.html') }));
+      await page.route('**/static/join-flow.js*', route => route.fulfill({ contentType: 'text/javascript', path: join(webdemoDir, 'join-flow.js') }));
+      await page.route('**/api/auth/config', route => route.fulfill({ json: {} }));
+      await page.route('**/api/org/lookup*', route => route.fulfill({ json: { found: false } }));
+      await page.route('**/api/admin/**', route => route.fulfill({ json: [] }));
+      await page.route('**/api/downloads/metadata', route => route.fulfill({ json: { artifacts: [] } }));
+      await page.route('**/api/onboarding/invitation/resume', route => route.fulfill({ status: 204 }));
+      await page.route('**/api/onboarding/status*', route => route.fulfill({ json: { workspace_type: 'organization_admin', tenant_id: 'acme' } }));
+      await page.route('**/api/org/provision', route => route.fulfill({ json: { ok: true, tenant_id: 'acme', tenant_url: 'https://acme.example', app_id: 'fixture-only', email: 'locale@example.com' } }));
+      await page.addInitScript(() => {
+        localStorage.setItem('wcf-auth-token', 'handoff-fixture');
+        localStorage.setItem('wcf-auth-email', 'locale@example.com');
+      });
+      await page.goto(scenario.prefix + '/' + screen + scenario.query);
+      if (screen === 'onboarding') {
+        await page.locator('[onclick="setAccountType(\'org\')"]').click();
+        await page.locator('#orgName').fill('Acme');
+        await page.locator('#obNext').click();
+        await page.locator('.ob-uc-card').first().click();
+        await page.locator('#obNext').click();
+        for (let step = 0; step < 4; step++) await page.locator('#obNext').click();
+      }
+      await expect(page).toHaveURL(/\/app\?/);
+      const target = new URL(page.url());
+      expect(target.pathname).toBe(scenario.prefix + '/app');
+      expect(target.searchParams.get('tenant')).toBe('acme');
+      expect(target.searchParams.get('lang')).toBe(scenario.language === 'en' ? 'en' : null);
+    });
+  }
+}
+
+for (const entry of ['invitation', 'pending-onboarding', 'unauthenticated-onboarding']) {
+  test(`explicit English survives the complete ${entry} auth chain`, async ({ page }) => {
+    await serveLogin(page);
+    await serveRealOnboarding(page);
+    await page.route(/\/join(?:\?.*)?$/, route => route.fulfill({ contentType: 'text/html', path: join(webdemoDir, 'join.html') }));
+    await page.route('**/static/join-flow.js*', route => route.fulfill({ contentType: 'text/javascript', path: join(webdemoDir, 'join-flow.js') }));
+    await page.route('**/api/auth/config', route => route.fulfill({ json: { nativeSignup: true } }));
+    await page.route('**/api/auth/login', route => route.fulfill({ json: { token: 'chain-fixture', email: 'locale@example.com', needs_onboarding: true } }));
+    await page.route('**/api/org/lookup*', route => route.fulfill({ json: { found: false } }));
+    await page.route('**/api/admin/**', route => route.fulfill({ json: [] }));
+    await page.route('**/api/downloads/metadata', route => route.fulfill({ json: { artifacts: [] } }));
+    await page.route('**/api/onboarding/status*', route => route.fulfill({ json: { workspace_type: 'organization_admin', tenant_id: 'acme' } }));
+    await page.route('**/api/org/provision', route => route.fulfill({ json: { ok: true, tenant_id: 'acme', tenant_url: 'https://acme.example', app_id: 'fixture-only', email: 'locale@example.com' } }));
+    const invitation = 'wci_' + 'E'.repeat(43);
+    const captured: unknown[] = [];
+    const requestedURLs: string[] = [];
+    page.on('request', request => requestedURLs.push(request.url()));
+    await page.route('**/api/onboarding/invitation/resume', route => {
+      if (route.request().method() === 'POST') captured.push(route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto(entry === 'invitation' ? '/join?lang=en#invite=' + invitation : entry === 'unauthenticated-onboarding' ? '/onboarding?lang=en' : '/login?lang=en');
+    await expect(page).toHaveURL(/\/login\?/);
+    expect(new URL(page.url()).searchParams.get('lang')).toBe('en');
+    await page.locator('#loginEmail').fill('locale@example.com');
+    await page.locator('#loginPassword').fill('fixture-password');
+    await page.locator('#btnSubmit').click();
+    if (entry !== 'invitation') {
+      await expect(page).toHaveURL(/\/onboarding\?lang=en$/);
+      await page.locator('[onclick="setAccountType(\'org\')"]').click();
+      await page.locator('#orgName').fill('Acme');
+      await page.locator('#obNext').click();
+      await page.locator('.ob-uc-card').first().click();
+      await page.locator('#obNext').click();
+      for (let step = 0; step < 4; step++) await page.locator('#obNext').click();
+    }
+    await expect(page).toHaveURL(/\/app\?/);
+    expect(new URL(page.url()).searchParams.get('lang')).toBe('en');
+    expect(requestedURLs.some(url => url.includes(invitation))).toBe(false);
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain(invitation);
+    if (entry === 'invitation') {
+      expect(captured).toEqual([{ invitation }]);
+      expect(requestedURLs.some(url => new URL(url).pathname === '/join' && new URL(url).searchParams.get('lang') === 'en')).toBe(true);
+    }
+  });
+}

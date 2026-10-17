@@ -237,6 +237,9 @@
   @media (prefers-reduced-motion: reduce) {
     * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
+html[dir="rtl"] h1, html[dir="rtl"] h2 {letter-spacing:normal}
+html[dir="rtl"] .release-meta, html[dir="rtl"] .setup-panel {text-align:start}
+code, pre, [data-release-checksum], .checksum-value {direction:ltr;unicode-bidi:isolate}
 </style>
 <script type="application/ld+json" id="releaseMachineMetadata">
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Bypass Gateway clients","applicationCategory":"SecurityApplication","releaseStatus":"pending"}
@@ -258,10 +261,6 @@
     <a class="nav-link" href="/platform" data-i18n="nav.platform">Platform</a>
     <a class="nav-link" href="/security" data-i18n="nav.security">Security</a>
     <a class="nav-link" href="/login" data-i18n="nav.signin">Sign in</a>
-    <div class="lang-switch" role="group" aria-label="Language">
-      <button class="lang-opt" data-lang="en">EN</button>
-      <button class="lang-opt" data-lang="ru">RU</button>
-    </div>
     <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
     <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
   </div>
@@ -781,13 +780,11 @@ curl https://api.openai.com/v1/models -x http://localhost:8400</pre></div>
   </div>
   <div class="footer-bottom">
     <span>&copy; 2026 Bypass Labs</span>
-    <div class="lang-switch" role="group" aria-label="Language">
-      <button class="lang-opt" data-lang="en">EN</button>
-      <button class="lang-opt" data-lang="ru">RU</button>
-    </div>
   </div>
 </footer>
 
+<script src="/assets/locale.js"></script>
+<script src="/locales/get-started.js"></script>
 <script>
 var i18n = {
   en: {
@@ -954,19 +951,17 @@ var i18n = {
   }
 };
 
-function getLang() {
-  var qp = new URLSearchParams(location.search).get('lang');
-  if (qp && i18n[qp]) { try { localStorage.setItem('wcf-lang', qp); } catch(e){} return qp; }
-  try { var s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
-  return 'en';
-}
-function setLang(l) {
-  try { localStorage.setItem('wcf-lang', l); } catch(e){}
-  var url = new URL(location.href); url.searchParams.set('lang', l); location.href = url.toString();
-}
+Object.assign(i18n, window.BypassLocaleCatalogs['get-started']);
+i18n.en['page.title'] = 'Downloads and setup — Bypass Gateway';
+i18n.ru['page.title'] = 'Загрузки и настройка — Bypass Gateway';
+i18n.en['aria.menu'] = 'Menu';
+i18n.ru['aria.menu'] = 'Меню';
+function getLang() { return window.BypassLocale.resolve(); }
 function applyI18n() {
   var lang = getLang();
-  document.documentElement.lang = lang;
+  window.BypassLocale.apply(lang);
+  document.title = i18n[lang]['page.title'];
+  document.querySelector('.nav-toggle').setAttribute('aria-label', i18n[lang]['aria.menu']);
   document.querySelectorAll('[data-i18n]').forEach(function(el) {
     var k = el.getAttribute('data-i18n');
     if (i18n[lang] && i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
@@ -975,10 +970,7 @@ function applyI18n() {
     var k = el.getAttribute('data-i18n-aria-label');
     if (i18n[lang] && i18n[lang][k] !== undefined) el.setAttribute('aria-label', i18n[lang][k]);
   });
-  document.querySelectorAll('.lang-opt').forEach(function(b) {
-    b.classList.toggle('on', b.dataset.lang === lang);
-    b.onclick = function() { setLang(b.dataset.lang); };
-  });
+
 }
 applyI18n();
 
@@ -1080,6 +1072,25 @@ var releaseMessages = {
     linuxUnavailable: 'Метаданные релиза Linux пока недоступны. Повторите после загрузки опубликованных метаданных.'
   }
 };
+
+// Use the same release-state shape for every locale; functions retain their
+// argument contract while the catalog owns their translated message templates.
+['es', 'ar'].forEach(function(lang) {
+  function translatedReleaseCopy(source, prefix) {
+    var result = {};
+    Object.keys(source).forEach(function(key) {
+      var path = prefix + key;
+      if (typeof source[key] === 'object') result[key] = translatedReleaseCopy(source[key], path + '.');
+      else if (typeof source[key] === 'function') result[key] = function() {
+        var args = arguments;
+        return i18n[lang][path].replace(/\{(\d+)\}/g, function(_, index) { return String(args[Number(index)]); });
+      };
+      else result[key] = i18n[lang][path];
+    });
+    return result;
+  }
+  releaseMessages[lang] = translatedReleaseCopy(releaseMessages.en, 'release.');
+});
 
 var releaseMetadataRequest = 0;
 
@@ -1191,7 +1202,7 @@ function validReleaseMetadata(payload) {
 function localizedReleaseDate(value, lang) {
   var date = new Date(value + 'T00:00:00Z');
   if (!Number.isFinite(date.getTime())) throw new Error('invalid release date');
-  return new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-US', {
+  return new Intl.DateTimeFormat(({ en: 'en-US', ru: 'ru-RU', es: 'es-ES', ar: 'ar' })[lang], {
     year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC'
   }).format(date);
 }
@@ -1249,6 +1260,7 @@ function linuxPackageLabelLocalized(lang, extension) {
   if (lang === 'ru') {
     return extension === '.rpm' ? '.rpm' : extension === '.deb' ? '.deb' : 'отдельный бинарник';
   }
+  if (lang === 'es' || lang === 'ar') return extension === '.rpm' || extension === '.deb' ? extension : i18n[lang]['linux.binary'];
   return linuxPackageLabel(extension);
 }
 
@@ -1648,11 +1660,11 @@ document.querySelectorAll('[data-join-after-download]').forEach(function(link) {
       } else {
         // Attachment responses normally leave the document active, allowing
         // the scheduled Join step to run even when a popup blocker intervenes.
-        window.setTimeout(function() { location.assign('/join?source=download'); }, 500);
+        window.setTimeout(function() { location.assign(window.BypassLocale.localize('/join?source=download', getLang())); }, 500);
         location.assign(link.href);
         return;
       }
-      location.assign('/join?source=download');
+      location.assign(window.BypassLocale.localize('/join?source=download', getLang()));
     } catch (error) {
       if (downloadTab && !downloadTab.closed) downloadTab.close();
       setDownloadInitiationStatus(controller.signal.aborted ? copy.downloadTimeout : copy.downloadFailed, true);
