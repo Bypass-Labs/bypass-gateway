@@ -570,7 +570,11 @@
     .ob-footer { padding: 10px 12px; gap: 8px; }
     .ob-hint { order: 0; }
     .ob-actions { margin-left: auto; }
-    .ob-topbar { padding: 10px 12px; }
+    .ob-topbar { padding: 10px 12px; gap: 8px; }
+    .ob-brand { min-width: 0; flex-wrap: wrap; }
+    .ob-sep { border: 0; margin-inline-start: 0; padding-inline-start: 0; }
+    .ob-spacer { display: none; }
+    .ob-exit { flex-shrink: 0; max-width: 110px; margin-inline-start: auto; text-align: end; }
     input[type="text"], input[type="email"], select { width: 100%; }
     .ob-ai-row { flex-direction: column; }
     .ob-ai-input { width: 100%; }
@@ -593,6 +597,11 @@
   .ob-field-err input, .ob-field-err select { border-color: var(--danger-fg) !important; box-shadow: 0 0 0 2px rgba(121,31,31,0.12); }
   .ob-field-err-msg { font-size: 11px; color: var(--danger-fg); margin-top: 4px; }
   .ob-label .req { color: var(--danger-fg); margin-left: 2px; font-weight: 600; }
+  html[dir="rtl"] .ob-stepper, html[dir="rtl"] .ob-grid-2, html[dir="rtl"] .ob-dl-grid { direction: rtl; }
+  html[dir="rtl"] .ob-field, html[dir="rtl"] .ob-sub, html[dir="rtl"] .ob-uc-card { text-align: start; }
+  html[dir="rtl"] .ob-lang-pills { flex-wrap: wrap; }
+  html[dir="rtl"] .ob-flow svg, pre, code, input[type="email"], input[type="url"], [data-copy] { direction: ltr; unicode-bidi: isolate; }
+  html[dir="rtl"] .ob-title { letter-spacing: normal; }
 </style>
 <link rel="stylesheet" href="/assets/brand.css?v=1">
 </head>
@@ -663,6 +672,8 @@
   <div class="cp-privacy" id="cpPrivacy"></div>
 </div>
 
+<script src="/assets/locale.js"></script>
+<script src="/locales/onboarding.js"></script>
 <script type="module">
 import {
   getHealth, getAdminCatalog, getAdminRoles, onboardingPolicySuggest, onboardingPolicyValidate,
@@ -670,7 +681,7 @@ import {
   getScenarios, getEmployees, runScenario,
   startSetup, sendSetupMessage, helpChat
 } from '/static/api.js?v=2';
-import { redirectAfterUnauthorized } from '/static/auth-session.js?v=1';
+import { redirectAfterUnauthorized, localizeAuthenticatedTarget } from '/static/auth-session.js?v=1';
 
 // ── i18n ─────────────────────────────────────────────────────────────────────
 
@@ -689,7 +700,7 @@ const T = {
     'eyebrow':'Step {n} of {total}',
     's1.lang':'Language',
     's1.title':'Get started with Bypass Gateway',
-    's1.sub':'Choose your language and deployment type. You can change these later in settings.',
+    's1.sub':'Choose the language for this setup and your deployment type. Set your account default language later in Settings.',
     's1.single.title':'Personal / Developer',
     's1.single.desc':'Just you. Local auth, no directory sync. Great for evaluation or dev.',
     's1.org.title':'Organization',
@@ -1020,7 +1031,7 @@ const T = {
     'eyebrow':'Шаг {n} из {total}',
     's1.lang':'Язык',
     's1.title':'Добро пожаловать в Bypass Gateway',
-    's1.sub':'Выберите язык и тип развёртывания. Изменить можно в любое время.',
+    's1.sub':'Выберите язык этого мастера и тип развёртывания. Язык аккаунта по умолчанию можно задать позже в настройках.',
     's1.single.title':'Персональный / Разработчик',
     's1.single.desc':'Только для вас. Локальная аутентификация, без синхронизации. Подходит для оценки.',
     's1.org.title':'Организация',
@@ -1339,21 +1350,19 @@ const T = {
   }
 };
 
+Object.assign(T.en, {"page.title": "Setup — Bypass Gateway", "aria.close_assistant": "Close assistant", "s2r.msi": ".msi installer", "s2r.extension": "Chrome Extension", "s2r.sensor": "Browser sensor", "s5.key_required": "Enter a key first"});
+Object.assign(T.ru, {"page.title": "Настройка — Bypass Gateway", "aria.close_assistant": "Закрыть помощника", "s2r.msi": "Установщик .msi", "s2r.extension": "Расширение Chrome", "s2r.sensor": "Сенсор браузера", "s5.key_required": "Сначала введите ключ"});
+Object.assign(T.en, {"s1.email.required": "A valid email address is required", "s1.organization.required": "Organization name is required", "s3.managed.details": "Managed detector details are supplied by the gateway catalog.", "s3.rule.fallback": "Rule", "pol.custom.fallback": "Custom policy", "s1.group.unnamed": "Unnamed group"});
+Object.assign(T.ru, {"s1.email.required": "Укажите корректный адрес электронной почты", "s1.organization.required": "Укажите название организации", "s3.managed.details": "Сведения об управляемом детекторе предоставляет каталог шлюза.", "s3.rule.fallback": "Правило", "pol.custom.fallback": "Пользовательская политика", "s1.group.unnamed": "Группа без названия"});
+Object.assign(T, window.BypassLocaleCatalogs.onboarding);
+
 function resolveOnboardingLang() {
-  try {
-    const qp = new URLSearchParams(location.search).get('lang');
-    if (qp === 'en' || qp === 'ru') {
-      localStorage.setItem('wcf-lang', qp);
-      return qp;
-    }
-    const stored = localStorage.getItem('wcf-lang');
-    if (stored === 'en' || stored === 'ru') return stored;
-  } catch (_) {}
-  return 'en';
+  return window.BypassLocale.resolve();
 }
 
 let lang = resolveOnboardingLang();
-document.documentElement.lang = lang;
+window.BypassLocale.apply(lang);
+document.title = T[lang]['page.title'];
 let setupAssistantAvailable = false;
 
 // Detect demo vs production mode from ?mode=demo in URL
@@ -1364,7 +1373,7 @@ if (!isDemo) {
   const authToken = localStorage.getItem('wcf-auth-token');
   if (!authToken) {
     const returnTo = location.pathname + location.search + location.hash;
-    location.replace('/login?return_to=' + encodeURIComponent(returnTo));
+    location.replace(localizeAuthenticatedTarget('/login?return_to=' + encodeURIComponent(returnTo), lang));
     throw new Error('not authenticated');
   }
 }
@@ -1427,7 +1436,7 @@ async function loadOnboardingAdminResource(path, loadProvisionedResource) {
 }
 
 function t(k, vars={}) {
-  let s = (T[lang]||T.en)[k] || (T.en[k]) || k;
+  let s = T[lang][k] || k;
   for (const [k2,v] of Object.entries(vars)) s = s.replace(`{${k2}}`, v);
   return s;
 }
@@ -1522,8 +1531,8 @@ async function connectEntra() {
           headers: { 'Authorization': 'Bearer ' + tokenResp.accessToken, 'ConsistencyLevel': 'eventual' },
         });
         const count = r.ok ? parseInt(await r.text(), 10) || 0 : 0;
-        return { id: String(g.id || '').slice(0, 120), name: String(g.displayName || 'Unnamed group').slice(0, 200), count: Math.max(0, count) };
-      } catch { return { id: String(g.id || '').slice(0, 120), name: String(g.displayName || 'Unnamed group').slice(0, 200), count: 0 }; }
+        return { id: String(g.id || '').slice(0, 120), name: String(g.displayName || t('s1.group.unnamed')).slice(0, 200), count: Math.max(0, count) };
+      } catch { return { id: String(g.id || '').slice(0, 120), name: String(g.displayName || t('s1.group.unnamed')).slice(0, 200), count: 0 }; }
     }));
 
     ssoGroups = withCounts.length > 0 ? withCounts : ssoGroups;
@@ -1704,7 +1713,7 @@ async function provisionOrg(tenantSlug) {
     const draftReviewTarget = state.policies.length > 0
       ? '&new=1&view=rules&onboarding_policy=0'
       : '&new=1&view=tasks';
-    window.location.href = '/app?tenant=' + encodeURIComponent(provisionedTenantId) + draftReviewTarget;
+    window.location.href = localizeAuthenticatedTarget('/app?tenant=' + encodeURIComponent(provisionedTenantId) + draftReviewTarget, lang);
   } catch (err) {
     body.innerHTML = `<div style="text-align:center;padding:40px 0;">
       <div style="color:var(--danger-fg);font-size:14px;margin-bottom:12px;">${t('prov.error')}</div>
@@ -2027,13 +2036,13 @@ function validateAccount() {
   const emailId = state.accountType === 'org' ? 'orgEmail' : 'singleEmail';
   const emailVal = document.getElementById(emailId)?.value.trim() || '';
   if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
-    markFieldErr(emailId, 'A valid email address is required');
+    markFieldErr(emailId, t('s1.email.required'));
     ok = false;
   }
   if (state.accountType === 'org') {
     const orgNameVal = document.getElementById('orgName')?.value.trim() || '';
     if (!orgNameVal) {
-      markFieldErr('orgName', 'Organization name is required');
+      markFieldErr('orgName', t('s1.organization.required'));
       ok = false;
     }
   }
@@ -2075,6 +2084,9 @@ function render() {
   const renderers = { account: renderAccount, usecases: renderUseCases, install: renderInstall, security: renderSecurity, policies: renderPolicies, review: renderReview };
   (renderers[s] || (() => {}))();
   if (document.getElementById('claudePanel').classList.contains('open')) greetHelpStep();
+  window.BypassLocale.apply(lang);
+  document.querySelectorAll('.ob-drawer-close').forEach(button => button.setAttribute('aria-label', t('s3.drawer.close')));
+  document.querySelector('.cp-close').setAttribute('aria-label', t('aria.close_assistant'));
 }
 
 document.getElementById('obNext').onclick = async () => {
@@ -2097,7 +2109,7 @@ document.getElementById('obNext').onclick = async () => {
     }
 
     const dest = '/app?tenant=' + encodeURIComponent(tenantSlug) + '&new=1' + (isDemo ? '&mode=demo' : '');
-    window.location.href = dest;
+    window.location.href = localizeAuthenticatedTarget(dest, lang);
     return;
   }
   // In production mode validate required fields before leaving account step
@@ -2133,8 +2145,7 @@ function renderAccount() {
     <div style="margin-bottom:20px;">
       <div class="ob-label">${t('s1.lang')}</div>
       <div class="ob-lang-pills" role="group" aria-label="${t('s1.lang')}">
-        <button type="button" class="ob-lang-pill ${lang==='en'?'on':''}" onclick="setLang('en')">🌐 English</button>
-        <button type="button" class="ob-lang-pill ${lang==='ru'?'on':''}" onclick="setLang('ru')">🇷🇺 Русский</button>
+        ${Object.entries(window.BypassLocale.languages).map(([code, label]) => `<button type="button" class="ob-lang-pill ${lang===code?'on':''}" lang="${code}" aria-pressed="${lang===code}" onclick="setLang('${code}')">${label}</button>`).join('')}
       </div>
     </div>
 
@@ -2261,17 +2272,27 @@ function renderAccount() {
 }
 
 window.setLang = l => {
+  if (!window.BypassLocale.valid(l)) return;
+  saveAccountFields();
+  if (l !== lang) {
+    state.setupConversationId = null;
+    setupAssistantStarting = null;
+    setupAssistantGeneration += 1;
+    helpGreetedStep = null;
+  }
   lang = l;
-  localStorage.setItem('wcf-lang', l);
-  document.documentElement.lang = l;
-  const url = new URL(location.href);
-  url.searchParams.set('lang', l);
-  history.replaceState(null, '', url);
+  const target = new URL(window.BypassLocale.localize(location.pathname + location.search + location.hash, l), location.origin);
+  if (l === 'en') target.searchParams.set('lang', 'en');
+  history.replaceState(null, '', target.pathname + target.search + target.hash);
+  window.BypassLocale.apply(l);
+  document.title = t('page.title');
   document.getElementById('cpInput').placeholder = t('claude.ph');
   document.getElementById('cpPrivacy').textContent = t('help.privacy');
   document.getElementById('obHelpLabel').textContent = t('claude.fab');
   document.getElementById('cpTitle').textContent = t('claude.title');
   document.getElementById('cpSwitch').textContent = t('claude.switch');
+  document.getElementById('cpSend').textContent = t('claude.send');
+  document.getElementById('cpBackWizard').textContent = (lang === 'ar' ? '→ ' : '← ') + t('step.account');
   document.getElementById('topTitle').textContent = t('nav.title');
   document.getElementById('exitLink').textContent = t('nav.exit');
   renderHelpChips();
@@ -2410,6 +2431,16 @@ curl -fsS http://localhost:8080/readyz`,
   }
 };
 
+['es', 'ar'].forEach(locale => {
+  const comments = locale === 'es'
+    ? ['Desde la raíz del repositorio clonado', 'Defina una contraseña POSTGRES_PASSWORD segura en .env y complete config', 'siguiendo deployments/compose/standalone/config/README.md.']
+    : ['من المجلد الجذر للمستودع المستنسخ', 'عيّن كلمة مرور قوية في POSTGRES_PASSWORD داخل .env وأكمل مجلد config', 'باتباع deployments/compose/standalone/config/README.md.'];
+  INSTALL_CMDS[locale] = { docker: INSTALL_CMDS.en.docker
+    .replace('From the cloned repository root', comments[0])
+    .replace('Set a strong POSTGRES_PASSWORD in .env and populate the config', comments[1])
+    .replace('directory using deployments/compose/standalone/config/README.md.', comments[2]) };
+});
+
 function renderInstall() {
   if (!isDemo) { renderInstallReal(); return; }
   renderInstallDemo();
@@ -2520,7 +2551,7 @@ function renderInstallReal() {
   const clientConnected = state.clientConnected || false;
   const connColor = clientConnected ? '#1D9E75' : '#888';
   const macOSAvailable = state.downloadAvailability?.macos === 'available';
-  const macOSHref = macOSAvailable ? '/downloads/wcf-client-macos' : '/get-started#downloads';
+  const macOSHref = macOSAvailable ? '/downloads/wcf-client-macos' : window.BypassLocale.localize('/get-started#downloads', lang);
   const macOSCTA = macOSAvailable ? t('s2r.downloadBtn') : t('s2r.viewDownloads');
   const macOSSubcopy = macOSAvailable ? t('s2r.macos.pkg') : t('s2r.macos.details');
   const linuxDownload = state.downloadAvailability?.linux || {};
@@ -2602,7 +2633,7 @@ function renderInstallReal() {
           </span>
           <span class="ob-dl-body">
             <span class="ob-dl-title">Windows</span>
-            <span class="ob-dl-subtitle">.msi installer</span>
+            <span class="ob-dl-subtitle">${t('s2r.msi')}</span>
           </span>
           <span class="ob-dl-cta">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -2629,8 +2660,8 @@ function renderInstallReal() {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728z"/></svg>
           </span>
           <span class="ob-dl-body">
-            <span class="ob-dl-title">Chrome Extension</span>
-            <span class="ob-dl-subtitle">Browser sensor</span>
+            <span class="ob-dl-title">${t('s2r.extension')}</span>
+            <span class="ob-dl-subtitle">${t('s2r.sensor')}</span>
           </span>
           <span class="ob-dl-cta">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -2955,7 +2986,7 @@ const ruleKeyMap = { pii:'pii', secrets:'secrets', injection:'injection', mnpi:'
 function openRuleDetail(id) {
   const rule = state.rules.find(r => r.id === id);
   const det = ruleDetails[id] || {
-    patterns: [rule?.desc || 'Managed detector details are supplied by the gateway catalog.'],
+    patterns: [rule?.desc || t('s3.managed.details')],
     examples: [],
     regexSample: null,
   };
@@ -3172,7 +3203,7 @@ async function renderSecurity() {
       const customRules = existingRules.filter(r => r.custom);
       state.rules = catalog.map((r,i) => ({
         id: r.id || r.name || String(i),
-        name: r.name || r.id || 'Rule',
+        name: r.name || r.id || t('s3.rule.fallback'),
         desc: r.description || r.desc || '',
         enabled: existingRules.find(x=>x.id===(r.id||r.name))?.enabled ?? (r.enabled !== false),
         color: RULE_FALLBACK[i % RULE_FALLBACK.length]?.color || '#E6F1FB',
@@ -3541,7 +3572,7 @@ window.viewDefaultPolicy = () => {
       <div class="eyebrow"><span class="dot"></span>${t('pol.tag.default')}</div>
       <h3 id="obDrawerTitle">${t('pol.default.t')}</h3>
     </div>
-    <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="Close">×</button>
+    <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="${t('s3.drawer.close')}">×</button>
   `;
   document.getElementById('obDrawerBody').innerHTML = `
     <div class="ob-note">${t('pol.local.only')}</div>
@@ -3656,7 +3687,7 @@ window.generatePolicyAIDraftFromEditor = async () => {
     const clarifications = Array.isArray(res.clarifications) ? res.clarifications : [];
     const validationErrors = Array.isArray(res.draft.validation?.errors) ? res.draft.validation.errors : [];
     openPolicyManualEditor(undefined, {
-      name: String(res.draft.name || '').trim() || draft.name || 'Custom policy',
+      name: String(res.draft.name || '').trim() || draft.name || t('pol.custom.fallback'),
       desc: String(res.draft.description || '').trim() || prompt || draft.desc,
       bindings: Array.isArray(res.draft.bindings) && res.draft.bindings.length ? [...res.draft.bindings] : [...draft.bindings],
       rego: String(res.draft.rego || '').trim() || draft.rego,
@@ -3739,7 +3770,7 @@ window.openPolicyManualEditor = (idx, seed) => {
       <div class="eyebrow">${isEdit ? t('pol.man.edit_eyebrow') : t('pol.man.new_eyebrow')}</div>
       <h3 id="obDrawerTitle">${isEdit ? escHtml(cur.name) : t('pol.man.new_title')}</h3>
     </div>
-    <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="Close">×</button>
+    <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="${t('s3.drawer.close')}">×</button>
   `;
 
   const draft = { name: cur.name || '', desc: cur.desc || '', bindings: [...(cur.bindings || [])], rego: cur.rego || '' };
@@ -4037,7 +4068,7 @@ window.validateModeKey = async (provider) => {
   const status = document.getElementById('keyValidationStatus');
   if (!keyEl) return;
   const key = keyEl.value.trim();
-  if (!key) { status.innerHTML = `<span style="color:var(--danger-fg)">Enter a key first</span>`; return; }
+  if (!key) { status.innerHTML = `<span style="color:var(--danger-fg)">${t('s5.key_required')}</span>`; return; }
   const baseURL = baseURLEl ? baseURLEl.value.trim() : '';
   btn.disabled = true;
   btn.textContent = t('s5.validating');
@@ -4138,55 +4169,55 @@ async function renderReview() {
 
 
 // ── Setup help ────────────────────────────────────────────────────────────────
-// Suggested answers are deterministic, bilingual, and local. When the server
+// Suggested answers are deterministic, localized, and local. When the server
 // advertises its setup-assistant capability, free-text questions use that
 // assistant and fall back to the local topics if the request cannot complete.
 
 const helpTopics = {
   global: [
-    { q: 'help.global.q1', a: 'help.global.a1', keys: ['bypass','gateway','product','шлюз','продукт'] },
-    { q: 'help.global.q2', a: 'help.global.a2', keys: ['protected','protection','compliance','защита','комплаенс','соответствие'] },
-    { q: 'help.global.q3', a: 'help.global.a3', keys: ['wizard','save','draft','мастер','сохраняет','черновик'] },
+    { q: 'help.global.q1', a: 'help.global.a1', keys: ['bypass','gateway','product','шлюз','продукт', "producto", "pasarela", "بوابة", "منتج"] },
+    { q: 'help.global.q2', a: 'help.global.a2', keys: ['protected','protection','compliance','защита','комплаенс','соответствие', "protección", "cumplimiento", "حماية", "امتثال"] },
+    { q: 'help.global.q3', a: 'help.global.a3', keys: ['wizard','save','draft','мастер','сохраняет','черновик', "asistente", "guardar", "borrador", "معالج", "يحفظ", "مسودة"] },
   ],
   account: [
-    { q: 'help.account.q1', a: 'help.account.a1', keys: ['organization','personal','account','организация','персональный','аккаунт'] },
-    { q: 'help.account.q2', a: 'help.account.a2', keys: ['identity','idp','sso','entra','провайдер','идентификации'] },
-    { q: 'help.account.q3', a: 'help.account.a3', keys: ['compliance','soc','hipaa','gdpr','комплаенс','соответствие'] },
+    { q: 'help.account.q1', a: 'help.account.a1', keys: ['organization','personal','account','организация','персональный','аккаунт', "organización", "cuenta", "مؤسسة", "حساب"] },
+    { q: 'help.account.q2', a: 'help.account.a2', keys: ['identity','idp','sso','entra','провайдер','идентификации', "identidad", "proveedor", "هوية", "مزوّد"] },
+    { q: 'help.account.q3', a: 'help.account.a3', keys: ['compliance','soc','hipaa','gdpr','комплаенс','соответствие', "cumplimiento", "امتثال"] },
   ],
   usecases: [
-    { q: 'help.usecases.q1', a: 'help.usecases.a1', keys: ['activate','selection','активирует','выбор'] },
-    { q: 'help.usecases.q2', a: 'help.usecases.a2', keys: ['multiple','more','несколько','можно'] },
-    { q: 'help.usecases.q3', a: 'help.usecases.a3', keys: ['tool','agent','traffic','инструмент','агент','трафик'] },
+    { q: 'help.usecases.q1', a: 'help.usecases.a1', keys: ['activate','selection','активирует','выбор', "activar", "selección", "تفعيل", "اختيار"] },
+    { q: 'help.usecases.q2', a: 'help.usecases.a2', keys: ['multiple','more','несколько','можно', "varios", "múltiples", "متعددة", "أكثر"] },
+    { q: 'help.usecases.q3', a: 'help.usecases.a3', keys: ['tool','agent','traffic','инструмент','агент','трафик', "herramienta", "agente", "أداة", "وكيل"] },
   ],
   install: [
-    { q: 'help.install.q1', a: 'help.install.a1', keys: ['client','desktop','клиент','настольный'] },
-    { q: 'help.install.q2', a: 'help.install.a2', keys: ['package','windows','macos','linux','extension','пакет','расширение'] },
-    { q: 'help.install.q3', a: 'help.install.a3', keys: ['traffic','telemetry','proxy','трафик','телеметрия','прокси'] },
+    { q: 'help.install.q1', a: 'help.install.a1', keys: ['client','desktop','клиент','настольный', "cliente", "escritorio", "عميل", "العميل"] },
+    { q: 'help.install.q2', a: 'help.install.a2', keys: ['package','windows','macos','linux','extension','пакет','расширение', "paquete", "extensión", "حزمة", "إضافة"] },
+    { q: 'help.install.q3', a: 'help.install.a3', keys: ['traffic','telemetry','proxy','трафик','телеметрия','прокси', "tráfico", "telemetría", "proxy", "حركة", "قياس", "وكيل"] },
   ],
   security: [
-    { q: 'help.security.q1', a: 'help.security.a1', keys: ['detection','rules','detector','правила','детектор'] },
-    { q: 'help.security.q2', a: 'help.security.a2', keys: ['test','preview','paste','тест','предпросмотр','проверка'] },
-    { q: 'help.security.q3', a: 'help.security.a3', keys: ['monitor','allow','block','default','мониторинг','разрешить','блокировать'] },
+    { q: 'help.security.q1', a: 'help.security.a1', keys: ['detection','rules','detector','правила','детектор', "detección", "reglas", "كشف", "قواعد"] },
+    { q: 'help.security.q2', a: 'help.security.a2', keys: ['test','preview','paste','тест','предпросмотр','проверка', "prueba", "vista", "اختبار", "معاينة"] },
+    { q: 'help.security.q3', a: 'help.security.a3', keys: ['monitor','allow','block','default','мониторинг','разрешить','блокировать', "supervisar", "permitir", "bloquear", "مراقبة", "سماح", "حظر"] },
   ],
   policies: [
-    { q: 'help.policies.q1', a: 'help.policies.a1', keys: ['draft','policy','publish','черновик','политика','публикация'] },
-    { q: 'help.policies.q2', a: 'help.policies.a2', keys: ['group','binding','scope','группа','привязка','область'] },
-    { q: 'help.policies.q3', a: 'help.policies.a3', keys: ['rego','write','generate','писать','сгенерировать'] },
+    { q: 'help.policies.q1', a: 'help.policies.a1', keys: ['draft','policy','publish','черновик','политика','публикация', "borrador", "política", "publicar", "مسودة", "سياسة", "نشر"] },
+    { q: 'help.policies.q2', a: 'help.policies.a2', keys: ['group','binding','scope','группа','привязка','область', "grupo", "ámbito", "نطاق", "مجموعة"] },
+    { q: 'help.policies.q3', a: 'help.policies.a3', keys: ['rego','write','generate','писать','сгенерировать', "escribir", "generar", "كتابة", "توليد"] },
   ],
   provider: [
-    { q: 'help.provider.q1', a: 'help.provider.a1', keys: ['provider','upstream','провайдер','апстрим'] },
-    { q: 'help.provider.q2', a: 'help.provider.a2', keys: ['key','api','credential','ключ','учётные'] },
-    { q: 'help.provider.q3', a: 'help.provider.a3', keys: ['option','scripted','demo','вариант','демо'] },
+    { q: 'help.provider.q1', a: 'help.provider.a1', keys: ['provider','upstream','провайдер','апстрим', "proveedor", "مزوّد"] },
+    { q: 'help.provider.q2', a: 'help.provider.a2', keys: ['key','api','credential','ключ','учётные', "clave", "credencial", "مفتاح", "اعتماد"] },
+    { q: 'help.provider.q3', a: 'help.provider.a3', keys: ['option','scripted','demo','вариант','демо', "opción", "demostración", "خيار", "توضيحي"] },
   ],
   review: [
-    { q: 'help.review.q1', a: 'help.review.a1', keys: ['finish','provision','завершение','создание'] },
-    { q: 'help.review.q2', a: 'help.review.a2', keys: ['first','policy','draft','первый','политика','черновик'] },
-    { q: 'help.review.q3', a: 'help.review.a3', keys: ['test','request','proof','тестовый','запрос','доказательство'] },
+    { q: 'help.review.q1', a: 'help.review.a1', keys: ['finish','provision','завершение','создание', "finalizar", "aprovisionar", "إنهاء", "إنشاء"] },
+    { q: 'help.review.q2', a: 'help.review.a2', keys: ['first','policy','draft','первый','политика','черновик', "primera", "política", "أول", "سياسة"] },
+    { q: 'help.review.q3', a: 'help.review.a3', keys: ['test','request','proof','тестовый','запрос','доказательство', "solicitud", "prueba", "طلب", "دليل"] },
   ],
 };
 
 function tL(key, language) {
-  return (T[language] || T.en)[key] || T.en[key] || key;
+  return (T[language] || T.en)[key] || key;
 }
 
 function helpChipTopics(stepId) {
@@ -4195,6 +4226,7 @@ function helpChipTopics(stepId) {
 
 let helpGreetedStep = null;
 let setupAssistantStarting = null;
+let setupAssistantGeneration = 0;
 
 function renderHelpChips() {
   const element = document.getElementById('cpChips');
@@ -4222,17 +4254,19 @@ function greetHelpStep() {
 
 async function ensureRemoteSetupAssistant() {
   if (!setupAssistantAvailable || state.setupConversationId || setupAssistantStarting) return setupAssistantStarting;
+  const generation = setupAssistantGeneration;
   setupAssistantStarting = (async () => {
     try {
       const tenantId = state.orgName || 'onboarding-' + Date.now();
-      const response = await startSetup(tenantId);
+      const response = await startSetup(tenantId, lang);
+      if (generation !== setupAssistantGeneration) return;
       if (!response.conversation_id) throw new Error('setup conversation unavailable');
       state.setupConversationId = response.conversation_id;
       if (response.greeting) appendAssistantMsg(response.greeting);
     } catch (_) {
-      state.setupConversationId = null;
+      if (generation === setupAssistantGeneration) state.setupConversationId = null;
     } finally {
-      setupAssistantStarting = null;
+      if (generation === setupAssistantGeneration) setupAssistantStarting = null;
     }
   })();
   return setupAssistantStarting;
@@ -4407,12 +4441,12 @@ async function initSetupAssistantCapability() {
   }
 }
 
-// Apply stored language
+// Apply the explicit page language (English when no locale is specified)
 document.getElementById('topTitle').textContent = t('nav.title');
 document.getElementById('exitLink').textContent = t('nav.exit');
 document.getElementById('cpTitle').textContent = t('claude.title');
 document.getElementById('cpSwitch').textContent = t('claude.switch');
-document.getElementById('cpBackWizard').textContent = '← ' + t('step.account');
+document.getElementById('cpBackWizard').textContent = (lang === 'ar' ? '→ ' : '← ') + t('step.account');
 document.getElementById('cpInput').placeholder = t('claude.ph');
 document.getElementById('cpPrivacy').textContent = t('help.privacy');
 document.getElementById('cpSend').textContent = t('claude.send');
