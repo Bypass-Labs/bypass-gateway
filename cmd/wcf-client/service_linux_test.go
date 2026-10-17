@@ -849,12 +849,22 @@ func TestInstallLinuxServiceRollbackRestoresExistingFilesAndServiceState(t *test
 	if err := os.MkdirAll(filepath.Dir(unitPath), 0o750); err != nil {
 		t.Fatal(err)
 	}
+	// Creation modes are filtered by umask; establish the exact fixture modes.
+	if err := os.Chmod(filepath.Dir(unitPath), 0o750); err != nil {
+		t.Fatal(err)
+	}
 	oldConfig := []byte(`{"app_id":"previous"}`)
 	oldUnit := renderLinuxServiceTestUnit(t, "/opt/wcf-client-previous")
 	if err := os.WriteFile(configPath, oldConfig, 0o640); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(configPath, 0o640); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(unitPath, oldUnit, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(unitPath, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	runner := &recordedSystemctl{
