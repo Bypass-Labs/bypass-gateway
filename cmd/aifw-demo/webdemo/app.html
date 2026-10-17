@@ -13075,7 +13075,7 @@ function wcAuditPaint(){
 async function wcAuditInspect(rev){
   const {events}=wcState.audit; const cur=events[0]||{};
   const body=document.createElement('div'); body.innerHTML=("<p class=\"subtle\">"+esc(tr('d.policy.history.snapshot_loading'))+"</p>");
-  const foot=[wcMkBtn('Export JSON','',()=>{const e=events.find(x=>Number(x.revision)===rev);const blob=new Blob([JSON.stringify(e||{},null,2)],{type:'application/json'});const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=`policy-r${rev}.json`;a.click();URL.revokeObjectURL(u);showToast(dynamicMessage('d.policy.history.exported',{revision:isolateDisplayValue('r'+rev)}));})];
+  const foot=[wcMkBtn(tr('d.btn.export')+' JSON','',()=>{const e=events.find(x=>Number(x.revision)===rev);const blob=new Blob([JSON.stringify(e||{},null,2)],{type:'application/json'});const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=`policy-r${rev}.json`;a.click();URL.revokeObjectURL(u);showToast(dynamicMessage('d.policy.history.exported',{revision:isolateDisplayValue('r'+rev)}));})];
   wcSheet({title:dynamicMessage('d.policy.history.revision_title',{revision:isolateDisplayValue('r'+rev)}),badge:Number(cur.revision)===rev?("<span class=\"badge b-Active\">"+esc(tr('d.common.current'))+"</span>"):'',body,foot});
   try{
     const res=await getTenantPolicyVersion(rev); const pol=res&&res.policy?res.policy:{}; const ev=(res&&res.event)||events.find(x=>Number(x.revision)===rev)||{};
@@ -13100,7 +13100,7 @@ async function wcAuditInspect(rev){
       const restoreBtn=wcMkBtn(dynamicMessage('d.policy.history.restore_as',{revision:isolateDisplayValue('r'+((Number(cur.revision)||0)+1))}),'accent',()=>wcAuditRestore(rev));
       document.getElementById('wcSheetFoot').appendChild(restoreBtn);
     }
-  }catch(e){ body.innerHTML=`<div class="notice"><h4>${esc(tr('d.policy.history.snapshot_unavailable'))}</h4><p>${esc(e&&e.message||'Could not load this revision.')}</p></div>`; }
+  }catch(e){ body.innerHTML=`<div class="notice"><h4>${esc(tr('d.policy.history.snapshot_unavailable'))}</h4><p>${esc(policyErrorMessage(e))}</p></div>`; }
 }
 async function wcAuditRestore(rev){
   const {events,policy}=wcState.audit; const cur=events[0]||{}; const curRev=Number(cur.revision)||0;
@@ -13118,9 +13118,9 @@ async function wcAuditRestore(rev){
     go.onclick=async()=>{ go.disabled=true; go.textContent=tr('d.policy.history.restoring');
       try{ const key=createPolicyRequestKey(); await rollbackTenantPolicy({expected_revision:curRev,target_revision:rev,preview_hash:prev.preview_hash,confirmed:true},key);
         wcCloseSheet(); showToast(dynamicMessage('d.policy.history.restored',{source:isolateDisplayValue('r'+rev),target:isolateDisplayValue('r'+(curRev+1))})); wcAudit(); }
-      catch(e){ go.disabled=false; go.textContent=dynamicMessage('d.policy.history.restore_as',{revision:isolateDisplayValue('r'+(curRev+1))}); showToast((e&&e.status===409)?tr('d.policy.scope.concurrent_change'):'Restore failed — '+(e&&e.message||tr('d.common.try_again'))); }
+      catch(e){ go.disabled=false; go.textContent=dynamicMessage('d.policy.history.restore_as',{revision:isolateDisplayValue('r'+(curRev+1))}); showToast((e&&e.status===409)?tr('d.policy.scope.concurrent_change'):policyErrorMessage(e)); }
     };
-  }catch(e){ body.innerHTML=`<div class="notice"><h4>${esc(tr('d.policy.preview.unavailable'))}</h4><p>${esc(e&&e.message||'Could not preview this restore.')}</p></div>`; }
+  }catch(e){ body.innerHTML=`<div class="notice"><h4>${esc(tr('d.policy.preview.unavailable'))}</h4><p>${esc(policyErrorMessage(e))}</p></div>`; }
 }
 
 /* ============================== POLICIES (OPA entitlements) ============================== */
