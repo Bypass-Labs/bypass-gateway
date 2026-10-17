@@ -8,7 +8,7 @@ in [AI_Gateway_TRD.md](AI_Gateway_TRD.md).
 ## This machine
 
 - Checkout: `/Users/stepan/dev/walter-local`
-- Branch: `dev/local-gateway`, with `origin/main` at `4f8ed25` integrated on
+- Branch: `dev/local-gateway`, with `origin/main` at `6c63c74` integrated on
   2026-10-17. Local launcher/configuration commits are preserved. `main` is
   the remote default and includes the policy-review, Activity and Downloads fixes.
 - Application: <http://127.0.0.1:48081/app>
@@ -262,6 +262,14 @@ The observed app bytes match the SHA-256 above. The narrow caption follow-up is
 the full native/provider acceptance requirements remain open.
 Evidence is under
 `/Users/stepan/dev/walter-qa-evidence/2026-10-17/stability/local-development`.
+
+PR #278's documentation-only main `6c63c740f949a9ebb17c7af773a6b0b0410e7c54`
+is integrated as local merge `368ef879cfe265f6c73ad0906953e1b234b5df96`.
+The architecture guide now accurately describes default bounded content capture
+and the gateway/extension opt-outs. All four exact PR checks passed. Application
+source is unchanged from the running `8dc9565` build, so no restart was needed.
+New-main production qualification is still in progress; the completed production
+qualification above applies to `4f8ed25`.
 
 ## Current VM development readiness (2026-10-17)
 
