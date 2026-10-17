@@ -4,7 +4,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 
-const sourcePath = join(process.cwd(), 'cmd/aifw-demo/webdemo/get-started.html');
+const webdemoDir = join(process.cwd(), 'cmd/aifw-demo/webdemo');
+const sourcePath = join(webdemoDir, 'get-started.html');
 const sum = (body: Buffer) => createHash('sha256').update(body).digest('hex');
 // Published object types, including the release workflow's explicit macOS type.
 const contentTypes: Record<string, string> = {
@@ -145,14 +146,20 @@ test.describe('public download gate contract', () => {
     test(name, async ({ browser }, info) => {
       test.setTimeout(90_000);
       const source = await readFile(sourcePath);
+      const localeScripts = new Map<string, Buffer>();
+      for (const path of ['assets/locale.js', 'locales/get-started.js']) {
+        localeScripts.set('/' + path, await readFile(join(webdemoDir, path)));
+      }
       const filenames = ['wcf-client-windows-amd64.msi', 'wcf-sensor-chrome.zip', ...['amd64', 'arm64'].flatMap(arch => ['', '.deb', '.rpm'].map(ext => `wcf-client-linux-${arch}${ext}`))];
       const bytes = Buffer.from('download gate fixture\n');
       const artifacts = filenames.map(filename => ({ filename, download_url: `/downloads/${filename === 'wcf-client-windows-amd64.msi' ? 'wcf-client.msi' : filename}?version=1.2.3`, sha256: sum(bytes), signing_state: filename.endsWith('.msi') ? 'authenticode_verified' : 'unsigned', native_validation_state: 'not_run' }));
       const server = createServer((request, response) => {
         const url = new URL(request.url!, 'http://fixture');
-        if (url.pathname === '/get-started') {
+        if (localeScripts.has(url.pathname)) {
+          response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' }).end(localeScripts.get(url.pathname));
+        } else if (url.pathname === '/get-started') {
           response.writeHead(200, { 'content-type': 'text/html' }).end(source);
-        } else if (url.pathname === '/join') {
+        } else if (/^\/(?:ru\/|es\/|ar\/)?join$/.test(url.pathname)) {
           response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Fixture join</title><main>Join organization</main>');
         } else if (url.pathname === '/api/downloads/metadata') {
           response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schema_version: 4, version: '1.2.3', release_date: '2026-07-13', channel: 'evaluation', checksums_url: '/downloads/checksums.txt?version=1.2.3', artifacts }));
