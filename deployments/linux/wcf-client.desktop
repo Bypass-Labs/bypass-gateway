@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=WebCook Client
-Comment=See AI traffic locally or connect to your WebCook Gateway
+Name=Bypass Gateway Client
+Comment=See AI traffic locally or connect to your Bypass Gateway
 Exec=/usr/bin/wcf-client
 TryExec=/usr/bin/wcf-client
 Terminal=false

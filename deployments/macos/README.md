@@ -9,7 +9,7 @@ removal command, the root-only
 `wcf-routing-mutator`, and the
 `ai.webcook.wcf-client.routing-broker` root LaunchDaemon. It also installs the
 signed `/Applications/WebCook Firewall.app` bundle, presented to the user in
-Finder, Launchpad, and Spotlight as **WebCook Client**. The legacy bundle path
+Finder, Launchpad, and Spotlight as **Bypass Gateway Client**. The legacy bundle path
 is retained for safe in-place upgrades. The
 app has no configuration or secret surface: it validates and directly executes
 the fixed protected client with an empty argument vector, removes unsafe WCF

@@ -1333,3 +1333,285 @@ Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentatio
 - [ ] Repeat exact-head CI and independent candidate acceptance.
 - [ ] Merge and verify exact-main deployment.
 - [ ] Repeat independent live EN/RU desktop/mobile acceptance before closing #130.
+
+## Task: Rebrand the complete gateway product to Bypass Gateway
+
+User authorization: replace WebCook branding with Bypass Gateway, use the current
+identity from https://bypasslabs.ai, and use gateway.bypasslabs.ai. This explicitly
+authorizes the cross-surface changes below. Preserve existing installation, trust,
+signing, repository and runner identities until their migration is proven; list
+any retained compatibility identifier separately rather than break an upgrade.
+
+Design: official split red/ink mark; brand red #E8391F, dark accent #FF4A2C,
+ink #161311, paper #F5F4F0, warm background #EEE9E0, muted #827873. Space
+Grotesk for display/body, JetBrains Mono for utility. Use the supplied identity
+within the current gateway layout; retain green/amber/red enforcement semantics.
+Product wordmark says Bypass Gateway; company attribution says Bypass Labs.
+
+Root file scope (plus exact additions recorded below):
+- `README.md`
+- `cmd/aifw-demo/admin.go`
+- `cmd/aifw-demo/help_chat.go`
+- `cmd/aifw-demo/onboarding_policy_suggest.go`
+- `cmd/aifw-demo/server.go`
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/assets/logo.svg`
+- `cmd/aifw-demo/webdemo/assets/main.js`
+- `cmd/aifw-demo/webdemo/assets/styles.css`
+- `cmd/aifw-demo/webdemo/auth-session.js`
+- `cmd/aifw-demo/webdemo/contact.html`
+- `cmd/aifw-demo/webdemo/cost-savings.html`
+- `cmd/aifw-demo/webdemo/docs.html`
+- `cmd/aifw-demo/webdemo/get-started.html`
+- `cmd/aifw-demo/webdemo/index.html`
+- `cmd/aifw-demo/webdemo/join.html`
+- `cmd/aifw-demo/webdemo/login.html`
+- `cmd/aifw-demo/webdemo/onboarding.html`
+- `cmd/aifw-demo/webdemo/platform.html`
+- `cmd/aifw-demo/webdemo/productivity.html`
+- `cmd/aifw-demo/webdemo/ru/contact.html`
+- `cmd/aifw-demo/webdemo/ru/cost-savings.html`
+- `cmd/aifw-demo/webdemo/ru/docs.html`
+- `cmd/aifw-demo/webdemo/ru/get-started.html`
+- `cmd/aifw-demo/webdemo/ru/index.html`
+- `cmd/aifw-demo/webdemo/ru/platform.html`
+- `cmd/aifw-demo/webdemo/ru/productivity.html`
+- `cmd/aifw-demo/webdemo/ru/security.html`
+- `cmd/aifw-demo/webdemo/security.html`
+- `cmd/aifw-demo/webdemo/super-admin.html`
+- `cmd/aifw-demo/webdemo/test/api-auth.spec.js`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`
+- `cmd/aifw-demo/webdemo/workspace.css`
+- `cmd/aifw-demo/webdemo/workspace.html`
+- `deployments/nginx/gateway-demo.conf`
+- `docs/TECHNICAL-ARCHITECTURE.md`
+- `docs/desktop-enforcement-runtime.md`
+- `docs/linux-client-admin-portal-qa.md`
+- `docs/linux-client.md`
+- `docs/linux-self-hosted-runner.md`
+- `docs/macos-client-qa-handoff.md`
+- `docs/macos-client.md`
+- `docs/macos-self-hosted-runner.md`
+- `docs/main-health-20261015.md`
+- `docs/production-stability.md`
+- `docs/super-admin-dashboard.md`
+- `docs/windows-release-qa.md`
+- `docs/windows-self-hosted-runner.md`
+- `scripts/install.sh`
+
+Asset tooling: isolated private Python venv `walter-qa-vm/bypass-brand-tools`
+with fontTools/Brotli and Pillow for deterministic SVG outline/icon conversion;
+no product dependencies or lockfiles change.
+
+New assets/tests/docs: `cmd/aifw-demo/webdemo/assets/brand.css`,
+`cmd/aifw-demo/webdemo/assets/fonts/space-grotesk-latin.woff2`,
+`cmd/aifw-demo/webdemo/assets/fonts/jetbrains-mono-latin.woff2`,
+`cmd/aifw-demo/webdemo/test/branding.spec.ts`, `docs/bypass-rebrand.md`;
+existing favicon/apple-touch assets and logo SVGs also change.
+Native/extension/package exact file plan will be recorded before that lane edits.
+Domain rollout files and workflow test targets will be recorded after tracing callers.
+
+### Native, extension, CLI and package rebrand lane
+
+Approved display names: **Bypass Gateway Client** and **Bypass Gateway Sensor**.
+Use `gateway.bypasslabs.ai` for new/empty enrollment defaults only; retain existing
+enrolled origins and the old gateway bypass. Shipping depends on the parent
+domain/auth readiness gate. No VM changes or native publication in this lane.
+Do not add previously absent OS application icons. Preserve CA subjects, actual
+publisher/legal identities, installed paths, receipts, authority/runner identities,
+state keys, permissions and historical evidence. Support contact: info@bypasslabs.ai.
+
+Exact source/asset scope:
+- `cmd/wcf-client/dashboard.html`, `cmd/wcf-client/setup.html`, `cmd/wcf-client/dashboard.go`
+- `cmd/wcf-client/webcook-shield.svg`, `cmd/wcf-client/webcook-shield-white.svg`
+- `cmd/wcf-client/main.go`, `cmd/wcf-client/auth.go`, `cmd/wcf-client/instance_lock.go`
+- `cmd/wcf-client/msi_context.go`, `cmd/wcf-client/error_windows.go`, `cmd/wcf-client/service_windows.go`
+- `cmd/wcf-client/service_linux.go`, `cmd/wcf-client/config.go`, `cmd/wcf-client/proxy.go`
+- `cmd/wcf-client/truststore_linux.go`, `cmd/wcf-client/truststore_linux_nss.go`, `cmd/wcf-client/proxyenv_linux.go`
+- `cmd/wcf-client/darwin_install_transaction.go`, `cmd/wcf-client/winres/winres.json`
+- `cmd/wcf/main.go`, `cmd/wcf/setup.go`, `cmd/wcf/service_linux.go`
+- `extension/manifest.json`, `extension/src/popup/popup.html`, `extension/src/popup/popup.ts`
+- `extension/src/blocked/blocked.html`, `extension/src/content/overlay.ts`
+- `extension/icons/webcook-shield.svg`, `extension/icons/icon-16.png`, `extension/icons/icon-32.png`, `extension/icons/icon-48.png`, `extension/icons/icon-128.png`
+- `deployments/macos/WebCook Firewall-Info.plist`, `deployments/macos/build-package.sh`, `deployments/macos/wcf-app-launcher.m`, `deployments/macos/uninstall.sh`
+- `deployments/macos/installer-ui/welcome.html`, `deployments/macos/installer-ui/conclusion.html`
+- `deployments/msi/wcf-client.wxs`, `deployments/msi/build-msi.sh`, `deployments/msi/license.rtf`
+- `deployments/linux/wcf-client.desktop`, `deployments/linux/wcf-client.service`, `deployments/linux/wcf-client.spec`, `deployments/linux/debian/control.in`, `deployments/linux/README.Linux`
+- `scripts/install.sh`, `scripts/qa/scrub-persistent-windows-runner.ps1`
+
+Exact regression/qualification scope:
+- `cmd/wcf-client/dashboard_brand_test.go`, `cmd/wcf-client/native_ui_accessibility_test.go`, `cmd/wcf-client/dashboard_routing_transaction_test.go`
+- `cmd/wcf-client/darwin_install_transaction_test.go`, `cmd/wcf-client/msi_context_test.go`, `cmd/wcf-client/service_linux_test.go`
+- `cmd/wcf-client/pac_test.go`, `cmd/wcf-client/policy_cache_test.go`, `cmd/wcf-client/config_test.go`
+- `extension/test/manifest-permissions.test.mjs`
+- `deployments/macos/test-app-launcher.sh`, `deployments/macos/test-uninstall-retry.sh`
+- `deployments/macos/aggregate-qualification.py`, `deployments/macos/validate-qualification.py`, `deployments/macos/test_aggregate_qualification.py`, `deployments/macos/test_validate_qualification.py`, `deployments/macos/test-smoke-pristine-refusal.sh`
+- `scripts/qa/macos-client-smoke.sh`, `scripts/qa/macos-chrome-extension-install.py`, `scripts/qa/test_macos_chrome_extension_install.py`
+- `scripts/qa/linux-client-smoke.sh`, `scripts/qa/linux-client-fedora-smoke.sh`, `scripts/qa/linux-installed-product-journey.sh`
+- `scripts/qa/linux-extension-native-smoke.sh`, `scripts/qa/linux-extension-cdp.py`, `scripts/qa/linux-extension-product-journey.py`
+
+Platform documentation scope transferred from root:
+- `deployments/macos/README.md` (MSI/extension README files do not exist; no new files are needed)
+- `docs/desktop-enforcement-runtime.md`, `docs/linux-client-admin-portal-qa.md`, `docs/linux-client.md`, `docs/linux-self-hosted-runner.md`
+- `docs/macos-client-qa-handoff.md`, `docs/macos-client.md`, `docs/macos-self-hosted-runner.md`
+- `docs/windows-release-qa.md`, `docs/windows-self-hosted-runner.md`
+
+- [v] Audit presentation, exact installer metadata, service ownership, extension qualification and trust identities before source changes.
+- [v] Apply supplied identity to current UI/icon surfaces and product copy; preserve semantic status colors.
+- [v] Add narrow Linux old/new service-template compatibility and Windows shortcut-component migration.
+- [v] Update new-enrollment defaults and retain both control-plane bypass hosts.
+- [v] Update qualification expectations and platform docs without rewriting historical evidence or actual paths.
+- [v] Run native contracts, extension type/build/tests, and inspect rendered native/extension UI; report exact limitations to root.
+- [v] Review and hand off the uncommitted lane diff to root for coordinated full validation and publication gates. Root owns the final independent review and exact-candidate full suites.
+
+- [v] Create isolated branch/worktree at exact main ae34932 and inventory visible
+  branding, site assets, generated copy and operational identity references.
+- [v] Read official live branding, inspect rendered screenshot/computed tokens,
+  and retain original SVG/PNG assets. User selected gateway.bypasslabs.ai.
+- [v] Independently run complete baseline tests on unmodified exact main (35 Go packages, 202 frontend, 156 extension, 276 browser passed; 6 opt-in skipped).
+- [v] Replace gateway copy, metadata, marks, typography and brand colors across
+  English/Russian marketing, auth, onboarding, dashboard and support flows.
+- [v] Rebrand client, extension and package presentation with reviewed compatibility
+  handling; verify that existing enrollment/trust and upgrade state remain usable.
+- [x] Activate and verify the new hostname/TLS and external sign-in: blocked on
+  Cloudflare DNS/SSL permission and Firebase/Entra console sign-in. Candidate
+  URLs and dual-host nginx configuration are prepared; old enrollment origins
+  remain intact. No unavailable endpoint is called ready.
+- [v] Verify brand inventory and rendered desktop/mobile/light/dark flows, plus
+  full Go/web/extension suites and applicable native source/package contracts.
+- [v] Independently review all 174 changed files and verify final file hashes;
+  no skipped files or open findings.
+- [ ] Commit, open a draft PR and verify exact-head CI; record the publication
+  outcome and exact commit in the PR validation record.
+- [x] Merge and verify exact-main deployment/new-domain production journeys:
+  blocked until domain/auth activation passes. Native publication also remains
+  gated on the established release workflow and native qualification.
+
+Native font additions (approved, self-hosted; existing extension icons packaging retained):
+- `cmd/wcf-client/brand-fonts/space-grotesk-latin.woff2`, `cmd/wcf-client/brand-fonts/jetbrains-mono-latin.woff2`
+- `extension/icons/fonts/space-grotesk-latin.woff2`, `extension/icons/fonts/jetbrains-mono-latin.woff2`
+Font-serving and packaged-font contracts extend the already listed native/extension brand tests.
+
+Root follow-up exact scope: webdemo/test/auth-flow.spec.ts, presentation-controls.spec.ts, download-production.spec.ts; assets/fonts/{space-grotesk,jetbrains-mono}-OFL.txt, docs-assets current product screenshots, README.md. Tests update product assertions and examples only; retain legacy enrollment fixture coverage.
+
+Font license additions: `cmd/wcf-client/brand-fonts/space-grotesk-OFL.txt`, `cmd/wcf-client/brand-fonts/jetbrains-mono-OFL.txt`, `extension/icons/fonts/space-grotesk-OFL.txt`, `extension/icons/fonts/jetbrains-mono-OFL.txt`; embed and serve native licenses beside the fonts.
+
+### Delegated documentation screenshot refresh (independent QA)
+
+Authorized scope: regenerate only the following existing JPG assets through the local candidate UI at127.0.0.1:48082; no pixel editing, production or authenticated-admin mutations.
+
+- `cmd/aifw-demo/webdemo/docs-assets/01-overview.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/02-policies.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/03-policy-detail.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/04-policy-code.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/05-rules.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/06-users-groups.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/08-device-config.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/09-compliance.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/10-audit-chain.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/11-activity.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/13-onboarding.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/15-block-overlay.jpg`
+
+- [v] Match each image to its current caption/context and capture the corresponding candidate UI.
+- [v] Inspect replacement screenshots and desktop/mobile light/dark rendering; report unavailable states explicitly.
+- [v] Preserve independent evidence and hand assets back before the coordinated full suite.
+
+Root visual follow-up exact file: `cmd/aifw-demo/webdemo/assets/hero-bg.svg` (warm official palette). Font notices are embedded/served with unchanged font binaries.
+
+### Delegated canonical and legacy production qualification
+
+Files: `.github/workflows/super-admin-production-smoke.yml`, `scripts/qa/super-admin-production-smoke.sh`, `cmd/aifw-demo/deploy_script_test.go`, `cmd/aifw-demo/webdemo/test/download-production.spec.ts`, `.github/workflows/public-downloads-production-smoke.yml`, `docs/super-admin-dashboard.md`, `docs/TECHNICAL-ARCHITECTURE.md`, `README.md`, `docs/bypass-rebrand.md`. Root retains nginx and coordinated publication ownership.
+
+- [v] Extend production-origin regressions to require the canonical and compatibility hosts and reject every unapproved credential target.
+- [v] Configure mandatory qualification for both exact HTTPS origins; retain no credential redirects and explicit live-test opt-in outside the production workflow.
+- [v] Update current product documentation and document official identity sources, compatibility contracts, external hostname/auth blockers, rollout and rollback.
+- [v] Run the focused no-database contract suites, inspect the bounded diff, and hand off without committing or changing production.
+
+Visual verification corrections: first brand suite exposed missing canonical metadata on the bespoke EN Downloads/docs pages, unreadable mobile documentation mark sizing, and Russian cost-stat overflow after typography changes. These are corrected in the already scoped pages/styles; tests retain explicit no-overflow and readable-mark checks. First source-unit failure was the obsolete gradient assertion, updated to the required solid brand action.
+
+Additional installer wording regression file: `deployments/macos/test-install-team-pinning.sh` (match neutral signing-team wording while retaining the exact rejection cases).
+
+Root exact follow-up: `cmd/aifw-demo/superadmin_test.go`, `configs/demo/roles.yaml`. Super-admin brand stylesheet uses its existing per-response nonce; only same-origin fonts are allowed, with script restrictions unchanged and test assertions added.
+
+Final browser-suite replan: the stalled-auth test server stalls every unhandled
+request, including the new local brand stylesheet. Extend the existing
+`auth-flow.spec.ts` fixture with exact real stylesheet/font routes while keeping
+all stalled API behavior and timeout assertions. Preserve the initial failed run
+and rerun focused cases, then the full suite. Also finish display-name consistency
+in the already scoped `login.html`, `onboarding.html`, `app.html`,
+`get-started.html`, and the onboarding heading assertion in
+`presentation-controls.spec.ts`: use Bypass Gateway Client in prose, preserving
+the literal installed `/Library/Application Support/WebCook/WCF Client` paths.
+
+Visual-baseline follow-up after the complete browser run: preserve its seven
+failures as evidence. Update the intentional font expectations in the existing
+`presentation-controls.spec.ts` and the two explicit light-theme paper-color
+expectations in `cmd/aifw-demo/webdemo/test/presentation.spec.ts`. Keep the
+functional, layout, theme, and screenshot assertions unchanged. Independently
+inspect and regenerate these exact rendered snapshots on their actual platforms:
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-overview-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-security-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-compliance-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-engineering-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-business-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-overview-linux.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-security-linux.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-compliance-linux.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-engineering-linux.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-business-linux.png`
+
+Category-specific lens accents and masked live-counter regions remain as before;
+the changed global palette, typography, and product mark require new baselines.
+
+Canonical/legacy lane results: the new origin/allowlist regressions failed against the original script, then the focused `TestProductionSuperAdminSmoke*` Go tests passed. Shell syntax and the assigned-file diff check passed. All three local public-download gate browser fixtures passed (15.2 s), including corrupt-byte and media-type negatives. Live canonical/legacy tests were not run; DNS, TLS, Firebase, and Entra activation still require the recorded administrator access. Source remains uncommitted for coordinated root review.
+
+Native lane final evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-16/bypass-rebrand/native/native-validation.json`
+and `visual-check.json` (12 light/dark desktop/mobile native and actual temporary
+unpacked-extension views). `go test ./cmd/wcf-client ./cmd/wcf` passed; extension
+157 tests, typecheck and build passed; 55 macOS qualification and seven Chrome
+installer-helper tests passed. Linux service ownership/migration/default/PAC/asset
+contracts passed in an ephemeral networkless Ubuntu container. Windows amd64
+client test binary cross-compiled successfully after Go cache access approval.
+macOS app-launcher and uninstall-retry fixtures passed; the latter explicitly
+skipped its real root-permission subcase (`sudo -n` unavailable). The signing-team
+fixture stopped before payload checks at `active macOS console identity is
+unavailable`; do not count it as passed. No VM mutations, package installation,
+publication or enrollment. Root corrected the overlay SVG backplate size after
+handoff and owns its final screenshot and exact-candidate regression run.
+
+Native evidence recovery: the original `.qa-artifacts` parent was relocated to
+an external-volume symlink; the native evidence subdirectory was absent from
+that archive. The lane did not delete or move it. All 12 visual views were
+re-captured read-only from retained preview inputs to the stable native evidence
+directory above; input/artifact SHA-256 manifests and the capture harness are
+retained there. `native-validation.json` distinguishes recovered earlier tool
+results from the new captures and links byte-for-byte copies of root’s real
+final Go/extension logs. Recovery performed no installers or VM operations.
+
+### Local rebrand validation results
+
+The final managed browser suite passed 283 tests with zero failures/flaky tests;
+seven explicit opt-in checks remain skipped (real Activity, four installed Linux
+journeys, and the two live public origins). The baseline passed 276 tests with six
+opt-in skips. No failing assertion was removed: the stalled-auth fixture now
+serves the real local brand dependencies, and reviewed typography/paper/screenshot
+expectations match the intentional new identity.
+
+`make all` passed (35 tested Go packages, seven without tests, vet and builds),
+202 frontend tests passed, and 157 extension tests plus typecheck/build passed.
+The final embedded web assets also passed the focused demo-package Go suite.
+All ten workspace screenshots were independently inspected and passed unchanged
+comparisons on their actual Darwin and Linux arm64 platforms. The Linux container
+used a local loopback relay to provide the secure browser context required by the
+existing app; failed amd64 emulation was not counted as qualification. Native
+Linux amd64 remains an exact-head CI gate. Twenty-five release-workflow contracts,
+secret scanning and whitespace checks passed. Platform/signing limitations above
+remain explicit; these local results do not activate the new domain or publish
+native packages.
+
+Review covers 174/174 final changed paths: 74 web, 90 native/extension, nine
+canonical/legacy rollout files and this task record. OCR selected 83 paths;
+excluded binary/document/test files and its unenumerated apple-touch icon were
+reviewed directly. Evidence is retained under
+`/Users/stepan/dev/walter-qa-evidence/2026-10-16/bypass-rebrand/`.

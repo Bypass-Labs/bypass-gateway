@@ -233,7 +233,7 @@ def validate_extension_archive(
         raise QualificationError("Chrome extension manifest must be a JSON object")
     for field, expected in (
         ("manifest_version", 3),
-        ("name", "webcook Sensor"),
+        ("name", "Bypass Gateway Sensor"),
         ("version", expected_version),
     ):
         actual = manifest.get(field)
@@ -276,7 +276,7 @@ def validate_extension_evidence(
         ("archive_sha256", extension_digest),
         ("entries", extension_entries),
         ("expanded_bytes", extension_expanded_bytes),
-        ("name", "webcook Sensor"),
+        ("name", "Bypass Gateway Sensor"),
         ("version", expected_version),
     ):
         require_exact(package, field, expected)

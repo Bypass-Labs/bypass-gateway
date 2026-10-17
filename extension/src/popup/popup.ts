@@ -28,7 +28,7 @@ let missingApplicationOrigins: string[] = [];
 
 // Managed default gateway, pre-filled in the enrollment form. Users can still
 // edit it before enrolling (e.g. for a self-hosted gateway).
-const DEFAULT_GATEWAY_URL = 'https://gateway.webcook.app';
+const DEFAULT_GATEWAY_URL = 'https://gateway.bypasslabs.ai';
 
 // Get the Chrome profile email (signed-in Google account).
 async function getChromeUserEmail(): Promise<string> {

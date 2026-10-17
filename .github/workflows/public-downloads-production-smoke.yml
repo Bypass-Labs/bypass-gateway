@@ -20,7 +20,7 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.event != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Select qualified source
         id: source
@@ -54,7 +54,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Qualify live UI and every enabled download
+      - name: Qualify canonical and legacy UI and every enabled download
         env:
           AIFW_PUBLIC_DOWNLOAD_E2E: '1'
         run: npm run test:e2e:release -- --grep 'live public download promotion' --reporter=line

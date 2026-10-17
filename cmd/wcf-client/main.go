@@ -52,7 +52,7 @@ func main() {
 		return
 	}
 	mode := flag.String("mode", "", "Client mode: 'selfserve', 'org', or 'guest'")
-	gatewayURL := flag.String("gateway-url", "", "WCF gateway URL for self-serve login (default http://localhost:8081)")
+	gatewayURL := flag.String("gateway-url", "", "Bypass Gateway URL for self-serve login (default https://gateway.bypasslabs.ai)")
 	tenantURL := flag.String("tenant-url", "", "Organization gateway URL (e.g. https://wcf.company.com)")
 	appID := flag.String("app-id", "", "Organization App ID")
 	authToken := flag.String("auth-token", "", "Pre-provisioned auth token (optional)")
@@ -384,7 +384,7 @@ func main() {
 	}
 	if instanceErr != nil {
 		slog.Error("client_instance_lock_failed", "err", instanceErr)
-		showFatalError("WebCook Client could not establish single-instance ownership: " + instanceErr.Error())
+		showFatalError("Bypass Gateway Client could not establish single-instance ownership: " + instanceErr.Error())
 		return
 	}
 	if instanceRelease != nil {
@@ -491,7 +491,7 @@ func main() {
 			showFatalError("Failed to install service: " + err.Error())
 			os.Exit(1)
 		}
-		fmt.Println("WebCook Client service installed successfully.")
+		fmt.Println("Bypass Gateway Client service installed successfully.")
 		return
 	}
 	if *remove {
@@ -500,7 +500,7 @@ func main() {
 			showFatalError("Failed to remove service: " + err.Error())
 			os.Exit(1)
 		}
-		fmt.Println("WebCook Client service removed successfully.")
+		fmt.Println("Bypass Gateway Client service removed successfully.")
 		return
 	}
 
@@ -523,7 +523,7 @@ func main() {
 			localCACertPath(),
 		); err != nil {
 			slog.Error("previous_routing_address_cleanup_failed", "err", err)
-			showFatalError("WebCook Client could not clear routing owned by its previous local address: " + err.Error())
+			showFatalError("Bypass Gateway Client could not clear routing owned by its previous local address: " + err.Error())
 			return
 		}
 		slog.Info("previous_routing_address_cleared",
@@ -535,7 +535,7 @@ func main() {
 	// Persist any CLI-provided config values.
 	if err := cfg.Save(); err != nil {
 		slog.Error("config_save_failed", "err", err)
-		showFatalError("WebCook Client could not persist its routing ownership configuration: " + err.Error())
+		showFatalError("Bypass Gateway Client could not persist its routing ownership configuration: " + err.Error())
 		return
 	}
 
@@ -612,7 +612,7 @@ func main() {
 		if clearErr != nil {
 			slog.Error("proxy_prebind_routing_cleanup_failed", "err", clearErr)
 		}
-		showFatalError("WebCook Client could not bind its local proxy before enabling routing: " + err.Error())
+		showFatalError("Bypass Gateway Client could not bind its local proxy before enabling routing: " + err.Error())
 		return
 	}
 	dashboardListener, err := dash.prebind()
@@ -623,7 +623,7 @@ func main() {
 		if clearErr != nil {
 			slog.Error("dashboard_prebind_routing_cleanup_failed", "err", clearErr)
 		}
-		showFatalError("WebCook Client could not bind its local dashboard before enabling routing: " + err.Error())
+		showFatalError("Bypass Gateway Client could not bind its local dashboard before enabling routing: " + err.Error())
 		return
 	}
 	go func() {
@@ -684,7 +684,7 @@ func main() {
 		if clearErr := clearSystemProxy(runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, localCACertPath()); clearErr != nil {
 			slog.Error("startup_routing_cleanup_failed", "err", clearErr)
 		}
-		msg := fmt.Sprintf("WebCook Client failed to start:\n\n%s\n\nCheck if port %s or %s is already in use.\nLog file: %s",
+		msg := fmt.Sprintf("Bypass Gateway Client failed to start:\n\n%s\n\nCheck if port %s or %s is already in use.\nLog file: %s",
 			err.Error(), runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, logFilePath())
 		slog.Error("startup_failed", "err", err)
 		showFatalError(msg)
@@ -771,7 +771,7 @@ func main() {
 		}
 		if err := InstallService(cfg); err != nil {
 			slog.Error("enrollment_service_handoff_failed", "err", err)
-			showFatalError("Enrollment succeeded, but WebCook Client could not enable automatic login startup: " + err.Error())
+			showFatalError("Enrollment succeeded, but Bypass Gateway Client could not enable automatic login startup: " + err.Error())
 			return
 		}
 		slog.Info("enrollment_service_handoff_complete")
@@ -821,7 +821,7 @@ func enrollClientOnce(cfg *Config, tenantURL, appID string) error {
 	if err := cfg.Save(); err != nil {
 		cfg.Restore(previous)
 		return newEnrollmentFailure("local_storage_failure",
-			"the gateway accepted enrollment, but the client could not save it; check access to the WebCook configuration folder and retry",
+			"the gateway accepted enrollment, but the client could not save it; check access to the client configuration folder and retry",
 			result.CorrelationID, 0, true)
 	}
 	return nil
@@ -839,7 +839,7 @@ func persistServiceConfig(cfg *Config) error {
 }
 
 func windowsServiceInstallError() error {
-	return errors.New("windows service installation is unavailable because routing and CA trust are per-user; run WebCook Client in the signed-in user's session or deploy it with a per-user startup task")
+	return errors.New("windows service installation is unavailable because routing and CA trust are per-user; run Bypass Gateway Client in the signed-in user's session or deploy it with a per-user startup task")
 }
 
 func applyClientMode(cfg *Config, mode string) error {

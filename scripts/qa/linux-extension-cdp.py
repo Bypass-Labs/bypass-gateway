@@ -1087,7 +1087,7 @@ def main() -> int:
     parser.add_argument("--app-id", default="smoke-new-app")
     parser.add_argument("--email", required=True)
     parser.add_argument("--profile-name", required=True)
-    parser.add_argument("--extension-name", default="webcook Sensor")
+    parser.add_argument("--extension-name", default="Bypass Gateway Sensor")
     parser.add_argument("--expected-extension-version", default="0.2.0")
     parser.add_argument("--corpus", required=True, type=Path)
     parser.add_argument("--desktop-report", required=True, type=Path)

@@ -1,21 +1,21 @@
-/* workspace.css — WebCook Gateway workspace shell. */
+/* workspace.css — Bypass Gateway workspace shell. */
 
 :root {
-  --bg:        #f0f4f8;
+  --bg:        #f5f4f0;
   --surface:   #ffffff;
-  --surface-2: #e8edf4;
-  --surface-3: #dde3ed;
-  --ink:       #0f172a;
-  --ink-2:     #475569;
+  --surface-2: #eee9e0;
+  --surface-3: #ded6d0;
+  --ink:       #161311;
+  --ink-2:     #514741;
   --muted:     #94a3b8;
   --faint:     #94a3b8;
   --border:    rgba(15,23,42,0.06);
   --line:      rgba(15,23,42,0.06);
   --line-2:    rgba(15,23,42,0.04);
-  --accent:    #6366f1;
-  --accent-2:  #4f46e5;
-  --accent-soft: rgba(99,102,241,0.08);
-  --accent-line: rgba(99,102,241,0.25);
+  --accent:    #b92b17; --accent-on: #fff;
+  --accent-2:  #b92b17;
+  --accent-soft: rgba(232,57,31,0.09);
+  --accent-line: rgba(232,57,31,0.3);
   --ok:        #059669;
   --ok-soft:   #ecfdf5;
   --block:     #dc2626;
@@ -24,41 +24,41 @@
   --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
   --shadow:    0 1px 2px rgba(0,0,0,0.04), 0 2px 8px rgba(0,0,0,0.05);
   --shadow-lg: 0 4px 20px rgba(0,0,0,0.08);
-  --glow: 0 0 20px rgba(99,102,241,0.15);
+  --glow: 0 0 20px rgba(232,57,31,0.15);
   --r-sm: 8px; --r: 8px; --r-lg: 12px;
-  --font: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 /* Dark tokens. Applied when the app toggle sets data-theme="dark" (synced from
    the parent shell into the embedded iframe) OR when the OS prefers dark and the
    theme is not explicitly forced light. Because every surface reads these
    custom properties, the whole workspace flips together — no stray white panels. */
 :root[data-theme="dark"] {
-  --bg: #050510; --surface: #0c0c1d; --surface-2: #131328; --surface-3: #1a1a35;
+  --bg: #161311; --surface: #211b18; --surface-2: #29211d; --surface-3: #352a25;
   --ink: #e2e8f0; --ink-2: #94a3b8; --muted: #64748b; --faint: #64748b;
   --border: rgba(148,163,184,0.08); --line: rgba(148,163,184,0.08); --line-2: rgba(148,163,184,0.05);
-  --accent: #818cf8; --accent-2: #6366f1;
-  --accent-soft: rgba(129,140,248,0.1); --accent-line: rgba(129,140,248,0.3);
+  --accent: #ff6b54; --accent-on: #161311; --accent-2: #ff806b;
+  --accent-soft: rgba(232,57,31,0.09); --accent-line: rgba(232,57,31,0.3);
   --ok: #34d399; --ok-soft: rgba(5,150,105,0.12);
   --block: #f87171; --block-soft: rgba(220,38,38,0.12);
   --warn: #fbbf24;
   --shadow-sm: 0 1px 2px rgba(0,0,0,0.2); --shadow: 0 1px 2px rgba(0,0,0,0.2), 0 2px 8px rgba(0,0,0,0.3);
   --shadow-lg: 0 4px 20px rgba(0,0,0,0.4);
-  --glow: 0 0 20px rgba(129,140,248,0.2);
+  --glow: 0 0 20px rgba(232,57,31,0.2);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #050510; --surface: #0c0c1d; --surface-2: #131328; --surface-3: #1a1a35;
+    --bg: #161311; --surface: #211b18; --surface-2: #29211d; --surface-3: #352a25;
     --ink: #e2e8f0; --ink-2: #94a3b8; --muted: #64748b; --faint: #64748b;
     --border: rgba(148,163,184,0.08); --line: rgba(148,163,184,0.08); --line-2: rgba(148,163,184,0.05);
-    --accent: #818cf8; --accent-2: #6366f1;
-    --accent-soft: rgba(129,140,248,0.1); --accent-line: rgba(129,140,248,0.3);
+    --accent: #ff6b54; --accent-on: #161311; --accent-2: #ff806b;
+    --accent-soft: rgba(232,57,31,0.09); --accent-line: rgba(232,57,31,0.3);
     --ok: #34d399; --ok-soft: rgba(5,150,105,0.12);
     --block: #f87171; --block-soft: rgba(220,38,38,0.12);
     --warn: #fbbf24;
     --shadow-sm: 0 1px 2px rgba(0,0,0,0.2); --shadow: 0 1px 2px rgba(0,0,0,0.2), 0 2px 8px rgba(0,0,0,0.3);
     --shadow-lg: 0 4px 20px rgba(0,0,0,0.4);
-    --glow: 0 0 20px rgba(129,140,248,0.2);
+    --glow: 0 0 20px rgba(232,57,31,0.2);
   }
 }
 
@@ -81,7 +81,7 @@ body {
 /* ── Topbar ─────────────────────────────────────────────────────── */
 .ws-topbar { display: flex; align-items: center; gap: 16px; padding: 12px 22px; background: var(--surface); border-bottom: 0.5px solid var(--border); }
 .ws-brand { display: flex; align-items: center; gap: 11px; }
-.ws-logo { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(135deg, var(--accent), #a78bfa); display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 12px; box-shadow: 0 0 8px rgba(99,102,241,0.3); }
+.ws-logo { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: flex; align-items: center; justify-content: center; color: var(--accent-on); font-weight: 700; font-size: 12px; box-shadow: 0 0 8px rgba(232,57,31,0.3); }
 .ws-brand-text .org { font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); font-weight: 700; }
 .ws-brand-text .product { font-size: 13.5px; color: var(--ink); font-weight: 700; letter-spacing: -0.01em; }
 .ws-pulse { display: flex; align-items: center; gap: 7px; padding: 5px 11px; background: var(--ok-soft); border: 0.5px solid rgba(39,80,10,0.22); border-radius: 999px; font-size: 11px; font-family: var(--mono); color: var(--ok); font-weight: 500; }
@@ -95,7 +95,7 @@ body {
 .ws-lang { display: inline-flex; padding: 2px; background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--r-sm); }
 .ws-lang-btn { padding: 5px 9px; background: transparent; border: none; border-radius: calc(var(--r-sm) - 2px); font-size: 11.5px; font-weight: 700; letter-spacing: .03em; color: var(--ink-2); cursor: pointer; font-family: inherit; transition: all .15s; }
 .ws-lang-btn:hover { color: var(--accent); }
-.ws-lang-btn.active { background: var(--accent); color: #fff; }
+.ws-lang-btn.active { background: var(--accent); color: var(--accent-on); }
 
 /* ── Lens bar ───────────────────────────────────────────────────── */
 .lens-bar { display: flex; gap: 8px; padding: 12px 22px; background: var(--surface); border-bottom: 0.5px solid var(--border); }
@@ -156,7 +156,7 @@ body {
 .scene-retry { padding: 7px 11px; border: 0.5px solid rgba(121,31,31,0.25); border-radius: var(--r-sm); background: var(--surface); color: var(--block); font: 600 11.5px var(--font); cursor: pointer; }
 .scene-retry:hover { border-color: var(--block); }
 .stage-cta-row { margin-top: auto; display: flex; gap: 10px; padding-top: 16px; }
-.cta-take { padding: 11px 18px; background: linear-gradient(135deg, var(--accent), #a78bfa); color: #fff; font-weight: 600; font-size: 13px; border-radius: var(--r-sm); border: none; cursor: pointer; font-family: inherit; transition: all .2s; }
+.cta-take { padding: 11px 18px; background: var(--accent); color: var(--accent-on); font-weight: 600; font-size: 13px; border-radius: var(--r-sm); border: none; cursor: pointer; font-family: inherit; transition: all .2s; }
 .cta-take:hover { box-shadow: var(--glow); transform: translateY(-1px); }
 .cta-tour { padding: 11px 18px; background: var(--surface); border: 0.5px solid var(--border); color: var(--ink-2); font-size: 13px; font-weight: 600; border-radius: 10px; cursor: pointer; font-family: inherit; transition: all .15s; }
 .cta-tour:hover { border-color: var(--accent-line); color: var(--accent); }
@@ -186,7 +186,7 @@ body {
 .rail-error { color: var(--block); font-size: 12px; }
 .rail-btn { width: 100%; padding: 10px 14px; background: var(--surface); border: 0.5px solid var(--border); color: var(--ink-2); font-size: 12.5px; font-weight: 600; border-radius: 9px; cursor: pointer; font-family: inherit; transition: all .15s; }
 .rail-btn:hover { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
-.rail-btn-primary { background: linear-gradient(135deg, var(--accent), #a78bfa); color: #fff; border: none; }
+.rail-btn-primary { background: var(--accent); color: var(--accent-on); border: none; }
 .rail-btn-primary:hover { box-shadow: var(--glow); }
 .rail-code { background: #0E1117; border: 0.5px solid rgba(0,0,0,0.12); border-radius: var(--r-sm); padding: 12px 14px; font-family: var(--mono); font-size: 10.5px; line-height: 1.6; color: #C7D2FE; white-space: pre; overflow-x: auto; margin-bottom: 10px; }
 .rail-prose { font-size: 11.5px; color: var(--ink-2); line-height: 1.75; }
@@ -235,7 +235,7 @@ body {
 .con-emp:hover { background: var(--surface-2); border-color: var(--line); }
 .con-emp.is-selected { background: var(--accent-soft); border-color: var(--accent-line); }
 .con-emp-avatar { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 12%, white); color: var(--accent); font-size: 10.5px; font-weight: 700; letter-spacing: .02em; }
-.con-emp.is-selected .con-emp-avatar { background: var(--accent); color: #fff; }
+.con-emp.is-selected .con-emp-avatar { background: var(--accent); color: var(--accent-on); }
 .con-emp-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .con-emp-name { font-size: 12.5px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .con-emp-title { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -250,7 +250,7 @@ body {
 .con-empty-sub { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
 
 .con-acting { display: flex; align-items: center; gap: 11px; padding: 13px 20px; background: var(--surface); border-bottom: 0.5px solid var(--border); }
-.con-acting-avatar { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
+.con-acting-avatar { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-on); font-size: 12px; font-weight: 700; }
 .con-acting-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .con-acting-name { font-size: 14px; font-weight: 700; color: var(--ink); letter-spacing: -0.01em; }
 .con-acting-title { font-size: 11.5px; color: var(--muted); }
@@ -278,7 +278,7 @@ body {
 .workspace-recovery-panel { width: min(440px, 100%); padding: 24px; background: var(--surface); border: 0.5px solid var(--border); border-left: 3px solid var(--block); border-radius: var(--r); box-shadow: var(--shadow-lg); }
 .workspace-recovery-panel h1 { margin: 0 0 8px; color: var(--ink); font-size: 20px; letter-spacing: 0; }
 .workspace-recovery-panel p { margin: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.6; }
-.workspace-retry { margin-top: 18px; padding: 9px 14px; border: 0.5px solid var(--accent-line); border-radius: var(--r-sm); background: var(--accent); color: white; font: 600 12.5px var(--font); cursor: pointer; }
+.workspace-retry { margin-top: 18px; padding: 9px 14px; border: 0.5px solid var(--accent-line); border-radius: var(--r-sm); background: var(--accent); color: var(--accent-on); font: 600 12.5px var(--font); cursor: pointer; }
 .workspace-retry:hover { background: var(--accent-2); }
 
 .con-compose { border-top: 0.5px solid var(--border); background: var(--surface); padding: 12px 20px 16px; }
@@ -289,7 +289,7 @@ body {
 .con-textarea { flex: 1; box-sizing: border-box; resize: none; padding: 11px 14px; background: var(--surface-2); border: 0.5px solid var(--border); border-radius: var(--r); font-size: 13.5px; line-height: 1.5; font-family: inherit; color: var(--ink); max-height: 140px; transition: all .15s; }
 .con-textarea:focus { outline: none; border-color: var(--accent-line); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft); }
 .con-textarea::placeholder { color: var(--muted); }
-.con-send { flex: 0 0 auto; padding: 11px 20px; background: linear-gradient(135deg, var(--accent), #a78bfa); border: none; border-radius: var(--r); font-size: 13px; font-weight: 600; color: #fff; cursor: pointer; font-family: inherit; transition: all .2s; }
+.con-send { flex: 0 0 auto; padding: 11px 20px; background: var(--accent); border: none; border-radius: var(--r); font-size: 13px; font-weight: 600; color: var(--accent-on); cursor: pointer; font-family: inherit; transition: all .2s; }
 .con-send:hover { background: var(--accent-2); }
 .con-send:disabled { opacity: .5; cursor: not-allowed; }
 

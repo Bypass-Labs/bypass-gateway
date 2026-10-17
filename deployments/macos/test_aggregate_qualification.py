@@ -82,7 +82,7 @@ class QualificationAggregatorTests(unittest.TestCase):
                 json.dumps(
                     {
                         "manifest_version": 3,
-                        "name": "webcook Sensor",
+                        "name": "Bypass Gateway Sensor",
                         "version": "0.2.0",
                     }
                 ),
@@ -437,7 +437,7 @@ class QualificationAggregatorTests(unittest.TestCase):
             "extension_zip_sha256": self.digest(extension),
             "extension_version": "0.2.0",
             "extension_manifest_version": 3,
-            "extension_name": "webcook Sensor",
+            "extension_name": "Bypass Gateway Sensor",
             "tenant_id_sha256": production_tenant_hash,
             "device_id_sha256": production_device_hash,
             "policy_version": initial_policy_version,

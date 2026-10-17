@@ -52,7 +52,7 @@ the VM.
 
 Set this Actions repository variable:
 
-- `QA_BASE_URL`: deployed environment to test, for example `https://gateway.webcook.app`.
+- `QA_BASE_URL`: deployed environment to test, for example `https://gateway.bypasslabs.ai`.
 
 The workflow defaults to the production gateway URL when the variable is absent. A manually dispatched run can override it.
 
@@ -70,3 +70,11 @@ Use a persistent self-hosted Windows VM only if QA later requires one of the fol
 - Long-running upgrade tests that must preserve state between releases.
 
 If a self-hosted VM becomes necessary, keep this workflow and replace `runs-on: windows-latest` with a restricted runner group and labels such as `[self-hosted, Windows, X64, webcook-qa]`. Limit that runner group to this repository, do not run untrusted pull-request code on it, and reimage it regularly.
+
+
+The Bypass Gateway Client rebrand preserves the MSI UpgradeCode, `WCF` install
+and registry paths, installation-owner binding and signed publisher. Its renamed
+Start Menu shortcut uses a new component GUID and `start_menu_v3_installed` HKCU
+marker so late removal of the previous product cannot remove the new shortcut.
+Qualification must cover upgrade from the WebCook Client presentation, rollback,
+and removal with enrollment, routing and CA ownership preserved.

@@ -95,11 +95,12 @@ var sceneScriptJSON []byte
 //go:embed webdemo/favicon.ico
 var faviconICO []byte
 
-// Redesigned marketing site (webcook-redesign, adopted 1:1): new EN/RU pages
+// Bypass Gateway marketing: EN/RU pages
 // not covered by the individual page handlers, plus shared static assets.
 //
 //go:embed webdemo/contact.html
 //go:embed webdemo/ru/index.html webdemo/ru/platform.html webdemo/ru/security.html webdemo/ru/productivity.html webdemo/ru/cost-savings.html webdemo/ru/contact.html
+//go:embed webdemo/assets/brand.css webdemo/assets/fonts/*.woff2 webdemo/assets/fonts/*-OFL.txt
 //go:embed webdemo/assets/styles.css webdemo/assets/main.js webdemo/assets/logo.svg webdemo/assets/hero-bg.svg
 //go:embed webdemo/logo-wordmark-light.svg webdemo/logo-wordmark-dark.svg
 //go:embed webdemo/logo-shield.svg webdemo/logo-shield-dark.svg
@@ -339,6 +340,11 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/ru/cost-savings", s.handleMarketing)
 	mux.HandleFunc("/ru/contact", s.handleMarketing)
 	mux.HandleFunc("/ru/get-started", s.handleGetStartedRu)
+	mux.HandleFunc("/assets/fonts/space-grotesk-OFL.txt", s.handleMarketing)
+	mux.HandleFunc("/assets/fonts/jetbrains-mono-OFL.txt", s.handleMarketing)
+	mux.HandleFunc("/assets/brand.css", s.handleMarketing)
+	mux.HandleFunc("/assets/fonts/space-grotesk-latin.woff2", s.handleMarketing)
+	mux.HandleFunc("/assets/fonts/jetbrains-mono-latin.woff2", s.handleMarketing)
 	mux.HandleFunc("/assets/styles.css", s.handleMarketing)
 	mux.HandleFunc("/assets/main.js", s.handleMarketing)
 	mux.HandleFunc("/assets/logo.svg", s.handleMarketing)
@@ -1349,7 +1355,7 @@ func (s *demoServer) handleSuperAdminPage(w http.ResponseWriter, r *http.Request
 	}
 	csp := "default-src 'none'; script-src 'nonce-" + nonce +
 		"'; style-src-elem 'nonce-" + nonce +
-		"'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+		"'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", csp)
@@ -1377,21 +1383,26 @@ func (s *demoServer) handleWorkspaceCSS(w http.ResponseWriter, r *http.Request) 
 type marketingRoute struct{ file, ctype string }
 
 var marketingRoutes = map[string]marketingRoute{
-	"/contact":                 {"webdemo/contact.html", "text/html; charset=utf-8"},
-	"/ru/":                     {"webdemo/ru/index.html", "text/html; charset=utf-8"},
-	"/ru/platform":             {"webdemo/ru/platform.html", "text/html; charset=utf-8"},
-	"/ru/security":             {"webdemo/ru/security.html", "text/html; charset=utf-8"},
-	"/ru/productivity":         {"webdemo/ru/productivity.html", "text/html; charset=utf-8"},
-	"/ru/cost-savings":         {"webdemo/ru/cost-savings.html", "text/html; charset=utf-8"},
-	"/ru/contact":              {"webdemo/ru/contact.html", "text/html; charset=utf-8"},
-	"/assets/styles.css":       {"webdemo/assets/styles.css", "text/css; charset=utf-8"},
-	"/assets/main.js":          {"webdemo/assets/main.js", "application/javascript; charset=utf-8"},
-	"/assets/logo.svg":         {"webdemo/assets/logo.svg", "image/svg+xml"},
-	"/assets/hero-bg.svg":      {"webdemo/assets/hero-bg.svg", "image/svg+xml"},
-	"/logo-wordmark-light.svg": {"webdemo/logo-wordmark-light.svg", "image/svg+xml"},
-	"/logo-wordmark-dark.svg":  {"webdemo/logo-wordmark-dark.svg", "image/svg+xml"},
-	"/logo-shield.svg":         {"webdemo/logo-shield.svg", "image/svg+xml"},
-	"/logo-shield-dark.svg":    {"webdemo/logo-shield-dark.svg", "image/svg+xml"},
+	"/assets/fonts/jetbrains-mono-OFL.txt":     {"webdemo/assets/fonts/jetbrains-mono-OFL.txt", "text/plain; charset=utf-8"},
+	"/assets/fonts/space-grotesk-OFL.txt":      {"webdemo/assets/fonts/space-grotesk-OFL.txt", "text/plain; charset=utf-8"},
+	"/assets/fonts/jetbrains-mono-latin.woff2": {"webdemo/assets/fonts/jetbrains-mono-latin.woff2", "font/woff2"},
+	"/assets/fonts/space-grotesk-latin.woff2":  {"webdemo/assets/fonts/space-grotesk-latin.woff2", "font/woff2"},
+	"/assets/brand.css":                        {"webdemo/assets/brand.css", "text/css; charset=utf-8"},
+	"/contact":                                 {"webdemo/contact.html", "text/html; charset=utf-8"},
+	"/ru/":                                     {"webdemo/ru/index.html", "text/html; charset=utf-8"},
+	"/ru/platform":                             {"webdemo/ru/platform.html", "text/html; charset=utf-8"},
+	"/ru/security":                             {"webdemo/ru/security.html", "text/html; charset=utf-8"},
+	"/ru/productivity":                         {"webdemo/ru/productivity.html", "text/html; charset=utf-8"},
+	"/ru/cost-savings":                         {"webdemo/ru/cost-savings.html", "text/html; charset=utf-8"},
+	"/ru/contact":                              {"webdemo/ru/contact.html", "text/html; charset=utf-8"},
+	"/assets/styles.css":                       {"webdemo/assets/styles.css", "text/css; charset=utf-8"},
+	"/assets/main.js":                          {"webdemo/assets/main.js", "application/javascript; charset=utf-8"},
+	"/assets/logo.svg":                         {"webdemo/assets/logo.svg", "image/svg+xml"},
+	"/assets/hero-bg.svg":                      {"webdemo/assets/hero-bg.svg", "image/svg+xml"},
+	"/logo-wordmark-light.svg":                 {"webdemo/logo-wordmark-light.svg", "image/svg+xml"},
+	"/logo-wordmark-dark.svg":                  {"webdemo/logo-wordmark-dark.svg", "image/svg+xml"},
+	"/logo-shield.svg":                         {"webdemo/logo-shield.svg", "image/svg+xml"},
+	"/logo-shield-dark.svg":                    {"webdemo/logo-shield-dark.svg", "image/svg+xml"},
 }
 
 func (s *demoServer) handleMarketing(w http.ResponseWriter, r *http.Request) {
