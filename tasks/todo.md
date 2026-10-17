@@ -1525,8 +1525,10 @@ launcher, both local databases, and the original dirty `walter` checkout.
 - [v] Confirm the dedicated port 48081 server was stopped; restart it using the
   existing private configuration. Health and all five readiness checks pass.
   Fresh browser sign-in reaches `/app` with no page errors or failed local requests.
-- [ ] Merge the latest qualified main after PR276 and the isolated Russian
-  category-caption correction complete CI, deployment, and live verification.
+- [ ] Merge reviewed main after the isolated Russian caption correction passes
+  all four PR checks and its merged tree matches the reviewed tree. Follow the
+  exact-main CI, deployment and live qualification separately while preparing
+  local development; do not report that production gate complete before it passes.
 - [ ] Rebuild and restart only the owned port 48081 server; verify health,
   readiness, authenticated browser entry, and served source bytes.
 - [ ] Record the exact source and current VM readiness in the development guide,
