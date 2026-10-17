@@ -1650,3 +1650,46 @@ the canonical Linux runner baselines; retain Noble captures as separate platform
 evidence. Darwin baselines and all masks/tolerances remain unchanged. The next
 exact-head CI run must prove the canonical comparisons. No platform fonts are
 added or source behavior changed to manufacture matching screenshots.
+
+
+## Task: Four-language Gateway localization
+
+Base c371ebdb62e747c6a05896bcc9da69b8b0f37650; branch feat/gateway-localization-20261016 stacked on the reviewed Bypass rebrand. Existing production and rebrand preview stay unchanged.
+
+Contract: English is the unprefixed public default regardless of browser headers or legacy browser-global storage. Explicit ru/es/ar paths select complete public journeys; legacy explicit lang links remain compatible without saving a preference. Dashboard default is a durable, authenticated, provider-separated per-user preference (English if unset). Explicit localized links override the current view, not the saved default. Language setting is available to every signed-in user and does not change tenant policy. No language switcher on public landing pages. Neutral international Spanish; Modern Standard Arabic, including RTL, Arabic font, bidi isolation and locale/plural formatting. No changes to security verdicts, product/legal identifiers, installed clients, OAuth redirect identities or policy authority.
+
+## Files and ownership
+- Root: tasks/todo.md; docs/localization.md; new cmd/aifw-demo/webdemo/assets/locale.js and tests; assets/brand.css, styles.css, main.js; self-hosted Arabic font+OFL; app.html runtime/settings/formatting/dynamic text; bootstrap.js, i18n.js, workspace.html/css and formatting consumers as identified; all public EN/RU HTML headers/nav/links; new es/ar index/platform/security/productivity/cost-savings/contact/docs HTML; localized documentation interactions; browser and unit regression assertions affected by intentional control changes; no unrelated snapshot updates.
+- Backend agent: cmd/aifw-demo/server.go, wiring.go, routes_test.go; new localization.go/localization_test.go and user_preferences.go/user_preferences_test.go/user_preferences_integration_test.go; internal/store/migrate/sql/0044_user_preferences.sql and versionpin.go. Strict path and API contracts, PG/memory stores, migration and auth isolation tests first.
+- Translation agent: new webdemo/locales/app.js and workspace.js; full catalog/variable/markup parity, glossary review; private extracted source remains evidence only.
+- QA/auth lane after baseline: login.html, onboarding.html, get-started.html, ru/get-started.html; new locales/login.js,onboarding.js,get-started.js; auth-callback.js, join-flow.js/auth-session.js only where localized safe return paths require it; matching unit/browser tests. Scope finalized before implementation.
+
+## Checklist
+- [v] Freeze fresh full c371 baseline in isolated walter_localization_test, port48083: Go/build, frontend202, extension157/type/build, browser283pass7opt-in-skips; prior ENOSPC interruption retained.
+- [ ] Add strict tested routing and authenticated language preference persistence; record migration44.
+- [ ] Add shared locale resolution/link helpers, preserving query/hash and auth trust boundaries.
+- [ ] Translate complete catalogs and public content; verify key, placeholder, markup and intentional technical-literal parity.
+- [ ] Add dashboard default-language setting with save/error/session behavior; remove landing switches.
+- [ ] Apply Arabic RTL, readable self-hosted Arabic typography, logical layout and technical-value isolation.
+- [ ] Verify public EN always default, direct/deep locale links, auth/onboarding continuity, per-account preference reload and separation, invalid locale rejection, all four desktop/mobile layouts and visible errors.
+- [ ] Run full post-change tests/Go integration/CI, inspect screenshots and independently review source and language quality.
+- [ ] Commit verified checkpoints, publish a reviewable stacked PR, and leave a local development preview running. Preserve canonical-host activation blockers; do not deploy while DNS/auth blocked.
+
+## Backend scope addendum (root approved; awaiting baseline GO)
+- Extend explicit language acceptance and deterministic localized demo content in `cmd/aifw-demo/scenarios.go`, new `scenario_locales.go`, `fakellm.go`, new `demo_response_locales.go`, `server.go`, `upstream_real.go`, `onboarding_policy_suggest.go`, `scenario_contract_test.go`, `join_api_test.go`, and new `onboarding_policy_locale_test.go`; add directly related pure-function tests in new `demo_response_locales_test.go` and `scenario_locales_test.go`.
+- Extend `cmd/aifw-demo/help_chat.go` and `help_chat_test.go` for supported es/ar requests and localized unavailable messages; change only `handleAdminAISuggest`'s AI-unavailable display fallback in `cmd/aifw-demo/admin.go`.
+- Use the existing exact scripted-prompt canonicalization to preserve tools/verdicts for all four catalog languages. Keep raw spaced-letter and Cyrillic-homoglyph payloads inside translated framing; preserve opaque identifiers, fixture names, configured policy names, verdict/reason codes and live tool/model content.
+- Localize deterministic scenario titles/descriptions/prompts, known scripted display prose and onboarding draft fallback prose. Real upstream responses remain upstream-generated; add fixed supported-language system instructions, never arbitrary request interpolation or post-hoc machine translation.
+- New asset routes include `/assets/fonts/noto-sans-arabic.ttf` (`font/ttf`) and `/assets/fonts/noto-sans-arabic-OFL.txt` along with `/assets/locale.js` and all five `/assets/locales/*.js` modules. Actual translated modules and official font are supplied by their owners before embedding/green verification.
+- Implement and verify the authenticated GET/PUT `/api/user/preferences` contract early; JSON is exactly `{ "language": "en|ru|es|ar" }`, provider-separated verified identity, no tenant/admin role requirement, GET does not create rows, URL overrides do not save preferences, and database failures do not masquerade as a successful save.
+- Fresh browser baseline is active following ENOSPC/reboot. No tracked edits/builds/tests by this lane before explicit root GO; private staging is preparation, not a passing result.
+
+## Reboot recovery and implementation detail
+- Original browser baseline was interrupted by ENOSPC and PostgreSQL SQLSTATE53100; keep it as incomplete under baseline/interrupted-enospc. Five non-browser scopes passed. Only the missing full browser scope is rerun from unchanged c371, with a 20GiB disk guard and 1800s deadline.
+- Original three workers resumed; no duplicate workers. PostgreSQL restored by system; no production or VM changes.
+- Additional root files: webdemo/api.js (uncached authenticated preference GET/PUT), test/locale.spec.js, test/localization.spec.ts, scripts/localize-public.py, webdemo/locales/public.json. Public pages are generated at development time from reviewed catalogs; no runtime translation service or new runtime dependency.
+- Existing app EN/RU catalog and translation lookup move to module scope so member/individual workspaces can share the same language setting; app.js supplies the new ES/AR catalog. Keep view-specific rendering inside its existing authenticated initializer. Personal Settings is available in the account menu and limited-workspace settings. Save writes only the verified user's preference; failures remain visible and do not pretend success. Public demo may preview a language, but never writes an account preference.
+- The backend lane additionally localizes deterministic help-chat copy, AI-unavailable feedback and existing demo scenarios. Exact files are recorded in its staging plan. It must preserve canonical attacks, tools, policy decisions and live model outputs.
+
+- Language validation remains a narrow script check: Arabic mirrors existing Cyrillic validation; English and Spanish share Latin-script acceptance. No Spanish function-word heuristic or provider prose rewriting. Requested generation language comes from a fixed supported-language system instruction.
+
