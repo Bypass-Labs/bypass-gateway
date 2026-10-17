@@ -1512,3 +1512,22 @@ outside Git. Preserve original routing settings and the enrollment backup.
     verified. No routing policy mutations occurred; the full matrix is unexecuted.
 - [ ] Review raw independent evidence and either close only satisfied acceptance
   or reproduce/fix the smallest demonstrated product defect.
+
+## Task: Refresh the local development checkout after stability fixes (2026-10-17)
+
+Local files: `docs/local-development.md`, `tasks/todo.md`. Integrate only reviewed,
+qualified main changes in `cmd/wcf-client/{auth.go,dashboard_security_test.go,
+quota_test.go,service_linux_test.go,truststore_identity_test.go,uninstall_state.go,
+uninstall_state_test.go}`, `cmd/aifw-demo/webdemo/{app.html,test/download-onboarding.spec.ts}`,
+`package.json`, and `tasks/{lessons.md,todo.md}`. Preserve `.env.demo`, the local
+launcher, both local databases, and the original dirty `walter` checkout.
+
+- [v] Confirm the dedicated port 48081 server was stopped; restart it using the
+  existing private configuration. Health and all five readiness checks pass.
+  Fresh browser sign-in reaches `/app` with no page errors or failed local requests.
+- [ ] Merge the latest qualified main after PR276 and the isolated Russian
+  category-caption correction complete CI, deployment, and live verification.
+- [ ] Rebuild and restart only the owned port 48081 server; verify health,
+  readiness, authenticated browser entry, and served source bytes.
+- [ ] Record the exact source and current VM readiness in the development guide,
+  keeping deferred provider, AI, and native acceptance limitations explicit.
