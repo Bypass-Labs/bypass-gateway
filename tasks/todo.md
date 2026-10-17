@@ -1566,4 +1566,7 @@ launcher and both databases remain intact. Rebuilt and restarted only the owned
 48081 process (new PID 19172). Health/all five readiness checks, served HTML hash,
 and a fresh UI login passed without browser or local HTTP errors. Updated the
 guide with exact revisions and the current Windows/Linux/macOS limitations.
-Post-merge production qualification continues separately under PR #277.
+Post-merge production qualification for PR #277 completed: exact main CI,
+deployment, authenticated admin smoke and public downloads passed; four real
+EN/RU desktop/mobile caption checks passed with exact served source bytes.
+Narrow evidence is posted to #129 without closing its outstanding umbrella.

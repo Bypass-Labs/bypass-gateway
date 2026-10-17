@@ -249,10 +249,17 @@ databases were preserved. The original checkout and port 8181 were untouched.
 The process and private log manifest are at
 `/Users/stepan/.config/bypass-gateway-qa/local-development/server-stability-20261017.json`.
 
-Main `637f41d8` passed CI, deployment, authenticated admin smoke and public
-download qualification. At this local refresh checkpoint, the newer `4f8ed25`
-post-merge CI/deployment checks are running separately; local readiness is not
-a claim that this newer production deployment has completed.
+Main `4f8ed25` completed production qualification at 21:51 UTC:
+[all four CI jobs](https://github.com/webcook-ai/walter/actions/runs/39071565962),
+[deployment](https://github.com/webcook-ai/walter/actions/runs/39072359117),
+[authenticated admin smoke](https://github.com/webcook-ai/walter/actions/runs/39072411760),
+and [public downloads](https://github.com/webcook-ai/walter/actions/runs/39072411727)
+passed with matching target/deployed/source revisions. Fresh production QA login
+and unmodified EN/RU responses at 1440/390px verified the corrected category
+heading, collapse/expand, no horizontal overflow, and no page or HTTP errors.
+The observed app bytes match the SHA-256 above. The narrow caption follow-up is
+[recorded in #129](https://github.com/webcook-ai/walter/issues/129#issuecomment-6241776348);
+the full native/provider acceptance requirements remain open.
 Evidence is under
 `/Users/stepan/dev/walter-qa-evidence/2026-10-17/stability/local-development`.
 
