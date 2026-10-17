@@ -707,7 +707,8 @@ func validateGatewayCredentials(authToken, refreshToken, email string, requireRe
 	return nil
 }
 
-func openBrowser(url string) error {
+// Tests replace the launcher so login handlers never open a real desktop browser.
+var openBrowser = func(url string) error {
 	switch runtime.GOOS {
 	case "windows":
 		cmd := exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
