@@ -1481,8 +1481,9 @@ Platform documentation scope transferred from root:
   full Go/web/extension suites and applicable native source/package contracts.
 - [v] Independently review all 174 changed files and verify final file hashes;
   no skipped files or open findings.
-- [ ] Commit, open a draft PR and verify exact-head CI; record the publication
-  outcome and exact commit in the PR validation record.
+- [v] Commit the reviewed rebrand and open draft PR #271.
+- [ ] Verify exact-head CI; record the final commit and run outcome in PR #271
+  and the retained validation record before handing off.
 - [x] Merge and verify exact-main deployment/new-domain production journeys:
   blocked until domain/auth activation passes. Native publication also remains
   gated on the established release workflow and native qualification.
@@ -1615,3 +1616,15 @@ canonical/legacy rollout files and this task record. OCR selected 83 paths;
 excluded binary/document/test files and its unenumerated apple-touch icon were
 reviewed directly. Evidence is retained under
 `/Users/stepan/dev/walter-qa-evidence/2026-10-16/bypass-rebrand/`.
+
+Exact-head CI follow-up: run38989075909 reproduced staticcheck ST1005 on the two
+new proper-name error strings in `cmd/wcf-client/msi_context.go` (lines40/57).
+Prefix each with lowercase `the`, preserving the Bypass Gateway Client name and
+all ownership/routing conditions. Re-run staticcheck and the native package tests;
+independently review the two-line source delta before the next CI commit.
+
+The two-line CI correction passed the complete local staticcheck command and
+fresh native package tests (client14.570s, CLI0.072s). Independent review found no
+issues, and all other89 native file hashes remain unchanged. The first CI run is
+retained as a failure, not counted as acceptance. Draft PR #271 remains blocked
+from merge on the DNS/TLS/Firebase/Entra prerequisites described above.
