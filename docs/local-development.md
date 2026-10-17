@@ -268,8 +268,14 @@ is integrated as local merge `368ef879cfe265f6c73ad0906953e1b234b5df96`.
 The architecture guide now accurately describes default bounded content capture
 and the gateway/extension opt-outs. All four exact PR checks passed. Application
 source is unchanged from the running `8dc9565` build, so no restart was needed.
-New-main production qualification is still in progress; the completed production
-qualification above applies to `4f8ed25`.
+Main `6c63c740` completed production qualification at 22:13 UTC:
+[CI](https://github.com/webcook-ai/walter/actions/runs/39073187065),
+[deployment](https://github.com/webcook-ai/walter/actions/runs/39073980689),
+[authenticated admin smoke](https://github.com/webcook-ai/walter/actions/runs/39074035602),
+and [public downloads](https://github.com/webcook-ai/walter/actions/runs/39074035599)
+all passed with matching target/deployed/source revisions. The documentation
+correction is [recorded in #183](https://github.com/webcook-ai/walter/issues/183#issuecomment-6241887241);
+installed native/extension and provider acceptance remains outstanding.
 
 ## Current VM development readiness (2026-10-17)
 
@@ -284,13 +290,15 @@ v1.0.267 DEB. The native client has not been enrolled or launched. Its disabled
 service before enrollment is expected. Real GNOME enrollment, service handoff,
 logout/reboot, trust and routing acceptance remain pending under #184.
 
-Fedora 44 KDE boots into Plasma setup but has no account, guest tools or SSH
-connection yet. Parallels mouse/keyboard capture is not working for the Linux
-consoles; the pending manual Begin Setup check will distinguish the input paths.
+Fedora 44 KDE reached Plasma setup without an account, guest tools or SSH
+connection. The last interactive checks found failed Parallels mouse/keyboard
+capture for the Linux consoles; the manual Begin Setup check remains pending.
+The latest read-only window checks failed, so they do not establish a newer
+desktop or setup state. No further guest input was attempted.
 Do not treat a visible desktop or a staged package as completed acceptance.
 
 The isolated macOS release VM is running macOS 26.3.1. At the last verified
-checkpoint (21:26:51 UTC), Parallels Tools was not installed and no guest IP was
+checkpoint (22:13:51 UTC), Parallels Tools was not installed and no guest IP was
 reported. No runner account or credential note has been created by this task.
 The organization runner group is correctly restricted to this repository and
 its three release/smoke workflows, but has zero registered runners. Guest tools,
