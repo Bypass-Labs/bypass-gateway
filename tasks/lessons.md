@@ -1,5 +1,10 @@
 # Lessons Log
 
+## Honor explicitly deferred infrastructure work
+When the user takes ownership of DNS and prioritizes bugs and stability, stop
+domain activation and its preparatory infrastructure lane. Preserve the work
+without publishing it, and continue reproducible defects and release stability.
+
 ## Do not classify missing production Activity from one provider or one tenant
 When a real provider request is absent from Activity, trace the complete boundary
 before filing or fixing: confirm the provider request and current request shape,

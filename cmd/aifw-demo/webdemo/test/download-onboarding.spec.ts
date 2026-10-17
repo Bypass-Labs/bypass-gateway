@@ -398,71 +398,65 @@ test.describe('download-to-organization handoff', () => {
     await expect(page.locator('[data-linux-recommended-summary]')).toContainText('.rpm');
   });
 
-  test('Linux recommendation stays unavailable when only the opposite architecture is published', async ({ page }) => {
+  test('AMD64 recommendation fails closed when release metadata omits AMD64 artifacts', async ({ page }) => {
     await mockLinuxClient(page, {
       userAgent: 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
       platform: 'Linux x86_64',
       architecture: 'x86',
       bitness: '64',
     });
-    await serveDownloadPage(page, stablePublishedMetadataWithoutMacOS());
+    const metadata = stablePublishedMetadataWithoutMacOS();
+    metadata.artifacts = metadata.artifacts.filter(artifact => !artifact.filename.startsWith('wcf-client-linux-amd64'));
+    await serveDownloadPage(page, metadata);
 
     await page.goto('/get-started');
-    await page.evaluate(async () => {
-      const copy = (window as typeof window & {
-        releaseMessages: {
-          en: unknown;
-        };
-        applyLinuxRecommendation: (artifacts: Map<string, { download_url: string }>, copy: unknown, lang: string) => Promise<void>;
-      }).releaseMessages.en;
-      const artifacts = new Map([
-        ['wcf-client-linux-arm64.deb', { download_url: '/downloads/wcf-client-linux-arm64.deb?version=1.2.3' }],
-        ['wcf-client-linux-arm64.rpm', { download_url: '/downloads/wcf-client-linux-arm64.rpm?version=1.2.3' }],
-        ['wcf-client-linux-arm64', { download_url: '/downloads/wcf-client-linux-arm64?version=1.2.3' }],
-      ]);
-      await (window as typeof window & {
-        applyLinuxRecommendation: (artifacts: Map<string, { download_url: string }>, copy: unknown, lang: string) => Promise<void>;
-      }).applyLinuxRecommendation(artifacts, copy, 'en');
-    });
-
+    // Both Linux architectures are required by the release schema. Await the
+    // real loader's rejection instead of racing it with a manual DOM override.
+    await expect(page.locator('#releaseMetadataStatus')).toHaveClass(/error/);
     const recommended = page.locator('[data-linux-recommended-download]');
     await expect(recommended).toHaveAttribute('href', '/downloads/wcf-client-linux-amd64.deb');
     await expect(recommended).toHaveAttribute('aria-disabled', 'true');
     await expect(recommended).not.toHaveAttribute('data-release-bound', 'true');
-    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('Detected AMD64');
-    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('No compatible artifact is published for this architecture in this release.');
-    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('Open Other Linux downloads for advanced choices.');
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('Linux release metadata is still unavailable.');
+
+    // Keep the selector's no-cross-architecture contract covered without
+    // bypassing metadata validation or mutating the hydrated page.
+    const selected = await page.evaluate(artifacts => {
+      const target = window as typeof window & {
+        selectLinuxArtifact: (artifacts: Map<string, unknown>, arch: string, family: string) => string;
+      };
+      return target.selectLinuxArtifact(new Map(artifacts.map(artifact => [artifact.filename, artifact])), 'amd64', 'deb');
+    }, metadata.artifacts);
+    expect(selected).toBe('');
   });
 
-  test('ARM64 recommendation never falls back to published AMD64 artifacts', async ({ page }) => {
+  test('ARM64 recommendation fails closed when release metadata omits ARM64 artifacts', async ({ page }) => {
     await mockLinuxClient(page, {
       userAgent: 'Mozilla/5.0 (X11; Fedora; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
       platform: 'Linux arm64',
       architecture: 'arm',
       bitness: '64',
     });
-    await serveDownloadPage(page, stablePublishedMetadataWithoutMacOS());
+    const metadata = stablePublishedMetadataWithoutMacOS();
+    metadata.artifacts = metadata.artifacts.filter(artifact => !artifact.filename.startsWith('wcf-client-linux-arm64'));
+    await serveDownloadPage(page, metadata);
 
     await page.goto('/get-started');
-    await page.evaluate(async () => {
-      const target = window as typeof window & {
-        releaseMessages: { en: unknown };
-        applyLinuxRecommendation: (artifacts: Map<string, { download_url: string }>, copy: unknown, lang: string) => Promise<void>;
-      };
-      const artifacts = new Map([
-        ['wcf-client-linux-amd64.deb', { download_url: '/downloads/wcf-client-linux-amd64.deb?version=1.2.3' }],
-        ['wcf-client-linux-amd64.rpm', { download_url: '/downloads/wcf-client-linux-amd64.rpm?version=1.2.3' }],
-        ['wcf-client-linux-amd64', { download_url: '/downloads/wcf-client-linux-amd64?version=1.2.3' }],
-      ]);
-      await target.applyLinuxRecommendation(artifacts, target.releaseMessages.en, 'en');
-    });
-
+    await expect(page.locator('#releaseMetadataStatus')).toHaveClass(/error/);
     const recommended = page.locator('[data-linux-recommended-download]');
-    await expect(recommended).toHaveAttribute('href', '/downloads/wcf-client-linux-arm64.deb');
+    // Failed metadata hydration retains the inert initial URL on every client.
+    await expect(recommended).toHaveAttribute('href', '/downloads/wcf-client-linux-amd64.deb');
     await expect(recommended).toHaveAttribute('aria-disabled', 'true');
     await expect(recommended).not.toHaveAttribute('data-release-bound', 'true');
-    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('Detected ARM64 / AArch64.');
-    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('No compatible artifact is published for this architecture in this release.');
+    await expect(page.locator('[data-linux-recommended-summary]')).toContainText('Linux release metadata is still unavailable.');
+
+    const selected = await page.evaluate(artifacts => {
+      const target = window as typeof window & {
+        selectLinuxArtifact: (artifacts: Map<string, unknown>, arch: string, family: string) => string;
+      };
+      return target.selectLinuxArtifact(new Map(artifacts.map(artifact => [artifact.filename, artifact])), 'arm64', 'rpm');
+    }, metadata.artifacts);
+    expect(selected).toBe('');
   });
 
   test('release provenance stays machine-readable while human setup guidance remains focused', async ({ page }) => {
