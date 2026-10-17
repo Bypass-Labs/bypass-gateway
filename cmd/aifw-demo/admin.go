@@ -1809,10 +1809,7 @@ For general questions, respond conversationally and concisely. Keep answers prac
 	}
 	if err != nil {
 		// Never surface a raw upstream error to the UI.
-		msg := "The AI assistant is temporarily unavailable. Please try again."
-		if req.Lang == "ru" {
-			msg = "ИИ-ассистент временно недоступен. Попробуйте ещё раз."
-		}
+		msg := localizedAssistantUnavailable(req.Lang, true)
 		writeJSON(w, 200, map[string]string{"error": msg})
 		return
 	}

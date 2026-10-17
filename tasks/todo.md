@@ -1666,7 +1666,9 @@ Contract: English is the unprefixed public default regardless of browser headers
 
 ## Checklist
 - [v] Freeze fresh full c371 baseline in isolated walter_localization_test, port48083: Go/build, frontend202, extension157/type/build, browser283pass7opt-in-skips; prior ENOSPC interruption retained.
-- [ ] Add strict tested routing and authenticated language preference persistence; record migration44.
+- [v] Add authenticated language preference persistence and migration44: strict browser identity, provider separation, CORS/lifecycle tests, memory concurrency, PG restart/upsert/constraints and protected downgrade verified.
+- [v] Add bounded locale routing, legacy query compatibility and embedded asset handlers; all four dynamic page shells plus aliases/query precedence verified.
+- [ ] Finish the complete static public page and locale asset route matrix after frontend-owned ES/AR pages and all catalogs are present.
 - [ ] Add shared locale resolution/link helpers, preserving query/hash and auth trust boundaries.
 - [ ] Translate complete catalogs and public content; verify key, placeholder, markup and intentional technical-literal parity.
 - [ ] Add dashboard default-language setting with save/error/session behavior; remove landing switches.
@@ -1675,14 +1677,14 @@ Contract: English is the unprefixed public default regardless of browser headers
 - [ ] Run full post-change tests/Go integration/CI, inspect screenshots and independently review source and language quality.
 - [ ] Commit verified checkpoints, publish a reviewable stacked PR, and leave a local development preview running. Preserve canonical-host activation blockers; do not deploy while DNS/auth blocked.
 
-## Backend scope addendum (root approved; awaiting baseline GO)
+## Backend scope addendum (root approved; baseline GO received)
 - Extend explicit language acceptance and deterministic localized demo content in `cmd/aifw-demo/scenarios.go`, new `scenario_locales.go`, `fakellm.go`, new `demo_response_locales.go`, `server.go`, `upstream_real.go`, `onboarding_policy_suggest.go`, `scenario_contract_test.go`, `join_api_test.go`, and new `onboarding_policy_locale_test.go`; add directly related pure-function tests in new `demo_response_locales_test.go` and `scenario_locales_test.go`.
 - Extend `cmd/aifw-demo/help_chat.go` and `help_chat_test.go` for supported es/ar requests and localized unavailable messages; change only `handleAdminAISuggest`'s AI-unavailable display fallback in `cmd/aifw-demo/admin.go`.
 - Use the existing exact scripted-prompt canonicalization to preserve tools/verdicts for all four catalog languages. Keep raw spaced-letter and Cyrillic-homoglyph payloads inside translated framing; preserve opaque identifiers, fixture names, configured policy names, verdict/reason codes and live tool/model content.
 - Localize deterministic scenario titles/descriptions/prompts, known scripted display prose and onboarding draft fallback prose. Real upstream responses remain upstream-generated; add fixed supported-language system instructions, never arbitrary request interpolation or post-hoc machine translation.
-- New asset routes include `/assets/fonts/noto-sans-arabic.ttf` (`font/ttf`) and `/assets/fonts/noto-sans-arabic-OFL.txt` along with `/assets/locale.js` and all five `/assets/locales/*.js` modules. Actual translated modules and official font are supplied by their owners before embedding/green verification.
+- New asset routes include `/assets/fonts/noto-sans-arabic.ttf` (`font/ttf`) and `/assets/fonts/noto-sans-arabic-OFL.txt` along with `/assets/locale.js` and all six `/locales/*.js` modules (including join). Actual translated modules and official font are supplied by their owners before embedding/green verification.
 - Implement and verify the authenticated GET/PUT `/api/user/preferences` contract early; JSON is exactly `{ "language": "en|ru|es|ar" }`, provider-separated verified identity, no tenant/admin role requirement, GET does not create rows, URL overrides do not save preferences, and database failures do not masquerade as a successful save.
-- Fresh browser baseline is active following ENOSPC/reboot. No tracked edits/builds/tests by this lane before explicit root GO; private staging is preparation, not a passing result.
+- Fresh browser baseline passed after ENOSPC/reboot; backend edits started only after root GO. Initial RED evidence is retained separately from focused green checkpoints.
 
 ## Reboot recovery and implementation detail
 - Original browser baseline was interrupted by ENOSPC and PostgreSQL SQLSTATE53100; keep it as incomplete under baseline/interrupted-enospc. Five non-browser scopes passed. Only the missing full browser scope is rerun from unchanged c371, with a 20GiB disk guard and 1800s deadline.
@@ -1693,3 +1695,12 @@ Contract: English is the unprefixed public default regardless of browser headers
 
 - Language validation remains a narrow script check: Arabic mirrors existing Cyrillic validation; English and Spanish share Latin-script acceptance. No Spanish function-word heuristic or provider prose rewriting. Requested generation language comes from a fixed supported-language system instruction.
 
+
+## Backend localization checkpoint
+- [v] Translate all 90 scenario titles/descriptions and 24 distinct prompts into neutral Spanish and Modern Standard Arabic. Verify four-language catalog completeness and all 360 tool/verdict/reason contracts through the scripted API; preserve exact attack payloads and fixture identifiers.
+- [v] Localize deterministic draft/help/error/scripted response copy and request fixed upstream languages. Keep existing policy authority, actual tool data and live model output intact; a local provider fixture proves its English response is not rewritten.
+- [v] Pass focused backend Go checks, preference race checks and migration unit checks. PostgreSQL preference integration passed against isolated `walter_localization_test`; migration44 remains, test rows were cleaned up, and the DB was handed back to root.
+- [ ] Complete the shared frontend route/asset matrix, full post-change suites and independent review with the remaining localization lanes. No production rollout or canonical-host activation is claimed.
+Evidence: `walter-qa-evidence/2026-10-16/localization/backend-checks/` retains initial RED, focused GREEN, PG integration and migration logs. A source checkpoint is not full-feature acceptance.
+
+Localization scope clarification: `webdemo/join.html`, new `webdemo/locales/join.js`, and focused join/auth browser fixtures belong to the auth/onboarding owner. Joining is part of the complete localized public and invitation journey. Backend serves the sixth `/locales/*.js` module through the same exact asset allowlist. Preserve provider callback registration and opaque invitation fields.

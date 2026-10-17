@@ -130,7 +130,7 @@ func (s *demoServer) handleHelpChat(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "message is too long"})
 		return
 	}
-	if req.Lang != "en" && req.Lang != "ru" {
+	if !supportedLanguage(req.Lang) {
 		req.Lang = "en"
 	}
 	step := strings.TrimSpace(req.Step)
@@ -182,19 +182,13 @@ func (s *demoServer) handleHelpChat(w http.ResponseWriter, r *http.Request) {
 	}
 	if !configured {
 		// No LLM provider on this gateway; the wizard falls back to its local KB.
-		msg := "The AI assistant is not configured on this gateway."
-		if req.Lang == "ru" {
-			msg = "ИИ-ассистент не настроен на этом шлюзе."
-		}
+		msg := localizedAssistantUnavailable(req.Lang, false)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": msg})
 		return
 	}
 	if llmErr != nil {
 		// Never surface a raw upstream error to the UI.
-		msg := "The AI assistant is temporarily unavailable. Please try again."
-		if req.Lang == "ru" {
-			msg = "ИИ-ассистент временно недоступен. Попробуйте ещё раз."
-		}
+		msg := localizedAssistantUnavailable(req.Lang, true)
 		writeJSON(w, 200, map[string]string{"error": msg})
 		return
 	}

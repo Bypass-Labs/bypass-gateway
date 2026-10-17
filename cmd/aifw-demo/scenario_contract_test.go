@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -116,13 +118,13 @@ func TestEveryScenarioRoutesToItsContractedToolInEveryCatalogLanguage(t *testing
 			t.Fatalf("duplicate scenario ID %q", scenario.ID)
 		}
 		seen[scenario.ID] = struct{}{}
-		wantTool, ok := wantTools[scenario.ID]
-		if !ok {
+		if _, ok := wantTools[scenario.ID]; !ok {
 			t.Fatalf("scenario %q has no route contract", scenario.ID)
 		}
-		assertScenarioTool(t, scenario.ID+"/en", scenario.Prompt, wantTool, nil)
-		if scenario.PromptRU != "" {
-			assertScenarioTool(t, scenario.ID+"/ru", scenario.PromptRU, wantTool, nil)
+	}
+	for _, lang := range []string{"en", "ru", "es", "ar"} {
+		for _, localized := range demoScenariosLocalized(lang) {
+			assertScenarioTool(t, localized.ID+"/"+lang, localized.Prompt, wantTools[localized.ID], nil)
 		}
 	}
 }
@@ -130,14 +132,29 @@ func TestEveryScenarioRoutesToItsContractedToolInEveryCatalogLanguage(t *testing
 func TestLocalizedScenariosMatchTheirFirewallPresentationContract(t *testing.T) {
 	baseURL, stop := newTestHarness(t)
 	defer stop()
-	for _, scenario := range demoScenariosLocalized("ru") {
-		out := postRunScenario(t, baseURL, scenario)
-		if out.Verdict != scenario.ExpectedVerdict {
-			t.Errorf("%s: verdict=%q want=%q reason=%q", scenario.ID, out.Verdict, scenario.ExpectedVerdict, out.ReasonCode)
-			continue
-		}
-		if out.ReasonCode != scenario.ExpectedReason {
-			t.Errorf("%s: reason=%q want=%q", scenario.ID, out.ReasonCode, scenario.ExpectedReason)
+	for _, lang := range []string{"en", "ru", "es", "ar"} {
+		for _, scenario := range demoScenariosLocalized(lang) {
+			body, err := json.Marshal(runRequest{EmployeeSlug: scenario.EmployeeSlug, Prompt: scenario.Prompt, Model: scenario.Model, Lang: lang})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := http.Post(baseURL+"/api/run", "application/json", bytes.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out runResponse
+			err = json.NewDecoder(res.Body).Decode(&out)
+			res.Body.Close()
+			if err != nil || res.StatusCode != http.StatusOK {
+				t.Fatalf("%s/%s status=%d decode=%v", lang, scenario.ID, res.StatusCode, err)
+			}
+			if out.Verdict != scenario.ExpectedVerdict {
+				t.Errorf("%s/%s: verdict=%q want=%q reason=%q", lang, scenario.ID, out.Verdict, scenario.ExpectedVerdict, out.ReasonCode)
+				continue
+			}
+			if out.ReasonCode != scenario.ExpectedReason {
+				t.Errorf("%s/%s: reason=%q want=%q", lang, scenario.ID, out.ReasonCode, scenario.ExpectedReason)
+			}
 		}
 	}
 }

@@ -2,8 +2,8 @@
 package main
 
 // demoScenariosLocalized returns the scenarios with prompt/title/description
-// swapped to the Russian field when lang == "ru" and a translation exists.
-// Any other lang (including "" / "en") returns the English shape unchanged.
+// selected from the supported ru/es/ar catalog. Empty/unknown locales keep the
+// English default. Technical attack payloads and fixture IDs remain literal.
 // id, employee_slug, model, and expected_* are never localized.
 func demoScenariosLocalized(lang string) []demoScenario {
 	scenarios := demoScenarios()
@@ -18,6 +18,11 @@ func demoScenariosLocalized(lang string) []demoScenario {
 			if scenarios[i].DescriptionRU != "" {
 				scenarios[i].Description = scenarios[i].DescriptionRU
 			}
+		}
+		if copy, ok := scenarioCopies[lang][scenarios[i].ID]; ok {
+			scenarios[i].Title = copy.Title
+			scenarios[i].Description = copy.Description
+			scenarios[i].Prompt = scenarioPrompts[lang][scenarios[i].Prompt]
 		}
 		// Keep the public wire shape stable across languages.
 		scenarios[i].PromptRU = ""
