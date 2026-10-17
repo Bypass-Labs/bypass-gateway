@@ -115,3 +115,21 @@ func TestUserPreferencesRouteRequiresVerifiedBrowserIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalizedDownloadsCanonicalUsesExplicitPath(t *testing.T) {
+	s := newMinimalServer(t)
+	for _, lang := range []string{"en", "ru", "es", "ar"} {
+		prefix := ""
+		if lang != "en" {
+			prefix = "/" + lang
+		}
+		res := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, prefix+"/get-started?campaign=qa", nil)
+		req.Host = "untrusted.example"
+		s.http.Handler.ServeHTTP(res, req)
+		want := `<link rel="canonical" href="https://gateway.bypasslabs.ai` + prefix + `/get-started">`
+		if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), want) || strings.Count(res.Body.String(), `rel="canonical"`) != 1 {
+			t.Fatalf("%s lacks canonical %s", lang, want)
+		}
+	}
+}
