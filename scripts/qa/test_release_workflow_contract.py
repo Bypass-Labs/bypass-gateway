@@ -57,7 +57,10 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             encoding="utf-8"
         )
         cls.macos_job = cls._workflow_job(
-            cls.macos_privileged_workflow, "build-macos", None
+            cls.macos_privileged_workflow, "build-macos", "qualify-macos-candidate"
+        )
+        cls.macos_native_job = cls._workflow_job(
+            cls.macos_privileged_workflow, "qualify-macos-candidate", None
         )
         cls.candidate_job = cls._job(
             "qualify-release-candidate", "qualify-macos-release"
@@ -95,6 +98,88 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         end = workflow.index(f"\n  {next_name}:\n", start)
         return workflow[start:end]
 
+    def test_build_vm_never_runs_client_or_system_qa(self) -> None:
+        build = self.macos_privileged_workflow.split("\n  build-macos:\n", 1)[1].split("\n  qualify-macos-candidate:\n", 1)[0]
+        for forbidden in ("sudo", "authorizationdb", "macos-client-smoke.sh", "go test", "test-postinstall", "test_macos_chrome"):
+            self.assertNotIn(forbidden, build)
+        self.assertIn("\n  qualify-macos-candidate:\n", self.macos_privileged_workflow)
+        qa = self.macos_privileged_workflow.split("\n  qualify-macos-candidate:\n", 1)[1]
+        for required in ("group: webcook-macos-qa", "needs: [authorize-macos-runner, build-macos]", "digest-mismatch: error", "artifact-ids:", "validate-macos-artifact-handoff.py", "--expected-run-attempt", "macos-client-smoke.sh"):
+            self.assertIn(required, qa)
+        for forbidden in ("APPLE_APPLICATION_P12_B64:", "APPLE_INSTALLER_P12_B64:", "APPLE_NOTARY_KEY_P8_B64:", "build-package.sh"):
+            self.assertNotIn(forbidden, qa)
+
+    def test_early_qa_failure_cannot_include_an_unqualified_optional_platform(self) -> None:
+        self.assertNotIn("name: macos-artifacts", self.macos_job)
+        self.assertIn("name: macos-candidate-stage", self.macos_job)
+        self.assertIn('--name "macos-candidate-stage"', self.macos_native_job)
+        promotion = self.macos_native_job.split("- name: Retain canonical macOS candidate after QA", 1)[1].split("- name:", 1)[0]
+        for guard in ("always()", "steps.handoff.outcome == 'success'", "steps.native_tests.outcome == 'success'", "steps.harness_tests.outcome == 'success'", "(vars.APPLE_SIGNING_ENABLED != 'true' || success())"):
+            self.assertIn(guard, promotion)
+        self.assertIn("name: macos-artifacts", promotion)
+        self.assertIn('include_macos = "macos-artifacts" in artifact_names', self.candidate_job)
+        self.assertNotIn('include_macos = "macos-candidate-stage"', self.candidate_job)
+
+    def test_develop_fixture_tests_use_separate_qa_role(self) -> None:
+        build = self._workflow_job(self.macos_smoke_workflow, "develop-release-candidate", "test-develop-candidate")
+        qa = self._workflow_job(self.macos_smoke_workflow, "test-develop-candidate", None)
+        for forbidden in ("go test", "test-postinstall", "test_macos_chrome", "sudo"):
+            self.assertNotIn(forbidden, build)
+        for required in ("group: webcook-macos-qa", "needs: develop-release-candidate", "digest-mismatch: error", "shasum -a 256 -c SHA256SUMS", ".run_attempt == $attempt", "go test -race", "macos-role-controls/validate-macos-artifact-handoff.py"):
+            self.assertIn(required, qa)
+        self.assertIn("ref: ${{ github.sha }}", build)
+        self.assertIn("ref: ${{ github.sha }}", qa)
+        self.assertNotIn("macos-client-smoke.sh", qa)
+
+    def test_role_preflight_does_not_require_build_vm_privilege_or_browser(self) -> None:
+        self.assertNotIn("build|qualification|all", self.macos_preflight)
+        self.assertIn("expected_runner=webcook-macos-release-01", self.macos_preflight)
+        self.assertIn('[[ "$mode" == qualification ]] && expected_runner=webcook-macos-qa-01', self.macos_preflight)
+        self.assertIn('if [[ "$mode" == qualification ]]; then\n  console_user=', self.macos_preflight)
+        browser = self.macos_preflight.split('browser_identities=()\n', 1)[1].split('runner_temp=', 1)[0]
+        self.assertTrue(browser.startswith('if [[ "$mode" == qualification ]]; then\n'))
+        self.assertIn('/usr/bin/sudo -n /usr/bin/true', browser)
+        self.assertTrue(browser.rstrip().endswith('fi'))
+
+    def test_build_preflight_runs_without_gui_browser_or_sudo(self) -> None:
+        # Portable tool fixture: build succeeds without calling any absolute
+        # GUI/browser/sudo probe; wrong-role identities fail before such probes.
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+            tools = ("bash curl dscl git gh jq openssl python3 rg security shasum sw_vers "
+                     "brew codesign go lipo pkgbuild pkgutil productbuild productsign spctl "
+                     "xcodebuild xcode-select xcrun uname id df").split()
+            bodies = {
+                "uname": 'if [ "$1" = "-s" ]; then echo Darwin; else echo arm64; fi',
+                "id": 'if [ "$1" = "-u" ]; then echo 501; else echo webcook-runner; fi',
+                "xcode-select": 'echo /Applications/Xcode.app/Contents/Developer',
+                "xcodebuild": "printf 'Xcode 26\\nBuild version 17A400\\n'",
+                "brew": 'echo Homebrew-test',
+                "dscl": 'echo "NFSHomeDirectory: $HOME"',
+                "df": "printf 'Filesystem 1024-blocks Used Available Capacity Mounted\\nfixture 99999999 0 99999999 0%% /\\n'",
+            }
+            for name in tools:
+                path = fake_bin / name
+                path.write_text("#!/bin/sh\n" + bodies.get(name, "exit 0") + "\n")
+                path.chmod(0o700)
+            env = dict(os.environ, PATH=str(fake_bin) + ":/usr/bin:/bin", HOME=str(root),
+                       RUNNER_OS="macOS", RUNNER_ARCH="ARM64", RUNNER_TEMP=str(root),
+                       RUNNER_WORKSPACE=str(root / "actions-runner/_work/repo"),
+                       RUNNER_NAME="webcook-macos-release-01")
+            result = subprocess.run(["/bin/bash", str(MACOS_PREFLIGHT_PATH), "build"],
+                                    env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("preflight passed for mode=build", result.stdout)
+            for mode, name in (("qualification", "webcook-macos-release-01"),
+                               ("build", "webcook-macos-qa-01")):
+                env["RUNNER_NAME"] = name
+                result = subprocess.run(["/bin/bash", str(MACOS_PREFLIGHT_PATH), mode],
+                                        env=env, text=True, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Wrong runner identity", result.stderr)
+
     def test_adhoc_macos_alpha_cannot_fail_the_candidate_run(self) -> None:
         self.assertIn(
             "continue-on-error: ${{ vars.APPLE_SIGNING_ENABLED != 'true' }}",
@@ -107,11 +192,15 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "      group: webcook-macos-release\n"
             "      labels: [self-hosted, macOS, ARM64, webcook-macos-release]"
         )
-        for job in (self.macos_job, self.macos_qualification_job):
-            self.assertIn(runner_contract, job)
+        self.assertIn(runner_contract, self.macos_job)
+        qa_runner_contract = runner_contract.replace("webcook-macos-release", "webcook-macos-qa")
+        for job in (self.macos_native_job, self.macos_qualification_job):
+            self.assertIn(qa_runner_contract, job)
             self.assertIn("group: macos-release-host", job)
             self.assertIn("cancel-in-progress: false", job)
             self.assertNotIn("macos-latest", job)
+        labels = (REPO_ROOT / ".github/actionlint.yaml").read_text()
+        self.assertIn("    - webcook-macos-qa\n", labels)
         self.assertNotIn("macos-latest", self.macos_smoke_workflow)
         self.assertIn(runner_contract, self.macos_smoke_workflow)
 
@@ -125,7 +214,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             self.macos_smoke_workflow,
         )
         self.assertIn(
-            "./scripts/qa/macos-runner-preflight.sh all",
+            "./scripts/qa/macos-runner-preflight.sh qualification",
             self.macos_smoke_workflow,
         )
 
@@ -343,13 +432,13 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "go-version-file: go.mod\n          cache: false",
             "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
             "node-version: '24'",
-            "./scripts/qa/macos-runner-preflight.sh build",
+            'bash "$RUNNER_TEMP/macos-role-controls/macos-runner-preflight.sh" build',
             "--adhoc",
             '"purpose": "non_publishing_develop_release_candidate_test"',
             '"distribution": "internal_test_only"',
             '"notarized": False',
             "name: macos-develop-rc-artifacts",
-            "./scripts/qa/scrub-persistent-macos-runner.sh build",
+            'bash "$RUNNER_TEMP/macos-role-controls/scrub-persistent-macos-runner.sh" build',
         ):
             self.assertIn(required, self.macos_smoke_workflow)
         for forbidden in (
@@ -365,9 +454,9 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("brew install", self.macos_job)
         self.assertIn(
             "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
-            self.macos_job,
+            self.macos_native_job,
         )
-        self.assertIn("node-version: '24'", self.macos_job)
+        self.assertIn("node-version: '24'", self.macos_native_job)
         self.assertIn(
             "./scripts/qa/macos-runner-preflight.sh build",
             self.macos_job,
@@ -421,6 +510,9 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             "Retain organization-owner authority evidence",
         ):
             self.assertIn(required, authority)
+        for collector in (authority, publication_authority):
+            for required in ('name == "webcook-macos-qa"', 'qa_runner_group_repositories:', 'qa_runner_group_workflows:', '{schema: 2, source_commit:'):
+                self.assertIn(required, collector)
         self.assertIn("needs: [authorize-macos-runner]", self.macos_job)
         self.assertIn("needs: [test, build-extension]", self.macos_call_job)
         reusable_permissions = (
@@ -541,7 +633,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
     def test_adhoc_macos_publication_summary_is_retained_and_truthful(self) -> None:
         self.assertIn(
             "- name: Record tagged ad-hoc publication qualification summary",
-            self.macos_job,
+            self.macos_native_job,
         )
         self.assertIn(
             'if: ${{ always() && startsWith(github.ref, \'refs/tags/v\') }}',
@@ -569,11 +661,11 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             self.assertNotIn(forbidden, self.release_job)
 
     def test_adhoc_macos_trust_authorization_is_leased_and_restored(self) -> None:
-        exact_package = self.macos_job[
-            self.macos_job.index(
+        exact_package = self.macos_native_job[
+            self.macos_native_job.index(
                 "- name: Exact-package native macOS qualification"
             ) :
-            self.macos_job.index(
+            self.macos_native_job.index(
                 "- name: Validate exact-package macOS qualification claim"
             )
         ]
@@ -622,31 +714,31 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn(
             "Refusing to recover an incomplete or foreign prior macOS "
             "qualification install.",
-            self.macos_job,
+            self.macos_native_job,
         )
         self.assertIn(
             '/usr/bin/git rev-parse --verify '
             '"refs/tags/v$installed_version^{commit}"',
-            self.macos_job,
+            self.macos_native_job,
         )
         self.assertIn(
             'retained_cleanup="$HOME/.wcf/ca-trust-cleanup-required.json"',
-            self.macos_job,
+            self.macos_native_job,
         )
         self.assertIn(
             "/usr/sbin/pkgutil --pkg-info ai.webcook.wcf-client",
-            self.macos_job,
+            self.macos_native_job,
         )
         self.assertIn(
             '"$installed_uninstaller"',
-            self.macos_job,
+            self.macos_native_job,
         )
         for forbidden in (
             'rm -rf "$HOME/.wcf"',
             'rm -rf "/Library/Application Support/WebCook',
             'pkgutil --forget ai.webcook.wcf-client',
         ):
-            self.assertNotIn(forbidden, self.macos_job)
+            self.assertNotIn(forbidden, self.macos_native_job)
 
     def test_required_stable_artifacts_remain_fail_closed(self) -> None:
         for name in (

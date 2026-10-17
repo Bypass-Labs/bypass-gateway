@@ -422,12 +422,13 @@ func TestTaggedMacOSProvenanceIsBoundBeforeEvidenceRetention(t *testing.T) {
 	workflow := releaseWorkflowContractText(t, workflowBytes)
 	bind := strings.Index(workflow, "- name: Bind tagged candidate provenance before retention")
 	retainEvidence := strings.Index(workflow, "- name: Retain native macOS qualification evidence")
-	retainCandidate := strings.Index(workflow, "- name: Retain tagged immutable macOS candidate")
+	retainStage := strings.Index(workflow, "- name: Retain tagged immutable macOS candidate")
+	retainCandidate := strings.Index(workflow, "- name: Retain canonical macOS candidate after QA")
 	if bind < 0 || retainEvidence < 0 || retainCandidate < 0 ||
-		bind >= retainEvidence || retainEvidence >= retainCandidate {
+		bind >= retainStage || retainStage >= retainEvidence || retainEvidence >= retainCandidate {
 		t.Fatal("tagged macOS provenance must be bound before retaining evidence and candidate artifacts")
 	}
-	evidenceStep := workflow[retainEvidence:retainCandidate]
+	evidenceStep := workflow[retainEvidence : strings.Index(workflow[retainEvidence:], "- name: Scrub persistent macOS QA runner state")+retainEvidence]
 	if !strings.Contains(evidenceStep, "if: always()") ||
 		!strings.Contains(evidenceStep, "if-no-files-found: warn") {
 		t.Fatal("macOS evidence retention must preserve an earlier qualification failure when no evidence was produced")
@@ -442,7 +443,7 @@ func TestAdhocMacOSPublicationSummaryRetainsOptionalFailureTruthfully(t *testing
 	workflow := releaseWorkflowContractText(t, workflowBytes)
 	summary := strings.Index(workflow, "- name: Record tagged ad-hoc publication qualification summary")
 	retainEvidence := strings.Index(workflow, "- name: Retain native macOS qualification evidence")
-	retainCandidate := strings.Index(workflow, "- name: Retain tagged immutable macOS candidate")
+	retainCandidate := strings.Index(workflow, "- name: Retain canonical macOS candidate after QA")
 	flatten := strings.Index(workflow, "artifacts/macos-native-qualification-evidence/publication-qualification.json")
 	revalidate := strings.Index(workflow, "- name: Revalidate exact ad-hoc macOS alpha artifact and evidence")
 	manifest := strings.Index(workflow, "- name: Write version manifest")
@@ -475,7 +476,7 @@ func TestMacOSNativeQualificationBindsPublishedChromeExtension(t *testing.T) {
 	}
 	workflow := releaseWorkflowContractText(t, workflowBytes)
 	for _, required := range []string{
-		"Download exact extension candidate for native browser qualification",
+		"Download exact extension handoff",
 		`--extension-zip "$extension_zip"`,
 		`--expected-extension-version "$extension_version"`,
 		`qualification_data.get("extension_zip_sha256") != extension_sha256`,
@@ -492,6 +493,9 @@ func TestMacOSNativeQualificationBindsPublishedChromeExtension(t *testing.T) {
 	for _, dependencyLayer := range []string{
 		"needs: [test, build-extension]",
 		"needs: [authorize-macos-runner]",
+		"needs: [authorize-macos-runner, build-macos]",
+		"artifact-ids: ${{ inputs.extension_artifact_id }}",
+		"digest-mismatch: error",
 	} {
 		if !strings.Contains(workflow, dependencyLayer) {
 			t.Errorf("macOS extension qualification is missing dependency layer %q", dependencyLayer)
@@ -669,19 +673,24 @@ func TestMacOSReleaseComputeIsPinnedToIsolatedSelfHostedRunner(t *testing.T) {
 	}
 	workflow := releaseWorkflowContractText(t, workflowBytes)
 	buildStart := strings.Index(workflow, "  build-macos:")
-	buildEnd := strings.Index(workflow, "  build-linux:")
+	buildEnd := strings.Index(workflow, "  qualify-macos-candidate:")
 	qualificationStart := strings.Index(workflow, "  qualify-macos-release:")
 	qualificationEnd := strings.Index(workflow, "  release:")
 	if buildStart < 0 || buildEnd <= buildStart || qualificationStart < 0 || qualificationEnd <= qualificationStart {
 		t.Fatal("release workflow is missing bounded macOS release jobs")
 	}
 	for name, job := range map[string]string{
-		"build-macos":           workflow[buildStart:buildEnd],
-		"qualify-macos-release": workflow[qualificationStart:qualificationEnd],
+		"build-macos":             workflow[buildStart:buildEnd],
+		"qualify-macos-release":   workflow[qualificationStart:qualificationEnd],
+		"qualify-macos-candidate": workflow[buildEnd:strings.Index(workflow, "  build-linux:")],
 	} {
+		role := "webcook-macos-qa"
+		if name == "build-macos" {
+			role = "webcook-macos-release"
+		}
 		for _, required := range []string{
-			"runs-on:\n      group: webcook-macos-release",
-			"labels: [self-hosted, macOS, ARM64, webcook-macos-release]",
+			"runs-on:\n      group: " + role,
+			"labels: [self-hosted, macOS, ARM64, " + role + "]",
 			"group: macos-release-host",
 			"cancel-in-progress: false",
 		} {
@@ -706,7 +715,8 @@ func TestMacOSRunnerSmokeIsMainOnlyNonSecretAndFailClosed(t *testing.T) {
 		"runs-on:\n      group: webcook-macos-release",
 		"labels: [self-hosted, macOS, ARM64, webcook-macos-release]",
 		"group: macos-release-host",
-		"./scripts/qa/macos-runner-preflight.sh all",
+		"./scripts/qa/macos-runner-preflight.sh build",
+		"./scripts/qa/macos-runner-preflight.sh qualification",
 		"permissions:\n  contents: read",
 	} {
 		if !strings.Contains(workflow, required) {
@@ -736,13 +746,13 @@ func TestMacOSDevelopCandidateBuildIsExactAndNonPublishing(t *testing.T) {
 		"go-version-file: go.mod\n          cache: false",
 		"actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
 		"node-version: '24'",
-		"./scripts/qa/macos-runner-preflight.sh build",
+		`bash "$RUNNER_TEMP/macos-role-controls/macos-runner-preflight.sh" build`,
 		"--adhoc",
 		`"purpose": "non_publishing_develop_release_candidate_test"`,
 		`"distribution": "internal_test_only"`,
 		`"notarized": False`,
 		"name: macos-develop-rc-artifacts",
-		"./scripts/qa/scrub-persistent-macos-runner.sh build",
+		`bash "$RUNNER_TEMP/macos-role-controls/scrub-persistent-macos-runner.sh" build`,
 	} {
 		if !strings.Contains(workflow, required) {
 			t.Errorf("macOS develop candidate workflow is missing guard %q", required)
@@ -819,25 +829,25 @@ func TestMacOSRunnerVerifiesPreinstalledDependenciesBeforeClientTests(t *testing
 		t.Fatal(err)
 	}
 	workflow := releaseWorkflowContractText(t, workflowBytes)
-	start := strings.Index(workflow, "  build-macos:")
+	start := strings.Index(workflow, "  qualify-macos-candidate:")
 	end := strings.Index(workflow, "  build-linux:")
 	if start < 0 || end <= start {
-		t.Fatal("release workflow is missing bounded build-macos job")
+		t.Fatal("release workflow is missing bounded qualify-macos-candidate job")
 	}
 	macOSJob := workflow[start:end]
-	preflightStep := strings.Index(macOSJob, "      - name: Verify isolated macOS release runner")
+	preflightStep := strings.Index(macOSJob, "      - name: Verify isolated macOS QA runner")
 	clientTests := strings.Index(macOSJob, "      - name: Native macOS client tests")
 	if preflightStep < 0 {
-		t.Fatal("build-macos is missing its native runner preflight")
+		t.Fatal("qualify-macos-candidate is missing its native runner preflight")
 	}
 	if clientTests < 0 {
-		t.Fatal("build-macos is missing native macOS client tests")
+		t.Fatal("qualify-macos-candidate is missing native macOS client tests")
 	}
 	if preflightStep >= clientTests {
-		t.Fatal("build-macos must verify native test dependencies before client tests")
+		t.Fatal("qualify-macos-candidate must verify native test dependencies before client tests")
 	}
 	preflight := macOSJob[preflightStep:clientTests]
-	if count := strings.Count(preflight, "./scripts/qa/macos-runner-preflight.sh build"); count != 1 {
+	if count := strings.Count(preflight, "./scripts/qa/macos-runner-preflight.sh qualification"); count != 1 {
 		t.Errorf("macOS runner preflight occurs %d times, want 1", count)
 	}
 	if strings.Contains(macOSJob, "brew install") {

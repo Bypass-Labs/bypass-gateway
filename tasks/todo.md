@@ -1356,3 +1356,24 @@ Files: cmd/wcf-client/auth.go, cmd/wcf-client/dashboard_security_test.go, tasks/
 - [v] Replace the OS command fixture with a restored in-process launcher; the exact callback state test passes on native macOS, Ubuntu ARM64 and Windows ARM64 (Windows now runs instead of skipping).
 - [v] Full `make all` passes all 35 Go test packages, formatting, vet and builds; full client race tests pass; independent 4/4-file review has no findings and diff-check is clean.
 - [ ] Merge only after exact-head CI succeeds and verify resulting main.
+
+
+## Task: Separate trusted macOS build and client-QA VMs (2026-10-17)
+
+Scope authorized by the user's explicit separate-VM requirement. Base: `6c63c740f949a9ebb17c7af773a6b0b0410e7c54`. No runner registration, VM operations, release dispatch, publication, or production changes in this implementation.
+
+Files: `.github/actionlint.yaml`, `.github/workflows/macos-release-privileged.yml`, `.github/workflows/macos-runner-smoke.yml`, `.github/workflows/release.yml`, `scripts/qa/macos-runner-preflight.sh`, `scripts/qa/scrub-persistent-macos-runner.sh`, `scripts/qa/validate-macos-runner-authority.py`, `scripts/qa/test_validate_macos_runner_authority.py`, `scripts/qa/validate-macos-artifact-handoff.py`, `scripts/qa/test_validate_macos_artifact_handoff.py`, `scripts/qa/test_release_workflow_contract.py`, `cmd/aifw-demo/release_workflow_test.go`, `docs/macos-self-hosted-runner.md`, `tasks/todo.md`.
+
+- [v] Establish complete relevant release/authority contract baseline and add failing role/handoff regressions.
+- [v] Keep universal compilation, signing, notarization and immutable package upload on the build role; move native/package/browser fixtures and installed-client acceptance to the separate QA role.
+- [v] Bind handoff to exact artifact IDs/digests, source, run and attempt; retain existing native, production authority, Apple identity and publication gates. Build retains only `macos-candidate-stage`; QA promotes the same bytes to canonical `macos-artifacts` only after verified handoff and native fixture prerequisites, so early QA failure still omits optional macOS instead of blocking Windows/Linux. Signed promotion additionally requires successful qualification; unsigned native-smoke failure retains its truthful existing summary.
+- [v] Enforce fixed build/QA roles in preflight, cleanup, manual smoke and both production authority collectors; restrict both groups to the existing exact trusted workflows.
+- [v] Document distinct VM provisioning and serialized host-controlled handoff without touching Research or exposing host control to guests.
+- [v] Run full relevant Python/Go contracts, shell/YAML validation and review every changed file; hand back locally for independent review without push.
+
+
+## Results: macOS role separation implementation
+
+Prepared locally on `fix/macos-build-qa-separation-20261017` from main `6c63c740`. Native smoke step bodies and the final publication job are unchanged; canonical macOS inclusion now follows verified QA handoff, preserving optional-alpha early-failure behavior. Pre-edit baseline: 25 workflow contracts, 12 authority tests and focused Go release tests passed. Final checks: 49 workflow/authority/handoff tests, all 20 Go release-file tests, and 79 unchanged portable provenance/qualification tests passed; actionlint 1.7.7, YAML/91 inline bash scripts, shell syntax, secret scan and diff check passed. A retrospective broader-baseline attempt used an incomplete private archive and is explicitly not counted as passing.
+
+No VM, runner-group, production, release, push or PR action performed. Actual two-VM preflight, signed/native acceptance and infrastructure authority remain rollout prerequisites. Private evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-17/macos-build-qa-separation/`.

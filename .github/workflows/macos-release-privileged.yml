@@ -7,8 +7,17 @@ on:
         description: Exact vMAJOR.MINOR.PATCH tag whose commit equals protected main
         required: true
         type: string
+      extension_artifact_id:
+        description: Immutable extension upload from this caller run and attempt
+        required: true
+        type: string
+      extension_artifact_digest:
+        description: SHA-256 from the extension upload action
+        required: true
+        type: string
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
@@ -20,6 +29,9 @@ jobs:
       actions: read
       contents: read
     timeout-minutes: 10
+    outputs:
+      artifact_id: ${{ steps.authority.outputs.artifact-id }}
+      artifact_digest: ${{ steps.authority.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,6 +119,16 @@ jobs:
             > "$RUNNER_TEMP/runner-group.json"
           gh api --paginate "/orgs/${GITHUB_REPOSITORY_OWNER}/actions/runner-groups/${group_id}/repositories?per_page=100" \
             --jq '.repositories' | jq -s 'add' > "$RUNNER_TEMP/runner-group-repositories.json"
+          qa_group_id="$(gh api "/orgs/${GITHUB_REPOSITORY_OWNER}/actions/runner-groups" \
+            --jq '.runner_groups[] | select(.name == "webcook-macos-qa") | .id')"
+          [[ "$qa_group_id" =~ ^[1-9][0-9]*$ ]] || {
+            echo 'Separate QA runner group evidence is unavailable.' >&2
+            exit 1
+          }
+          gh api "/orgs/${GITHUB_REPOSITORY_OWNER}/actions/runner-groups/${qa_group_id}" \
+            > "$RUNNER_TEMP/qa-runner-group.json"
+          gh api --paginate "/orgs/${GITHUB_REPOSITORY_OWNER}/actions/runner-groups/${qa_group_id}/repositories?per_page=100" \
+            --jq '.repositories' | jq -s 'add' > "$RUNNER_TEMP/qa-runner-group-repositories.json"
           jq -n \
             --arg source_commit "$SOURCE_COMMIT" \
             --arg tag_commit "$tag_commit" \
@@ -116,15 +138,21 @@ jobs:
             --slurpfile environment "$RUNNER_TEMP/environment.json" \
             --slurpfile group "$RUNNER_TEMP/runner-group.json" \
             --slurpfile repositories "$RUNNER_TEMP/runner-group-repositories.json" \
-            '{schema: 1, source_commit: $source_commit,
+            --slurpfile qa_group "$RUNNER_TEMP/qa-runner-group.json" \
+            --slurpfile qa_repositories "$RUNNER_TEMP/qa-runner-group-repositories.json" \
+            '{schema: 2, source_commit: $source_commit,
               tag_commit: $tag_commit, main_commit: $main_commit,
               main_protection: $main[0], tag_ruleset: $tag[0],
               environment: $environment[0], runner_group: $group[0],
               runner_group_repositories: $repositories[0],
-              runner_group_workflows: ($group[0].selected_workflows // [])}' \
+              runner_group_workflows: ($group[0].selected_workflows // []),
+              qa_runner_group: $qa_group[0],
+              qa_runner_group_repositories: $qa_repositories[0],
+              qa_runner_group_workflows: ($qa_group[0].selected_workflows // [])}' \
             > "$evidence"
           python3 scripts/qa/validate-macos-runner-authority.py --evidence "$evidence"
       - name: Retain organization-owner authority evidence
+        id: authority
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: macos-runner-authority-${{ github.run_id }}
@@ -148,6 +176,10 @@ jobs:
     concurrency:
       group: macos-release-host
       cancel-in-progress: false
+    outputs:
+      version: ${{ steps.ver.outputs.VER }}
+      artifact_id: ${{ steps.package.outputs.artifact-id || steps.local_package.outputs.artifact-id }}
+      artifact_digest: ${{ steps.package.outputs.artifact-digest || steps.local_package.outputs.artifact-digest }}
     timeout-minutes: 60
     env:
       # Exact-package qualification rejects every untracked source input.
@@ -162,43 +194,9 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '24'
 
       - name: Verify isolated macOS release runner
         run: ./scripts/qa/macos-runner-preflight.sh build
-
-      - name: Download exact extension candidate for native browser qualification
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: extension-artifacts
-          path: ${{ runner.temp }}/wcf-extension-candidate
-
-      - name: Native macOS client tests
-        run: |
-          go test -race -count=1 -timeout 10m ./cmd/wcf-client
-          ./deployments/macos/test-derive-package-version.sh
-          ./deployments/macos/test-postinstall-policy.sh
-          ./deployments/macos/test-app-launcher.sh
-          ./deployments/macos/test-postinstall-lifecycle.sh
-          ./deployments/macos/test-uninstall-retry.sh
-          ./deployments/macos/test-install-latest-resolution.sh
-          ./deployments/macos/test-install-team-pinning.sh
-          ./deployments/macos/test-install-transaction.sh
-          ./deployments/macos/test-pkgutil-receipt-contract.sh
-          ./deployments/macos/test-smoke-cleanup-recovery.sh
-          ./deployments/macos/test-smoke-pristine-refusal.sh
-          python3 deployments/macos/test-smoke-safety-contract.py
-
-      - name: Native macOS qualification harness tests
-        run: |
-          python3 -m unittest \
-            scripts/qa/test_macos_production_extension_evidence.py \
-            scripts/qa/test_macos_chrome_extension_install.py \
-            scripts/qa/test_macos_hosts_owned_block.py \
-            scripts/qa/test_macos_safari_webdriver.py \
-            scripts/qa/test_macos_routing_watchdog.py
 
       - name: Compute version
         id: ver
@@ -401,12 +399,222 @@ jobs:
             --expected-source "$GITHUB_SHA" \
             --expected-version "$EXPECTED_VERSION" > /dev/null
 
+      - name: Bind tagged candidate provenance before retention
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && vars.APPLE_SIGNING_ENABLED == 'true' }}
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_APPLICATION_IDENTITY: ${{ vars.APPLE_APPLICATION_IDENTITY }}
+          APPLE_INSTALLER_IDENTITY: ${{ vars.APPLE_INSTALLER_IDENTITY }}
+          EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
+        run: |
+          set -euo pipefail
+          python3 deployments/macos/validate-candidate-provenance.py \
+            --provenance macos-candidate-provenance.json \
+            --package wcf-client-macos-universal.pkg \
+            --expected-run-id "$GITHUB_RUN_ID" \
+            --expected-run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --expected-source "$GITHUB_SHA" \
+            --expected-version "$EXPECTED_VERSION" \
+            --expected-team-id "$APPLE_TEAM_ID" \
+            --expected-application-identity "$APPLE_APPLICATION_IDENTITY" \
+            --expected-installer-identity "$APPLE_INSTALLER_IDENTITY" \
+            --write-validated \
+              "$RUNNER_TEMP/macos-validated-build-provenance.json" \
+            > /dev/null
+
+      - name: Retain tagged immutable macOS candidate
+        id: package
+        if: ${{ always() && startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-candidate-stage
+          path: |
+            wcf-client-macos-universal.pkg
+            macos-candidate-provenance.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Retain local macOS QA package
+        id: local_package
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-candidate-stage
+          path: wcf-client-macos-universal.pkg
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Scrub persistent macOS runner state
+        if: always()
+        run: ./scripts/qa/scrub-persistent-macos-runner.sh build
+
+  qualify-macos-candidate:
+    # Installed-client acceptance runs only in the separate QA VM. The build
+    # VM never installs the candidate or changes system trust/routing.
+    if: ${{ vars.MACOS_RELEASE_ENABLED == 'true' }}
+    continue-on-error: ${{ vars.APPLE_SIGNING_ENABLED != 'true' }}
+    needs: [authorize-macos-runner, build-macos]
+    runs-on:
+      group: webcook-macos-qa
+      labels: [self-hosted, macOS, ARM64, webcook-macos-qa]
+    concurrency:
+      group: macos-release-host
+      cancel-in-progress: false
+    timeout-minutes: 60
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+
+      - name: Verify isolated macOS QA runner
+        run: ./scripts/qa/macos-runner-preflight.sh qualification
+
+      - name: Verify immutable package artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build-macos.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.build-macos.outputs.artifact_digest }}
+          EXPECTED_SOURCE: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || { echo 'Missing producer artifact ID.' >&2; exit 1; }
+          gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}" > "$RUNNER_TEMP/macos-handoff-package.json"
+          python3 scripts/qa/validate-macos-artifact-handoff.py \
+            --metadata "$RUNNER_TEMP/macos-handoff-package.json" \
+            --artifact-id "$ARTIFACT_ID" --digest "$ARTIFACT_DIGEST" \
+            --name "macos-candidate-stage" --run-id "$GITHUB_RUN_ID" --source "$EXPECTED_SOURCE"
+
+      - name: Download exact package handoff
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.build-macos.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: ${{ github.workspace }}
+
+      - name: Verify immutable extension artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ inputs.extension_artifact_id }}
+          ARTIFACT_DIGEST: ${{ inputs.extension_artifact_digest }}
+          EXPECTED_SOURCE: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || { echo 'Missing producer artifact ID.' >&2; exit 1; }
+          gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}" > "$RUNNER_TEMP/macos-handoff-extension.json"
+          python3 scripts/qa/validate-macos-artifact-handoff.py \
+            --metadata "$RUNNER_TEMP/macos-handoff-extension.json" \
+            --artifact-id "$ARTIFACT_ID" --digest "$ARTIFACT_DIGEST" \
+            --name "extension-artifacts" --run-id "$GITHUB_RUN_ID" --source "$EXPECTED_SOURCE"
+
+      - name: Download exact extension handoff
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ inputs.extension_artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: ${{ runner.temp }}/wcf-extension-candidate
+
+      - name: Verify immutable authority artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.authorize-macos-runner.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.authorize-macos-runner.outputs.artifact_digest }}
+          EXPECTED_SOURCE: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || { echo 'Missing producer artifact ID.' >&2; exit 1; }
+          gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}" > "$RUNNER_TEMP/macos-handoff-authority.json"
+          python3 scripts/qa/validate-macos-artifact-handoff.py \
+            --metadata "$RUNNER_TEMP/macos-handoff-authority.json" \
+            --artifact-id "$ARTIFACT_ID" --digest "$ARTIFACT_DIGEST" \
+            --name "macos-runner-authority-${GITHUB_RUN_ID}" --run-id "$GITHUB_RUN_ID" --source "$EXPECTED_SOURCE"
+
+      - name: Download exact authority handoff
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.authorize-macos-runner.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: ${{ runner.temp }}/macos-handoff-authority
+
+      - name: Verify handoff authority and exact package before QA
+        id: handoff
+        env:
+          APPLE_SIGNING_ENABLED: ${{ vars.APPLE_SIGNING_ENABLED }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_APPLICATION_IDENTITY: ${{ vars.APPLE_APPLICATION_IDENTITY }}
+          APPLE_INSTALLER_IDENTITY: ${{ vars.APPLE_INSTALLER_IDENTITY }}
+          EXPECTED_VERSION: ${{ needs.build-macos.outputs.version }}
+        run: |
+          set -euo pipefail
+          authority="$RUNNER_TEMP/macos-handoff-authority/macos-runner-authority.json"
+          jq -e --arg source "$GITHUB_SHA" \
+            '.source_commit == $source and .tag_commit == $source and .main_commit == $source' \
+            "$authority" > /dev/null
+          if [[ "$APPLE_SIGNING_ENABLED" == 'true' ]]; then
+            python3 scripts/qa/validate-macos-runner-authority.py --evidence "$authority"
+            python3 deployments/macos/validate-candidate-provenance.py \
+              --provenance macos-candidate-provenance.json --package wcf-client-macos-universal.pkg \
+              --expected-run-id "$GITHUB_RUN_ID" --expected-run-attempt "$GITHUB_RUN_ATTEMPT" \
+              --expected-source "$GITHUB_SHA" --expected-version "$EXPECTED_VERSION" \
+              --expected-team-id "$APPLE_TEAM_ID" \
+              --expected-application-identity "$APPLE_APPLICATION_IDENTITY" \
+              --expected-installer-identity "$APPLE_INSTALLER_IDENTITY" > /dev/null
+          else
+            jq -e --arg source "$GITHUB_SHA" \
+              '.schema == 1 and .authority_mode == "adhoc_alpha_current_main" and
+               .source_commit == $source and .tag_commit == $source and
+               .main_commit == $source and .trusted_workflow_commit == $source' "$authority" > /dev/null
+            python3 deployments/macos/validate-alpha-candidate-provenance.py \
+              --provenance macos-candidate-provenance.json --package wcf-client-macos-universal.pkg \
+              --expected-run-id "$GITHUB_RUN_ID" --expected-run-attempt "$GITHUB_RUN_ATTEMPT" \
+              --expected-source "$GITHUB_SHA" --expected-version "$EXPECTED_VERSION" > /dev/null
+          fi
+
+      - name: Native macOS client tests
+        id: native_tests
+        run: |
+          go test -race -count=1 -timeout 10m ./cmd/wcf-client
+          ./deployments/macos/test-derive-package-version.sh
+          ./deployments/macos/test-postinstall-policy.sh
+          ./deployments/macos/test-app-launcher.sh
+          ./deployments/macos/test-postinstall-lifecycle.sh
+          ./deployments/macos/test-uninstall-retry.sh
+          ./deployments/macos/test-install-latest-resolution.sh
+          ./deployments/macos/test-install-team-pinning.sh
+          ./deployments/macos/test-install-transaction.sh
+          ./deployments/macos/test-pkgutil-receipt-contract.sh
+          ./deployments/macos/test-smoke-cleanup-recovery.sh
+          ./deployments/macos/test-smoke-pristine-refusal.sh
+          python3 deployments/macos/test-smoke-safety-contract.py
+
+      - name: Native macOS qualification harness tests
+        id: harness_tests
+        run: |
+          python3 -m unittest \
+            scripts/qa/test_macos_production_extension_evidence.py \
+            scripts/qa/test_macos_chrome_extension_install.py \
+            scripts/qa/test_macos_hosts_owned_block.py \
+            scripts/qa/test_macos_safari_webdriver.py \
+            scripts/qa/test_macos_routing_watchdog.py
+
       - name: Exact-package native macOS qualification
         env:
           WCF_MACOS_SMOKE_DISPOSABLE: '1'
           WCF_MACOS_SMOKE_ALLOW_ADHOC: ${{ vars.APPLE_SIGNING_ENABLED != 'true' && '1' || '0' }}
           WCF_MACOS_SAFARI_WEBDRIVER: ${{ startsWith(github.ref, 'refs/tags/v') && vars.APPLE_SIGNING_ENABLED == 'true' && '1' || '0' }}
-          EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
+          EXPECTED_VERSION: ${{ needs.build-macos.outputs.version }}
           EXPECTED_BUILD: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -569,7 +777,7 @@ jobs:
       - name: Validate exact-package macOS qualification claim
         env:
           APPLE_SIGNING_ENABLED: ${{ vars.APPLE_SIGNING_ENABLED }}
-          EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
+          EXPECTED_VERSION: ${{ needs.build-macos.outputs.version }}
           EXPECTED_BUILD: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -599,9 +807,9 @@ jobs:
               "$RUNNER_TEMP/wcf-macos-smoke-evidence/$attestation_name"
 
       - name: Record tagged ad-hoc publication qualification summary
-        if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && vars.APPLE_SIGNING_ENABLED != 'true' }}
+        if: ${{ always() && steps.handoff.outcome == 'success' && startsWith(github.ref, 'refs/tags/v') && vars.APPLE_SIGNING_ENABLED != 'true' }}
         env:
-          EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
+          EXPECTED_VERSION: ${{ needs.build-macos.outputs.version }}
         run: |
           set -euo pipefail
           evidence_dir="$RUNNER_TEMP/wcf-macos-smoke-evidence"
@@ -655,7 +863,7 @@ jobs:
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           APPLE_APPLICATION_IDENTITY: ${{ vars.APPLE_APPLICATION_IDENTITY }}
           APPLE_INSTALLER_IDENTITY: ${{ vars.APPLE_INSTALLER_IDENTITY }}
-          EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
+          EXPECTED_VERSION: ${{ needs.build-macos.outputs.version }}
         run: |
           set -euo pipefail
           python3 deployments/macos/validate-candidate-provenance.py \
@@ -685,8 +893,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Retain tagged immutable macOS candidate
-        if: ${{ always() && startsWith(github.ref, 'refs/tags/v') }}
+      - name: Retain canonical macOS candidate after QA
+        # A preflight/handoff/fixture failure must omit optional macOS, as it
+        # did when those checks preceded package creation on one VM. Signed
+        # candidates require every acceptance step to succeed; ad-hoc native
+        # smoke failure retains the existing truthful publication summary.
+        if: ${{ always() && steps.handoff.outcome == 'success' && steps.native_tests.outcome == 'success' && steps.harness_tests.outcome == 'success' && (vars.APPLE_SIGNING_ENABLED != 'true' || success()) }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: macos-artifacts
@@ -696,15 +908,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Retain local macOS QA package
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: macos-artifacts
-          path: wcf-client-macos-universal.pkg
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Scrub persistent macOS runner state
+      - name: Scrub persistent macOS QA runner state
         if: always()
-        run: ./scripts/qa/scrub-persistent-macos-runner.sh build
+        run: ./scripts/qa/scrub-persistent-macos-runner.sh qualification
