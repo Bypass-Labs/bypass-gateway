@@ -266,3 +266,38 @@ test('admin OPA and AI calls carry the authorized tenant', async () => {
   expect(fetchMock.mock.calls[0][0]).toBe('/api/admin/opa-policy?tenant_id=acme-west');
   expect(fetchMock.mock.calls[1][0]).toBe('/api/admin/ai-suggest?tenant_id=acme-west');
 });
+
+test('personal language requests use the authenticated account and never reuse a GET cache', async () => {
+  const storage = memoryStorage({ 'wcf-auth-token': 'first-account' });
+  const location = { origin: 'https://gateway.bypasslabs.ai', pathname: '/app', search: '?tenant=acme', hash: '', replace: vi.fn() };
+  const fetchMock = vi.fn(async (_path, options) => new Response(JSON.stringify({ language: options.headers.get('Authorization') === 'Bearer first-account' ? 'ar' : 'en' }), {
+    status: 200, headers: { 'Content-Type': 'application/json' },
+  }));
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('fetch', fetchMock);
+  const api = await import('../api.js');
+  await expect(api.getUserPreferences()).resolves.toEqual({ language: 'ar' });
+  storage.setItem('wcf-auth-token', 'second-account');
+  await expect(api.getUserPreferences()).resolves.toEqual({ language: 'en' });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  await api.setUserPreferences('es');
+  const [path, options] = fetchMock.mock.calls[2];
+  expect(path).toBe('/api/user/preferences');
+  expect(options.method).toBe('PUT');
+  expect(JSON.parse(options.body)).toEqual({ language: 'es' });
+  expect(options.headers.get('Authorization')).toBe('Bearer second-account');
+  expect(options.cache).toBe('no-store');
+  expect(storage.setItem.mock.calls.some(([key]) => ['wcf-lang', 'aifw_lang'].includes(key))).toBe(false);
+});
+
+test('personal language storage errors are rejected, not reported as saved', async () => {
+  const location = { origin: 'https://gateway.bypasslabs.ai', pathname: '/app', search: '', hash: '', replace: vi.fn() };
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', memoryStorage({ 'wcf-auth-token': 'account' }));
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"preferences unavailable"}', { status: 503, headers: { 'Content-Type': 'application/json' } })));
+  const api = await import('../api.js');
+  await expect(api.setUserPreferences('ar')).rejects.toMatchObject({ status: 503 });
+});
