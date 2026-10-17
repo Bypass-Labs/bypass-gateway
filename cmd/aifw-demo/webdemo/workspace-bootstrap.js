@@ -7,7 +7,7 @@ import { mountNarrator } from './narrator.js';
 import { mountRail } from './rail.js';
 import { mountDrawerHost } from './drawer.js';
 import { mountConsole } from './console.js';
-import { t, getLang, setLang, applyI18n, renderMarkdown } from './i18n.js';
+import { t, getLang, applyI18n, renderMarkdown } from './i18n.js';
 import { escapeHTML } from './safe-html.js';
 
 const $ = (id) => document.getElementById(id);
@@ -111,9 +111,6 @@ async function main() {
   persistLens(lens, url, window.localStorage);
   history.replaceState({}, '', url);
 
-  // Translate static chrome + wire the language toggle.
-  setupLangToggle();
-
   // Fetch catalog data.
   [employees, scenarios] = await Promise.all([
     fetchJSON('/api/employees', {}, 'employee catalog'),
@@ -166,9 +163,9 @@ async function main() {
     onLensChange: (l) => { lens = l; lensApi.setLens(l); rail.render(l); drawerHost.setLens(l); persistLensInURL(l); loop?.next(); },
     onDrawerOpen: (name) => drawerHost.open(name),
     onNavigate: (name) => {
-      if (name === 'get-started') window.location.assign('/get-started');
+      if (name === 'get-started') window.location.assign(BypassLocale.localize('/get-started', getLang()));
       if (name === 'compliance-dashboard') {
-        window.location.assign('/app?tenant=meridian&demo=1&view=compliance');
+        window.location.assign(BypassLocale.localize('/app?tenant=meridian&demo=1&view=compliance', getLang()));
       }
     },
   }, { dashboardAvailable });
@@ -282,39 +279,6 @@ async function main() {
 
   for (const id of stageControlIds) $(id).disabled = false;
   document.querySelector('.scene-stage')?.setAttribute('aria-busy', 'false');
-}
-
-// Mark the active language and wire clicks. Switching reloads the page —
-// the reliable way to re-render every translated module from scratch.
-function setupLangToggle() {
-  const wrap = $('lang-toggle');
-  if (!wrap) return;
-  const markLanguage = (lang) => {
-    document.documentElement.lang = lang;
-    applyI18n(document);
-    wrap.title = t('lang_toggle_title');
-    wrap.querySelectorAll('.ws-lang-btn').forEach((btn) => {
-      const active = btn.dataset.lang === lang;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-pressed', String(active));
-    });
-  };
-
-  const cur = getLang();
-  markLanguage(cur);
-  wrap.querySelectorAll('.ws-lang-btn').forEach((btn) => {
-    const l = btn.dataset.lang;
-    btn.addEventListener('click', () => {
-      if (l === getLang()) return;
-      setLang(l);
-      // setLang updates the same-document URL synchronously. Apply that state to
-      // the current DOM in the same event so the address bar can never report a
-      // locale that html.lang and the visible static chrome have not adopted.
-      // Reload still rebuilds dynamic personas, scenarios, and rail content.
-      markLanguage(l);
-      window.location.reload();
-    });
-  });
 }
 
 function persistLensInURL(l) {
@@ -438,7 +402,7 @@ function startAuditPulse(dashboardAvailable) {
         {},
         'audit statistics',
       );
-      el.textContent = (d.total_requests ?? 0).toLocaleString();
+      el.textContent = (d.total_requests ?? 0).toLocaleString(getLang());
     } catch (_) { el.textContent = '—'; }
   };
   tick(); setInterval(tick, 5000);
