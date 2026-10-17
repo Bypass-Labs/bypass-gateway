@@ -6750,7 +6750,7 @@ async function renderRulesView() {
 
 // ── Rules screen: category grouping + drag-to-set priority ──────────────────
 const RULE_CAT_ORDER=['PI','PE','RP','OM','RM','ED','PII','JI','COMBO','CUSTOM'];
-function ruleGroupLabel(c){ return c==='CUSTOM'?'Custom rules':wcRuleCatName(c); }
+function ruleGroupLabel(c){ return c==='CUSTOM'?tr('d.pol.s.custom'):wcRuleCatName(c); }
 function ruleGroupDesc(c){ const k='d.rk.g.'+String(c||'').toLowerCase(); return (i18n[currentLang]&&i18n[currentLang][k]!==undefined)?tr(k):''; }
 function ruleCap(x){return String(x||'').replace(/^./,c=>c.toUpperCase());}
 function ruleSevLabel(sev){const k='d.rk.sev.'+String(sev||'').toLowerCase();return (i18n[currentLang]&&i18n[currentLang][k]!==undefined)?tr(k):ruleCap(sev);}
