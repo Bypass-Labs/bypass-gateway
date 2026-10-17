@@ -1628,3 +1628,25 @@ fresh native package tests (client14.570s, CLI0.072s). Independent review found 
 issues, and all other89 native file hashes remain unchanged. The first CI run is
 retained as a failure, not counted as acceptance. Draft PR #271 remains blocked
 from merge on the DNS/TLS/Firebase/Entra prerequisites described above.
+
+The first CI run also found an onboarding download-card height regression and
+five Linux screenshot differences. Native Linux reproduced the unchanged layout
+assertion with fonts fully loaded: the wrapped macOS subtitle made its row
+73.1875px high. In the already scoped `onboarding.html`, set the download title's
+line height to1.3 so the existing desktop72px limit remains satisfied without
+truncation or altered copy. Retain the failing CI/local evidence and verify EN/RU
+desktop/mobile, existing focused tests and the affected web suites. Inspect the
+actual AMD64 screenshot differences before deciding whether their platform
+baselines or source typography need adjustment; do not relax image tolerances.
+
+Screenshot diagnosis: the CI runner is Ubuntu Resolute AMD64 (FreeType2.14.2,
+fontconfig2.17.1), while the local ARM64 browser container is Ubuntu Noble
+(FreeType2.13.2, fontconfig2.15.0). All fifteen actual/expected/diff images were
+reviewed. Bundled Latin typography matches; existing checkmark/play symbols and
+inline-code browser fallbacks have different metrics, shifting subsequent chips
+and the Engineering rail. No new clipping, missing assets or global layout defect
+was found. Use the five inspected actual images from exact-head CI38989075909 as
+the canonical Linux runner baselines; retain Noble captures as separate platform
+evidence. Darwin baselines and all masks/tolerances remain unchanged. The next
+exact-head CI run must prove the canonical comparisons. No platform fonts are
+added or source behavior changed to manufacture matching screenshots.
