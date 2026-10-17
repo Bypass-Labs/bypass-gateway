@@ -49,6 +49,7 @@ type Conversation struct {
 	mu        sync.Mutex
 	ID        string
 	Tenant    string
+	language  string // Immutable presentation preference; never part of generated config.
 	Builder   *ConfigBuilder
 	Messages  []Message
 	CreatedAt time.Time
@@ -72,11 +73,20 @@ func NewConversationManager(llm LLMClient, logger *slog.Logger) *ConversationMan
 }
 
 // Start creates a new conversation and returns a greeting from the LLM.
-func (m *ConversationManager) Start(ctx context.Context, tenant string) (convID, greeting string, err error) {
+// Its optional language affects presentation only; omitted language keeps English.
+func (m *ConversationManager) Start(ctx context.Context, tenant string, languages ...string) (convID, greeting string, err error) {
+	lang := ""
+	if len(languages) > 0 {
+		lang = languages[0]
+	}
+	if !supportedSetupLanguage(lang) {
+		return "", "", fmt.Errorf("lang must be en, ru, es, or ar")
+	}
 	convID = "conv_" + uuid.New().String()
 	conv := &Conversation{
 		ID:        convID,
 		Tenant:    tenant,
+		language:  lang,
 		Builder:   NewConfigBuilder(tenant),
 		Messages:  nil,
 		CreatedAt: time.Now(),
@@ -84,7 +94,7 @@ func (m *ConversationManager) Start(ctx context.Context, tenant string) (convID,
 
 	// Anthropic requires at least one message. Send a synthetic greeting prompt.
 	initMsgs := []Message{{Role: "user", Content: "Hello, I'd like to set up my AI Gateway configuration."}}
-	resp, err := m.llm.Complete(ctx, SystemPrompt, initMsgs, SetupTools())
+	resp, err := m.llm.Complete(ctx, setupSystemPrompt(lang), initMsgs, SetupTools())
 	if err != nil {
 		return "", "", fmt.Errorf("llm greeting: %w", err)
 	}
@@ -117,7 +127,7 @@ func (m *ConversationManager) SendMessage(ctx context.Context, convID, userMessa
 
 	const maxIterations = 5
 	for range maxIterations {
-		resp, llmErr := m.llm.Complete(ctx, SystemPrompt, conv.Messages, SetupTools())
+		resp, llmErr := m.llm.Complete(ctx, setupSystemPrompt(conv.language), conv.Messages, SetupTools())
 		if llmErr != nil {
 			return "", BuilderSnapshot{}, fmt.Errorf("llm complete: %w", llmErr)
 		}
@@ -150,7 +160,7 @@ func (m *ConversationManager) SendMessage(ctx context.Context, convID, userMessa
 	}
 
 	// If we exhausted iterations, return the last assistant text we have.
-	return "I've completed the configuration changes.", conv.Builder.GetConfig(), nil
+	return setupDisplayText(conv.language, "I've completed the configuration changes."), conv.Builder.GetConfig(), nil
 }
 
 // GetConfig returns the current config snapshot for a conversation.
@@ -276,4 +286,59 @@ func executeSetupTool(builder *ConfigBuilder, name string, input map[string]any)
 	default:
 		return "", fmt.Errorf("unknown tool %q", name)
 	}
+}
+
+// The locale is presentation-only. Tool names, schemas, configuration identifiers
+// and values retain the original authority and are never post-translated.
+func supportedSetupLanguage(lang string) bool {
+	switch lang {
+	case "", "en", "ru", "es", "ar":
+		return true
+	}
+	return false
+}
+
+func setupSystemPrompt(lang string) string {
+	var language string
+	switch lang {
+	case "ru":
+		language = "natural, professional Russian"
+	case "es":
+		language = "natural, professional neutral international Spanish"
+	case "ar":
+		language = "clear, professional Modern Standard Arabic, not a regional dialect"
+	default:
+		return SystemPrompt
+	}
+	return SystemPrompt + "\n\nWrite human-readable conversation text in " + language + ". Preserve tool names, JSON keys, configuration identifiers, enum values, scopes, role IDs, commands, code and opaque values exactly. Output language does not change any configuration or authorization rules above."
+}
+
+func setupDisplayText(lang, text string) string {
+	copy := map[string]map[string]string{
+		"ru": {
+			"invalid request body":                      "Некорректное тело запроса.",
+			"tenant is required":                        "Укажите организацию.",
+			"tenant forbidden":                          "Нет доступа к этой организации.",
+			"failed to start conversation":              "Не удалось начать диалог настройки. Повторите попытку.",
+			"I've completed the configuration changes.": "Изменения конфигурации подготовлены.",
+		},
+		"es": {
+			"invalid request body":                      "El cuerpo de la solicitud no es válido.",
+			"tenant is required":                        "Debes indicar la organización.",
+			"tenant forbidden":                          "No tienes acceso a esta organización.",
+			"failed to start conversation":              "No se pudo iniciar la conversación de configuración. Vuelve a intentarlo.",
+			"I've completed the configuration changes.": "He preparado los cambios de configuración.",
+		},
+		"ar": {
+			"invalid request body":                      "محتوى الطلب غير صالح.",
+			"tenant is required":                        "يجب تحديد المؤسسة.",
+			"tenant forbidden":                          "ليس لديك إذن للوصول إلى هذه المؤسسة.",
+			"failed to start conversation":              "تعذّر بدء محادثة الإعداد. حاول مجددًا.",
+			"I've completed the configuration changes.": "أعددت تغييرات التهيئة.",
+		},
+	}
+	if translated := copy[lang][text]; translated != "" {
+		return translated
+	}
+	return text
 }
