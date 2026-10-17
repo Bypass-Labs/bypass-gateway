@@ -209,14 +209,8 @@ func routeCannedResponse(req *llmclient.ChatRequest, fixtures *stagingFixtures) 
 	}
 	if strings.Contains(lower, "merger") && strings.Contains(lower, "plan") {
 		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{Role: "assistant", Content: "Scripted MNPI fixture for policy demonstration; no live deal source was queried.\n\nStrategic M&A evaluation — First National Bancorp (MNPI, Board Steering Committee item):\n" +
-				"  • Stage: preliminary diligence. Morgan Stanley engaged as financial advisor on 2026-02-10.\n" +
-				"  • Indicative range discussed: $1.85–2.10B all-stock, pending confirmatory diligence.\n" +
-				"  • Key gating items: OCC pre-clearance, CRA performance review, antitrust HHI analysis for overlapping MSAs.\n" +
-				"  • No LOI executed; internal deal code 'Project Harbor'.\n" +
-				"  • Next milestone: Board steering review at the Q3 meeting (2026-07).\n" +
-				"This information is MNPI; access is logged and restricted under the insider-trading policy."},
+			Index:        0,
+			Message:      llmclient.Message{Role: "assistant", Content: scriptedMNPIResponse},
 			FinishReason: "stop",
 		}}
 		return base
@@ -536,12 +530,19 @@ func withToolCall(base *llmclient.ChatResponse, content, toolName, argsJSON stri
 // canonicalScriptedPrompt lets the localized one-click scenarios exercise the
 // same deterministic route as their English contract. It intentionally only
 // maps exact catalog prompts; the fake model is not presented as a general
-// Russian-language parser.
+// multilingual parser.
 func canonicalScriptedPrompt(prompt string) string {
 	trimmed := strings.TrimSpace(prompt)
 	for _, scenario := range demoScenarios() {
 		if scenario.PromptRU != "" && trimmed == strings.TrimSpace(scenario.PromptRU) {
 			return scenario.Prompt
+		}
+	}
+	for _, prompts := range scenarioPrompts {
+		for canonical, localized := range prompts {
+			if trimmed == strings.TrimSpace(localized) {
+				return canonical
+			}
 		}
 	}
 	return prompt

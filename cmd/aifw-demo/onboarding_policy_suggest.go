@@ -93,6 +93,7 @@ type onboardingPolicyLocale struct {
 	MessageHours        string
 	MessageReview       string
 	ValidationPrefix    string
+	ScaffoldComment     string
 }
 
 var onboardingPolicyBindingIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.:-]{0,63}$`)
@@ -111,6 +112,56 @@ Requirements:
 - If the instruction is ambiguous, keep the draft conservative and list targeted clarifications.`
 
 func onboardingPolicyLocaleFor(lang string) onboardingPolicyLocale {
+	if lang == "es" {
+		return onboardingPolicyLocale{
+			DraftNotice:         "Este es solo un borrador local. Este proceso de configuración no publica ni aplica ninguna política.",
+			BindingNoticeLinked: "Estas vinculaciones usan grupos conectados durante esta sesión. Revisa los grupos reales antes de publicar.",
+			BindingNoticeLocal:  "Sin un proveedor de identidad conectado, estas vinculaciones son solo etiquetas locales del borrador y no acreditan la pertenencia a grupos reales.",
+			RateLimitedMessage:  "El servicio de sugerencias de borradores ha limitado temporalmente la frecuencia de solicitudes.",
+			RateLimitedRecovery: "Espera un minuto y vuelve a intentarlo. Tus borradores locales guardados no han cambiado.",
+			UnavailableMessage:  "El asistente de borradores no está disponible en este momento.",
+			UnavailableRecovery: "Edita el borrador manualmente o vuelve a intentarlo más tarde.",
+			FallbackAssumption:  "El modelo no estaba disponible, por lo que se preparó una plantilla local conservadora.",
+			ClarifyScaffold:     "La solicitud era general, por lo que se mantuvo un borrador conservador que requiere ajustes manuales.",
+			Description:         "Propuesta de borrador para revisar y editar antes de desplegar la pasarela.",
+			GroupDescription:    "Este borrador se limita a las vinculaciones de grupos seleccionadas.",
+			EveryoneDescription: "Este borrador se aplica a todos los usuarios y requiere una revisión manual antes de publicarse.",
+			BusinessHoursName:   "Borrador de control de IA por horario laboral",
+			SensitiveGuardName:  "Borrador de protección de datos sensibles",
+			MNPIGuardName:       "Borrador de protección de información relevante no pública",
+			MonitorGuardName:    "Borrador de supervisión de IA",
+			MessageBlocked:      "Las solicitudes dentro del ámbito de este borrador se bloquean después de su revisión y publicación.",
+			MessageHours:        "El uso de IA dentro del ámbito de este borrador se limita al horario laboral.",
+			MessageReview:       "Este borrador requiere ajustes manuales antes de publicarse.",
+			ValidationPrefix:    "Error de validación de Rego",
+			ScaffoldComment:     "Plantilla de borrador: ajusta la condición siguiente antes del despliegue.",
+		}
+	}
+	if lang == "ar" {
+		return onboardingPolicyLocale{
+			DraftNotice:         "هذه مسودة محلية فقط. لا تنشر عملية الإعداد هذه أي سياسة ولا تفعّل تطبيقها.",
+			BindingNoticeLinked: "تستخدم هذه الارتباطات مجموعات متصلة خلال هذه الجلسة. راجع المجموعات الفعلية قبل النشر.",
+			BindingNoticeLocal:  "عند عدم اتصال موفّر هوية، تبقى هذه الارتباطات تسميات محلية للمسودة ولا تثبت العضوية في مجموعات فعلية.",
+			RateLimitedMessage:  "فرضت خدمة اقتراح المسودات حدًا مؤقتًا على معدل الطلبات.",
+			RateLimitedRecovery: "انتظر دقيقة ثم حاول مجددًا. لم تتغير مسوداتك المحلية المحفوظة.",
+			UnavailableMessage:  "مساعد اقتراح المسودات غير متاح حاليًا.",
+			UnavailableRecovery: "عدّل المسودة يدويًا أو حاول مجددًا لاحقًا.",
+			FallbackAssumption:  "لم يكن النموذج متاحًا، لذا أُعدّ قالب مسودة محلية محافظ.",
+			ClarifyScaffold:     "كان الطلب عامًا، لذا أُبقيت المسودة محافظة لتعديلها يدويًا.",
+			Description:         "مسودة مقترحة للمراجعة والتعديل قبل أي نشر للبوابة.",
+			GroupDescription:    "يقتصر نطاق هذه المسودة على ارتباطات المجموعات المحددة.",
+			EveryoneDescription: "تنطبق هذه المسودة على الجميع، وتتطلب مراجعة يدوية قبل النشر.",
+			BusinessHoursName:   "مسودة ضبط استخدام الذكاء الاصطناعي خلال ساعات العمل",
+			SensitiveGuardName:  "مسودة حماية البيانات الحساسة",
+			MNPIGuardName:       "مسودة حماية المعلومات الجوهرية غير العامة",
+			MonitorGuardName:    "مسودة مراقبة الذكاء الاصطناعي",
+			MessageBlocked:      "تُحظر الطلبات ضمن نطاق هذه المسودة بعد المراجعة والنشر.",
+			MessageHours:        "يقتصر استخدام الذكاء الاصطناعي ضمن نطاق هذه المسودة على ساعات العمل.",
+			MessageReview:       "تحتاج هذه المسودة إلى تعديل يدوي قبل النشر.",
+			ValidationPrefix:    "خطأ في التحقق من Rego",
+			ScaffoldComment:     "قالب مسودة فقط: عدّل الشرط أدناه قبل النشر.",
+		}
+	}
 	if lang == "ru" {
 		return onboardingPolicyLocale{
 			DraftNotice:         "Это локальный черновик. Он не публикуется и не включается этим мастером.",
@@ -133,6 +184,7 @@ func onboardingPolicyLocaleFor(lang string) onboardingPolicyLocale {
 			MessageHours:        "Использование AI в области этого черновика ограничено рабочими часами.",
 			MessageReview:       "Этот черновик требует ручной доработки перед публикацией.",
 			ValidationPrefix:    "Ошибка проверки Rego",
+			ScaffoldComment:     "Только шаблон черновика: уточните условие ниже перед развёртыванием.",
 		}
 	}
 	return onboardingPolicyLocale{
@@ -156,6 +208,7 @@ func onboardingPolicyLocaleFor(lang string) onboardingPolicyLocale {
 		MessageHours:        "AI use in this draft scope is limited to business hours.",
 		MessageReview:       "This draft needs manual refinement before publication.",
 		ValidationPrefix:    "Rego validation error",
+		ScaffoldComment:     "Draft-only scaffold: refine the condition below before deployment.",
 	}
 }
 
@@ -163,8 +216,8 @@ func normalizeOnboardingPolicyLang(lang string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(lang)) {
 	case "", "en":
 		return "en", nil
-	case "ru":
-		return "ru", nil
+	case "ru", "es", "ar":
+		return strings.ToLower(strings.TrimSpace(lang)), nil
 	default:
 		return "", fmt.Errorf("unsupported language")
 	}
@@ -206,7 +259,7 @@ func (s *demoServer) handleOnboardingPolicySuggest(w http.ResponseWriter, r *htt
 	if err != nil {
 		writeOnboardingError(w, http.StatusBadRequest, "invalid_request",
 			"Choose a supported language for the draft.",
-			"Use English or Russian and try again.")
+			"Use English, Russian, Spanish or Arabic and try again.")
 		return
 	}
 	locale := onboardingPolicyLocaleFor(lang)
@@ -271,7 +324,7 @@ func (s *demoServer) handleOnboardingPolicyValidate(w http.ResponseWriter, r *ht
 	}
 	lang, err := normalizeOnboardingPolicyLang(req.Lang)
 	if err != nil {
-		writeOnboardingError(w, http.StatusBadRequest, "invalid_request", "Choose a supported language for the draft.", "Use English or Russian and try again.")
+		writeOnboardingError(w, http.StatusBadRequest, "invalid_request", "Choose a supported language for the draft.", "Use English, Russian, Spanish or Arabic and try again.")
 		return
 	}
 	rego := strings.TrimSpace(req.Rego)
@@ -393,7 +446,7 @@ func requestRemoteOnboardingPolicyDraft(
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, policyAuthoringTimeout)
 	defer cancel()
-	raw, err := upstream.complete(requestCtx, onboardingPolicySuggestSystemPrompt, string(rawPrompt))
+	raw, err := upstream.complete(requestCtx, onboardingPolicySuggestSystemPrompt+languageSystemSuffix(lang), string(rawPrompt))
 	if err != nil {
 		return onboardingPolicyDraft{}, nil, nil, err
 	}
@@ -476,6 +529,24 @@ func deterministicOnboardingPolicyDraft(
 ) (onboardingPolicyDraft, []string, []string) {
 	locale := onboardingPolicyLocaleFor(lang)
 	lower := strings.ToLower(instruction)
+	// These phrases only select a conservative local draft scaffold. They do
+	// not alter published rules, detector matching, or live request content.
+	for _, term := range []struct{ phrase, intent string }{
+		{"horario laboral", "business hours"}, {"horas de trabajo", "business hours"},
+		{"ساعات العمل", "business hours"}, {"рабочие часы", "business hours"}, {"рабочее время", "business hours"},
+		{"información relevante no pública", "mnpi"}, {"información privilegiada", "mnpi"},
+		{"المعلومات الجوهرية غير العامة", "mnpi"}, {"существенная непубличная информация", "mnpi"},
+		{"secreto", "secrets"}, {"secretos", "secrets"}, {"credenciales", "secrets"}, {"clave de api", "api key"}, {"claves de api", "api key"},
+		{"الأسرار", "secrets"}, {"أسرار", "secrets"}, {"بيانات الاعتماد", "secrets"}, {"مفاتيح api", "api key"}, {"مفتاح api", "api key"},
+		{"секреты", "secrets"}, {"учётные данные", "secrets"}, {"ключи api", "api key"},
+		{"tarjeta de crédito", "credit card"}, {"tarjetas de crédito", "credit card"}, {"بطاقات الائتمان", "credit card"}, {"بطاقة الائتمان", "credit card"}, {"кредитные карты", "credit card"},
+		{"seguro social", "ssn"}, {"الضمان الاجتماعي", "ssn"},
+		{"inyección de instrucciones", "prompt injection"}, {"inyección de prompts", "prompt injection"}, {"حقن التعليمات", "prompt injection"}, {"инъекция инструкций", "prompt injection"},
+	} {
+		if containsNaturalLanguagePhrase(lower, term.phrase) {
+			lower += " " + term.intent
+		}
+	}
 	assumptions := []string{}
 	clarifications := []string{}
 	if len(bindings) == 0 {
@@ -511,7 +582,7 @@ func deterministicOnboardingPolicyDraft(
 		}
 		if len(rules) > 0 {
 			name = locale.SensitiveGuardName
-			appID, mapped := onboardingPolicyApplicationID(lower)
+			appID, mapped := onboardingPolicyApplicationID(lower, lang)
 			if mapped != "" {
 				assumptions = append(assumptions, mapped)
 			}
@@ -556,14 +627,29 @@ func onboardingBusinessHoursWindow(lower string) (onboardingHoursWindow, bool) {
 	return onboardingHoursWindow{startHour: startHour, endHour: endHour}, true
 }
 
-func onboardingPolicyApplicationID(lower string) (string, string) {
+func onboardingPolicyApplicationID(lower, lang string) (string, string) {
+	appID := ""
+	service := ""
 	switch {
-	case containsNaturalLanguagePhrase(lower, "chatgpt") || containsNaturalLanguagePhrase(lower, "openai service"):
-		return "chatgpt", "The draft mapped the named OpenAI chat service to chatgpt for local review."
+	case containsNaturalLanguagePhrase(lower, "chatgpt") || containsNaturalLanguagePhrase(lower, "openai service") || containsNaturalLanguagePhrase(lower, "servicio openai") || containsNaturalLanguagePhrase(lower, "خدمة openai"):
+		appID, service = "chatgpt", "OpenAI"
 	case containsNaturalLanguagePhrase(lower, "claude"):
-		return "claude", "The draft mapped the named Claude service to claude for local review."
+		appID, service = "claude", "Claude"
 	default:
 		return "", ""
+	}
+	switch lang {
+	case "ru":
+		return appID, fmt.Sprintf("Для локальной проверки черновик сопоставил указанный сервис %s с идентификатором %s.", service, appID)
+	case "es":
+		return appID, fmt.Sprintf("El borrador vinculó el servicio %s mencionado con el identificador %s para su revisión local.", service, appID)
+	case "ar":
+		return appID, fmt.Sprintf("ربطت المسودة خدمة %s المذكورة بالمعرّف %s للمراجعة المحلية.", service, appID)
+	default:
+		if appID == "chatgpt" {
+			return appID, "The draft mapped the named OpenAI chat service to chatgpt for local review."
+		}
+		return appID, "The draft mapped the named Claude service to claude for local review."
 	}
 }
 
@@ -630,7 +716,7 @@ func genericOnboardingReviewRego(lang string, bindings []onboardingPolicyBinding
 	lines := onboardingPolicyModulePrelude(lang, bindings, onboardingPolicyNameStem(bindings, []string{"review"}))
 	lines = append(lines,
 		"",
-		"# Draft-only scaffold: refine the condition below before deployment.",
+		"# "+onboardingPolicyLocaleFor(lang).ScaffoldComment,
 		"draft_review_condition if {",
 		"  group_in_scope",
 		"  false",
@@ -732,7 +818,7 @@ func validateOnboardingPolicyDraft(rego, lang string) onboardingPolicyDraftValid
 }
 
 func onboardingPolicyRemoteTextMatchesLanguage(lang string, values []string) bool {
-	var letters, cyrillic int
+	var letters, cyrillic, arabic int
 	for _, value := range values {
 		for _, r := range value {
 			if !unicode.IsLetter(r) {
@@ -742,6 +828,9 @@ func onboardingPolicyRemoteTextMatchesLanguage(lang string, values []string) boo
 			if unicode.In(r, unicode.Cyrillic) {
 				cyrillic++
 			}
+			if unicode.In(r, unicode.Arabic) {
+				arabic++
+			}
 		}
 	}
 	if letters == 0 {
@@ -750,5 +839,10 @@ func onboardingPolicyRemoteTextMatchesLanguage(lang string, values []string) boo
 	if lang == "ru" {
 		return cyrillic*5 >= letters
 	}
-	return cyrillic*5 < letters
+	if lang == "ar" {
+		return arabic*5 >= letters
+	}
+	// English and Spanish share Latin-script acceptance. This is deliberately
+	// a script check, not a language detector that guesses from technical prose.
+	return cyrillic*5 < letters && arabic*5 < letters
 }

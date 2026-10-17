@@ -98,3 +98,19 @@ func TestHelpChatRateLimitIsPerIP(t *testing.T) {
 		t.Fatalf("different IP status=%d body=%s, want 503", res.Code, res.Body.String())
 	}
 }
+
+func TestHelpChatUnavailableCopyUsesRequestedSupportedLanguage(t *testing.T) {
+	for _, tc := range []struct{ lang, marker string }{
+		{"en", "not configured"}, {"ru", "не настроен"},
+		{"es", "no está configurado"}, {"ar", "غير مُعدّ"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			s, token := newOnboardingAPITestServer(t)
+			body := `{"message":"How do I install the client?","step":"install","lang":"` + tc.lang + `"}`
+			res, payload := callOnboardingHandler(t, s.handleHelpChat, http.MethodPost, "/api/demo/help-chat", token, body, "")
+			if res.Code != http.StatusServiceUnavailable || !strings.Contains(payload["error"].(string), tc.marker) {
+				t.Fatalf("status=%d body=%s", res.Code, res.Body.String())
+			}
+		})
+	}
+}
