@@ -301,3 +301,33 @@ test('personal language storage errors are rejected, not reported as saved', asy
   const api = await import('../api.js');
   await expect(api.setUserPreferences('ar')).rejects.toMatchObject({ status: 503 });
 });
+
+test('a stale preference 401 cannot sign out a replacement account', async () => {
+  const storage=memoryStorage({'wcf-auth-token':'account-a'});
+  const location={origin:'https://gateway.bypasslabs.ai',pathname:'/app',search:'',hash:'',replace:vi.fn()};
+  vi.stubGlobal('window',{location});vi.stubGlobal('location',location);vi.stubGlobal('localStorage',storage);
+  vi.stubGlobal('fetch',vi.fn(async()=>{
+    storage.setItem('wcf-auth-token','account-b');
+    return new Response('{"error":"expired"}',{status:401,headers:{'Content-Type':'application/json'}});
+  }));
+  const api=await import('../api.js');
+  await expect(api.getUserPreferences()).rejects.toMatchObject({status:401});
+  expect(storage.getItem('wcf-auth-token')).toBe('account-b');
+  expect(location.replace).not.toHaveBeenCalled();
+});
+
+test('AI suggestions and scenario catalogs carry an explicit supported interface language', async () => {
+  const location = { origin:'https://gateway.bypasslabs.ai', pathname:'/app', search:'?tenant=acme', hash:'', replace:vi.fn() };
+  const fetchMock = vi.fn(async () => new Response('{}',{status:200,headers:{'Content-Type':'application/json'}}));
+  vi.stubGlobal('window',{location});vi.stubGlobal('location',location);
+  vi.stubGlobal('localStorage',memoryStorage({'wcf-auth-token':'account'}));vi.stubGlobal('fetch',fetchMock);
+  const api=await import('../api.js');
+  await api.aiSuggest('Describe the policy','ar');
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({message:'Describe the policy',lang:'ar'});
+  await api.getScenarios('es');
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/scenarios?lang=es');
+  await api.generateOPAPolicy('Draft a policy','ru');
+  expect(JSON.parse(fetchMock.mock.calls[2][1].body).lang).toBe('ru');
+  await api.startSetup('acme','ar');
+  expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({tenant:'acme',lang:'ar'});
+});

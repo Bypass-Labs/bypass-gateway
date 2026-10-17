@@ -201,7 +201,7 @@ test.describe('presentation readiness', () => {
     expectCleanBrowser(failures);
   });
 
-  test('landing-page simulator exercises every scenario and language control', async ({ page }) => {
+  test('landing-page simulator exercises every scenario and explicit language link', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const failures = observeBrowser(page);
     await page.goto('/');
@@ -270,22 +270,9 @@ test.describe('presentation readiness', () => {
     const selectedLens = new URL(page.url()).searchParams.get('lens');
     expect(selectedLens).toBeTruthy();
 
-    const ruReload = page.waitForNavigation({ waitUntil: 'domcontentloaded' });
-    const immediateRUState = await page.locator('.ws-lang-btn[data-lang="ru"]').evaluate(button => {
-      (button as HTMLButtonElement).click();
-      return {
-        url: window.location.href,
-        lang: document.documentElement.lang,
-        organization: document.querySelector<HTMLElement>('[data-i18n="org"]')?.textContent?.trim(),
-      };
-    });
-    expect(new URL(immediateRUState.url).searchParams.get('lang')).toBe('ru');
-    expect(immediateRUState.lang).toBe('ru');
-    expect(immediateRUState.organization).toBe('Меридиан Региональный Банк');
-    await ruReload;
-
+    await page.goto('/ru/demo?lens=' + encodeURIComponent(selectedLens || ''));
     expect(new URL(page.url()).searchParams.get('lens')).toBe(selectedLens);
-    await expect(page).toHaveURL(/lang=ru/);
+    await expect(page).toHaveURL(/\/ru\/demo\?/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
     await expect(page.locator('[data-i18n="org"]')).toHaveText('Меридиан Региональный Банк');
     await expect(page.locator('#btn-reset')).toContainText('Сбросить');
@@ -295,13 +282,13 @@ test.describe('presentation readiness', () => {
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     expect(new URL(page.url()).searchParams.get('lens')).toBe(selectedLens);
-    await expect(page).toHaveURL(/lang=ru/);
+    await expect(page).toHaveURL(/\/ru\/demo\?/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
     await expect(page.locator('[data-i18n="org"]')).toHaveText('Меридиан Региональный Банк');
 
-    await page.locator('.ws-lang-btn[data-lang="en"]').click();
+    await page.goto('/demo?lens=' + encodeURIComponent(selectedLens || ''));
     expect(new URL(page.url()).searchParams.get('lens')).toBe(selectedLens);
-    await expect(page).toHaveURL(/lang=en/);
+    await expect(page).toHaveURL(/\/demo\?lens=/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('[data-i18n="org"]')).toHaveText('Meridian Regional Bank');
     await expect(page.locator('#btn-reset')).toContainText('Reset');
