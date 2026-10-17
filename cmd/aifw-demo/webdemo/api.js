@@ -84,7 +84,7 @@ const WCF_GET_CACHE_TTL_MS = 30000;
 
 // Never cache auth/session state or enrollment secrets.
 function wcfCacheable(path) {
-  return !path.includes('/api/auth/') && !path.includes('enrollment-credentials');
+  return !path.includes('/api/auth/') && !path.includes('/api/user/preferences') && !path.includes('enrollment-credentials');
 }
 
 function wcfCacheKey(path) {
@@ -237,6 +237,16 @@ async function apiJSONWithDeadline(path, opts = {}, timeoutMessage = 'The reques
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function getUserPreferences() {
+  return apiJSONWithDeadline('/api/user/preferences', { cache: 'no-store' });
+}
+
+export async function setUserPreferences(language) {
+  return apiJSONWithDeadline('/api/user/preferences', {
+    method: 'PUT', cache: 'no-store', body: JSON.stringify({ language }),
+  });
 }
 
 export async function getAuthSession() {
