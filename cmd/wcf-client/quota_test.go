@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -91,8 +92,12 @@ func TestRoleQuotaRPMPersistsAsTokenBucket(t *testing.T) {
 	}
 
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 || info.Size() <= 0 || info.Size() > maxRoleQuotaBytes {
+	if err != nil || info.Size() <= 0 || info.Size() > maxRoleQuotaBytes {
 		t.Fatalf("persisted state info = (%v, %v)", info, err)
+	}
+	// Windows mode bits do not represent Unix group/other permissions.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Fatalf("persisted state permissions = %o, want 600", info.Mode().Perm())
 	}
 }
 

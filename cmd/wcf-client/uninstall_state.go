@@ -24,6 +24,14 @@ const (
 	uninstallPhaseCommitted     = "committed"
 )
 
+// Keep OS ownership checks as the production defaults while allowing transaction
+// tests to model routing and trust without reading or changing the host profile.
+var (
+	uninstallCaptureRoutingSnapshot    = captureOwnedRoutingSnapshot
+	uninstallCaptureCATrustSnapshot    = captureOwnedCATrustSnapshot
+	uninstallValidateNoOrphanedRouting = validateNoOrphanedWindowsRouting
+)
+
 type ownedRoutingSnapshot struct {
 	PAC            bool `json:"pac,omitempty"`
 	HTTPProxy      bool `json:"http_proxy,omitempty"`
@@ -97,10 +105,10 @@ func validateClientUninstallState(stateDir string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := captureOwnedRoutingSnapshot(cfg.GetProxyAddr(), cfg.GetDashboardAddr(), localCACertPath()); err != nil {
+	if _, err := uninstallCaptureRoutingSnapshot(cfg.GetProxyAddr(), cfg.GetDashboardAddr(), localCACertPath()); err != nil {
 		return err
 	}
-	trust, err := captureOwnedCATrustSnapshot(localCACertPath())
+	trust, err := uninstallCaptureCATrustSnapshot(localCACertPath())
 	if err != nil {
 		return err
 	}
@@ -153,14 +161,14 @@ func effectiveUninstallConfig(stateDir string) (*Config, bool, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, false, fmt.Errorf("inspect WCF profile before uninstall: %w", err)
 	}
-	if err := validateNoOrphanedWindowsRouting(); err != nil {
+	if err := uninstallValidateNoOrphanedRouting(); err != nil {
 		return nil, false, err
 	}
 	if err == nil && len(entries) > 0 {
 		if treeErr := validateUnusedClientStateTree(stateDir); treeErr != nil {
 			return nil, false, treeErr
 		}
-		trust, trustErr := captureOwnedCATrustSnapshot(localCACertPath())
+		trust, trustErr := uninstallCaptureCATrustSnapshot(localCACertPath())
 		if trustErr != nil {
 			return nil, false, trustErr
 		}
@@ -231,11 +239,11 @@ func prepareClientUninstallState(stateDir string) error {
 	if err != nil {
 		return err
 	}
-	routing, err := captureOwnedRoutingSnapshot(cfg.GetProxyAddr(), cfg.GetDashboardAddr(), localCACertPath())
+	routing, err := uninstallCaptureRoutingSnapshot(cfg.GetProxyAddr(), cfg.GetDashboardAddr(), localCACertPath())
 	if err != nil {
 		return err
 	}
-	trust, err := captureOwnedCATrustSnapshot(localCACertPath())
+	trust, err := uninstallCaptureCATrustSnapshot(localCACertPath())
 	if err != nil {
 		return err
 	}

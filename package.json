@@ -8,8 +8,8 @@
     "test": "tests"
   },
   "scripts": {
-    "test:unit": "vitest run cmd/aifw-demo/webdemo/test/*.spec.js",
-    "test:e2e": "playwright test cmd/aifw-demo/webdemo/test/*.spec.ts",
+    "test:unit": "vitest run --dir cmd/aifw-demo/webdemo/test .spec.js",
+    "test:e2e": "playwright test",
     "test:e2e:controls": "playwright test cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts",
     "test:e2e:presentation": "playwright test cmd/aifw-demo/webdemo/test/presentation.spec.ts",
     "test:e2e:release": "npm run test:e2e --",
