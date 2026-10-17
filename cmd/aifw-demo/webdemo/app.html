@@ -1096,6 +1096,7 @@
     .rsk-rules .prow .pden{align-self:center;}
     .rsk-rules .prow .psumm{display:contents;}
     .rsk-rules .prow .psumm .pc{align-self:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .rsk-rules .prow .psumm .pc-guard{min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;line-height:1.5;}
     .rsk-rules .prow .psumm .pc-limits{display:flex;flex-direction:column;align-items:flex-start;gap:2px;white-space:normal;overflow:visible;text-overflow:clip;}
     .rsk-rules .prow .psumm .pc-limits .limit-rate{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .rsk-rules .prow .psumm .ml{display:none;}
@@ -1160,8 +1161,8 @@
     .rsk-rules .group-head .gtoggle{min-width:0;min-height:44px;text-align:start;white-space:normal;}
     .rsk-rules .group-head .gdesc{flex-basis:100%;min-width:0;margin:0;overflow-wrap:anywhere;}
     .rsk-rules .rl-shell{display:flex;flex-direction:column;gap:8px;padding:8px;background:var(--surface-2);}
-    .rsk-rules .rlr{min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"name name" "action severity" "priority matches" "status detail";gap:10px 12px;padding:14px;border:1px solid var(--line);border-radius:12px;overflow:visible;}
-    .rsk-rules.selecting .rlr{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"chk name" "action action" "severity priority" "matches status" "detail detail";}
+    .rsk-rules .rlr{min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"name name" "action severity" "priority matches" "status status" "detail detail";gap:10px 12px;padding:14px;border:1px solid var(--line);border-radius:12px;overflow:visible;}
+    .rsk-rules.selecting .rlr{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"chk name" "action action" "severity priority" "matches matches" "status status" "detail detail";}
     .rsk-rules .rlr>*{min-width:0;}
     .rsk-rules .rname b,.rsk-rules .rname .id,.rsk-rules .rname .rdesc{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;}
     .rsk-rules .rname .rdesc{margin-top:5px;}
@@ -1176,6 +1177,7 @@
     .rsk-rules .cAction::before,.rsk-rules .cSev::before,.rsk-rules .cPri::before,.rsk-rules .m::before,.rsk-rules .rtgl::before{content:attr(data-mobile-label);font-family:var(--sans);font-size:10px;font-weight:600;line-height:1.2;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);}
     .rsk-rules .seg.mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;}
     .rsk-rules .seg.mini button{min-width:0;min-height:44px;padding:0 5px;}
+    .rsk-rules .rtgl .rstatus button{white-space:nowrap;overflow-wrap:normal;}
     .rsk-rules .rchk{width:44px;height:44px;}
     .rsk-rules .pol-shell{display:flex;flex-direction:column;gap:10px;margin-bottom:14px;}
     .rsk-rules .prow{min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"team team" "models tools" "scopes guard" "limits denied" "action action";gap:12px;padding:14px;border:1px solid var(--line);border-radius:12px;overflow:visible;}
@@ -3550,14 +3552,6 @@ function isolateDisplayValue(value) {
   const text = String(value ?? '');
   return currentLang === 'ar' ? '\u2068'+text+'\u2069' : text;
 }
-function clientSyncMessageHTML(key, vars) {
-  return esc(tr(key)).replace(/\{(\w+)\}/g, (placeholder, name) => {
-    if (!Object.hasOwn(vars, name)) return placeholder;
-    const value = esc(vars[name]);
-    return name === 'address' ? '<code dir="ltr">'+value+'</code>' : value;
-  });
-}
-
 function applyAccountLocale() {
   BypassLocale.apply(currentLang);
   document.querySelectorAll('[data-i18n]').forEach(element => {
@@ -4202,6 +4196,13 @@ window.setDashboardRange = range => {
 };
 
 function esc(s) { return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function clientSyncMessageHTML(key, vars) {
+  return esc(tr(key)).replace(/\{(\w+)\}/g, (placeholder, name) => {
+    if (!Object.hasOwn(vars, name)) return placeholder;
+    const value = esc(vars[name]);
+    return name === 'address' ? '<code dir="ltr">'+value+'</code>' : value;
+  });
+}
 function fmtNum(n) { return Number(n).toLocaleString(currentLang); }
 const METRIC_UNIT_FORMS = Object.freeze({
   en: {
@@ -7080,7 +7081,7 @@ function managedRuleDetailsMarkup(rule) {
     : `<p class="policy-note">${esc(telemetry.notice||catalogTelemetry.notice||'Durable match counts are unavailable for this rule.')}</p>`;
   // Trigger/non-trigger examples belong right next to the signals.
   const exampleRows = (examples.matches||examples.non_matches)
-    ? `<div class="rd-ex">${examples.matches?`<div class="rd-exrow hit"><span>✓</span><div><b>${tr('d.rk.m.expmatch')}</b> <span dir="auto">${esc(examples.matches)}</span></div></div>`:''}${examples.non_matches?`<div class="rd-exrow miss"><span>✗</span><div><b>${tr('d.rk.m.expnonmatch')}</b> <span dir="auto">${esc(examples.non_matches)}</span></div></div>`:''}</div>` : '';
+    ? `<div class="rd-ex">${examples.matches?`<div class="rd-exrow hit"><span>✓</span><div><b>${tr('d.rk.m.expmatch')}</b> <bdi dir="auto">${esc(examples.matches)}</bdi></div></div>`:''}${examples.non_matches?`<div class="rd-exrow miss"><span>✗</span><div><b>${tr('d.rk.m.expnonmatch')}</b> <bdi dir="auto">${esc(examples.non_matches)}</bdi></div></div>`:''}</div>` : '';
   const releaseNotes = Array.isArray(details.release_notes) ? details.release_notes : [];
   return `
     <div class="d-sec"><h3>${tr('d.rk.m.does')}</h3><p class="rd-p" dir="auto">${esc(details.purpose||rule.purpose||'Purpose unavailable.')}</p></div>
@@ -11482,7 +11483,7 @@ async function wcOverview(){
     const trafficHTML=`<div class="widget">
       <div class="widget-head"><b>${esc(tr('d.common.traffic'))}</b><span class="sub">${esc(scope)}</span><button class="more" data-nav="activity">${esc(tr('d.common.open_activity'))}</button></div>
       <div class="an-stats">
-        <div class="an-stat" data-overview-metric="requests"><span class="k">${esc(tr('d.ov.requests'))}</span><div class="v">${statsAvailable?wcNum(req):'—'}</div>${statsAvailable?delta(req,Number(prev.total_requests)):unavailableMetric}</div>
+        <div class="an-stat" data-overview-metric="requests"><span class="k">${esc(tr('d.fa.requests_label'))}</span><div class="v">${statsAvailable?wcNum(req):'—'}</div>${statsAvailable?delta(req,Number(prev.total_requests)):unavailableMetric}</div>
         <div class="an-stat" data-overview-metric="blocked"><span class="k">${esc(tr('d.ov.filter_blocked'))}</span><div class="v ${blocked?'bad':''}">${statsAvailable?wcNum(blocked):'—'}</div>${statsAvailable?delta(blocked,(Number(prev.block_count)||0)+(usingActivityStats?0:previousClientBlocked)):unavailableMetric}</div>
         <div class="an-stat" data-overview-metric="people"><span class="k">${esc(tr('d.ug.people'))}</span><div class="v">${people!==null?wcNum(people):'—'}</div>${people!==null?("<span class=\"delta flat\">"+esc(tr('d.common.with_activity'))+"</span>"):unavailableMetric}</div>
         <div class="an-stat" data-overview-metric="latency"><span class="k">${esc(tr('d.kpi.lat'))}</span><div class="v">${statsAvailable?formatMetricCount(lat,'second'):'—'}</div>${statsAvailable?("<span class=\"delta flat\">"+esc(tr('d.common.mean'))+"</span>"):unavailableMetric}</div>
@@ -11497,7 +11498,7 @@ async function wcOverview(){
       <button class="trow" data-prov="${esc(p)}">
         <span class="tl">${esc(wcAppName(p))}<span class="sub">${esc(p)}</span></span>
         <span class="tbar"><i style="width:${a.n/maxA*100}%;background:${wcProvColor(p)}"></i></span>
-        <span class="tv req" data-mobile-label="${esc(tr('d.ov.requests'))}"><b>${a.n}</b></span>
+        <span class="tv req" data-mobile-label="${esc(tr('d.fa.requests_label'))}"><b>${a.n}</b></span>
         <span class="tv blocked" data-mobile-label="${esc(tr('d.ov.filter_blocked'))}" style="color:${a.b?'var(--blocked)':'var(--faint)'}">${a.b||'—'}</span></button>`).join('');
     const uagg={}; rangeEvents.forEach(e=>{const person=activityPersonName(e);if(!person)return;const u=uagg[person]??={n:0,r:0};u.n++;if(e.vcls==='Blocked'||e.vcls==='Redacted')u.r++;});
     const maxU=Math.max(1,...Object.values(uagg).map(u=>u.n));
@@ -11505,14 +11506,14 @@ async function wcOverview(){
       <button class="trow" data-user="${esc(u)}">
         <span class="tl"><span class="mono" style="font-size:12px">${esc(String(u).split('@')[0])}</span><span class="sub">${esc(u)}</span></span>
         <span class="tbar"><i style="width:${d.n/maxU*100}%" class="${d.r?'warn':''}"></i></span>
-        <span class="tv req" data-mobile-label="${esc(tr('d.ov.requests'))}"><b>${d.n}</b></span>
+        <span class="tv req" data-mobile-label="${esc(tr('d.fa.requests_label'))}"><b>${d.n}</b></span>
         <span class="tv flagged" data-mobile-label="${esc(tr('d.traffic.flagged'))}" style="color:${d.r?'var(--blocked)':'var(--faint)'}">${d.r||'—'}</span></button>`).join('');
     const emptyApps=`<div class="widget-empty">${esc(tr('d.traffic.no_apps'))}</div>`;
     const twoCol=`<div class="two-col">
       <div class="widget overview-ranking"><div class="widget-head"><b>${esc(tr('d.traffic.top_apps'))}</b><button class="more" data-nav="apps">${esc(tr('d.common.manage'))}</button></div>
-        ${appsRows?`<div class="t-head"><span class="h1">${esc(tr('d.apps.th_app'))}</span><span class="h2"></span><span class="hv">${esc(tr('d.ov.requests'))}</span><span class="hv">${esc(tr('d.ov.filter_blocked'))}</span></div>${appsRows}`:emptyApps}</div>
+        ${appsRows?`<div class="t-head"><span class="h1">${esc(tr('d.apps.th_app'))}</span><span class="h2"></span><span class="hv">${esc(tr('d.fa.requests_label'))}</span><span class="hv">${esc(tr('d.ov.filter_blocked'))}</span></div>${appsRows}`:emptyApps}</div>
       <div class="widget overview-ranking"><div class="widget-head"><b>${esc(tr('d.traffic.users_review'))}</b><span class="sub">${esc(tr('d.traffic.flagged_sort'))}</span><button class="more" data-nav="activity">${esc(tr('d.common.activity_link'))}</button></div>
-        ${usersRows?`<div class="t-head"><span class="h1">${esc(tr('d.us.th_user'))}</span><span class="h2"></span><span class="hv">${esc(tr('d.ov.requests'))}</span><span class="hv">${esc(tr('d.traffic.flagged'))}</span></div>${usersRows}`:emptyApps}</div></div>`;
+        ${usersRows?`<div class="t-head"><span class="h1">${esc(tr('d.us.th_user'))}</span><span class="h2"></span><span class="hv">${esc(tr('d.fa.requests_label'))}</span><span class="hv">${esc(tr('d.traffic.flagged'))}</span></div>${usersRows}`:emptyApps}</div></div>`;
 
     target.innerHTML=`<div class="wc wc-overview">${pageHead({title:t('d.crumb.overview'),desc:esc(t('d.hd.overview.sub')),actions:rangeActions})}${statsError?adminErrorMarkup('overview-stats',statsError,t('d.error.overview_stats')):''}${modeHTML}${alertsHTML}${trafficHTML}${twoCol}</div>`;
     // chart render (needs measured width)
@@ -11532,7 +11533,7 @@ function wcDrawChart(box,days){
   const Y=v=>H-18-(v/max)*(H-30);
   const pathFor=key=>days.map((d,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Y(d[key]).toFixed(1)}`).join(' ');
   const area=key=>pathFor(key)+` L${X(13).toFixed(1)},${Y(0)} L${X(0).toFixed(1)},${Y(0)} Z`;
-  const grid=[0,.5,1].map(f=>{const y=Y(max*f);return `<line x1="${LB}" y1="${y}" x2="${W-PAD}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text x="${LB-5}" y="${y+3.5}" text-anchor="end" font-size="10" fill="var(--faint)" font-family="var(--mono)">${Math.round(max*f)}</text>`;}).join('');
+  const grid=[0,.5,1].map(f=>{const y=Y(max*f);return `<line x1="${LB}" y1="${y}" x2="${W-PAD}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text direction="ltr" x="${LB-5}" y="${y+3.5}" text-anchor="end" font-size="10" fill="var(--faint)" font-family="var(--mono)">${Math.round(max*f)}</text>`;}).join('');
   window.wcChartDays=days;
   window.wcChartX=days.map((d,i)=>X(i)/W*100);
   const dotFor=i=>`${(X(i)/W*100).toFixed(2)}%`;
@@ -11543,8 +11544,8 @@ function wcDrawChart(box,days){
     ${grid}<path d="${area('n')}" fill="url(#wcGa)"/><path d="${pathFor('n')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
     <path d="${pathFor('b')}" fill="none" stroke="var(--blocked)" stroke-width="1.6" stroke-linejoin="round"/>
     ${days.map((d,i)=>`<circle cx="${X(i)}" cy="${Y(d.n)}" r="2.5" fill="var(--accent)" opacity="0"/>`).join('')}
-    <text x="${LB}" y="${H-4}" font-size="10" fill="var(--faint)" font-family="var(--mono)">14d ago</text>
-    <text x="${W-PAD}" y="${H-4}" text-anchor="end" font-size="10" fill="var(--faint)" font-family="var(--mono)">${esc(tr('d.common.today'))}</text></svg><div class="ts-guide" hidden></div><div class="ts-tip" hidden></div><div class="ts-hover-layer">${hcols}</div>`;
+    <text direction="ltr" x="${LB}" y="${H-4}" font-size="10" fill="var(--faint)" font-family="var(--mono)">${esc(t('d.fa.days_ago',{n:fmtNum(14)}))}</text>
+    <text direction="ltr" x="${W-PAD}" y="${H-4}" text-anchor="end" font-size="10" fill="var(--faint)" font-family="var(--mono)">${esc(tr('d.common.today'))}</text></svg><div class="ts-guide" hidden></div><div class="ts-tip" hidden></div><div class="ts-hover-layer">${hcols}</div>`;
 }
 window.wcChartHover=(i)=>{
   const box=document.getElementById('wcChart'); if(!box||!window.wcChartDays||!window.wcChartDays[i])return;
@@ -12765,7 +12766,7 @@ async function wcAppsReview(){
         wcState.apps.staged={}; document.body.classList.remove('wc-haspend'); wcCloseSheet();
         showToast(dynamicMessage('d.remaining.publish.done',{revision:isolateDisplayValue('r'+(P.revision+1))})); wcApps();
       }catch(e){ pubBtn.disabled=false; pubBtn.textContent=dynamicMessage('d.remaining.publish.revision',{revision:isolateDisplayValue('r'+(P.revision+1))});
-        const msg=(e&&e.status===409)?tr('d.policy.scope.concurrent_change'):dynamicMessage('d.remaining.publish.failed',{error:isolateDisplayValue(e&&e.message||tr('d.common.retry'))}); showToast(msg); }
+        const msg=(e&&e.status===409)?tr('d.policy.scope.concurrent_change'):dynamicMessage('d.remaining.publish.failed',{error:isolateDisplayValue(e&&e.message||tr('d.common.try_again'))}); showToast(msg); }
     };
   }catch(e){ body.innerHTML=`<div class="notice"><h4>${esc(tr('d.policy.preview.unavailable'))}</h4><p>${esc(e&&e.message||tr('d.remaining.publish.validation_failed'))}</p></div>`; }
 }
@@ -13117,7 +13118,7 @@ async function wcAuditRestore(rev){
     go.onclick=async()=>{ go.disabled=true; go.textContent=tr('d.policy.history.restoring');
       try{ const key=createPolicyRequestKey(); await rollbackTenantPolicy({expected_revision:curRev,target_revision:rev,preview_hash:prev.preview_hash,confirmed:true},key);
         wcCloseSheet(); showToast(dynamicMessage('d.policy.history.restored',{source:isolateDisplayValue('r'+rev),target:isolateDisplayValue('r'+(curRev+1))})); wcAudit(); }
-      catch(e){ go.disabled=false; go.textContent=dynamicMessage('d.policy.history.restore_as',{revision:isolateDisplayValue('r'+(curRev+1))}); showToast((e&&e.status===409)?tr('d.policy.scope.concurrent_change'):'Restore failed — '+(e&&e.message||tr('d.common.retry'))); }
+      catch(e){ go.disabled=false; go.textContent=dynamicMessage('d.policy.history.restore_as',{revision:isolateDisplayValue('r'+(curRev+1))}); showToast((e&&e.status===409)?tr('d.policy.scope.concurrent_change'):'Restore failed — '+(e&&e.message||tr('d.common.try_again'))); }
     };
   }catch(e){ body.innerHTML=`<div class="notice"><h4>${esc(tr('d.policy.preview.unavailable'))}</h4><p>${esc(e&&e.message||'Could not preview this restore.')}</p></div>`; }
 }
@@ -13612,7 +13613,7 @@ async function wcPolSave(){
   }
   try{ await updateAdminRole(W.name,{mode:W.mode,pii_policy:W.pii_policy,models_allow:W.models_allow,tools_allow:W.tools_allow,tools_deny:W.tools_deny,scopes_allow:W.scopes_allow,scopes_deny:W.scopes_deny,topics_deny:W.topics_deny,excluded_rules:W.excluded_rules,excluded_categories:W.excluded_categories,tokens_per_day:W.tokens_per_day,requests_per_minute:W.requests_per_minute});
     document.body.classList.remove('wc-haspend'); showToast(tr('d.policy.save.saved')); wcPolicies();
-  }catch(e){ showToast((tr('d.policy.save.failed')+" ")+(e&&e.message||tr('d.common.retry'))); }
+  }catch(e){ showToast((tr('d.policy.save.failed')+" ")+(e&&e.message||tr('d.common.try_again'))); }
 }
 // Scope ("Applies to") saves independently of the staged-changes bar, through
 // the governed role-scope endpoints: the preview binds the change to the
@@ -13635,7 +13636,7 @@ async function wcPolScopeSave(){
   const expectedRevision=Number(currentPolicyHead&&currentPolicyHead.revision)||0;
   let prev;
   try{ prev=await previewTenantRoleScope({role:W.name, when, expected_revision:expectedRevision}); }
-  catch(e){ showToast(tr('d.pol.scope.savefail')+' — '+(e&&e.message||tr('d.common.retry'))); return; }
+  catch(e){ showToast(tr('d.pol.scope.savefail')+' — '+(e&&e.message||tr('d.common.try_again'))); return; }
   const body=document.createElement('div');
   body.innerHTML=`<div class="d-sec"><h3>${esc(tr('d.pol.appliesto'))}</h3>
     <div class="kvline"><span class="k">${esc(tr('d.audit.stats.current'))}</span><span class="v">${esc(wcPolScopeSummary(prev.before_when??W.when))}</span></div>
@@ -13651,7 +13652,7 @@ async function wcPolScopeSave(){
     }catch(e){
       if(e&&e.status===409){ wcCloseSheet(); showToast(tr('d.policy.scope.concurrent_change')); wcPolicies(); return; }
       go.disabled=false; go.textContent=tr('d.policy.scope.confirm_publish');
-      showToast(tr('d.pol.scope.savefail')+' — '+(e&&e.message||tr('d.common.retry')));
+      showToast(tr('d.pol.scope.savefail')+' — '+(e&&e.message||tr('d.common.try_again')));
     }
   });
   wcSheet({title:dynamicMessage('d.policy.scope.publish_title',{revision:isolateDisplayValue('r'+(expectedRevision+1))}),body,foot:[cancel,go]});
@@ -13666,7 +13667,7 @@ function wcPolRename(){
     if(!nm){ body.querySelector('#wcRnF').classList.add('invalid'); return; }
     if(wcLocalWrites(wcState.pol.canManage)){ wcPolLocalPatch(W.name, {display_name:nm}); wcCloseSheet(); showToast(t('d.demo.saved')); wcPolicies(); return; }
     try{ await updateAdminRole(W.name,{display_name:nm}); wcCloseSheet(); showToast((tr('d.policy.rename.saved')+" ")+nm); wcPolicies(); }
-    catch(e){ showToast((tr('d.policy.rename.failed')+" ")+((e&&e.message)||tr('d.common.retry'))); }
+    catch(e){ showToast((tr('d.policy.rename.failed')+" ")+((e&&e.message)||tr('d.common.try_again'))); }
   })];
   wcSheet({title:tr('d.policy.rename.title'),body,foot});
 }

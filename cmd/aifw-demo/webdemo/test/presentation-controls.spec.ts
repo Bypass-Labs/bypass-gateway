@@ -41,7 +41,9 @@ async function serveCurrentDashboard(page: Page) {
     return route.fulfill({ status: 200, contentType, path: join(root, name) });
   });
   await page.route(/\/(?:assets|locales)\/[^?]+(?:\?.*)?$/, route => {
-    const name = new URL(route.request().url()).pathname.slice(1);
+    const pathname = new URL(route.request().url()).pathname;
+    if (!pathname.startsWith('/assets/') && !pathname.startsWith('/locales/')) return route.fallback();
+    const name = pathname.slice(1);
     return route.fulfill({ status:200, contentType:name.endsWith('.css')?'text/css':name.endsWith('.ttf')?'font/ttf':name.endsWith('.woff2')?'font/woff2':'text/javascript', path:join(root,name) });
   });
   let language = 'en';
@@ -1099,7 +1101,7 @@ test.describe('presentation-safe controls', () => {
     await page.getByRole('button', { name: '24h', exact: true }).click();
     await expect(blocked).toHaveText('1');
     await expect(people).toHaveText('1');
-    await expect(page.locator('#wcAlertWidget')).toContainText('1 request blocked in the last 24h');
+    await expect(page.locator('#wcAlertWidget')).toContainText('Requests blocked in the last 24 hours: 1');
 
     await page.getByRole('button', { name: '7d', exact: true }).click();
     await expect(blocked).toHaveText('2');
@@ -1654,9 +1656,11 @@ test.describe('presentation-safe controls', () => {
       await expect(search).toHaveValue('walter qa');
       await expect(search).toBeFocused();
       await expect(page.locator('#wcRows .card')).toHaveCount(1);
-      await search.press('Home');
+      // Home/End have platform-specific behavior on macOS; use arrows to select text.
+      for(let i=0;i<9;i++) await search.press('ArrowLeft');
       await search.press('ArrowRight');
       await search.press('Shift+ArrowRight');
+      await expect.poll(()=>search.evaluate((e:HTMLInputElement)=>[e.selectionStart,e.selectionEnd])).toEqual([1,2]);
       const requestsBeforeRefresh=activityRequests;
       await page.clock.runFor(8000);
       await expect.poll(()=>activityRequests).toBeGreaterThan(requestsBeforeRefresh);
@@ -2529,7 +2533,7 @@ test.describe('presentation-safe controls', () => {
       await expect(policyRow).toContainText('Models 2');
       await expect(policyRow).toContainText('Tools 3');
       await expect(policyRow).toContainText('Scopes 2');
-      await expect(policyRow).toContainText('Block · PII redact');
+      await expect(policyRow).toContainText('Block · PII Redact');
       await expect(policyRow.locator('.pc-limits .limit-rate')).toHaveText(['100K tokens/day', '60 requests/minute']);
       await expect(policyRow.locator('.pc-limits')).toHaveAttribute('title', '100,000 tokens per day · 60 requests per minute');
       await expect(policyRow).toContainText('17 denied');
@@ -2572,7 +2576,7 @@ test.describe('presentation-safe controls', () => {
       await policyRow.click();
       await expect(policyRoot.locator('.pol-scope')).toContainText('department is Security Assurance With Extended Scope');
       await expect(policyRoot.locator('.pol-summary')).toContainText('Runtime Block');
-      await expect(policyRoot.locator('.pol-summary')).toContainText('PII redact');
+      await expect(policyRoot.locator('.pol-summary')).toContainText('PII Redact');
 
       await page.goto('/app?tenant=acme&view=guardrails');
       await expect(page.getByRole('heading', { name: 'Guardrails', exact: true })).toBeVisible();
@@ -3253,7 +3257,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#navCollapseBtn')).toHaveAttribute('aria-label','Развернуть меню');
     await page.locator('#navCollapseBtn').click();
     await expect(page.locator('.topbar .search')).toHaveAttribute('aria-label','Поиск событий');
-    await page.getByRole('group',{name:'Язык панели управления'}).getByRole('button',{name:'EN',exact:true}).click();
+    await openLanguageLink(page, 'en');
     await expect(page.locator('#notifsBell')).toHaveAttribute('aria-label','Open notifications');
     await expect(page.locator('#userAvatar')).toHaveAttribute('aria-label','Open account menu');
     await expect(page.locator('.ai-assist')).toHaveAttribute('aria-label','AI assistant');
@@ -3719,6 +3723,8 @@ test.describe('presentation-safe controls', () => {
 
     await page.locator('#userAvatar').click();
     await expect(page.locator('#userAvatar')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#accountSettingsMenuItem')).toBeFocused();
+    await page.keyboard.press('End');
     await expect(page.locator('#logoutMenuItem')).toBeFocused();
     await page.locator('#logoutMenuItem').click();
 
@@ -3978,7 +3984,7 @@ test.describe('presentation-safe controls', () => {
 
     await page.locator('#userAvatar').click();
     await expect(page.locator('#userAvatar')).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('#logoutMenuItem')).toBeFocused();
+    await expect(page.locator('#accountSettingsMenuItem')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.locator('#userMenu')).not.toHaveClass(/open/);
     await expect(page.locator('#userAvatar')).toBeFocused();
@@ -5112,6 +5118,9 @@ test.describe('presentation-safe controls', () => {
     await page.getByRole('button', { name:'Done', exact:true }).click();
     await openLanguageLink(page, 'ru');
     await page.locator('.arow [data-open="chatgpt"]').click();
+    // A localized link opens a fresh visit; stage the same decision in Russian.
+    await expect(state).toHaveText('Действует из текущей опубликованной политики. Выберите другое действие, чтобы подготовить изменение.');
+    await page.locator('#wcIntentSeg [data-i="block"]').click();
     await expect(page.locator('[data-application-policy-state]')).toHaveText('Изменение подготовлено — оно вступит в силу после публикации ревизии.');
   });
 
@@ -5200,7 +5209,7 @@ test.describe('presentation-safe controls', () => {
       expected_revision:7, mode:'denylist',
     }]);
     await expect(page.locator('#wcSheetTitle')).toHaveText('Publish revision r8');
-    await expect(page.locator('#wcSheetBody')).toContainText('monitor_only → denylist');
+    await expect(page.locator('#wcSheetBody')).toContainText('Monitor-only → Denylist');
     expect(publications).toHaveLength(0);
 
     await page.getByRole('button', {name:'Publish r8', exact:true}).click();
@@ -5236,7 +5245,7 @@ test.describe('presentation-safe controls', () => {
     await expect.poll(()=>previews).toEqual([{
       expected_revision:11, changes:[{application_id:'chatgpt',intent:'inherit'}],
     }]);
-    await expect(page.locator('#wcSheetBody')).not.toContainText('allowlist → denylist');
+    await expect(page.locator('#wcSheetBody')).not.toContainText('Allowlist → Denylist');
   });
 
   test('applications remains usable when supplemental traffic telemetry is unavailable', async ({ page }) => {
@@ -6499,7 +6508,7 @@ test.describe('presentation-safe controls', () => {
       }
       await page.locator('#obNext').click();
       const dashboard = page.waitForURL(url => (
-        url.pathname === '/app' &&
+        url.pathname === (current.lang === 'en' ? '/app' : '/ru/app') &&
         url.searchParams.get('tenant') === tenantID &&
         url.searchParams.get('view') === 'rules'
       ));

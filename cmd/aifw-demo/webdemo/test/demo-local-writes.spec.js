@@ -320,7 +320,7 @@ describe('governed scope save (preview → review → publish)', () => {
     expect(save).toContain("showToast(tr('d.pol.scope.saved')); wcPolicies();");
     expect(save).toContain("e.status===409");
     expect(save).toContain("tr('d.policy.scope.concurrent_change')");
-    expect(save).toContain("showToast(tr('d.pol.scope.savefail')+' — '+(e&&e.message||tr('d.common.retry')));");
+    expect(save).toContain("showToast(tr('d.pol.scope.savefail')+' — '+(e&&e.message||tr('d.common.try_again')));");
   });
 
   test('the governed flow never direct-PATCHes the role with a when-only body', () => {

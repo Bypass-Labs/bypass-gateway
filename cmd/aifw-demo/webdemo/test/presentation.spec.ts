@@ -371,9 +371,9 @@ test.describe('presentation readiness', () => {
     await page.locator('.side-link[data-view="alerts"]').click();
     await expect.poll(() => page.locator('#wcAlertsList .alert-row').count())
       .toBeGreaterThanOrEqual(4);
-    await expect(page.locator('#wcAlertsList')).toContainText('credential-pattern detections');
-    await expect(page.locator('#wcAlertsList')).toContainText('unsanctioned or shadow AI apps');
-    await expect(page.locator('#wcAlertsList')).toContainText('high-risk identities');
+    await expect(page.locator('#wcAlertsList')).toContainText('Credential-pattern detections');
+    await expect(page.locator('#wcAlertsList')).toContainText('Unsanctioned or shadow AI applications');
+    await expect(page.locator('#wcAlertsList')).toContainText('High-risk identities');
     await expect(page.locator('#wcAlertsList')).toContainText('temporary policy exceptions');
   });
 
