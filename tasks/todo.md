@@ -1778,3 +1778,12 @@ Files: `cmd/wcf-client/quota_test.go`, `cmd/wcf-client/truststore_identity_test.
 - [v] Review complete diff before native candidate upload; reject production guard changes or broad skips. Root and independent OCR review cover all five files with no actionable findings; four candidate code hashes verified in both VMs.
 - [v] Run focused regressions, then complete native suites: Windows 398 top-level passes, zero failures, 5 existing skips (830 passes/7 skips including subtests); Linux and macOS full client suites pass. Focused race checks also pass. Windows installed v1.0.267 retains its PID, executable hash, enrollment, routing and TLS readiness; execution policy remains Restricted.
 - [ ] Commit a single reviewed fix, open PR, and require exact-head CI before merge.
+
+# Task: Isolate the native login test from the host browser
+Files: cmd/wcf-client/auth.go, cmd/wcf-client/dashboard_security_test.go, tasks/todo.md, tasks/lessons.md
+
+- [v] Reproduce through the full main baseline: the self-serve fixture opens a real macOS browser because `/usr/bin/open` bypasses its fake PATH command.
+- [v] Strengthen the fixture to fail when its intended launcher does not receive the login URL — RED on macOS: intended opener was never called.
+- [v] Replace the OS command fixture with a restored in-process launcher; the exact callback state test passes on native macOS, Ubuntu ARM64 and Windows ARM64 (Windows now runs instead of skipping).
+- [v] Full `make all` passes all 35 Go test packages, formatting, vet and builds; full client race tests pass; independent 4/4-file review has no findings and diff-check is clean.
+- [ ] Merge only after exact-head CI succeeds and verify resulting main.
