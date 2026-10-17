@@ -257,14 +257,73 @@ func TestTrustedUninstallRequiresRestorableCertificatePair(t *testing.T) {
 func TestFreshUnusedProfileCanUninstallButUnknownStateCannot(t *testing.T) {
 	stateDir := uninstallTestStateDir(t)
 	writeUpgradeTestFile(t, stateDir, "wcf-client.log", "startup log")
-	writeUpgradeTestFile(t, stateDir, "ca/wfca.crt", "unused certificate")
-	writeUpgradeTestFile(t, stateDir, "ca/wfca.key", "unused key")
+	if _, err := LoadOrCreateCA(stateDir); err != nil {
+		t.Fatal(err)
+	}
 	if err := validateClientUninstallState(stateDir); err != nil {
 		t.Fatalf("known unused profile rejected: %v", err)
 	}
 	writeUpgradeTestFile(t, stateDir, "unexpected.json", `{}`)
 	if err := validateClientUninstallState(stateDir); err == nil {
 		t.Fatal("unknown config-less profile state was accepted")
+	}
+}
+
+func TestUninstallOwnershipRefusalsDoNotCreateTransaction(t *testing.T) {
+	injected := errors.New("injected ownership check failure")
+	for _, operation := range []struct {
+		name string
+		run  func(string) error
+	}{
+		{"validate", validateClientUninstallState},
+		{"prepare", prepareClientUninstallState},
+	} {
+		t.Run(operation.name, func(t *testing.T) {
+			for _, refusal := range []string{"routing capture", "trust capture", "orphaned routing", "trust without ownership"} {
+				t.Run(refusal, func(t *testing.T) {
+					stateDir := uninstallTestStateDir(t)
+					switch refusal {
+					case "routing capture":
+						writeUpgradeTestFile(t, stateDir, "client-config.json", upgradeTestConfig("routing-refusal"))
+						uninstallCaptureRoutingSnapshot = func(_, _, _ string) (ownedRoutingSnapshot, error) {
+							return ownedRoutingSnapshot{}, injected
+						}
+					case "trust capture":
+						writeUpgradeTestFile(t, stateDir, "client-config.json", upgradeTestConfig("trust-refusal"))
+						uninstallCaptureCATrustSnapshot = func(string) (ownedCATrustSnapshot, error) {
+							return ownedCATrustSnapshot{}, injected
+						}
+					case "orphaned routing":
+						uninstallValidateNoOrphanedRouting = func() error { return injected }
+					case "trust without ownership":
+						ca, err := LoadOrCreateCA(stateDir)
+						if err != nil {
+							t.Fatal(err)
+						}
+						identity, err := loadCACertificateIdentity(ca.CertPath())
+						if err != nil {
+							t.Fatal(err)
+						}
+						uninstallCaptureCATrustSnapshot = func(string) (ownedCATrustSnapshot, error) {
+							return ownedCATrustSnapshot{MachineRoot: []uninstallCATrustIdentity{
+								serializeUninstallCATrustIdentity(identity),
+							}}, nil
+						}
+					}
+					err := operation.run(stateDir)
+					if refusal == "trust without ownership" {
+						if err == nil || !strings.Contains(err.Error(), "CA trust is active but client ownership configuration is missing") {
+							t.Fatalf("active trust without ownership error = %v", err)
+						}
+					} else if !errors.Is(err, injected) {
+						t.Fatalf("ownership refusal = %v, want injected failure", err)
+					}
+					if _, err := os.Lstat(clientUninstallBackupDir(stateDir)); !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("ownership refusal created uninstall transaction: %v", err)
+					}
+				})
+			}
+		})
 	}
 }
 
@@ -381,5 +440,21 @@ func uninstallTestStateDir(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("APPDATA", home)
 	t.Setenv("USERPROFILE", home)
+	// t.Setenv also prevents parallel use of these process-wide dependencies.
+	// Empty snapshots keep rollback/commit/finalization out of OS routing and
+	// certificate stores; the durable filesystem transaction remains real.
+	routing, trust, orphaned := uninstallCaptureRoutingSnapshot, uninstallCaptureCATrustSnapshot, uninstallValidateNoOrphanedRouting
+	t.Cleanup(func() {
+		uninstallCaptureRoutingSnapshot = routing
+		uninstallCaptureCATrustSnapshot = trust
+		uninstallValidateNoOrphanedRouting = orphaned
+	})
+	uninstallCaptureRoutingSnapshot = func(_, _, _ string) (ownedRoutingSnapshot, error) {
+		return ownedRoutingSnapshot{}, nil
+	}
+	uninstallCaptureCATrustSnapshot = func(string) (ownedCATrustSnapshot, error) {
+		return ownedCATrustSnapshot{}, nil
+	}
+	uninstallValidateNoOrphanedRouting = func() error { return nil }
 	return configDir()
 }
