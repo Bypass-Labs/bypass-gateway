@@ -288,12 +288,16 @@ persists an authenticated last-known-good v2 bundle for offline startup.
 
 | Endpoint | From | Content |
 |---|---|---|
-| `POST /api/client/usage` | desktop + extension | one rich record per AI call: source/device, provider, model, host, path, tokens, verdict, ordered rule outcomes, signed policy identity, and non-allow application evidence; prompt/response only when capture is explicitly enabled |
+| `POST /api/client/usage` | desktop + extension | one rich record per AI call: source/device, provider, model, host, path, tokens, verdict, ordered rule outcomes, signed policy identity, and non-allow application evidence; bounded prompt/response content, when supplied, is retained by default |
 | `POST /v1/sensor/events` | extension | batched discovery/block/usage events |
 
 Both feed the **fleet store** (dashboard Activity/Devices) and the **hash-chained
-audit log**. Raw prompt/response are **redacted by default** (privacy); the
-`AIFW_DEMO_CAPTURE_CONTENT` flag opts in to storing them for the conversation view.
+audit log**. Bounded prompt/response content is retained for the Activity
+conversation view by default. Setting `AIFW_DEMO_CAPTURE_CONTENT=0` omits prompt,
+response, and fallback body content from new usage records while retaining
+permitted metadata. The extension includes extracted prompt/response content by
+default; its explicit `capture_content=false` local setting omits that content
+from usage payloads before transmission.
 
 > **CORS:** endpoint clients live at `chrome-extension://…` (per-install IDs).
 > `withCORS` allows any well-formed `chrome-extension://` origin to reach **only**
