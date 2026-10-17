@@ -1668,10 +1668,10 @@ Contract: English is the unprefixed public default regardless of browser headers
 - [v] Freeze fresh full c371 baseline in isolated walter_localization_test, port48083: Go/build, frontend202, extension157/type/build, browser283pass7opt-in-skips; prior ENOSPC interruption retained.
 - [v] Add authenticated language preference persistence and migration44: strict browser identity, provider separation, CORS/lifecycle tests, memory concurrency, PG restart/upsert/constraints and protected downgrade verified.
 - [v] Add bounded locale routing, legacy query compatibility and embedded asset handlers; all four dynamic page shells plus aliases/query precedence verified.
-- [ ] Finish the complete static public page and locale asset route matrix after frontend-owned ES/AR pages and all catalogs are present.
-- [ ] Add shared locale resolution/link helpers, preserving query/hash and auth trust boundaries.
+- [v] Finish the complete static public page and locale asset route matrix after frontend-owned ES/AR pages and all catalogs are present; all four languages and six modules passed focused Go route checks.
+- [v] Add shared locale resolution/link helpers, preserving query/hash and auth trust boundaries; pure-function tests and complete auth handoff checks pass.
 - [ ] Translate complete catalogs and public content; verify key, placeholder, markup and intentional technical-literal parity.
-- [ ] Add dashboard default-language setting with save/error/session behavior; remove landing switches.
+- [v] Add dashboard default-language setting with save/error/session behavior; remove landing switches. Eighteen focused Settings cases and independent cross-account/two-tab probes pass.
 - [ ] Apply Arabic RTL, readable self-hosted Arabic typography, logical layout and technical-value isolation.
 - [ ] Verify public EN always default, direct/deep locale links, auth/onboarding continuity, per-account preference reload and separation, invalid locale rejection, all four desktop/mobile layouts and visible errors.
 - [ ] Run full post-change tests/Go integration/CI, inspect screenshots and independently review source and language quality.
@@ -1704,3 +1704,45 @@ Contract: English is the unprefixed public default regardless of browser headers
 Evidence: `walter-qa-evidence/2026-10-16/localization/backend-checks/` retains initial RED, focused GREEN, PG integration and migration logs. A source checkpoint is not full-feature acceptance.
 
 Localization scope clarification: `webdemo/join.html`, new `webdemo/locales/join.js`, and focused join/auth browser fixtures belong to the auth/onboarding owner. Joining is part of the complete localized public and invitation journey. Backend serves the sixth `/locales/*.js` module through the same exact asset allowlist. Preserve provider callback registration and opaque invitation fields.
+
+Public generation validation adds `scripts/test_localize_public.py`, `webdemo/locales/public-context.json`, and `webdemo/locales/public-interactive.json`. Context overrides preserve complete grammatical paragraphs with their original semantic tags and destinations; interactive mappings change display explanations without changing policy enums, tools, models, or compiled configuration.
+
+## Governed AI rule output localization (root-approved bounded scope)
+Files: `cmd/aifw-demo/policy_management_api.go`, `policy_ai_authoring.go`, new `policy_ai_locales.go`, new `policy_ai_locale_test.go`.
+- [v] First reproduce rejected language payloads, missing fixed output-language instructions, untranslated deterministic feedback, and replay language isolation with focused tests.
+- [v] Add optional exact-enum `lang`; omitted/explicit English share the legacy request fingerprint, while distinct non-English output languages remain distinct idempotent requests.
+- [v] Localize new proposal display text and gateway-authored clarifications/errors; use fixed language instructions for both model paths. Preserve provider text, IDs, actions, conditions, exceptions, approval/provenance and human-review gates.
+- [v] Preserve English-only action/negation/grounding authority. An ungrounded instruction returns a localized explanation that governed AI rule instructions currently require English, with the localized manual editor available. This feature does not claim multilingual policy interpretation.
+- [v] Run existing policy authoring tests plus focused locale/replay/security regressions before a separate checkpoint commit. Root owns frontend limitation copy and payload integration.
+
+Focused policy/authoring and complete locale page/asset matrix checks passed (0.133s). Initial failure and final green logs: `walter-qa-evidence/2026-10-16/localization/backend-checks/policy-ai-locale-red.log` and `policy-ai-routes-final.log`. No language grammar, scope authority, existing audit prose or upstream response rewriting was introduced. Full feature acceptance remains with the coordinated frontend/CI pass.
+
+## Localized Downloads canonical and setup greeting follow-up
+Files: `cmd/aifw-demo/localization.go`, `localization_test.go`; `internal/setup/handler.go`, `conversation.go`, new `locale_test.go`.
+- [v] Preserve the exact public canonical origin and inject the locale into only the shared Downloads canonical path; route regression must reject host-header/query influence.
+- [v] Accept optional exact `lang` on setup start, retain only an in-memory display language, and append a fixed supported-language instruction for greeting and subsequent responses. Preserve tenant authorization, tool schemas, technical values, config builder and apply authority; no provider-content rewriting.
+- [v] Verify default-English compatibility, invalid-language rejection before LLM/state creation, localized failure text and unchanged tool/config behavior; run existing setup and related route/auth tests before checkpoint.
+
+Locale continuity follow-up includes `webdemo/drawer.js` and `test/drawer.spec.js`: localize the compliance iframe and standalone fallback through the shared explicit-link helper; preserve embed parameters. Setup start API caller coverage stays in `api.js` and `test/api-auth.spec.js`. RED reproduced both missing languages; focused GREEN passed29 tests. App sign-out and storage-event redirects preserve the view language without modifying provider callback registration.
+
+Setup package passed with race detection (1.027s); focused complete locale/routes and control-plane auth checks passed (0.224s). Localized Downloads canonical RED then GREEN retained. Selected conversation language stays in memory only; no persisted account preference or configuration identifier is changed.
+
+## Account-isolation review corrections
+Files: app.html, api.js, test/localization.spec.ts, test/api-auth.spec.js; auth owner login/join/onboarding and related tests.
+- [v] Reproduce and fix saved-language leakage on logout: keep only an explicit visit override; an unprefixed account visit returns to English public sign-in. All three workspace roles verified.
+- [v] Bind preference loading/saving to the current credential. Reject stale session/preference responses, never overwrite a newer sign-in token, and reload before a stale Settings form can write. Browser races and A→B replacement verified.
+- [v] Prevent an expired preference response for account A from signing out replacement account B. API regression reproduced RED, then GREEN while normal401 behavior remains covered.
+- [v] Preserve explicit English through all authenticated login/join/onboarding destinations without marking ordinary public English links or changing registered OAuth callbacks.
+- [v] Complete display-only dashboard copy integration with AST occurrence restrictions; preserve semantic state strings, demo category fields, security enums and historic/user evidence. Final targeted checks preserve16 protected functions,159 API calls/arguments,172 guard predicates and150 selectors;336 interpolation/escaping cases pass. Full frontend234 tests pass on the frozen copy.
+
+Public generation checkpoint902f16e passed four generator tests and independent ES/AR review of28 page/viewport cases. Five reported defects were fixed and rechecked at390/1280/1366/1440. The current full feature still awaits final integration/full suites.
+
+Final auth scope includes `test/auth-redirect-wiring.spec.js` for its exact shared-helper import contract. Auth checkpoint9189dc6 passed86 browser cases and47 focused units. Root full frontend suite234/234 passed after display-source expectations moved to their precise catalog bindings; authority/selection/idempotency assertions remain intact.
+
+The independent review reproduced schedule-dependent renewal loops between two tabs. Async session/preference credential mismatches now stop at a localized Retry state, while a stale Settings submit reloads before any write. Independent exact-source probes close all findings: five race cases (zero automatic reloads), six explicit-only logout cases, six complete language handoff chains and four callback/public exclusions. Eighteen Settings/browser cases pass, including public-demo preview without any preference request.
+
+Final populated-dashboard review covers56 ES/AR desktop/mobile states. Complete remaining active Overview/Applications/Policies labels, accessible names, singular Spanish rule badges and automatic direction on raw provider/user prose before source freeze. Preserve all raw evidence and machine values. An additional pending-workspace handoff regression reproduces explicit English being lost between app and join; use the shared authenticated-target helper and retain the Arabic path-precedence control. Browser evidence retains the initial invalid pending fixture separately from the valid RED reproduction.
+
+CI publication detail: the protected CI caller and engine accept only PR bases `main` or `develop`, with no manual dispatch. Publish the localization branch as a dependent draft against `main`, clearly identifying prerequisite draft#271 and its included branding commits, so the unchanged trusted workflow can validate the complete candidate. Do not merge either draft or activate the host while the existing DNS/TLS/identity-provider holds remain. No workflow trust rules are widened for this task.
+
+The pending-workspace explicit-English regression now passes with the Arabic path-precedence control (2/2). The same authenticated-target helper is used by personal Settings' Join organization action; its additional browser regression passes without preference writes. The final catalog adds82 bound four-language keys, including active Overview and policy presentation. Raw Activity and managed-rule prose use `dir=auto`; technical values remain literal. Independent visual closure and complete frozen-source acceptance are the remaining gates.

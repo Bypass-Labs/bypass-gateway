@@ -2,6 +2,11 @@ import { expect, test, type Page, type Request, type Route } from '@playwright/t
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+async function openLanguageLink(page: Page, language: string) {
+  const target = await page.evaluate(language => (window as any).BypassLocale.localize(location.href, language), language);
+  await page.goto(target);
+}
+
 async function serveCurrentDashboard(page: Page) {
   const root = join(process.cwd(), 'cmd/aifw-demo/webdemo');
   const pages: Record<string, string> = {
@@ -21,8 +26,9 @@ async function serveCurrentDashboard(page: Page) {
     'scene-script.json', 'state.js', 'workspace-bootstrap.js', 'workspace.css',
   ]);
 
-  await page.route(/\/(?:app|demo|login|onboarding|join|get-started|docs|ru\/docs)?(?:\?.*)?$/, route => {
-    const file = pages[new URL(route.request().url()).pathname];
+  await page.route(/\/(?:ru\/|es\/|ar\/)?(?:app|demo|login|onboarding|join|get-started|docs)?(?:\?.*)?$/, route => {
+    const pathname = new URL(route.request().url()).pathname;
+    const file = pages[pathname] || pages[pathname.replace(/^\/(ru|es|ar)(?=\/)/, '')];
     if (!file) return route.fallback();
     return route.fulfill({ status: 200, contentType: 'text/html', path: join(root, file) });
   });
@@ -34,13 +40,14 @@ async function serveCurrentDashboard(page: Page) {
         : 'text/javascript';
     return route.fulfill({ status: 200, contentType, path: join(root, name) });
   });
-  await page.route(/\/assets\/(?:styles\.css|main\.js)(?:\?.*)?$/, route => {
-    const name = new URL(route.request().url()).pathname.split('/').pop() || '';
-    return route.fulfill({
-      status: 200,
-      contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript',
-      path: join(root, 'assets', name),
-    });
+  await page.route(/\/(?:assets|locales)\/[^?]+(?:\?.*)?$/, route => {
+    const name = new URL(route.request().url()).pathname.slice(1);
+    return route.fulfill({ status:200, contentType:name.endsWith('.css')?'text/css':name.endsWith('.ttf')?'font/ttf':name.endsWith('.woff2')?'font/woff2':'text/javascript', path:join(root,name) });
+  });
+  let language = 'en';
+  await page.route('**/api/user/preferences', route => {
+    if (route.request().method() === 'PUT') language = route.request().postDataJSON().language;
+    return route.fulfill({json:{language}});
   });
 }
 
@@ -502,8 +509,7 @@ test.describe('presentation-safe controls', () => {
     await page.locator('[data-group-id="grp-0123456789ab"]').click();
     await expect(page.locator('[data-group-member="device-linux-1"]')).toContainText('qa-linux');
     await page.getByRole('button', { name:'Close details', exact:true }).click();
-    await page.getByRole('group', { name:/^(Dashboard language|Язык панели управления)$/ })
-      .getByRole('button', { name:'RU', exact:true }).click();
+    await openLanguageLink(page, 'ru');
     await page.getByRole('button', { name:'Группы', exact:true }).click();
     await expect(page.getByRole('button', { name:'Новая группа', exact:true })).toBeVisible();
     await expect(page.getByRole('textbox', { name:'Поиск групп', exact:true })).toBeVisible();
@@ -596,7 +602,7 @@ test.describe('presentation-safe controls', () => {
     );
     await page.getByRole('button', { name:'Cancel', exact:true }).click();
 
-    await page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ }).getByRole('button', { name: 'RU', exact: true }).click();
+    await openLanguageLink(page, 'ru');
     await expect(page.locator('html')).toHaveAttribute('lang','ru');
     const sensitiveRU = page.locator('.g2-sec').filter({
       has: page.getByRole('heading', { name:'Конфиденциальные данные', exact:true }),
@@ -613,7 +619,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('html')).toHaveAttribute('lang','ru');
     await expect(page.locator('[data-i18n="demo_strip"]')).toContainText('Наблюдение:');
     await expect(page.getByRole('link', { name:'← Дашборд', exact:true })).toBeVisible();
-    await expect(page.getByRole('group', { name:'Язык', exact:true })).toBeVisible();
+    await expect(page.locator('#lang-toggle')).toHaveCount(0);
     await expect(page.getByRole('button', { name:'Сбросить сценарий', exact:true })).toBeVisible();
     await expect(page.getByRole('navigation', { name:'Роль наблюдателя', exact:true })).toBeVisible();
     await expect(page.getByRole('region', { name:'Живой сценарий', exact:true })).toBeVisible();
@@ -627,10 +633,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('html')).toHaveAttribute('lang','ru');
     expect(new URL(page.url()).searchParams.get('lens')).toBe('ciso');
 
-    await Promise.all([
-      page.waitForNavigation({ waitUntil:'domcontentloaded' }),
-      page.locator('.ws-lang-btn[data-lang="en"]').click(),
-    ]);
+    await openLanguageLink(page, 'en');
     await expect(page.locator('html')).toHaveAttribute('lang','en');
     expect(new URL(page.url()).searchParams.get('lens')).toBe('ciso');
     await expect(page.getByRole('link', { name:'← Dashboard', exact:true })).toBeVisible();
@@ -2201,13 +2204,10 @@ test.describe('presentation-safe controls', () => {
       await expect(page.locator('[data-demo-sample-label]')).toHaveText('Sample data');
       await expect(page.locator('#wcCompRoot .crow')).toHaveCount(6);
 
-      if (width <= 900) await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
-      await page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ })
-        .getByRole('button', { name: 'RU', exact: true }).click();
+      await openLanguageLink(page, 'ru');
 
       await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
       if (width <= 900) {
-        await expect(page.locator('#mobileMenuButton')).toBeFocused();
         await expect(page.locator('#mobileMenuButton')).toHaveAttribute('aria-expanded', 'false');
       }
       await expect(page.getByRole('heading', { name: 'Соответствие', exact: true })).toBeVisible();
@@ -2225,11 +2225,8 @@ test.describe('presentation-safe controls', () => {
         await page.locator(`[data-fw="${framework}"]`).click();
         await expect(page.locator('#wcCompRoot .crow').first()).toBeVisible();
       }
-      if (width <= 900) await page.getByRole('button', { name: 'Открыть навигацию', exact: true }).click();
-      await expect(page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ })
-        .getByRole('button', { name: 'RU', exact: true })).toHaveAttribute('aria-pressed', 'true');
-      await page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ })
-        .getByRole('button', { name: 'EN', exact: true }).click();
+      await expect(page.locator('html')).toHaveAttribute('lang','ru');
+      await openLanguageLink(page, 'en');
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
       await expect.poll(renderedFrameworks).toEqual(['soc2', 'hipaa', 'gdpr', 'pcidss', 'iso27001']);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -3216,7 +3213,7 @@ test.describe('presentation-safe controls', () => {
       await page.setViewportSize({width,height:900});
       await page.goto('/app?tenant=acme&view=rules&lang=ru');
       await expect(page.locator('#sideNav')).toHaveAttribute('aria-label','Навигация панели управления');
-      await expect(page.locator('.lang-switch').first()).toHaveAttribute('aria-label','Язык панели управления');
+      await expect(page.locator('#accountSettingsMenuItem')).toHaveText('Настройки');
       await expect(page.locator('#notifsPanel')).toHaveAttribute('aria-label','Уведомления');
       await expect(page.locator('#userMenu')).toHaveAttribute('aria-label','Аккаунт');
       await expect(page.locator('.rsk-rules .an-stats')).toHaveAttribute('aria-label','Сводка правил');
@@ -3902,7 +3899,7 @@ test.describe('presentation-safe controls', () => {
       await expect(page.getByRole('button', { name: 'Sign up' })).toBeVisible();
       await expect(page.getByRole('link', { name: 'View demo' })).toBeVisible();
       await expect(page.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
-      await expect(page.getByRole('group', { name: 'Language' }).getByRole('button')).toHaveCount(2);
+      await expect(page.locator('.login-lang')).toHaveCount(0);
 
       await page.locator('#btnSubmit').click();
       expect(await page.locator('#loginEmail').evaluate(element => (element as HTMLInputElement).validity.valueMissing)).toBe(true);
@@ -3922,10 +3919,10 @@ test.describe('presentation-safe controls', () => {
       await expect(page.locator('#forgotLink')).toBeHidden();
       await expectContained(`${viewport.label} signup`);
 
-      await page.locator('.login-lang [data-lang="ru"]').click();
+      await page.goto('/ru/login?signup=1');
       await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
       await expectContained(`${viewport.label} RU signup`);
-      await page.locator('.login-lang [data-lang="en"]').click();
+      await page.goto('/login?signup=1');
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     }
   });
@@ -4244,8 +4241,8 @@ test.describe('presentation-safe controls', () => {
     await expect(disabled).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#wcRulePend')).toBeVisible();
 
-    const language = page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ });
-    await expect(language.getByRole('button', { name: 'EN' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('.lang-switch')).toHaveCount(0);
   });
 
   test('large application and activity collections remain searchable and progressively reveal records', async ({ page }) => {
@@ -4495,7 +4492,7 @@ test.describe('presentation-safe controls', () => {
     await expect(evidence).toContainText('application_not_denylisted');
 
     await page.locator('#wcSheetFoot').getByRole('button',{name:'Close',exact:true}).click();
-    await page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ }).getByRole('button', { name: 'RU', exact: true }).click();
+    await openLanguageLink(page, 'ru');
     await expect(page.locator('html')).toHaveAttribute('lang','ru');
     await page.locator('#wcRows .card[data-id="allow-inherit-001"]').click();
     const detailRU=page.locator('#wcSheetBody');
@@ -4683,6 +4680,35 @@ test.describe('presentation-safe controls', () => {
     await expect(page.getByText('Proposed policy representation')).toBeVisible();
     await expect(page.getByRole('button', { name:'Activate rule' })).toBeVisible();
   });
+
+  for (const language of ['es','ar']) for (const width of [390,1440]) {
+    test(`AI rule editor explains its English instruction requirement in ${language} at ${width}px`, async ({page}, testInfo) => {
+      await page.setViewportSize({width,height:900});
+      const requests: Array<Record<string, unknown>>=[];
+      await page.route('**/api/admin/policy/ai-propose*',route=>{
+        requests.push(route.request().postDataJSON());
+        return route.fulfill({json:{status:'clarification_required',clarifications:[language==='es'?'Escribe la instrucción en inglés.':'اكتب التعليمات باللغة الإنجليزية.'],assumptions:[]}});
+      });
+      await page.goto(`/${language}/app?tenant=acme&view=rules`);
+      await page.locator('button[data-i18n="d.rk.createrule"]').click();
+      await page.locator('[onclick="openAIRuleAuthoring(this)"]').click();
+      const input=page.locator('#policyAIInstruction');
+      await expect(input).toBeFocused();
+      await expect(input).toHaveAttribute('dir','auto');
+      await expect(page.locator('#policyAIForm .policy-help')).toContainText(language==='es'?'deben escribirse en inglés':'باللغة الإنجليزية');
+      await expect(input).toHaveAttribute('placeholder','Monitor API keys in ChatGPT for developers, but block them for contractors.');
+      await input.fill('Monitor API keys in ChatGPT for developers.');
+      await page.locator('#policyAISubmit').click();
+      await expect(page.locator('#policyAIResult')).toContainText(language==='es'?'Escribe la instrucción en inglés.':'اكتب التعليمات باللغة الإنجليزية.');
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toMatchObject({lang:language,instruction:'Monitor API keys in ChatGPT for developers.',expected_revision:7});
+      const drawer=await page.locator('#drawer').boundingBox();
+      expect(drawer!.x).toBeGreaterThanOrEqual(-1);
+      expect(drawer!.x+drawer!.width).toBeLessThanOrEqual(width+1);
+      if(language==='ar'&&width===1440)expect(drawer!.x).toBeLessThan(1);
+      await page.screenshot({path:testInfo.outputPath(`ai-rule-${language}-${width}.png`)});
+    });
+  }
 
   test('AI proposal retry reuses its request identity and unavailable AI falls back to manual authoring', async ({ page }) => {
     const requestKeys:string[]=[];
@@ -5084,7 +5110,7 @@ test.describe('presentation-safe controls', () => {
     await page.locator('#wcIntentSeg').getByRole('button', { name:'Block' }).click();
 
     await page.getByRole('button', { name:'Done', exact:true }).click();
-    await page.getByRole('group', { name: /^(Dashboard language|Язык панели управления)$/ }).getByRole('button', { name: 'RU', exact: true }).click();
+    await openLanguageLink(page, 'ru');
     await page.locator('.arow [data-open="chatgpt"]').click();
     await expect(page.locator('[data-application-policy-state]')).toHaveText('Изменение подготовлено — оно вступит в силу после публикации ревизии.');
   });

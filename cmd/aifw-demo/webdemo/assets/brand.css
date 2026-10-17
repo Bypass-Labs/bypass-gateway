@@ -38,3 +38,7 @@ html[dir="rtl"] .steps > li::after { left:auto; right:16px; }
   html[dir="rtl"] .sidebar.open { transform:translateX(0); }
 }
 @media(min-width:621px) { html[dir="rtl"] .flow-arrow { transform:scaleX(-1); } }
+@media(min-width:900px) {
+  html[dir="rtl"] .wc-sheet:not(.open) { transform:translateX(-103%); }
+  html[dir="rtl"] :is(.wc .pendbar,.rsk-pendbar) { left:0; right:240px; }
+}

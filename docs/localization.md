@@ -23,8 +23,12 @@ account preference.
 return `{ "language": "en|ru|es|ar" }`. Responses and browser requests are uncached.
 The database migration is **0044_user_preferences.sql**. Read failures remain
 visible, disable saving until a successful retry, and never masquerade as loaded
-preferences. Save failures do not report success. Backend tests cover provider
-identity separation, account isolation, database persistence and concurrent
+preferences. Save failures do not report success. A session change during page
+loading shows a Retry action instead of repeatedly renewing sessions across tabs.
+A stale Settings form never saves with another account’s credential. Signing out
+preserves only an explicit locale link, not the departing account’s default.
+Backend tests cover provider identity separation, account isolation,
+database persistence and concurrent
 updates. Reading an unset preference does not create a row.
 
 Arabic pages set `lang="ar" dir="rtl"`. Logical spacing and panel positioning
@@ -42,6 +46,20 @@ The original TTF is used without conversion:
 
 - `assets/fonts/noto-sans-arabic.ttf`: SHA-256 `63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e`
 - `assets/fonts/noto-sans-arabic-OFL.txt`: SHA-256 `07fc70bfeb985cc1a87a8587d0a0c80bab11c86c9dc3fd95b6f0cb332f983e96`
+
+AI rule creation displays proposals and explanations in the selected language,
+but its governed instruction parser currently requires English. The UI states
+this before submission and retains an English example. The manual rule editor
+is localized. This change does not broaden the parser’s action, negation or
+scope authority; ambiguous instructions still require clarification and all
+proposals remain drafts for human review.
+
+Public Spanish and Arabic pages are generated from the English sources and
+reviewed catalogs in `webdemo/locales/public*.json`. After editing those sources,
+run `python3 scripts/localize-public.py` and
+`python3 -m unittest discover -s scripts -p test_localize_public.py`, then review
+the rendered pages in both languages. Machine identifiers and policy examples
+remain literal.
 
 The deployment gate is unchanged: localization is stacked on the Bypass branding
 candidate. The new canonical hostname must have DNS, TLS and identity-provider

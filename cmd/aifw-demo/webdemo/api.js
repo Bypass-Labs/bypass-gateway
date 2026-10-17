@@ -180,7 +180,9 @@ async function apiFetch(path, opts = {}) {
       try { WCF_GET_CACHE.set(cacheKey, { t: Date.now(), body: await res.clone().text(), type }); } catch (_) {}
     }
   }
-  if (res.status === 401 && !PUBLIC_DEMO) redirectAfterUnauthorized();
+  // A response for a departed account must not clear a newer sign-in.
+  const currentBearer = storedBearer();
+  if (res.status === 401 && !PUBLIC_DEMO && headers.get('Authorization') === (currentBearer ? 'Bearer ' + currentBearer : null)) redirectAfterUnauthorized();
   if (!res.ok) {
     let detail = '';
     let errorBody = null;
@@ -483,8 +485,8 @@ export async function getEmployees() {
   return res.json();
 }
 
-export async function getScenarios() {
-  const res = await apiFetch('/api/scenarios');
+export async function getScenarios(lang = 'en') {
+  const res = await apiFetch('/api/scenarios?lang=' + encodeURIComponent(lang));
   return res.json();
 }
 
@@ -799,11 +801,11 @@ export async function getOPAPolicy() {
   return res.json();
 }
 
-export async function aiSuggest(prompt) {
+export async function aiSuggest(prompt, lang = 'en') {
   // Backend expects {message, lang}, not {prompt}
   const res = await apiFetch('/api/admin/ai-suggest?tenant_id=' + encodeURIComponent(TENANT), {
     method: 'POST',
-    body: JSON.stringify({ message: prompt, lang: 'en' }),
+    body: JSON.stringify({ message: prompt, lang }),
   });
   return res.json();
 }
@@ -833,10 +835,10 @@ export async function onboardingPolicyValidate({ rego, lang = 'en' }) {
   return res.json();
 }
 
-export async function generateOPAPolicy(prompt) {
+export async function generateOPAPolicy(prompt, lang = 'en') {
   // /api/admin/opa-policy is GET-only (returns current template).
   // AI-generated policy suggestions go through aiSuggest instead.
-  const data = await aiSuggest(prompt);
+  const data = await aiSuggest(prompt, lang);
   return { policy: data.suggestion || data.error || '' };
 }
 
@@ -883,10 +885,10 @@ export async function applySetup(conversationId) {
 
 // ── Setup wizard (Claude conversation) ──────────────────────────────────────
 
-export async function startSetup(tenantId) {
+export async function startSetup(tenantId, lang = 'en') {
   const res = await apiFetch('/api/setup/start', {
     method: 'POST',
-    body: JSON.stringify({ tenant: tenantId }),
+    body: JSON.stringify({ tenant: tenantId, lang }),
   });
   return res.json();
 }

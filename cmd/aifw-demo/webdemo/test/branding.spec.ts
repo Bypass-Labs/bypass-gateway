@@ -1,24 +1,26 @@
 import { expect, test } from '@playwright/test';
 
+// Public defaults must not follow the browser locale or legacy global storage.
+test.use({locale:'ar-EG'});
+test.beforeEach(async ({page})=>{
+  await page.addInitScript(()=>{localStorage.setItem('wcf-lang','ru');localStorage.setItem('aifw_lang','ar');});
+});
+
 const publicPages = ['/', '/platform', '/security', '/productivity', '/cost-savings', '/contact', '/get-started', '/docs'];
 
 for (const width of [390, 1440]) {
-  for (const language of ['en', 'ru']) {
+  for (const language of ['en', 'ru', 'es', 'ar']) {
     test(`Bypass public identity stays readable at ${width}px in ${language}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       for (const route of publicPages) {
-        const path = language === 'ru' ? `/ru${route === '/' ? '/' : route}` : route;
+        const path = language === 'en' ? route : `/${language}${route === '/' ? '/' : route}`;
         await page.goto(path);
         await page.waitForLoadState('networkidle');
         await page.evaluate(() => document.fonts.ready);
         await expect(page).toHaveTitle(/Bypass Gateway/);
-        // Downloads shares one translated page; its existing Russian route redirects.
-        const canonicalPath = route === '/get-started' ? route : path;
-        if (language === 'ru' && route === '/get-started') {
-          await expect(page).toHaveURL(/\/get-started\?lang=ru$/);
-          await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
-        }
-        await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://gateway.bypasslabs.ai${canonicalPath}`);
+        await expect(page.locator('html')).toHaveAttribute('lang', language);
+        await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://gateway.bypasslabs.ai${path}`);
+        await expect(page.locator('.lang-toggle, .login-lang, .lang-switch')).toHaveCount(0);
         const brand = page.locator('header .brand, nav .brand').first();
         await expect(brand).toHaveAccessibleName(/Bypass Gateway/);
         const mark = await brand.locator('svg, img').first().boundingBox();
@@ -27,7 +29,7 @@ for (const width of [390, 1440]) {
         // Existing macOS installation paths are upgrade contracts, not product copy.
         const visible = (await page.locator('body').innerText()).replaceAll('/Library/Application Support/WebCook/WCF Client', '');
         expect(visible, path).not.toMatch(/webcook|\bWCF (?:Client|Gateway)\b/i);
-        expect(await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily)).toContain('Space Grotesk');
+        expect(await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily)).toContain(language === 'ar' ? 'Noto Sans Arabic' : 'Space Grotesk');
         expect(await page.locator('img').evaluateAll(images => images.every(img => !img.complete || img.naturalWidth > 0)), path).toBe(true);
       }
     });
@@ -40,7 +42,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     for (const [route, selector] of [
       ['/login', '.login-btn-primary'],
       ['/docs', '.tb-cta'],
-      [`/demo?theme=${colorScheme}`, '.ws-lang-btn.active'],
+      [`/demo?theme=${colorScheme}`, '#btn-explore'],
     ]) {
       await page.goto(route);
       await page.waitForLoadState('networkidle');
