@@ -118,7 +118,7 @@ test('enrollment credentials are tenant-bound and never persisted by the API cli
   const storage = memoryStorage({ 'wcf-auth-token': 'signed-token' });
   const location = { pathname: '/app', search: '?tenant=acme', hash: '', replace: vi.fn() };
   const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-    tenant_id: 'acme', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_recoveredSecret123', auth_method: 'none',
+    tenant_id: 'acme', tenant_url: 'https://gateway.bypasslabs.ai', app_id: 'wcf_recoveredSecret123', auth_method: 'none',
   }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
@@ -130,7 +130,7 @@ test('enrollment credentials are tenant-bound and never persisted by the API cli
 
   const api = await import('../api.js');
   await expect(api.getAdminEnrollmentCredentials()).resolves.toEqual({
-    tenant_id: 'acme', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_recoveredSecret123', auth_method: 'none',
+    tenant_id: 'acme', tenant_url: 'https://gateway.bypasslabs.ai', app_id: 'wcf_recoveredSecret123', auth_method: 'none',
   });
 
   expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -147,7 +147,7 @@ test('enrollment credentials reject a cross-tenant response', async () => {
   vi.stubGlobal('location', location);
   vi.stubGlobal('localStorage', storage);
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-    tenant_id: 'other', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_otherSecret123', auth_method: 'none',
+    tenant_id: 'other', tenant_url: 'https://gateway.bypasslabs.ai', app_id: 'wcf_otherSecret123', auth_method: 'none',
   }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
 
   const api = await import('../api.js');
@@ -162,12 +162,12 @@ test('legacy organization auth metadata does not hide a valid enrollment credent
   vi.stubGlobal('location', location);
   vi.stubGlobal('localStorage', storage);
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-    tenant_id: 'acme', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_legacySecret123', auth_method: 'google',
+    tenant_id: 'acme', tenant_url: 'https://gateway.bypasslabs.ai', app_id: 'wcf_legacySecret123', auth_method: 'google',
   }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
 
   const api = await import('../api.js');
   await expect(api.getAdminEnrollmentCredentials()).resolves.toEqual({
-    tenant_id: 'acme', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_legacySecret123', auth_method: 'google',
+    tenant_id: 'acme', tenant_url: 'https://gateway.bypasslabs.ai', app_id: 'wcf_legacySecret123', auth_method: 'google',
   });
   expect(storage.setItem).not.toHaveBeenCalled();
 });

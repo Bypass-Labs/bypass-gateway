@@ -63,27 +63,27 @@ func TestNativeSetupAndDashboardControlsAreKeyboardAndLabelAccessible(t *testing
 	}
 }
 
-func TestNativeSetupAndDashboardUseWebCookConsoleBrandContract(t *testing.T) {
+func TestNativeSetupAndDashboardUseBypassConsoleBrandContract(t *testing.T) {
 	for name, source := range map[string]string{
 		"setup":     string(setupHTML),
 		"dashboard": string(dashboardHTML),
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, required := range []string{
-				`<link rel="icon" type="image/svg+xml" href="/webcook-shield-white.svg">`,
-				`src="/webcook-shield.svg"`,
-				`WebCook Client`,
+				`<link rel="icon" type="image/svg+xml" href="/bypass-favicon.svg">`,
+				`src="/bypass-mark.svg"`,
+				`Bypass Gateway Client`,
 				`localStorage.getItem('webcook-client-theme')`,
 				`localStorage.setItem(CLIENT_THEME_STORAGE_KEY, next)`,
 				`data-theme-toggle`,
 				`function toggleClientTheme()`,
-				`--bg: #f5f7f6`,
-				`--text: #0e1420`,
-				`--accent: #007a49`,
+				`--bg: #f5f4f0`,
+				`--text: #161311`,
+				`--accent: #b92b17`,
 				`"Space Grotesk"`,
-				`"IBM Plex Sans"`,
-				`#12e993`,
-				`#ff4d63`,
+				`"JetBrains Mono"`,
+				`#e8391f`,
+				`#ff6b54`,
 				`@media (prefers-reduced-motion: reduce)`,
 			} {
 				if !strings.Contains(source, required) {
@@ -260,7 +260,7 @@ func TestNativeDashboardActivityTimelineSupportsValuesAndDrillDown(t *testing.T)
 	}
 }
 
-func TestEndpointPackagePresentationUsesWebCookClientName(t *testing.T) {
+func TestEndpointPackagePresentationUsesBypassClientName(t *testing.T) {
 	for name, path := range map[string]string{
 		"Windows installer": "../../deployments/msi/wcf-client.wxs",
 		"Linux launcher":    "../../deployments/linux/wcf-client.desktop",
@@ -271,8 +271,8 @@ func TestEndpointPackagePresentationUsesWebCookClientName(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s presentation: %v", name, err)
 		}
-		if !strings.Contains(string(source), "WebCook Client") {
-			t.Errorf("%s does not use the WebCook Client product name", name)
+		if !strings.Contains(string(source), "Bypass Gateway Client") {
+			t.Errorf("%s does not use the Bypass Gateway Client product name", name)
 		}
 		if strings.Contains(string(source), "WebCook Firewall") {
 			t.Errorf("%s still exposes the retired endpoint product name", name)
@@ -284,8 +284,8 @@ func TestEndpointPackagePresentationUsesWebCookClientName(t *testing.T) {
 		t.Fatalf("read macOS launcher presentation: %v", err)
 	}
 	for _, required := range []string{
-		"<key>CFBundleDisplayName</key>\n  <string>WebCook Client</string>",
-		"<key>CFBundleName</key>\n  <string>WebCook Client</string>",
+		"<key>CFBundleDisplayName</key>\n  <string>Bypass Gateway Client</string>",
+		"<key>CFBundleName</key>\n  <string>Bypass Gateway Client</string>",
 	} {
 		if !strings.Contains(string(plist), required) {
 			t.Errorf("macOS launcher presentation is missing %q", required)

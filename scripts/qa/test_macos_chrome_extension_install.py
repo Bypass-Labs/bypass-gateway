@@ -116,7 +116,7 @@ class ExtensionEvidenceTests(unittest.TestCase):
                     return [{
                         "id": "a" * 32,
                         "location": "UNPACKED",
-                        "name": "webcook Sensor",
+                        "name": "Bypass Gateway Sensor",
                         "path": str(extension),
                         "state": "ENABLED",
                         "version": "0.2.0",
@@ -143,7 +143,7 @@ class ExtensionEvidenceTests(unittest.TestCase):
             root = pathlib.Path(temporary)
             manifest = {
                 "manifest_version": 3,
-                "name": "webcook Sensor",
+                "name": "Bypass Gateway Sensor",
                 "version": "0.2.0",
             }
             (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")

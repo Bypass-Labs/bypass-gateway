@@ -24,7 +24,7 @@ const SENSITIVE_ACCOUNT_KEY_PREFIXES = Object.freeze([
 
 const LOGOUT_INTENT_KEY = 'wcf-provider-logout-intent';
 const LOGOUT_INTENT_TTL_MS = 10 * 60 * 1000;
-const AUTH_REDIRECT_STATE = Symbol.for('webcook.authRedirectState');
+const AUTH_REDIRECT_STATE = Symbol.for('bypass.authRedirectState');
 
 export function getAuthSource(storage = globalThis.localStorage) {
   try { return (storage.getItem('wcf-auth-source') || '').toLowerCase(); }

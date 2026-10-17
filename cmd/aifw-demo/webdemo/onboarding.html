@@ -3,35 +3,32 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" type="image/svg+xml" href="/logo-shield-dark.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<title>Setup — webcook | AI Gateway</title>
+<link rel="icon" type="image/svg+xml" href="/logo-shield.svg">
+<title>Setup — Bypass Gateway</title>
 <style>
   :root {
-    --bg: #f5f7f6; --bg-2: #f1f4f3; --surface: #ffffff; --surface-2: #eef1f0;
-    --text: #0e1420; --text-2: #3c4655; --text-3: #6a7482;
+    --bg: #f5f4f0; --bg-2: #f1f4f3; --surface: #ffffff; --surface-2: #eee9e0;
+    --text: #161311; --text-2: #514741; --text-3: #746a64;
     --border: rgba(14,20,32,0.07); --border-2: rgba(14,20,32,0.14);
-    --accent: #007a49;
-    --glow: 0 0 0 3px rgba(0,181,106,0.18), 0 0 20px rgba(0,181,106,0.12);
+    --accent: #b92b17; --accent-on:#fff;
+    --glow: 0 0 0 3px rgba(232,57,31,0.18), 0 0 20px rgba(232,57,31,0.12);
     --info-bg: #E6F1FB; --info-fg: #0C447C; --info-border: #007a49;
     --success-bg: #e0f7eb; --success-fg: #007a49;
     --warning-bg: #f8f0e1; --warning-fg: #8a5a12;
     --danger-bg: #fce7eb; --danger-fg: #a80f30;
     --purple-bg: #EEEDFE; --purple-fg: #3C3489;
     --radius-md: 8px; --radius-lg: 12px;
-    --font-sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --font-display: 'Bricolage Grotesque', 'Instrument Sans', -apple-system, sans-serif;
-    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --font-sans: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0e1420; --bg-2: #131b27; --surface: #161f2c; --surface-2: #1c2735;
-      --text: #e8edf3; --text-2: #93a0b4; --text-3: #6a7482;
+      --bg: #161311; --bg-2: #131b27; --surface: #211b18; --surface-2: #29211d;
+      --text: #f5f4f0; --text-2: #b8aaa1; --text-3: #ab9c92;
       --border: rgba(41,52,74,0.55); --border-2: rgba(41,52,74,0.9);
-      --accent: #12e993;
-      --glow: 0 0 0 3px rgba(18,233,147,0.2), 0 0 24px rgba(18,233,147,0.15);
+      --accent: #ff6b54; --accent-on:#161311;
+      --glow: 0 0 0 3px rgba(232,57,31,0.2), 0 0 24px rgba(232,57,31,0.15);
       --info-bg: #0c2a4a; --info-fg: #B5D4F4; --info-border: #12e993;
       --success-bg: rgba(0,181,106,0.14); --success-fg: #5ce6ad;
       --warning-bg: #33260c; --warning-fg: #f0b968;
@@ -41,9 +38,9 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; padding: clamp(14px, 2.5vw, 28px); min-height: 100vh; position: relative; }
-  body::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse 80% 50% at 20% -10%, rgba(0,181,106,0.10) 0%, transparent 60%), radial-gradient(ellipse 60% 40% at 80% 110%, rgba(18,233,147,0.08) 0%, transparent 55%); }
+  body::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse 80% 50% at 20% -10%, rgba(232,57,31,0.10) 0%, transparent 60%), radial-gradient(ellipse 60% 40% at 80% 110%, rgba(232,57,31,0.08) 0%, transparent 55%); }
   @media (prefers-color-scheme: dark) {
-    body::before { background: radial-gradient(ellipse 80% 50% at 20% -10%, rgba(18,233,147,0.14) 0%, transparent 60%), radial-gradient(ellipse 60% 40% at 80% 110%, rgba(0,181,106,0.10) 0%, transparent 55%); }
+    body::before { background: radial-gradient(ellipse 80% 50% at 20% -10%, rgba(232,57,31,0.14) 0%, transparent 60%), radial-gradient(ellipse 60% 40% at 80% 110%, rgba(232,57,31,0.10) 0%, transparent 55%); }
   }
   h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.018em; }
   input, button, select, textarea { font-family: inherit; }
@@ -61,7 +58,7 @@
 
   .ob-topbar { display: flex; align-items: center; gap: 12px; padding: 14px clamp(18px, 3vw, 32px); border-bottom: 0.5px solid var(--border); }
   .ob-brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
-  .ob-logo { height: 18px; width: auto; }
+  .ob-logo { height: 26px; width: auto; }
   .ob-logo.dark { display: none; }
   @media (prefers-color-scheme: dark) { .ob-logo.light { display: none; } .ob-logo.dark { display: inline-block; } }
   .ob-sep { color: var(--text-3); font-size: 13px; padding-left: 10px; margin-left: 4px; border-left: 1px solid var(--border-2); }
@@ -78,7 +75,7 @@
   .ob-step.active .ob-step-lbl { color: var(--text); font-weight: 500; }
   .ob-step.done .ob-step-lbl { color: var(--success-fg); }
   .ob-step-num { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; font-size: 9px; font-weight: 600; background: var(--border-2); color: var(--text-3); flex-shrink: 0; }
-  .ob-step.active .ob-step-num { background: var(--accent); color: #fff; }
+  .ob-step.active .ob-step-num { background: var(--accent); color:var(--accent-on); }
   .ob-step.done .ob-step-num { background: var(--success-fg); color: #fff; }
 
   .ob-body { padding: clamp(20px, 3vw, 32px); }
@@ -100,7 +97,7 @@
   .ob-help-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
   .ob-btn { font-size: 13px; padding: 8px 14px; border-radius: var(--radius-md); border: 0.5px solid var(--border-2); background: transparent; cursor: pointer; color: var(--text); }
   .ob-btn:hover { background: var(--surface-2); }
-  .ob-btn.primary { background: linear-gradient(180deg, #12e993, #00b56a); color: #0e1420; border-color: transparent; }
+  .ob-btn.primary { background: #e8391f; color: #120a08; border-color: transparent; }
   .ob-btn.primary:hover { opacity: .88; }
   .ob-btn.ghost { border-color: transparent; }
   .ob-btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -534,7 +531,7 @@
   .cp-privacy { padding: 0 18px 10px; font-size: 11px; color: var(--text-3); line-height: 1.45; flex-shrink: 0; }
   .cp-input { flex: 1; height: 36px; padding: 0 12px; border: 0.5px solid var(--border-2); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font-size: 13px; outline: none; }
   .cp-input:focus { border-color: var(--accent); box-shadow: var(--glow); }
-  .cp-send { padding: 8px 14px; background: linear-gradient(180deg, #12e993, #00b56a); color: #0e1420; border: none; border-radius: var(--radius-md); font-size: 13px; cursor: pointer; font-family: inherit; }
+  .cp-send { padding: 8px 14px; background: #e8391f; color: #120a08; border: none; border-radius: var(--radius-md); font-size: 13px; cursor: pointer; font-family: inherit; }
   .cp-send:disabled { opacity: .4; cursor: not-allowed; }
 
   /* Full-chat mode */
@@ -597,6 +594,7 @@
   .ob-field-err-msg { font-size: 11px; color: var(--danger-fg); margin-top: 4px; }
   .ob-label .req { color: var(--danger-fg); margin-left: 2px; font-weight: 600; }
 </style>
+<link rel="stylesheet" href="/assets/brand.css?v=1">
 </head>
 <body>
 
@@ -605,8 +603,8 @@
     <div class="ob-frame">
       <div class="ob-topbar">
         <div class="ob-brand">
-          <img class="ob-logo light" src="/logo-wordmark-light.svg" alt="webcook">
-          <img class="ob-logo dark" src="/logo-wordmark-dark.svg" alt="webcook">
+          <img class="ob-logo light" src="/logo-wordmark-light.svg" alt="Bypass Gateway">
+          <img class="ob-logo dark" src="/logo-wordmark-dark.svg" alt="Bypass Gateway">
           <span class="ob-sep" id="topTitle">Setup</span>
         </div>
         <div class="ob-spacer"></div>
@@ -690,7 +688,7 @@ const T = {
     'hint.review':'Review your configuration before provisioning. You can change any of these settings later from the dashboard.',
     'eyebrow':'Step {n} of {total}',
     's1.lang':'Language',
-    's1.title':'Get started with WebCook Gateway',
+    's1.title':'Get started with Bypass Gateway',
     's1.sub':'Choose your language and deployment type. You can change these later in settings.',
     's1.single.title':'Personal / Developer',
     's1.single.desc':'Just you. Local auth, no directory sync. Great for evaluation or dev.',
@@ -724,7 +722,7 @@ const T = {
     'uc.title':'What are you protecting?',
     'uc.sub':'Select one or more planning categories. The choices are saved as local recommendations only; this step does not configure or activate the gateway.',
     'uc.wf.title':'Workforce AI',
-    'uc.wf.desc':'Endpoint-side visibility and policy for the configured AI destinations observed by the WCF Client.',
+    'uc.wf.desc':'Endpoint-side visibility and policy for the configured AI destinations observed by the Bypass Gateway Client.',
     'uc.wf.b1':'Inspect configured AI destinations on the endpoint',
     'uc.wf.b2':'Apply synced provider, model, and covered DLP checks locally',
     'uc.wf.b3':'Send authenticated usage telemetry to the tenant service',
@@ -754,7 +752,7 @@ const T = {
     's2.wait':'Waiting for gateway to respond…',
     's2.ok':'Gateway is live and healthy',
     's2.fail':'No response — check the host and port',
-    's2.flow.user':'User / App','s2.flow.gw':'WebCook Gateway','s2.flow.llm':'LLM Provider',
+    's2.flow.user':'User / App','s2.flow.gw':'Bypass Gateway','s2.flow.llm':'LLM Provider',
     's2.flow.lbl.req':'request','s2.flow.lbl.resp':'response','s2.flow.lbl.scan':'scan',
     's2.flow.leg.req':'Request','s2.flow.leg.resp':'Response','s2.flow.live':'Connected','s2.flow.waiting':'Waiting…',
     'enf.title':'Default action',
@@ -777,7 +775,7 @@ const T = {
     's3.add.btn':'Add custom rule',
     's3.managed':'Managed','s3.custom.tag':'Draft','s3.custom.edit':'Edit draft',
     's3.drawer.managed':'Managed rule',
-    's3.drawer.blurb':'Maintained by WebCook and updated as new attack patterns emerge.',
+    's3.drawer.blurb':'Maintained by Bypass and updated as new attack patterns emerge.',
     's3.drawer.patterns':'What it catches',
     's3.drawer.examples':'Sample detections',
     's3.drawer.test':'Test against your own text',
@@ -894,15 +892,15 @@ const T = {
     's5.model.lbl':'Model (optional)','s5.model.ph':'gpt-4o-mini',
     's5.validate':'Validate key','s5.validating':'Validating…','s5.valid':'Key is valid','s5.invalid':'Invalid key',
     's2.skip':'Skip for now',
-    's2r.title':'Install WCF Client',
+    's2r.title':'Install Bypass Gateway Client',
     's2r.sub':'The desktop client selectively inspects configured AI destinations, applies synced policy locally, forwards allowed provider traffic directly, and sends authenticated telemetry to the tenant service. The Chrome sensor reports its narrower browser-observation scope.',
     's2r.flow.workstation':'App / browser',
-    's2r.flow.client':'WCF Client',
+    's2r.flow.client':'Bypass Gateway Client',
     's2r.flow.client.sub':'local inspect & policy',
     's2r.flow.tenant':'Tenant service',
     's2r.flow.telemetry':'Authenticated telemetry; provider traffic stays endpoint-side','s2r.flow.telemetry.short':'telemetry',
     's2r.step1':'Download a client or extension',
-    's2r.download':'Download WCF Client (.msi)',
+    's2r.download':'Download Bypass Gateway Client (.msi)',
     's2r.downloadBtn':'Download',
     's2r.viewDownloads':'View downloads',
     's2r.macos.pkg':'Universal package for macOS 12, 13, 14, 15, or 26',
@@ -915,14 +913,14 @@ const T = {
     's2r.credNote':'Your Tenant URL and App ID will be generated when you finish this setup. You can download the client now and connect it afterward.',
     's2r.tenantUrl':'Tenant URL',
     's2r.appId':'App ID',
-    's2r.step3':'Open WCF Dashboard (localhost:8401) after install',
+    's2r.step3':'Open the Bypass Gateway Client dashboard (localhost:8401) after install',
     's2r.step4':'Enter Tenant URL and App ID, then click Connect',
     's2r.step5':'After supported OS proxy setup succeeds, configured AI destinations use the local client',
     's2r.massDeploy':'Plan an operator-managed endpoint pilot',
     's2r.massDeployHint':'Package distribution and OS policy rollout require your deployment tooling and validation. No mass-deployment command is generated here.',
     's2r.connected':'Client connected',
     's2r.waiting':'Waiting for client…',
-    's2r.waitingClient':'Waiting for WCF Client to connect…',
+    's2r.waitingClient':'Waiting for Bypass Gateway Client to connect…',
     's2r.checkClient':'Check client status',
     's6.title':'Review your setup',
     's6.sub':'Review what will be provisioned and what will remain a browser-saved deployment draft.',
@@ -937,7 +935,7 @@ const T = {
     's6.finish':'Open dashboard',
     'claude.title':'Need Help?','claude.switch':'Full chat mode',
     'claude.ph':'Ask about configuration…','claude.send':'Send','claude.fab':'Need Help?',
-    'claude.welcome':'Hi! I\'m your WebCook Gateway setup assistant. I can help you configure detection rules, write OPA policies, choose the right default action, and answer any questions about the gateway. What would you like to know?',
+    'claude.welcome':'Hi! I\'m your Bypass Gateway setup assistant. I can help you configure detection rules, write OPA policies, choose the right default action, and answer any questions about the gateway. What would you like to know?',
     'help.greet.account':'Ask about account types, SSO, or compliance selections — or choose a question below.',
     'help.greet.usecases':'Ask what these planning categories mean or what they activate — or choose a question below.',
     'help.greet.install':'Ask about the client, supported packages, or traffic paths — or choose a question below.',
@@ -961,7 +959,7 @@ const T = {
     'help.install.a1':'It inspects configured AI destinations on the endpoint, applies synchronized policy locally, forwards allowed provider traffic directly, and sends authenticated telemetry to the tenant service.',
     'help.install.q2':'Which packages are offered?',
     'help.install.a2':'The Downloads page is the authority for currently enabled Windows, macOS, Linux, and extension artifacts, including their verification details.',
-    'help.install.q3':'Which traffic reaches WebCook services?',
+    'help.install.q3':'Which traffic reaches Bypass services?',
     'help.install.a3':'Allowed provider traffic stays on the endpoint-to-provider path. The client sends authenticated usage telemetry to the tenant service; gateway-routed application traffic follows the explicit gateway path.',
     'help.security.q1':'What are detection rules?',
     'help.security.a1':'Detectors evaluate prompts that reach a supported inspection path. The selections here remain a browser draft until they are reviewed and deployed.',
@@ -987,7 +985,7 @@ const T = {
     'help.review.a2':'The dashboard opens its governed rule editor with safe review context. Server preview and an explicit Draft save are still required; nothing is silently enforced.',
     'help.review.q3':'What does the test request prove?',
     'help.review.a3':'It exercises the running demo server with an employee context. It is not installed-device, production, or compliance evidence.',
-    'help.global.q1':'What is WebCook Gateway?',
+    'help.global.q1':'What is Bypass Gateway?',
     'help.global.a1':'It applies configured inspection and policy at explicit endpoint or gateway traffic boundaries and records supported decision evidence.',
     'help.global.q2':'Does this wizard make us protected?',
     'help.global.a2':'No. Wizard completion is setup progress only. Verify enrolled-device health, deployed policy, covered traffic, and retained evidence before claiming protection or compliance.',
@@ -1000,8 +998,8 @@ const T = {
     'prov.tenantUrl':'Tenant URL','prov.appId':'App ID (secret)',
     'prov.copy':'Copy','prov.copied':'Copied!',
     'prov.instructions':'Local setup checklist (not evidence of protection or compliance):',
-    'prov.step1':'Install the WCF Client from the Downloads page',
-    'prov.step2':'Open the WCF dashboard (localhost:8401)',
+    'prov.step1':'Install the Bypass Gateway Client from the Downloads page',
+    'prov.step2':'Open the Bypass Gateway Client dashboard (localhost:8401)',
     'prov.step3':'Select "Organization" mode, enter the Tenant URL and App ID above',
     'prov.step4':'Sign in with their Microsoft account',
     'prov.dashboard':'Go to dashboard',
@@ -1021,7 +1019,7 @@ const T = {
     'hint.review':'Проверьте настройки перед созданием организации. Все параметры можно изменить позже в панели управления.',
     'eyebrow':'Шаг {n} из {total}',
     's1.lang':'Язык',
-    's1.title':'Добро пожаловать в WebCook Gateway',
+    's1.title':'Добро пожаловать в Bypass Gateway',
     's1.sub':'Выберите язык и тип развёртывания. Изменить можно в любое время.',
     's1.single.title':'Персональный / Разработчик',
     's1.single.desc':'Только для вас. Локальная аутентификация, без синхронизации. Подходит для оценки.',
@@ -1055,7 +1053,7 @@ const T = {
     'uc.title':'Что вы защищаете?',
     'uc.sub':'Выберите одну или несколько категорий планирования. Они сохраняются только как локальные рекомендации и не настраивают и не активируют шлюз.',
     'uc.wf.title':'Рабочие ИИ-инструменты',
-    'uc.wf.desc':'Endpoint-видимость и политики для настроенных AI-направлений, наблюдаемых WCF Client.',
+    'uc.wf.desc':'Endpoint-видимость и политики для настроенных AI-направлений, наблюдаемых Bypass Gateway Client.',
     'uc.wf.b1':'Инспекция настроенных AI-направлений на endpoint',
     'uc.wf.b2':'Локальная проверка провайдера, модели и поддерживаемых DLP-паттернов',
     'uc.wf.b3':'Аутентифицированная телеметрия использования в сервис тенанта',
@@ -1085,7 +1083,7 @@ const T = {
     's2.wait':'Ожидание ответа шлюза…',
     's2.ok':'Шлюз активен и работает',
     's2.fail':'Нет ответа — проверьте хост и порт',
-    's2.flow.user':'Пользователь','s2.flow.gw':'WebCook Gateway','s2.flow.llm':'LLM провайдер',
+    's2.flow.user':'Пользователь','s2.flow.gw':'Bypass Gateway','s2.flow.llm':'LLM провайдер',
     's2.flow.lbl.req':'запрос','s2.flow.lbl.resp':'ответ','s2.flow.lbl.scan':'скан',
     's2.flow.leg.req':'Запрос','s2.flow.leg.resp':'Ответ','s2.flow.live':'Подключён','s2.flow.waiting':'Ожидание…',
     'enf.title':'Действие по умолчанию',
@@ -1108,7 +1106,7 @@ const T = {
     's3.add.btn':'Добавить правило',
     's3.managed':'Встроенное','s3.custom.tag':'Черновик','s3.custom.edit':'Редактировать',
     's3.drawer.managed':'Встроенное правило',
-    's3.drawer.blurb':'Поддерживается командой WebCook и обновляется по мере появления новых атак.',
+    's3.drawer.blurb':'Поддерживается командой Bypass и обновляется по мере появления новых атак.',
     's3.drawer.patterns':'Что ловит',
     's3.drawer.examples':'Примеры срабатываний',
     's3.drawer.test':'Проверить на своём тексте',
@@ -1225,15 +1223,15 @@ const T = {
     's5.model.lbl':'Модель (необязательно)','s5.model.ph':'gpt-4o-mini',
     's5.validate':'Проверить ключ','s5.validating':'Проверка…','s5.valid':'Ключ действителен','s5.invalid':'Неверный ключ',
     's2.skip':'Пропустить',
-    's2r.title':'Установите WCF-клиент',
+    's2r.title':'Установите Bypass Gateway Client',
     's2r.sub':'Десктопный клиент выборочно инспектирует настроенные AI-направления, локально применяет синхронизированную политику, напрямую передаёт разрешённый провайдерский трафик и отправляет аутентифицированную телеметрию в сервис тенанта. Chrome-сенсор имеет более узкую область браузерного наблюдения.',
     's2r.flow.workstation':'Приложение / браузер',
-    's2r.flow.client':'WCF Client',
+    's2r.flow.client':'Bypass Gateway Client',
     's2r.flow.client.sub':'локальная инспекция и политика',
     's2r.flow.tenant':'Сервис тенанта',
     's2r.flow.telemetry':'Аутентифицированная телеметрия; трафик провайдера остаётся на endpoint','s2r.flow.telemetry.short':'телеметрия',
     's2r.step1':'Скачайте клиент или расширение',
-    's2r.download':'Скачать WCF-клиент (.msi)',
+    's2r.download':'Скачать Bypass Gateway Client (.msi)',
     's2r.downloadBtn':'Скачать',
     's2r.viewDownloads':'Открыть загрузки',
     's2r.macos.pkg':'Универсальный пакет для macOS 12, 13, 14, 15 или 26',
@@ -1246,14 +1244,14 @@ const T = {
     's2r.credNote':'URL тенанта и App ID будут сгенерированы после завершения настройки. Скачайте клиент сейчас и подключите его после.',
     's2r.tenantUrl':'URL тенанта',
     's2r.appId':'App ID',
-    's2r.step3':'Откройте панель WCF (localhost:8401) после установки',
+    's2r.step3':'Откройте панель Bypass Gateway Client (localhost:8401) после установки',
     's2r.step4':'Введите URL тенанта и App ID, нажмите «Подключить»',
     's2r.step5':'После успешной настройки прокси поддерживаемой ОС настроенные AI-направления используют локальный клиент',
     's2r.massDeploy':'Спланируйте endpoint-пилот под управлением оператора',
     's2r.massDeployHint':'Распространение пакетов и политик ОС требует ваших инструментов развёртывания и проверки. Команда массовой установки здесь не генерируется.',
     's2r.connected':'Клиент подключён',
     's2r.waiting':'Ожидание клиента…',
-    's2r.waitingClient':'Ожидание подключения WCF-клиента…',
+    's2r.waitingClient':'Ожидание подключения Bypass Gateway Client…',
     's2r.checkClient':'Проверить статус клиента',
     's6.title':'Обзор настройки',
     's6.sub':'Проверьте, что будет применено при создании тенанта, а что останется локальным черновиком.',
@@ -1268,7 +1266,7 @@ const T = {
     's6.finish':'Открыть панель',
     'claude.title':'Нужна помощь?','claude.switch':'Полный чат',
     'claude.ph':'Спросите о конфигурации…','claude.send':'Отправить','claude.fab':'Нужна помощь?',
-    'claude.welcome':'Привет! Я ваш ассистент по настройке WebCook Gateway. Помогу настроить правила, написать OPA-политики и ответить на вопросы о шлюзе. Чем могу помочь?',
+    'claude.welcome':'Привет! Я ваш ассистент по настройке Bypass Gateway. Помогу настроить правила, написать OPA-политики и ответить на вопросы о шлюзе. Чем могу помочь?',
     'help.greet.account':'Спросите о типах аккаунта, SSO или выборе комплаенса — либо выберите вопрос ниже.',
     'help.greet.usecases':'Спросите о категориях планирования и о том, что они активируют — либо выберите вопрос ниже.',
     'help.greet.install':'Спросите о клиенте, пакетах или путях трафика — либо выберите вопрос ниже.',
@@ -1292,7 +1290,7 @@ const T = {
     'help.install.a1':'Он проверяет настроенные AI-направления на endpoint, локально применяет синхронизированную политику, напрямую передаёт разрешённый провайдерский трафик и отправляет аутентифицированную телеметрию.',
     'help.install.q2':'Какие пакеты предлагаются?',
     'help.install.a2':'Страница загрузок — источник истины по включённым артефактам Windows, macOS, Linux и расширения, включая сведения для проверки.',
-    'help.install.q3':'Какой трафик достигает сервисов WebCook?',
+    'help.install.q3':'Какой трафик достигает сервисов Bypass?',
     'help.install.a3':'Разрешённый провайдерский трафик остаётся на пути endpoint→провайдер. Клиент отправляет аутентифицированную телеметрию; трафик приложений идёт через шлюз только при явной маршрутизации.',
     'help.security.q1':'Что такое правила обнаружения?',
     'help.security.a1':'Детекторы проверяют промпты на поддерживаемом пути инспекции. Выбор в мастере остаётся черновиком до проверки и развёртывания.',
@@ -1318,7 +1316,7 @@ const T = {
     'help.review.a2':'Панель откроет управляемый редактор с безопасным контекстом. По-прежнему нужны server preview и явное сохранение Draft; ничего не активируется автоматически.',
     'help.review.q3':'Что доказывает тестовый запрос?',
     'help.review.a3':'Он проверяет работающий демо-сервер с контекстом сотрудника. Это не доказательство для устройства, продакшена или комплаенса.',
-    'help.global.q1':'Что такое WebCook Gateway?',
+    'help.global.q1':'Что такое Bypass Gateway?',
     'help.global.a1':'Он применяет настроенную инспекцию и политики на явных границах endpoint- или gateway-трафика и сохраняет поддерживаемые свидетельства решений.',
     'help.global.q2':'Этот мастер уже делает нас защищёнными?',
     'help.global.a2':'Нет. Это только прогресс настройки. До заявлений о защите проверьте подключённые устройства, развёрнутые политики, охваченный трафик и свидетельства.',
@@ -1331,8 +1329,8 @@ const T = {
     'prov.tenantUrl':'URL тенанта','prov.appId':'App ID (секрет)',
     'prov.copy':'Копировать','prov.copied':'Скопировано!',
     'prov.instructions':'Локальный список настройки (не доказательство защиты или соответствия):',
-    'prov.step1':'Установить WCF Client со страницы загрузок',
-    'prov.step2':'Открыть панель WCF (localhost:8401)',
+    'prov.step1':'Установить Bypass Gateway Client со страницы загрузок',
+    'prov.step2':'Открыть панель Bypass Gateway Client (localhost:8401)',
     'prov.step3':'Выбрать режим «Организация», ввести URL тенанта и App ID',
     'prov.step4':'Войти через учётную запись Microsoft',
     'prov.dashboard':'Открыть панель',
@@ -2436,8 +2434,6 @@ function renderInstallDemo() {
       <svg viewBox="0 0 660 170" preserveAspectRatio="xMidYMid meet" style="width:100%;height:170px;">
         <defs>
           <filter id="scanPulse"><feGaussianBlur stdDeviation="3"/></filter>
-          <linearGradient id="og2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/></linearGradient>
-          <linearGradient id="orr2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/></linearGradient>
         </defs>
 
         <!-- User box -->
@@ -2450,11 +2446,7 @@ function renderInstallDemo() {
         <text x="75" y="108" text-anchor="middle" font-size="11" fill="var(--text)" font-weight="500">${t('s2.flow.user')}</text>
 
         <!-- Tenant policy and telemetry service; provider traffic stays endpoint-side. -->
-        <g transform="translate(330 85) scale(1.05) translate(-20 -21.5)">
-          <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 C10.4 37.6 3.5 30.2 3.5 19 V7.6 Z" fill="none" stroke="var(--text)" stroke-width="2.2" stroke-linejoin="round"/>
-          <circle cx="13.6" cy="20.2" r="4.6" fill="none" stroke="url(#og2)" stroke-width="2.6"/>
-          <circle cx="26.3" cy="20.2" r="4.6" fill="none" stroke="url(#orr2)" stroke-width="2.6"/>
-        </g>
+        <image class="gateway-flow-mark" href="/logo-shield.svg" x="308" y="63" width="44" height="44"/>
         <text x="330" y="120" text-anchor="middle" font-size="12" fill="var(--text)" font-weight="500">${t('s2r.flow.tenant')}</text>
 
         <!-- LLM Provider box -->
@@ -2546,8 +2538,6 @@ function renderInstallReal() {
       <svg viewBox="0 0 660 170" preserveAspectRatio="xMidYMid meet" style="width:100%;height:170px;">
         <defs>
           <filter id="scanPulse"><feGaussianBlur stdDeviation="3"/></filter>
-          <linearGradient id="og2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/></linearGradient>
-          <linearGradient id="orr2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/></linearGradient>
         </defs>
 
         <!-- Workstation box -->
@@ -2558,14 +2548,10 @@ function renderInstallReal() {
           <path d="M-24 15 L24 15 L20 18 L-20 18 Z" fill="var(--text-3)" opacity="0.3"/>
         </g>
         <text x="75" y="100" text-anchor="middle" font-size="10" fill="var(--text)" font-weight="500">${t('s2r.flow.workstation')}</text>
-        <text x="75" y="118" text-anchor="middle" font-size="9" fill="var(--text-3)">WCF Client</text>
+        <text x="75" y="118" text-anchor="middle" font-size="9" fill="var(--text-3)">Bypass Gateway Client</text>
 
-        <!-- WebCook Gateway (bare shield on the page background) -->
-        <g transform="translate(330 85) scale(1.05) translate(-20 -21.5)">
-          <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 C10.4 37.6 3.5 30.2 3.5 19 V7.6 Z" fill="none" stroke="var(--text)" stroke-width="2.2" stroke-linejoin="round"/>
-          <circle cx="13.6" cy="20.2" r="4.6" fill="none" stroke="url(#og2)" stroke-width="2.6"/>
-          <circle cx="26.3" cy="20.2" r="4.6" fill="none" stroke="url(#orr2)" stroke-width="2.6"/>
-        </g>
+        <!-- Bypass Gateway (brand mark on the page background) -->
+        <image class="gateway-flow-mark" href="/logo-shield.svg" x="308" y="63" width="44" height="44"/>
         <text x="330" y="120" text-anchor="middle" font-size="12" fill="var(--text)" font-weight="500">${t('s2.flow.gw')}</text>
 
         <!-- LLM Provider box -->
@@ -4158,7 +4144,7 @@ async function renderReview() {
 
 const helpTopics = {
   global: [
-    { q: 'help.global.q1', a: 'help.global.a1', keys: ['webcook','gateway','product','шлюз','продукт'] },
+    { q: 'help.global.q1', a: 'help.global.a1', keys: ['bypass','gateway','product','шлюз','продукт'] },
     { q: 'help.global.q2', a: 'help.global.a2', keys: ['protected','protection','compliance','защита','комплаенс','соответствие'] },
     { q: 'help.global.q3', a: 'help.global.a3', keys: ['wizard','save','draft','мастер','сохраняет','черновик'] },
   ],

@@ -686,7 +686,7 @@ Gatekeeper, production, or public-release gates.
    Record the device ID only after checking it matches local state.
 8. Wait for nonempty policy and bundle versions and `policy_sync_ready=true`.
    Verify that the signed policy identity matches the admin portal revision.
-9. While that enrolled client remains running, open **WebCook Firewall** from
+9. While that enrolled client remains running, open **Bypass Gateway Client** from
    Finder or Spotlight. Confirm the existing authenticated loopback dashboard
    is shown, the original client remains alive, no second client remains, and
    enrollment, native routing, Keychain trust, and launchd environment are

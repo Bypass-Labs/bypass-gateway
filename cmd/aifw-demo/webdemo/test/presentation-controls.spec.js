@@ -431,7 +431,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain("setPolicyRuleDateFilter('updated_before',this.value)");
     expect(app).toContain("refreshCurrentView('rules');");
     expect(app).toContain('role="group" aria-label="Recent event category"');
-    expect(app).toContain('title="WebCook Gateway live demo"');
+    expect(app).toContain('title="Bypass Gateway live demo"');
     expect(app).toContain("'d.collection.previous': 'Назад'");
     expect(app).toContain("'d.collection.matches': '{first}-{last} из {total} совпадений'");
     expect(app).toContain("collectionToolbarMarkup('employees',t('d.collection.employees.label'),t('d.collection.employees.placeholder'))");
@@ -605,9 +605,9 @@ describe('presentation control contracts', () => {
     expect(onboarding).toContain("'help.privacy':'Свободные вопросы отправляются настроенному ИИ-провайдеру этого шлюза. Не вставляйте секреты и персональные данные.',");
   });
 
-  test('the install diagram draws the WebCook shield bare, without the boxed node', () => {
-    // Both variants (demo + real) use the same bare-shield transform and label.
-    expect(onboarding.split('translate(330 85) scale(1.05) translate(-20 -21.5)').length - 1).toBe(2);
+  test('the install diagram uses the product mark without changing routing paths', () => {
+    // Both variants (demo + real) use the same product asset and routing label.
+    expect(onboarding.split('class="gateway-flow-mark" href="/logo-shield.svg"').length - 1).toBe(2);
     expect(onboarding.split('<text x="330" y="120" text-anchor="middle" font-size="12" fill="var(--text)" font-weight="500">').length - 1).toBe(2);
     expect(onboarding).toContain("${t('s2.flow.gw')}");
     expect(onboarding).toContain("${t('s2r.flow.tenant')}");
@@ -624,7 +624,7 @@ describe('presentation control contracts', () => {
     expect(onboarding).toContain('--bg-2: #f1f4f3');
     expect(onboarding).toContain('class="ob-pill-tip" role="tooltip"');
     expect(onboarding).toContain("'comp.soc2.hint':");
-    expect(onboarding).toContain("'s2.flow.gw':'WebCook Gateway'");
+    expect(onboarding).toContain("'s2.flow.gw':'Bypass Gateway'");
     expect(onboarding).toContain("'us_ssn:  \\\\d{3}[- ]\\\\d{2}[- ]\\\\d{4}'");
     expect(onboarding).not.toContain("fetch('/api/admin/roles/");
   });
@@ -828,7 +828,7 @@ describe('page header / side panel / button consistency contracts', () => {
   test('the 4-level button system (primary / secondary / tertiary / danger) uses 40px height and 9px radius', () => {
     expect(app).toContain('.btn{font-size:13px;font-weight:500;min-height:40px;padding:0 14px;border-radius:9px;');
     expect(app).toContain('.btn.sm{min-height:34px;');
-    expect(app).toMatch(/\.btn\.primary,\.btn\.accent\{background:linear-gradient/);
+    expect(app).toMatch(/\.btn\.primary,\.btn\.accent\{background:#e8391f/);
     expect(app).toMatch(/\.btn\.tertiary\{[^}]*background:transparent/);
     expect(app).toMatch(/\.btn\.danger\{color:var\(--danger-fg\)/);
     // Focus-visible outline for keyboard users.
@@ -892,9 +892,9 @@ describe('page header / side panel / button consistency contracts', () => {
     expect(app).not.toContain('Compliance evidence needs the demo database');
   });
 
-  test('WebCook sheets use a green primary (not dark ink) and reserve the dark treatment for read-only Done', () => {
-    // The primary inside .wc/.wc-sheet is the accent green, not the near-black ink.
-    expect(app).toContain('.wc .btn.primary,.wc-sheet .btn.primary,.wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:#fff;border-color:var(--accent);}');
+  test('Bypass sheets use a brand primary (not dark ink) and reserve the dark treatment for read-only Done', () => {
+    // The primary inside .wc/.wc-sheet is the brand accent, not the near-black ink.
+    expect(app).toContain('.wc .btn.primary,.wc-sheet .btn.primary,.wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:var(--accent-on);border-color:var(--accent);}');
     // The dark full-width treatment is reserved for the read-only close (.btn.done).
     expect(app).toContain('.btn.done,.wc .btn.done,.wc-sheet .btn.done{background:var(--ink);color:var(--surface);border-color:var(--ink);');
     // The Applications detail sheet closes with the dark Done button.

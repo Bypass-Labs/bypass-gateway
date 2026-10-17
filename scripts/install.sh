@@ -36,7 +36,7 @@ esac
 if [ "$OS" = "darwin" ]; then
   EXPECTED_APPLE_TEAM_ID="${WCF_APPLE_TEAM_ID:-}"
   printf '%s\n' "$EXPECTED_APPLE_TEAM_ID" | grep -Eq '^[A-Z0-9]{10}$' || \
-    die "WCF_APPLE_TEAM_ID must identify the trusted 10-character WebCook Apple team"
+    die "WCF_APPLE_TEAM_ID must identify the trusted 10-character Apple signing team"
 fi
 
 VERSION="${WCF_VERSION:-latest}"
@@ -272,7 +272,7 @@ if [ "$OS" = "darwin" ] && [ "$ARTIFACT" = "wcf-client-macos-universal.pkg" ]; t
     die "package signature verification failed"
   grep -Eq "^[[:space:]]*1\.[[:space:]]+Developer ID Installer: .+ \(${EXPECTED_APPLE_TEAM_ID}\)[[:space:]]*$" \
     "$PACKAGE_SIGNATURE" ||
-    die "package is not signed by the trusted WebCook Developer ID Installer team"
+    die "package is not signed by the trusted Developer ID Installer team"
   /usr/sbin/spctl --assess --type install --verbose=2 "$TMP/$ARTIFACT" >/dev/null 2>&1 ||
     die "Gatekeeper rejected the package"
   /usr/bin/xcrun stapler validate "$TMP/$ARTIFACT" >/dev/null 2>&1 ||
@@ -358,9 +358,13 @@ for resource_name, maximum_size in (
         fail(f"Installer resource mode is invalid: {resource_name}")
 for page_name in ("welcome.html", "conclusion.html"):
     page = (resources / page_name).read_text(encoding="utf-8")
-    if page.count('<svg class="shield" viewBox="0 0 40 44"') != 1 or \
-            "#12E993" not in page or "#FF4D63" not in page:
-        fail(f"Installer page does not contain the inline WebCook shield: {page_name}")
+    # Accept the exact previously published presentation during upgrades too.
+    legacy_mark = page.count('<svg class="shield" viewBox="0 0 40 44"') == 1 and \
+        "#12E993" in page and "#FF4D63" in page
+    bypass_mark = page.count('<svg class="shield" viewBox="-8 -8 116 116"') == 1 and \
+        "#E8391F" in page and "#161311" in page
+    if not (legacy_mark or bypass_mark):
+        fail(f"Installer page does not contain a known inline product mark: {page_name}")
     if re.search(r'<script|(?:src|href)="https?://', page, re.IGNORECASE):
         fail(f"Installer page contains executable or remote content: {page_name}")
 if not component.is_dir() or component.is_symlink():
@@ -596,7 +600,7 @@ PY
   [ "$(grep -Ec '^Authority=Developer ID Application: .+' "$PAYLOAD_SIGNATURE")" = "1" ] ||
     die "package payload client is not Developer ID Application signed"
   grep -Fqx "TeamIdentifier=$EXPECTED_APPLE_TEAM_ID" "$PAYLOAD_SIGNATURE" ||
-    die "package payload client is not signed by the trusted WebCook Apple team"
+    die "package payload client is not signed by the trusted Apple signing team"
   PAYLOAD_MUTATOR="$PAYLOAD_ROOT$MUTATOR"
   /usr/bin/codesign --verify --strict --verbose=2 "$PAYLOAD_MUTATOR" >/dev/null 2>&1 ||
     die "package payload routing mutator code signature verification failed"
@@ -606,7 +610,7 @@ PY
   [ "$(grep -Ec '^Authority=Developer ID Application: .+' "$PAYLOAD_MUTATOR_SIGNATURE")" = "1" ] ||
     die "package payload routing mutator is not Developer ID Application signed"
   grep -Fqx "TeamIdentifier=$EXPECTED_APPLE_TEAM_ID" "$PAYLOAD_MUTATOR_SIGNATURE" ||
-    die "package payload routing mutator is not signed by the trusted WebCook Apple team"
+    die "package payload routing mutator is not signed by the trusted Apple signing team"
   PAYLOAD_LAUNCHER_APP="$PAYLOAD_ROOT$LAUNCHER_APP"
   PAYLOAD_LAUNCHER_EXECUTABLE="$PAYLOAD_ROOT$LAUNCHER_EXECUTABLE"
   /usr/bin/codesign --verify --strict --verbose=2 "$PAYLOAD_LAUNCHER_APP" >/dev/null 2>&1 ||
@@ -617,7 +621,7 @@ PY
   [ "$(grep -Ec '^Authority=Developer ID Application: .+' "$PAYLOAD_LAUNCHER_SIGNATURE")" = "1" ] ||
     die "package payload launcher is not Developer ID Application signed"
   grep -Fqx "TeamIdentifier=$EXPECTED_APPLE_TEAM_ID" "$PAYLOAD_LAUNCHER_SIGNATURE" ||
-    die "package payload launcher is not signed by the trusted WebCook Apple team"
+    die "package payload launcher is not signed by the trusted Apple signing team"
   PAYLOAD_LAUNCHER_ARCHS="$(/usr/bin/lipo -archs "$PAYLOAD_LAUNCHER_EXECUTABLE" 2>/dev/null || true)"
   [ "$(printf '%s\n' "$PAYLOAD_LAUNCHER_ARCHS" | wc -w | tr -d ' ')" = "2" ] && \
     case " $PAYLOAD_LAUNCHER_ARCHS " in *' arm64 '*) true ;; *) false ;; esac && \
@@ -664,7 +668,7 @@ PY
     >"$ROOT_PACKAGE_SIGNATURE" 2>&1 || die "root-staged package signature verification failed"
   grep -Eq "^[[:space:]]*1\.[[:space:]]+Developer ID Installer: .+ \(${EXPECTED_APPLE_TEAM_ID}\)[[:space:]]*$" \
     "$ROOT_PACKAGE_SIGNATURE" || \
-    die "root-staged package is not signed by the trusted WebCook Developer ID Installer team"
+    die "root-staged package is not signed by the trusted Developer ID Installer team"
   /usr/bin/sudo -n /usr/sbin/spctl --assess --type install --verbose=2 \
     "$ROOT_PACKAGE" >/dev/null 2>&1 || die "Gatekeeper rejected the root-staged package"
   /usr/bin/sudo -n /usr/bin/xcrun stapler validate "$ROOT_PACKAGE" >/dev/null 2>&1 || \
@@ -690,7 +694,7 @@ PY
     die "root-staged package client code signature is unreadable"
   [ "$(grep -Ec '^Authority=Developer ID Application: .+' "$ROOT_PAYLOAD_SIGNATURE")" = "1" ] && \
     grep -Fqx "TeamIdentifier=$EXPECTED_APPLE_TEAM_ID" "$ROOT_PAYLOAD_SIGNATURE" || \
-    die "root-staged package client is not signed by the trusted WebCook Apple team"
+    die "root-staged package client is not signed by the trusted Apple signing team"
   /usr/bin/sudo -n /usr/bin/codesign --verify --strict --verbose=2 \
     "$ROOT_PAYLOAD_MUTATOR" >/dev/null 2>&1 || \
     die "root-staged routing mutator code signature verification failed"
@@ -700,7 +704,7 @@ PY
     die "root-staged routing mutator code signature is unreadable"
   [ "$(grep -Ec '^Authority=Developer ID Application: .+' "$ROOT_PAYLOAD_MUTATOR_SIGNATURE")" = "1" ] && \
     grep -Fqx "TeamIdentifier=$EXPECTED_APPLE_TEAM_ID" "$ROOT_PAYLOAD_MUTATOR_SIGNATURE" || \
-    die "root-staged routing mutator is not signed by the trusted WebCook Apple team"
+    die "root-staged routing mutator is not signed by the trusted Apple signing team"
   ROOT_PAYLOAD_LAUNCHER_APP="$ROOT_PAYLOAD_ROOT$LAUNCHER_APP"
   ROOT_PAYLOAD_LAUNCHER_EXECUTABLE="$ROOT_PAYLOAD_ROOT$LAUNCHER_EXECUTABLE"
   /usr/bin/sudo -n /usr/bin/codesign --verify --strict --verbose=2 \
@@ -712,7 +716,7 @@ PY
     die "root-staged launcher signature is unreadable"
   [ "$(grep -Ec '^Authority=Developer ID Application: .+' "$ROOT_PAYLOAD_LAUNCHER_SIGNATURE")" = "1" ] && \
     grep -Fqx "TeamIdentifier=$EXPECTED_APPLE_TEAM_ID" "$ROOT_PAYLOAD_LAUNCHER_SIGNATURE" || \
-    die "root-staged launcher is not signed by the trusted WebCook Apple team"
+    die "root-staged launcher is not signed by the trusted Apple signing team"
   ROOT_PAYLOAD_LAUNCHER_ARCHS="$(/usr/bin/sudo -n /usr/bin/lipo -archs \
     "$ROOT_PAYLOAD_LAUNCHER_EXECUTABLE" 2>/dev/null || true)"
   [ "$(printf '%s\n' "$ROOT_PAYLOAD_LAUNCHER_ARCHS" | wc -w | tr -d ' ')" = 2 ] && \
@@ -944,7 +948,7 @@ ROOT_INSTALL
   grep -Eq '^Authority=Developer ID Application: .+' "$INSTALLED_SIGNATURE" ||
     die "installed client is not Developer ID Application signed"
   grep -Fqx "TeamIdentifier=$EXPECTED_APPLE_TEAM_ID" "$INSTALLED_SIGNATURE" ||
-    die "installed client is not signed by the trusted WebCook Apple team"
+    die "installed client is not signed by the trusted Apple signing team"
   /usr/bin/sudo -n /usr/bin/codesign --verify --strict --verbose=2 "$MUTATOR" >/dev/null 2>&1 || \
     die "installed routing mutator code signature verification failed"
   INSTALLED_MUTATOR_SIGNATURE="$TMP/installed-mutator-signature.txt"
@@ -953,7 +957,7 @@ ROOT_INSTALL
   grep -Eq '^Authority=Developer ID Application: .+' "$INSTALLED_MUTATOR_SIGNATURE" ||
     die "installed routing mutator is not Developer ID Application signed"
   grep -Fqx "TeamIdentifier=$EXPECTED_APPLE_TEAM_ID" "$INSTALLED_MUTATOR_SIGNATURE" ||
-    die "installed routing mutator is not signed by the trusted WebCook Apple team"
+    die "installed routing mutator is not signed by the trusted Apple signing team"
   [ -d "$LAUNCHER_APP" ] && [ ! -L "$LAUNCHER_APP" ] || \
     die "installed application launcher is missing or unsafe"
   /usr/bin/codesign --verify --strict --verbose=2 "$LAUNCHER_APP" >/dev/null 2>&1 || \
@@ -963,7 +967,7 @@ ROOT_INSTALL
     die "installed application launcher signature is unreadable"
   [ "$(grep -Ec '^Authority=Developer ID Application: .+' "$INSTALLED_LAUNCHER_SIGNATURE")" = "1" ] &&
     grep -Fqx "TeamIdentifier=$EXPECTED_APPLE_TEAM_ID" "$INSTALLED_LAUNCHER_SIGNATURE" ||
-    die "installed application launcher is not signed by the trusted WebCook Apple team"
+    die "installed application launcher is not signed by the trusted Apple signing team"
 
   RECEIPT_METADATA="$TMP/installed-receipt.plist"
   RECEIPT_FILES="$TMP/installed-receipt.files"

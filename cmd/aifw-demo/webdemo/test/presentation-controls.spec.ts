@@ -920,9 +920,9 @@ test.describe('presentation-safe controls', () => {
       action:getComputedStyle(element.querySelector('.cAction button')!).fontFamily,
       identifier:getComputedStyle(element.querySelector('.rule-id')!).fontFamily,
     }));
-    expect(typography.name).toContain('IBM Plex Sans');
-    expect(typography.action).toContain('IBM Plex Sans');
-    expect(typography.identifier).toContain('IBM Plex Mono');
+    expect(typography.name).toContain('Space Grotesk');
+    expect(typography.action).toContain('Space Grotesk');
+    expect(typography.identifier).toContain('JetBrains Mono');
 
     const collapse=page.getByRole('button',{name:'Collapse groups'});
     await collapse.click();
@@ -3522,7 +3522,7 @@ test.describe('presentation-safe controls', () => {
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('checkbox', { name: /Workforce AI/i }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
-    await expect(page.getByRole('heading', { name: 'Install WCF Client' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Install Bypass Gateway Client' })).toBeVisible();
     await expect(page.getByRole('link', { name: /macOS/i })).toHaveAttribute('href', '/get-started#downloads');
     await expect(page.getByText('Open the Downloads page for package status and verification details')).toBeVisible();
     await expect(page.getByText('View downloads')).toBeVisible();
@@ -6670,10 +6670,10 @@ test.describe('presentation-safe controls', () => {
     await expect(page.getByRole('button', { name:'Скачать пример OSCAL', exact:true })).toBeVisible();
     const evidenceDownloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name:'Скачать пример JSON', exact:true }).click();
-    expect((await evidenceDownloadPromise).suggestedFilename()).toBe('webcook-demo-soc2-evidence.json');
+    expect((await evidenceDownloadPromise).suggestedFilename()).toBe('bypass-demo-soc2-evidence.json');
     const oscalDownloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name:'Скачать пример OSCAL', exact:true }).click();
-    expect((await oscalDownloadPromise).suggestedFilename()).toBe('webcook-demo-soc2-oscal.json');
+    expect((await oscalDownloadPromise).suggestedFilename()).toBe('bypass-demo-soc2-oscal.json');
     await expect(page.locator('[data-admin-error="compliance"]')).toHaveCount(0);
     await expect(page.getByRole('button', { name:'Повторить', exact:true })).toHaveCount(0);
     const width = await page.evaluate(() => ({ viewport:document.documentElement.clientWidth, document:document.documentElement.scrollWidth }));
@@ -7434,7 +7434,7 @@ test.describe('presentation-safe controls', () => {
           clientBoundaryCopy: 'it does not route all browser traffic.',
           extensionInstallCopy: 'The current package is not published in a browser extension store.',
           extensionProfileCopy: 'Each browser profile registers as a separate device',
-          routedRequestCopy: 'Every AI request routed through WebCook',
+          routedRequestCopy: 'Every AI request routed through Bypass',
           activityProbeCopy: 'send a controlled request that the client handles',
           routingCopy: 'except required WCF and control-plane infrastructure',
           failSafeCopy: 'when a client cannot completely inspect a request',
@@ -7448,7 +7448,7 @@ test.describe('presentation-safe controls', () => {
           clientBoundaryCopy: 'оно не маршрутизирует весь трафик браузера.',
           extensionInstallCopy: 'Текущий пакет не опубликован в магазине расширений браузера.',
           extensionProfileCopy: 'Каждый профиль браузера регистрируется как отдельное устройство',
-          routedRequestCopy: 'Каждый AI-запрос, направленный через WebCook',
+          routedRequestCopy: 'Каждый AI-запрос, направленный через Bypass',
           activityProbeCopy: 'отправьте контролируемый запрос, который обрабатывает этот клиент',
           routingCopy: 'кроме необходимой инфраструктуры WCF и плоскости управления',
           failSafeCopy: 'когда клиент не может полностью проинспектировать запрос',
@@ -7601,9 +7601,9 @@ test.describe('presentation-safe controls', () => {
     for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       await page.goto('/');
-      await expect(page.locator('link[href="/assets/styles.css?v=3"]')).toHaveCount(1);
+      await expect(page.locator('link[href="/assets/styles.css?v=4"]')).toHaveCount(1);
       await expect(page.locator('.hero h1')).toContainText('Deploy and scale AI — safely.');
-      await expect(page.locator('.hero .lede')).toContainText('WebCook is the checkpoint between your company and every AI model it uses.');
+      await expect(page.locator('.hero .lede')).toContainText('Bypass is the checkpoint between your company and every AI model it uses.');
       const choices = page.locator('.trace-scenarios button');
       await expect(choices).toHaveCount(3);
 
@@ -7833,7 +7833,7 @@ test.describe('presentation-safe controls', () => {
       await expect(page.getByRole('heading', { name: 'Traffic routing' }).locator('..')).toContainText('detects AI-generation requests on unregistered domains');
       await expect(page.getByRole('heading', { name: 'Traffic routing' }).locator('..')).toContainText('ordinary web requests are not sent to organization Activity');
       await expect(page.locator('.dev-shadow-note')).toContainText('Shadow AI coverage requires All traffic');
-      await expect(page.locator('.dev-excl-empty')).toContainText('required WCF and control-plane infrastructure stays direct');
+      await expect(page.locator('.dev-excl-empty')).toContainText('required client and control-plane infrastructure stays direct');
       await expect(page.getByRole('heading', { name: 'Client updates' }).locator('..')).toContainText('signed release metadata');
       await expect(page.getByRole('heading', { name: 'Client updates' }).locator('..')).toContainText('automatic fleet installation is not currently supported');
       await expect(page.getByText('Notify only', { exact: true })).toBeVisible();

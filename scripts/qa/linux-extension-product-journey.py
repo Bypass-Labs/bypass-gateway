@@ -248,7 +248,7 @@ def main():
     parser.add_argument("--app-id", required=True)
     parser.add_argument("--email", required=True)
     parser.add_argument("--profile-name", required=True)
-    parser.add_argument("--extension-name", default="webcook Sensor")
+    parser.add_argument("--extension-name", default="Bypass Gateway Sensor")
     parser.add_argument("--expected-extension-version", default="0.2.0")
     parser.add_argument("--page-base-url", default="https://claude.ai/extension-e2e")
     parser.add_argument("--application-id", required=True)

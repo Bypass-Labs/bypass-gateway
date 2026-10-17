@@ -4,13 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Join an organization — webcook | AI Gateway</title>
-<link rel="icon" type="image/svg+xml" href="/logo-shield-dark.svg">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<title>Join an organization — Bypass Gateway</title>
+<link rel="icon" type="image/svg+xml" href="/logo-shield.svg">
+<link rel="icon" href="/favicon.ico?v=2" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <script>
   globalThis.__wcfInvitationResumeCapture = (async () => {
     let captureError = '';
@@ -44,15 +41,15 @@
 <style>
   :root {
     --bg:#f5f7fa;--surface:#fff;--surface-2:#f0f3f7;--text:#172033;--muted:#596579;
-    --quiet:#6a7482;--border:#dee3e4;--accent:#007a49;--accent-hover:#005f3a;
+    --quiet:#746a64;--border:#ded6d0;--accent:#b92b17; --accent-on:#fff;--accent-hover:#005f3a;
     --success:#007a49;--success-bg:#e0f7eb;--danger:#a80f30;--danger-bg:#fce7eb;
     --warning:#8a5a12;--warning-bg:#f8f0e1;--focus:#00b56a;
-    --font:'Instrument Sans',-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-    --font-display:'Bricolage Grotesque','Instrument Sans',sans-serif;
+    --font:"Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-display:"Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   @media(prefers-color-scheme:dark){:root{
     --bg:#11151c;--surface:#191f29;--surface-2:#222a36;--text:#edf1f7;--muted:#b5bfce;
-    --quiet:#929dad;--border:#394351;--accent:#12e993;--accent-hover:#5ce6ad;
+    --quiet:#929dad;--border:#394351;--accent:#ff6b54; --accent-on:#161311;--accent-hover:#5ce6ad;
     --success:#6bd3a6;--success-bg:#16382c;--danger:#ff929d;--danger-bg:#421d24;
     --warning:#f1c46f;--warning-bg:#3a2d15;--focus:#9bb7ff;
   }}
@@ -78,7 +75,7 @@
   .field-help{font-size:12px;color:var(--quiet);margin-top:7px}.input{width:100%;height:44px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:5px;padding:0 12px}
   .input[aria-invalid="true"]{border-color:var(--danger)}
   .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}.btn{min-height:42px;border-radius:5px;border:1px solid var(--border);padding:9px 15px;background:var(--surface);color:var(--text);font-weight:650}
-  .btn:hover:not(:disabled){background:var(--surface-2)}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}.btn.primary:hover:not(:disabled){background:var(--accent-hover)}
+  .btn:hover:not(:disabled){background:var(--surface-2)}.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-on)}.btn.primary:hover:not(:disabled){background:var(--accent-hover)}
   @media(prefers-color-scheme:dark){.btn.primary{color:#101522}}
   .btn.secondary{color:var(--muted)}.btn.busy{position:relative;padding-left:36px}.btn.busy:before{content:"";position:absolute;left:14px;top:12px;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
   .message{display:none;margin-top:16px;padding:12px 14px;border-radius:5px;overflow-wrap:anywhere}.message.show{display:block}.message.error{background:var(--danger-bg);color:var(--danger)}.message.info{background:var(--warning-bg);color:var(--warning)}
@@ -90,10 +87,11 @@
   .privacy{font-size:12px;color:var(--quiet);padding-top:12px}.page-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
   @media(max-width:760px){.topbar{height:auto;min-height:60px;padding:12px 16px}.email{display:none}main{width:min(100% - 24px,620px);margin:28px auto 48px}.layout{grid-template-columns:1fr;gap:16px}.panel{padding:20px}h1{font-size:27px}.preview-grid{grid-template-columns:1fr}.actions{display:grid}.btn{width:100%}}
 </style>
+<link rel="stylesheet" href="/assets/brand.css?v=1">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><img class="brand-logo light" src="/logo-wordmark-light.svg" alt="webcook" style="height:22px;width:auto"><img class="brand-logo dark" src="/logo-wordmark-dark.svg" alt="webcook" style="height:22px;width:auto"></div>
+  <div class="brand"><img class="brand-logo light" src="/logo-wordmark-light.svg" alt="bypass" style="height:22px;width:auto"><img class="brand-logo dark" src="/logo-wordmark-dark.svg" alt="bypass" style="height:22px;width:auto"></div>
   <div class="account"><span class="email" id="accountEmail"></span><button class="link-button" id="logoutButton" type="button">Sign out</button></div>
 </header>
 <main>

@@ -1,6 +1,14 @@
 # Linux endpoint client
 
-The WebCook Firewall endpoint client is distributed for Linux as static
+The product is presented as **Bypass Gateway Client**. Existing `wcf-client`
+commands, installed paths and service/receipt IDs are retained for upgrades.
+The locally generated trust root remains named **WebCook Firewall CA**; the
+rebrand neither replaces its key nor expands its trust scope. Existing enrolled
+gateway origins remain unchanged. New enrollments default to
+`https://gateway.bypasslabs.ai`, subject to the deployment’s DNS and sign-in readiness.
+
+
+The Bypass Gateway Client is distributed for Linux as static
 `amd64` and `arm64` binaries plus native `.deb` and `.rpm` packages. The native
 packages are the intended installation path because they place the executable
 at the protected `/usr/bin/wcf-client` path and install the runtime dependencies

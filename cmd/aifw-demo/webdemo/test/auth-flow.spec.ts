@@ -28,6 +28,20 @@ async function serveLogin(page: Page) {
       path: join(webdemoDir, name),
     }));
   }
+  // The stalled-JSON origin deliberately never finishes unhandled responses.
+  // Serve real presentation assets so only the intended API response stalls.
+  await page.route('**/assets/brand.css*', route => route.fulfill({
+    status: 200,
+    contentType: 'text/css',
+    path: join(webdemoDir, 'assets/brand.css'),
+  }));
+  for (const family of ['space-grotesk', 'jetbrains-mono']) {
+    await page.route(`**/assets/fonts/${family}-latin.woff2`, route => route.fulfill({
+      status: 200,
+      contentType: 'font/woff2',
+      path: join(webdemoDir, 'assets/fonts', `${family}-latin.woff2`),
+    }));
+  }
 }
 
 async function serveRealOnboarding(page: Page) {
@@ -1124,7 +1138,7 @@ test.describe('native (non-Firebase) signup', () => {
 
       await expect(page).toHaveURL(/\/onboarding\?lang=ru$/);
       await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
-      await expect(page.locator('.ob-title')).toHaveText('Добро пожаловать в WebCook Gateway');
+      await expect(page.locator('.ob-title')).toHaveText('Добро пожаловать в Bypass Gateway');
       await expect(page.locator('#orgName')).toHaveValue('Новая Компания');
       await expect(page.locator('#orgEmail')).toHaveValue('new@acme.io');
     });

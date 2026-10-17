@@ -563,6 +563,7 @@ func TestSuperAdminPageIsEmbeddedAndNoStore(t *testing.T) {
 	}
 	csp := res.Header().Get("Content-Security-Policy")
 	if !strings.Contains(csp, "default-src 'none'") ||
+		!strings.Contains(csp, "font-src 'self'") ||
 		!strings.Contains(csp, "frame-ancestors 'none'") ||
 		strings.Contains(csp, "script-src 'unsafe-inline'") ||
 		strings.Contains(csp, "script-src *") {
@@ -572,6 +573,7 @@ func TestSuperAdminPageIsEmbeddedAndNoStore(t *testing.T) {
 	match := noncePattern.FindStringSubmatch(res.Body.String())
 	if len(match) != 2 || !strings.Contains(csp, "script-src 'nonce-"+match[1]+"'") ||
 		!strings.Contains(res.Body.String(), `<style nonce="`+match[1]+`">`) ||
+		!strings.Contains(res.Body.String(), `<link nonce="`+match[1]+`" rel="stylesheet" href="/assets/brand.css?v=1">`) ||
 		strings.Contains(res.Body.String(), "{{SUPER_ADMIN_NONCE}}") {
 		t.Fatalf("super-admin nonce wiring is invalid: csp=%q", csp)
 	}

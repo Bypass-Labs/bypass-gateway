@@ -37,7 +37,7 @@ func validateInstalledOwnerSID(actual, owner string, ownerExists bool) error {
 		return nil
 	}
 	if err := validateExpectedMSIUserSID(actual, owner); err != nil {
-		return fmt.Errorf("WebCook Client belongs to a different Windows user; sign in as the user who installed WebCook Client before changing or removing it")
+		return fmt.Errorf("Bypass Gateway Client belongs to a different Windows user; sign in as the user who installed Bypass Gateway Client before changing or removing it")
 	}
 	return nil
 }
@@ -54,7 +54,7 @@ func validateRuntimeOwnerState(actual, owner string, ownerExists, currentMSIInst
 
 func validatePersistedClientAddresses(cfg *Config) error {
 	if cfg == nil {
-		return fmt.Errorf("WebCook Client ownership configuration is unavailable")
+		return fmt.Errorf("Bypass Gateway Client ownership configuration is unavailable")
 	}
 	for name, addr := range map[string]string{
 		"proxy": cfg.GetProxyAddr(), "dashboard": cfg.GetDashboardAddr(),

@@ -1,4 +1,4 @@
-/* WebCook Gateway — shared behavior. No dependencies. */
+/* Bypass Gateway — shared behavior. No dependencies. */
 (function () {
   "use strict";
 

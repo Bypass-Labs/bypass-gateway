@@ -134,7 +134,7 @@ with zipfile.ZipFile(archive) as bundle:
             or not any(name.startswith("icons/") for name in names):
         raise SystemExit("extension ZIP is not release-shaped")
     manifest = json.loads(bundle.read("manifest.json"))
-if manifest.get("manifest_version") != 3 or manifest.get("name") != "webcook Sensor" \
+if manifest.get("manifest_version") != 3 or manifest.get("name") != "Bypass Gateway Sensor" \
         or manifest.get("version") != expected_version:
     raise SystemExit("extension manifest identity/version is wrong")
 PY
@@ -3505,11 +3505,11 @@ with open(sys.argv[1], "rb") as stream:
     payload = plistlib.load(stream)
 expected = {
     "CFBundleDevelopmentRegion": "en",
-    "CFBundleDisplayName": "WebCook Client",
+    "CFBundleDisplayName": "Bypass Gateway Client",
     "CFBundleExecutable": "WebCook Firewall",
     "CFBundleIdentifier": "ai.webcook.wcf-client.launcher",
     "CFBundleInfoDictionaryVersion": "6.0",
-    "CFBundleName": "WebCook Client",
+    "CFBundleName": "Bypass Gateway Client",
     "CFBundlePackageType": "APPL",
     "CFBundleShortVersionString": sys.argv[2],
     "CFBundleVersion": sys.argv[2],
@@ -3624,11 +3624,11 @@ with open(sys.argv[1], "rb") as stream:
     payload = plistlib.load(stream)
 expected = {
     "CFBundleDevelopmentRegion": "en",
-    "CFBundleDisplayName": "WebCook Client",
+    "CFBundleDisplayName": "Bypass Gateway Client",
     "CFBundleExecutable": "WebCook Firewall",
     "CFBundleIdentifier": "ai.webcook.wcf-client.launcher",
     "CFBundleInfoDictionaryVersion": "6.0",
-    "CFBundleName": "WebCook Client",
+    "CFBundleName": "Bypass Gateway Client",
     "CFBundlePackageType": "APPL",
     "CFBundleShortVersionString": sys.argv[2],
     "CFBundleVersion": sys.argv[2],
@@ -4400,7 +4400,7 @@ summary = json.load(open(sys.argv[2], encoding="utf-8"))
 if (
     package.get("ok") is not True
     or package.get("archive_sha256") != sys.argv[3]
-    or package.get("name") != "webcook Sensor"
+    or package.get("name") != "Bypass Gateway Sensor"
     or package.get("version") != sys.argv[4]
     or summary.get("ok") is not True
     or summary.get("qualification_contract") != "extension_full_rule_parity_v2"

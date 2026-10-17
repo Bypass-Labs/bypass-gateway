@@ -1,4 +1,4 @@
-# Super-admin tenant operations dashboard
+# Bypass Gateway super-admin tenant operations dashboard
 
 The super-admin console is a separate authority plane for operators who need a
 cross-tenant portfolio view. It is implemented by `cmd/aifw-demo` and is
@@ -81,10 +81,18 @@ rewriting `.env.demo`, requires the trio again during the atomic merge, and
 stops before restart if either check fails.
 
 The `Super-admin production smoke` workflow receives the email and plaintext
-password only on its verification step, targets exactly
-`https://gateway.webcook.app`, and performs login, session, overview, logout,
-and post-logout revocation checks. It does not call tenant lifecycle endpoints
-or upload response bodies.
+password only on its verification step. Its two required matrix entries target
+exactly `https://gateway.bypasslabs.ai` (canonical) and
+`https://gateway.webcook.app` (existing-client compatibility). Each independently
+performs login, session, overview, logout, and post-logout revocation checks.
+Failures on either origin fail qualification; one does not cancel the other.
+
+The smoke client rejects every other target, including HTTP, extra paths,
+ports, user information, queries, fragments, and lookalike hostnames, before
+handling credentials. It never follows redirects. It does not call tenant
+lifecycle endpoints or upload response bodies. The new hostname must finish
+its [DNS, TLS, and authentication rollout](bypass-rebrand.md) before these
+production checks can pass; local contract tests do not prove live readiness.
 
 The smoke runs only after a successful `Deploy demo` workflow for `main`; it has
 no manual or pull-request trigger. The default-branch workflow validates the

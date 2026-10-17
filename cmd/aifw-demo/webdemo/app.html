@@ -3,11 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" type="image/svg+xml" href="/logo-shield-dark.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<title>Dashboard — webcook | AI Gateway</title>
+<link rel="icon" type="image/svg+xml" href="/logo-shield.svg">
+<title>Dashboard — Bypass Gateway</title>
 <script>
   try {
     const params = new URLSearchParams(location.search);
@@ -28,13 +25,13 @@
   }
 </script>
 <style>
-  /* WebCook brand: navy ink #0e1420, green o (#12E993→#00B56A)=allowed, red o (#FF4D63→#D91440)=blocked, amber=escalated. */
+  /* Bypass brand accents are separate from allowed, monitored and blocked outcomes. */
   :root, [data-theme="light"] {
-    --bg:#f5f7f6; --surface:#ffffff; --surface-2:#eef1f0; --surface-3:#e2e7e5;
-    --text:#0e1420; --text-2:#3c4655; --text-3:#6a7482;
+    --bg:#f5f4f0; --surface:#ffffff; --surface-2:#eee9e0; --surface-3:#ded6d0;
+    --text:#161311; --text-2:#514741; --text-3:#746a64;
     --border:rgba(14,20,32,0.07); --border-2:rgba(14,20,32,0.12);
-    --accent:#007a49; --accent-bright:#00b56a;
-    --glow:0 0 20px rgba(0,181,106,0.15);
+    --accent:#b92b17; --accent-on:#fff; --accent-bright:#e8391f;
+    --glow:0 0 20px rgba(232,57,31,0.15);
     --info-bg:#E6F1FB; --info-fg:#0C447C;
     --success-bg:#e0f7eb; --success-fg:#007a49;
     --warning-bg:#f8f0e1; --warning-fg:#8a5a12;
@@ -45,16 +42,16 @@
     --pink-bg:#FBEAF0; --pink-fg:#72243E;
     --radius-md:8px; --radius-lg:12px;
     --shadow-card:0 1px 2px rgba(14,20,32,0.04),0 1px 3px rgba(14,20,32,0.03);
-    --font-sans:'IBM Plex Sans','Instrument Sans',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-    --font-display:'Space Grotesk','Bricolage Grotesque','Instrument Sans',-apple-system,sans-serif;
-    --font-mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+    --font-sans:"Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-display:"Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
-  /* Reskin (webcook Console) token bridge: reference token names aliased onto the app's
+  /* Reskin (bypass Console) token bridge: reference token names aliased onto the app's
      brand tokens so the new .wc components inherit brand colors + dark-mode for free. */
   :root{
     --ink:var(--text); --muted:var(--text-2); --faint:var(--text-3);
     --line:var(--border); --line-strong:var(--border-2);
-    --accent-soft:var(--success-bg);
+    --accent-soft:rgba(232,57,31,0.09);
     --blocked:var(--danger-fg); --blocked-bg:var(--danger-bg);
     --monitored:var(--warning-fg); --monitored-bg:var(--warning-bg);
     --allowed:var(--success-fg); --allowed-bg:var(--success-bg);
@@ -64,11 +61,11 @@
     --tap:44px;
   }
   [data-theme="dark"] {
-    --bg:#0e1420; --surface:#161f2c; --surface-2:#1c2735; --surface-3:#243040;
-    --text:#e8edf3; --text-2:#93a0b4; --text-3:#6a7482;
+    --bg:#161311; --surface:#211b18; --surface-2:#29211d; --surface-3:#352a25;
+    --text:#f5f4f0; --text-2:#b8aaa1; --text-3:#ab9c92;
     --border:rgba(41,52,74,0.55); --border-2:rgba(41,52,74,0.9);
-    --accent:#12e993; --accent-bright:#12e993;
-    --glow:0 0 20px rgba(18,233,147,0.2);
+    --accent:#ff6b54; --accent-on:#161311; --accent-bright:#e8391f;
+    --glow:0 0 20px rgba(232,57,31,0.2);
     --shadow-card:0 1px 2px rgba(0,0,0,0.28),0 1px 3px rgba(0,0,0,0.2);
     --info-bg:#0c2a4a; --info-fg:#B5D4F4;
     --success-bg:#0c2e20; --success-fg:#5ce6ad;
@@ -85,8 +82,8 @@
   :focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px!important;}
   body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text);font-size:14px;line-height:1.5;}
   h1,h2,h3{font-family:var(--font-display);letter-spacing:-0.018em;}
-  body::before{content:'';position:fixed;top:-40%;left:50%;transform:translateX(-50%);width:80vw;height:80vw;max-width:900px;max-height:900px;border-radius:50%;background:radial-gradient(ellipse,rgba(0,181,106,0.06) 0%,transparent 70%);pointer-events:none;z-index:0;}
-  [data-theme="dark"] body::before{background:radial-gradient(ellipse,rgba(18,233,147,0.08) 0%,transparent 70%);}
+  body::before{content:'';position:fixed;top:-40%;left:50%;transform:translateX(-50%);width:80vw;height:80vw;max-width:900px;max-height:900px;border-radius:50%;background:radial-gradient(ellipse,rgba(232,57,31,0.06) 0%,transparent 70%);pointer-events:none;z-index:0;}
+  [data-theme="dark"] body::before{background:radial-gradient(ellipse,rgba(232,57,31,0.08) 0%,transparent 70%);}
 
   html.aifw-embed body::before{display:none;}
   html.aifw-embed .layout{display:block;min-height:100vh;}
@@ -152,7 +149,7 @@
     body.nav-collapsed .nav-collapse-ic{transform:rotate(180deg);}
     body.nav-collapsed .ai-assist{padding-left:0;padding-right:0;}
   }
-  .ai-assist{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:10px 14px;border:0;border-radius:11px;background:linear-gradient(135deg,#7b5cff 0%,#3b82f6 45%,#12b981 100%);color:#fff;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;box-shadow:0 3px 12px rgba(123,92,255,.28);transition:filter .12s,transform .12s;}
+  .ai-assist{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:10px 14px;border:0;border-radius:11px;background:#b92b17;color:#fff;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;box-shadow:0 3px 12px rgba(123,92,255,.28);transition:filter .12s,transform .12s;}
   .ai-assist:hover{filter:brightness(1.06);}
   .ai-assist:active{transform:translateY(1px);}
   .ai-assist svg{width:17px;height:17px;flex:none;}
@@ -211,7 +208,7 @@
   .collection-search{position:relative;flex:1;min-width:220px;max-width:380px;}
   .collection-search svg{width:14px;height:14px;position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none;}
   .collection-search input{width:100%;height:36px;padding:0 12px 0 32px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;font-size:12px;outline:none;}
-  .collection-search input:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,181,106,.15);}
+  .collection-search input:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(232,57,31,.15);}
   .collection-meta{margin-left:auto;color:var(--text-3);font-size:12px;}
   .collection-pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:14px;}
   .collection-page{min-width:90px;text-align:center;color:var(--text-3);font-size:12px;}
@@ -250,8 +247,8 @@
   .btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
   .btn svg{width:14px;height:14px;stroke-width:2;}
   .btn.sm{min-height:34px;font-size:12.5px;padding:0 12px;}
-  .btn.primary,.btn.accent{background:linear-gradient(180deg,#12e993,#00b56a);color:#0e1420;border-color:transparent;font-weight:600;box-shadow:0 1px 2px rgba(14,20,32,0.12);}
-  .btn.primary:hover,.btn.accent:hover{opacity:.92;border-color:transparent;box-shadow:0 2px 6px rgba(0,181,106,0.28);}
+  .btn.primary,.btn.accent{background:#e8391f;color:#120a08;border-color:transparent;font-weight:600;box-shadow:0 1px 2px rgba(14,20,32,0.12);}
+  .btn.primary:hover,.btn.accent:hover{opacity:.92;border-color:transparent;box-shadow:0 2px 6px rgba(232,57,31,0.28);}
   .btn.danger{color:var(--danger-fg);border-color:var(--border-2);}
   .btn.danger:hover{background:var(--danger-bg);border-color:var(--danger-fg);color:var(--danger-fg);}
   .btn.danger.solid{background:var(--danger-fg);color:#fff;border-color:transparent;}
@@ -405,7 +402,7 @@
   .fbar-input{position:relative;flex:1;min-width:220px;}
   .fbar-input svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none;}
   .fbar-input input{width:100%;height:32px;padding:0 10px 0 32px;font-size:12px;font-family:inherit;border:0.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);outline:none;}
-  .fbar-input input:focus{border-color:#00b56a;box-shadow:0 0 0 3px rgba(0,181,106,.18);}
+  .fbar-input input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(232,57,31,.18);}
   .fbar select{height:32px;padding:0 26px 0 10px;font-size:12px;font-family:inherit;border:0.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='none' stroke='%23888780' stroke-width='1.5' d='M1 1l4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;}
   .fbar-count{font-size:12px;color:var(--text-3);margin-left:auto;}
 
@@ -443,7 +440,7 @@
   /* Rules section */
   .enf-card{flex:1;min-width:200px;padding:14px 16px;border:.5px solid var(--border);border-radius:var(--radius-lg);cursor:pointer;transition:border-color .15s,background .15s;background:var(--surface);color:var(--text);font:inherit;text-align:left;}
   .enf-card:hover{border-color:var(--accent);}
-  .enf-card.sel{border-color:var(--accent);background:rgba(0,181,106,.07);}
+  .enf-card.sel{border-color:var(--accent);background:rgba(232,57,31,.07);}
   .enf-card:disabled{cursor:not-allowed;opacity:.55;}
   .enf-radio{width:16px;height:16px;border-radius:50%;border:2px solid var(--border-2);flex-shrink:0;position:relative;}
   .enf-radio.on{border-color:var(--accent);}
@@ -743,7 +740,7 @@
   .prov-cards{display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap;}
   .prov-card{background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);padding:12px 16px;min-width:140px;cursor:pointer;transition:border-color .15s,transform .15s;}
   .prov-card:hover{border-color:var(--border-2);transform:translateY(-1px);}
-  .prov-card.active{border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,181,106,.18);}
+  .prov-card.active{border-color:var(--accent);box-shadow:0 0 0 2px rgba(232,57,31,.18);}
   .prov-card-name{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;margin-bottom:8px;}
   .prov-card-dot{width:8px;height:8px;border-radius:50%;}
   .prov-card-stats{display:flex;gap:12px;font-size:11px;color:var(--text-2);}
@@ -970,7 +967,7 @@
   .rsk-rules .g-mact{font-weight:600;font-family:var(--mono);font-size:12px;}
   .rsk-rules .g-mst{display:flex;gap:5px;flex-wrap:wrap;}
   .rsk-rules .g-stat{font-size:10px;font-weight:600;border-radius:5px;padding:1px 6px;white-space:nowrap;}
-  .rsk-rules .g-stat.ok{background:var(--accent-soft);color:var(--accent);}
+  .rsk-rules .g-stat.ok{background:var(--success-bg);color:var(--success-fg);}
   .rsk-rules .g-stat.off{background:var(--surface-2);color:var(--muted);}
   .rsk-rules .g-stat.lock{background:var(--blocked-bg);color:var(--blocked);}
   .rsk-rules .g-team.mono{font-family:var(--mono);font-size:12px;font-weight:400;}
@@ -992,7 +989,7 @@
   .g2 .g2-item{border:1px solid var(--line);border-radius:9px;padding:10px 12px;}
   .g2 .g2-itemmain{display:flex;align-items:center;gap:8px;} .g2 .g2-itemmain b{font-size:13px;font-weight:600;}
   .g2 .g2-itemsub{font-size:11.5px;color:var(--text-3);margin-top:2px;font-family:var(--mono);}
-  .g2 .g2-always{font-size:10px;font-weight:600;color:var(--allowed);background:var(--accent-soft);border-radius:5px;padding:1px 7px;}
+  .g2 .g2-always{font-size:10px;font-weight:600;color:var(--allowed);background:var(--success-bg);border-radius:5px;padding:1px 7px;}
   .g2 .g2-topics{display:flex;flex-direction:column;gap:8px;margin-top:8px;}
   .g2 .g2-topic{border:1px solid var(--line);border-radius:11px;overflow:hidden;} .g2 .g2-topic.open{border-color:var(--accent);}
   .g2 .g2-topichead{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;cursor:pointer;padding:12px 14px;font:inherit;color:inherit;}
@@ -1028,7 +1025,7 @@
   .g2 .g2-covrow{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 2px;border-bottom:1px solid var(--line);}
   .g2 .g2-covrow:last-child{border-bottom:0;}
   .g2 .g2-covstate{font-size:11px;font-weight:600;border-radius:6px;padding:3px 9px;text-align:center;white-space:nowrap;}
-  .g2 .g2-covstate.ok{background:var(--accent-soft);color:var(--accent);} .g2 .g2-covstate.warn{background:var(--monitored-bg);color:var(--monitored);} .g2 .g2-covstate.bad{background:var(--blocked-bg);color:var(--blocked);}
+  .g2 .g2-covstate.ok{background:var(--success-bg);color:var(--success-fg);} .g2 .g2-covstate.warn{background:var(--monitored-bg);color:var(--monitored);} .g2 .g2-covstate.bad{background:var(--blocked-bg);color:var(--blocked);}
   .g2 .g2-covmain{min-width:0;} .g2 .g2-covmain b{display:block;font-size:13px;font-weight:600;} .g2 .g2-covmain span{display:block;font-size:11.5px;color:var(--muted);line-height:1.4;}
   .g2 .g2-covmeta{display:flex;align-items:center;gap:10px;justify-content:flex-end;white-space:nowrap;}
   .g2 .g2-posture{font-size:11px;font-weight:600;border-radius:5px;padding:2px 8px;} .g2 .g2-posture.block{background:var(--blocked-bg);color:var(--blocked);} .g2 .g2-posture.monitor{background:var(--monitored-bg);color:var(--monitored);}
@@ -1137,7 +1134,7 @@
   .rsk-rules .filters-btn{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);min-height:40px;padding:0 13px;display:flex;align-items:center;justify-content:center;gap:7px;font:600 13px var(--sans);cursor:pointer;white-space:nowrap;}
   .rsk-rules .filters-btn svg{width:16px;height:16px;flex:none;}
   .rsk-rules .filters-btn.has{border-color:var(--accent);color:var(--accent);background:var(--accent-soft);}
-  .rsk-rules .filters-btn .cnt{background:var(--accent);color:#fff;border-radius:9px;font-size:11px;padding:1px 6px;font-family:var(--mono);}
+  .rsk-rules .filters-btn .cnt{background:var(--accent);color:var(--accent-on);border-radius:9px;font-size:11px;padding:1px 6px;font-family:var(--mono);}
   .rsk-rules .rl-selrow{display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;}
   .rsk-rules .rl-selrow .cnt{font-family:var(--mono);color:var(--muted);font-size:12px;}
   .rsk-rules .rl-selrow .btn{min-height:34px;font-size:12.5px;padding:0 11px;}
@@ -1503,7 +1500,7 @@
   }
 
   /* ============================================================================
-     webcook Console reskin — components (scoped under .wc to avoid collisions with
+     bypass Console reskin — components (scoped under .wc to avoid collisions with
      the legacy view CSS above). Overlays (.wc-scrim/.wc-sheet) are body-level.
      ============================================================================ */
   .wc{font-family:var(--sans);color:var(--ink);font-size:14px;line-height:1.45;}
@@ -1518,7 +1515,7 @@
   /* buttons (inside pages + sheets) */
   .wc .btn,.wc-sheet .btn{border:1px solid var(--line);border-radius:9px;padding:0 14px;font-weight:600;background:var(--surface);color:var(--ink);min-height:40px;display:inline-flex;align-items:center;gap:6px;justify-content:center;text-align:center;cursor:pointer;font-family:inherit;font-size:13.5px;}
   .wc .btn:hover,.wc-sheet .btn:hover{background:var(--surface-2);}
-  .wc .btn.primary,.wc-sheet .btn.primary,.wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .wc .btn.primary,.wc-sheet .btn.primary,.wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:var(--accent-on);border-color:var(--accent);}
   .wc .btn.primary:hover,.wc-sheet .btn.primary:hover,.wc .btn.accent:hover,.wc-sheet .btn.accent:hover{background:var(--accent);opacity:.92;}
   .wc .btn.danger,.wc-sheet .btn.danger{color:var(--blocked);border-color:var(--danger-bg);background:var(--surface);}
   /* read-only-panel completion: one full-width dark Done/Close (reserved for closes, not creation) */
@@ -1694,7 +1691,7 @@
   .wc .search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--faint);}
   .wc .filters-btn{position:relative;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-height:var(--tap);padding:0 13px;display:flex;align-items:center;gap:7px;font-weight:600;cursor:pointer;color:var(--ink);font-family:inherit;}
   .wc .filters-btn svg{width:16px;height:16px;}
-  .wc .filters-btn .cnt{background:var(--accent);color:#fff;border-radius:9px;font-size:11px;padding:1px 6px;font-family:var(--mono);}
+  .wc .filters-btn .cnt{background:var(--accent);color:var(--accent-on);border-radius:9px;font-size:11px;padding:1px 6px;font-family:var(--mono);}
   .wc .filters-btn.has{border-color:var(--accent);color:var(--accent);background:var(--accent-soft);}
   .wc .chipsrow{padding:0;}
   .wc .chipsrow:empty{display:none;}
@@ -2140,6 +2137,7 @@
   }
   @media(prefers-reduced-motion:reduce){.wc-scrim,.wc-sheet{transition:none;}}
 </style>
+<link rel="stylesheet" href="/assets/brand.css?v=1">
 </head>
 <body>
 
@@ -2150,7 +2148,7 @@
       <img class="side-brand-mark dark" src="/logo-shield-dark.svg" alt="" width="30" height="33">
       <div class="side-brand-info">
         <strong class="side-brand-org" id="sideOrgName"></strong>
-        <span class="side-brand-tag">Webcook Gateway</span>
+        <span class="side-brand-tag">Bypass Gateway</span>
         <span id="sideOrgSub" hidden></span>
         <span id="sideOrgIc" hidden></span>
       </div>
@@ -2164,7 +2162,7 @@
     <a class="side-link" data-view="tasks" id="sideTasksLink" style="display:none;margin-bottom:8px;background:linear-gradient(135deg,rgba(0,181,106,0.10),rgba(18,233,147,0.08));border:0.5px solid rgba(0,181,106,0.20);">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
       <span data-i18n="d.side.tasks">Get started</span>
-      <span class="count" id="obProgressBadge" style="background:linear-gradient(135deg,var(--accent-bright),var(--accent));color:#fff;font-weight:600;">0%</span>
+      <span class="count" id="obProgressBadge" style="background:linear-gradient(135deg,var(--accent-bright),var(--accent));color:var(--accent-on);font-weight:600;">0%</span>
     </a>
 
     <div class="side-cat" data-i18n="d.side.cat.monitor">Monitor</div>
@@ -2249,7 +2247,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:16px;height:16px;flex-shrink:0;"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
       <span class="demo-banner-label" data-i18n="d.demo.workspace" style="flex:1;font-weight:500;">Demo workspace</span>
       <a class="demo-banner-link" href="/" data-i18n="d.demo.exit" style="font-size:12px;color:var(--info-fg);text-decoration:underline;">Exit demo</a>
-      <a class="demo-banner-link" href="/get-started" data-i18n="d.demo.setup" style="font-size:12px;background:var(--accent);color:#fff;padding:4px 12px;border-radius:6px;text-decoration:none;font-weight:500;">Setup guide</a>
+      <a class="demo-banner-link" href="/get-started" data-i18n="d.demo.setup" style="font-size:12px;background:var(--accent);color:var(--accent-on);padding:4px 12px;border-radius:6px;text-decoration:none;font-weight:500;">Setup guide</a>
     </div>
     <div class="topbar">
       <button class="mob-menu-btn" id="mobileMenuButton" onclick="toggleMobileMenu()" aria-label="Open navigation" aria-controls="sideNav" aria-expanded="false">
@@ -2333,13 +2331,13 @@
 <div class="cop-overlay" id="copOverlay" onclick="copClose()"></div>
 <div class="cop-panel" id="copPanel" role="dialog" aria-modal="true" aria-labelledby="copTitle" tabindex="-1">
   <div class="cop-head">
-    <span style="font-size:14px;font-weight:500;" id="copTitle">WebCook Gateway Assistant</span>
+    <span style="font-size:14px;font-weight:500;" id="copTitle">Bypass Gateway Assistant</span>
     <button class="btn" style="font-size:11px;padding:4px 10px;" onclick="copClose()">Close</button>
   </div>
   <div class="cop-body">
     <div class="cop-msgs" id="copMsgs">
       <div class="cop-msg assistant">
-        <div class="cop-bubble">Hi! I'm your WebCook Gateway assistant. I can help with setup, configuration, roles, policies, or troubleshooting.<br><br>Quick links: <a href="#" onclick="nav('rules');copClose();return false">Rules &amp; enforcement</a> · <a href="#" onclick="nav('roles');copClose();return false">Roles</a> · <a href="#" onclick="nav('policies');copClose();return false">OPA policies</a> · <a href="#" onclick="nav('devices');copClose();return false">Fleet</a></div>
+        <div class="cop-bubble">Hi! I'm your Bypass Gateway assistant. I can help with setup, configuration, roles, policies, or troubleshooting.<br><br>Quick links: <a href="#" onclick="nav('rules');copClose();return false">Rules &amp; enforcement</a> · <a href="#" onclick="nav('roles');copClose();return false">Roles</a> · <a href="#" onclick="nav('policies');copClose();return false">OPA policies</a> · <a href="#" onclick="nav('devices');copClose();return false">Fleet</a></div>
       </div>
     </div>
   </div>
@@ -2832,8 +2830,8 @@ const i18n = {
     'd.dev.title':'Device configuration','d.dev.desc':'How managed clients route traffic, handle incomplete inspection and offline policy, and receive update notices. Persistence and delivery vary by control.','d.dev.version':'Version','d.dev.revision':'Revision','d.dev.updated':'Updated','d.dev.full_history':'Full history',
     'd.dev.failsafe.title':'Device fail-safe behavior','d.dev.failsafe.desc':'What enrolled clients do when a request cannot be completely inspected. <strong>{mode}</strong> — {result} This runtime setting is delivered in policy but resets to fail open when the demo server restarts; authenticated last-known-good client policy remains enforceable during an outage.','d.dev.fail_open':'Fail open','d.dev.fail_closed':'Fail closed','d.dev.fail_open.result':'the request continues with incomplete-inspection evidence (default).','d.dev.fail_closed.result':'the request is blocked locally when complete inspection is unavailable.',
     'd.dev.failsafe.demo_desc':'What enrolled clients do when a request cannot be completely inspected. <strong>{mode}</strong> — {result} Demo selections stay in this browser.','d.dev.reset_demo':'Reset demo settings','d.dev.reset_done':'Demo device settings reset',
-    'd.dev.traffic.title':'Traffic routing','d.dev.traffic.desc':'What each managed client OS sends to the WebCook Gateway. <strong>AI traffic only</strong> covers known and registered AI destinations. <strong>All traffic</strong> also detects AI-generation requests on unregistered domains; ordinary web requests are not sent to organization Activity. <strong>All traffic + exclusions</strong> adds explicit bypasses for incompatible destinations.','d.dev.traffic.shadow_note':'Shadow AI coverage requires All traffic or All traffic + exclusions. A domain visit alone is never classified as AI usage.','d.dev.traffic.all':'All traffic','d.dev.traffic.ai_only':'AI traffic only','d.dev.traffic.exclusions':'All traffic + exclusions',
-    'd.dev.excl.host':'Host','d.dev.excl.path':'Path contains','d.dev.excl.contains':'URL contains','d.dev.excl.regex':'URL regex','d.dev.excl.remove':'Remove exclusion {value}','d.dev.excl.empty':'No configured exclusions — eligible traffic follows the selected routing mode, while required WCF and control-plane infrastructure stays direct. Add a host, path, full-URL substring, or regex to send matching traffic direct from the {os} client.','d.dev.excl.match_type':'{os} exclusion match type','d.dev.excl.value':'{os} exclusion value','d.dev.excl.add':'Add exclusion',
+    'd.dev.traffic.title':'Traffic routing','d.dev.traffic.desc':'What each managed client OS sends to the Bypass Gateway. <strong>AI traffic only</strong> covers known and registered AI destinations. <strong>All traffic</strong> also detects AI-generation requests on unregistered domains; ordinary web requests are not sent to organization Activity. <strong>All traffic + exclusions</strong> adds explicit bypasses for incompatible destinations.','d.dev.traffic.shadow_note':'Shadow AI coverage requires All traffic or All traffic + exclusions. A domain visit alone is never classified as AI usage.','d.dev.traffic.all':'All traffic','d.dev.traffic.ai_only':'AI traffic only','d.dev.traffic.exclusions':'All traffic + exclusions',
+    'd.dev.excl.host':'Host','d.dev.excl.path':'Path contains','d.dev.excl.contains':'URL contains','d.dev.excl.regex':'URL regex','d.dev.excl.remove':'Remove exclusion {value}','d.dev.excl.empty':'No configured exclusions — eligible traffic follows the selected routing mode, while required client and control-plane infrastructure stays direct. Add a host, path, full-URL substring, or regex to send matching traffic direct from the {os} client.','d.dev.excl.match_type':'{os} exclusion match type','d.dev.excl.value':'{os} exclusion value','d.dev.excl.add':'Add exclusion',
     'd.dev.updates.title':'Client updates','d.dev.updates.desc':'Clients check signed release metadata and show a download notice when a newer installer is available. <strong>Manual installation</strong> — automatic fleet installation is not currently supported.','d.dev.updates.notify':'Notify only','d.dev.active.title':'Active immutable version','d.dev.active.desc':'Every successful application, rule, override, or rollback publication creates a new policy version. Historical versions remain inspectable.','d.dev.summary.apps':'Applications','d.dev.summary.rules':'Active rules','d.dev.unavailable':'Unavailable',
     'd.dev.behavior.title':'Policy behavior','d.dev.behavior.desc':'Tenant-wide settings delivered to enrolled clients with each published policy version. Changes require an impact preview and create immutable history.','d.dev.behavior.rules.title':'Rule actions','d.dev.behavior.rules.configured':'Each active rule uses its own configured Monitor or Block action.','d.dev.behavior.rules.monitor':'Every compatible active rule is monitored, even when an individual rule is configured to block.','d.dev.behavior.rules.block':'Every compatible active rule blocks matching requests, even when an individual rule is configured to monitor.','d.dev.behavior.rules.use_each':'Use each rule','d.dev.behavior.rules.monitor_all':'Monitor all','d.dev.behavior.rules.block_all':'Block all','d.dev.behavior.retention.title':'AI instruction audit retention','d.dev.behavior.retention.desc':'Choose how AI-authored policy instructions are preserved in immutable audit history.','d.dev.behavior.retention.redacted':'Redacted text','d.dev.behavior.retention.hash_only':'Hash only','d.dev.behavior.retention.redacted_desc':'Keeps reviewable text after sensitive values are redacted.','d.dev.behavior.retention.hash_desc':'Keeps only a one-way hash; the original instruction cannot be reviewed or reconstructed.','d.dev.behavior.read_only':'Only policy managers can change this setting.',
     'd.dev.excl.added':'Exclusion added','d.dev.excl.add_fail':'Could not add exclusion — {error}','d.dev.excl.removed':'Exclusion removed','d.dev.excl.remove_fail':'Could not remove exclusion — {error}','d.dev.set_open':'Devices set to fail open','d.dev.set_closed':'Devices set to fail closed','d.dev.update_fail':'Could not update device behavior — {error}','d.dev.traffic.updated':'Traffic routing updated','d.dev.traffic.update_fail':'Could not update traffic routing — {error}','d.dev.load_fail':'Could not load the active policy',
@@ -2917,7 +2915,7 @@ const i18n = {
     'd.tasks.share_creds': 'Share credentials with your team',
     'd.tasks.share_creds_desc': 'Your employees need the Tenant URL and App ID to connect their devices.',
     'd.tasks.connect_user': 'Connect first user',
-    'd.tasks.connect_user_desc': 'At least one team member should install the WCF Client and connect to your tenant.',
+    'd.tasks.connect_user_desc': 'At least one team member should install the Bypass Gateway Client and connect to your tenant.',
     'd.tasks.configure_sso': 'Configure SSO',
     'd.tasks.configure_sso_desc': 'Link Microsoft Entra for group-based policies. Other identity providers are unavailable in this build.',
     'd.tasks.complete': 'Onboarding complete',
@@ -2926,8 +2924,8 @@ const i18n = {
     'd.tasks.tenant_url': 'Tenant URL', 'd.tasks.app_id': 'App ID (Secret)',
     'd.tasks.copy': 'Copy', 'd.tasks.copied': 'Copied!',
     'd.tasks.install_steps': 'Your employees need to:',
-    'd.tasks.install_s1': 'Install the WCF Client from the Downloads page',
-    'd.tasks.install_s2': 'Open the WCF dashboard (localhost:8401)',
+    'd.tasks.install_s1': 'Install the Bypass Gateway Client from the Downloads page',
+    'd.tasks.install_s2': 'Open the Bypass Gateway Client dashboard (localhost:8401)',
     'd.tasks.install_s3': 'Select "Organization" mode, enter the Tenant URL and App ID',
     'd.tasks.install_s4': 'Sign in with their corporate account',
     'd.tasks.progress': '{p}% complete',
@@ -3206,7 +3204,7 @@ const i18n = {
     'd.crumb.distill': 'Interaction evidence', 'd.crumb.tasks': 'Tasks',
     // Integrations view
     'd.int.title': 'Integrations',
-    'd.int.sub': 'Connect your identity, security, and productivity tools to WebCook Gateway.',
+    'd.int.sub': 'Connect your identity, security, and productivity tools to Bypass Gateway.',
     'd.int.cat.identity': 'Identity & Access',
     'd.int.cat.siem': 'SIEM & Log Management',
     'd.int.cat.productivity': 'Productivity & Collaboration',
@@ -3280,9 +3278,9 @@ const i18n = {
     'd.apps.domain_req': 'Domain is required', 'd.apps.domain_invalid': 'Enter a valid hostname only, for example chat.example.com.',
     'd.apps.domain_hint': 'Hostname only. Do not include https://, a path, port, IP address, or wildcard.',
     'd.apps.name_hint': 'Optional. The domain is used when no display name is provided.',
-    'd.apps.builtin_note': 'The canonical name and domain are managed by WebCook and cannot be renamed or removed. You can change this tenant\'s inventory classification.',
+    'd.apps.builtin_note': 'The canonical name and domain are managed by Bypass and cannot be renamed or removed. You can change this tenant\'s inventory classification.',
     'd.apps.custom_note': 'A custom destination enters the policy inventory and inherits the current application mode. Publish explicit Allow or Block intent from the application policy after saving.',
-    'd.apps.default_category': 'WebCook default: {category}',
+    'd.apps.default_category': 'Bypass default: {category}',
     'd.apps.add_error': 'Could not add AI service', 'd.apps.update_error': 'Could not update AI service',
     'd.apps.restore_error': 'Could not restore the default classification', 'd.apps.remove_error': 'Could not remove AI service',
     'd.apps.request_timeout': 'The request timed out. Check the connection and try again.',
@@ -3340,8 +3338,8 @@ const i18n = {
     'd.dev.title':'Конфигурация устройств','d.dev.desc':'Как управляемые клиенты направляют трафик, обрабатывают неполную проверку и автономную политику и получают уведомления об обновлениях. Хранение и доставка зависят от параметра.','d.dev.version':'Версия','d.dev.revision':'Ревизия','d.dev.updated':'Обновлено','d.dev.full_history':'Вся история',
     'd.dev.failsafe.title':'Отказоустойчивость устройств','d.dev.failsafe.desc':'Что делают подключённые клиенты, когда запрос нельзя проверить полностью. <strong>{mode}</strong> — {result} Этот параметр доставляется с политикой, но после перезапуска демо-сервера возвращается к пропуску запроса; во время сбоя продолжает действовать последняя достоверная политика аутентифицированного клиента.','d.dev.fail_open':'Пропустить','d.dev.fail_closed':'Заблокировать','d.dev.fail_open.result':'запрос продолжается с отметкой о неполной проверке (по умолчанию).','d.dev.fail_closed.result':'клиент локально блокирует запрос, если полная проверка недоступна.',
     'd.dev.failsafe.demo_desc':'Что делают подключённые клиенты, когда запрос нельзя проверить полностью. <strong>{mode}</strong> — {result} Настройки демо сохраняются в этом браузере.','d.dev.reset_demo':'Сбросить настройки демо','d.dev.reset_done':'Настройки устройств демо сброшены',
-    'd.dev.traffic.title':'Маршрутизация трафика','d.dev.traffic.desc':'Что каждая клиентская ОС отправляет в WebCook Gateway. <strong>Только ИИ-трафик</strong> охватывает известные и зарегистрированные ИИ-сервисы. <strong>Весь трафик</strong> также обнаруживает запросы к ИИ на незарегистрированных доменах; обычные веб-запросы не отправляются в «Активность» организации. <strong>Весь трафик с исключениями</strong> добавляет явные обходы для несовместимых адресов.','d.dev.traffic.shadow_note':'Для обнаружения теневого ИИ выберите «Весь трафик» или «Весь трафик с исключениями». Одно посещение домена никогда не считается использованием ИИ.','d.dev.traffic.all':'Весь трафик','d.dev.traffic.ai_only':'Только ИИ-трафик','d.dev.traffic.exclusions':'Весь трафик с исключениями',
-    'd.dev.excl.host':'Хост','d.dev.excl.path':'Путь содержит','d.dev.excl.contains':'URL содержит','d.dev.excl.regex':'Регулярное выражение URL','d.dev.excl.remove':'Удалить исключение {value}','d.dev.excl.empty':'Исключения не заданы — подходящий трафик следует выбранному режиму, а обязательная инфраструктура WCF и плоскости управления идёт напрямую. Добавьте хост, путь, подстроку полного URL или регулярное выражение, чтобы совпавший трафик клиента {os} шёл напрямую.','d.dev.excl.match_type':'Тип совпадения исключения для {os}','d.dev.excl.value':'Значение исключения для {os}','d.dev.excl.add':'Добавить исключение',
+    'd.dev.traffic.title':'Маршрутизация трафика','d.dev.traffic.desc':'Что каждая клиентская ОС отправляет в Bypass Gateway. <strong>Только ИИ-трафик</strong> охватывает известные и зарегистрированные ИИ-сервисы. <strong>Весь трафик</strong> также обнаруживает запросы к ИИ на незарегистрированных доменах; обычные веб-запросы не отправляются в «Активность» организации. <strong>Весь трафик с исключениями</strong> добавляет явные обходы для несовместимых адресов.','d.dev.traffic.shadow_note':'Для обнаружения теневого ИИ выберите «Весь трафик» или «Весь трафик с исключениями». Одно посещение домена никогда не считается использованием ИИ.','d.dev.traffic.all':'Весь трафик','d.dev.traffic.ai_only':'Только ИИ-трафик','d.dev.traffic.exclusions':'Весь трафик с исключениями',
+    'd.dev.excl.host':'Хост','d.dev.excl.path':'Путь содержит','d.dev.excl.contains':'URL содержит','d.dev.excl.regex':'Регулярное выражение URL','d.dev.excl.remove':'Удалить исключение {value}','d.dev.excl.empty':'Исключения не заданы — подходящий трафик следует выбранному режиму, а обязательная инфраструктура клиента и плоскости управления идёт напрямую. Добавьте хост, путь, подстроку полного URL или регулярное выражение, чтобы совпавший трафик клиента {os} шёл напрямую.','d.dev.excl.match_type':'Тип совпадения исключения для {os}','d.dev.excl.value':'Значение исключения для {os}','d.dev.excl.add':'Добавить исключение',
     'd.dev.updates.title':'Обновления клиентов','d.dev.updates.desc':'Клиенты проверяют подписанные метаданные выпусков и показывают уведомление, когда доступен новый установщик. <strong>Ручная установка</strong> — автоматическая установка по всему парку пока не поддерживается.','d.dev.updates.notify':'Только уведомлять','d.dev.active.title':'Активная неизменяемая версия','d.dev.active.desc':'Каждая успешная публикация приложения, правила, переопределения или отката создаёт новую версию политики. Исторические версии остаются доступными для проверки.','d.dev.summary.apps':'Приложения','d.dev.summary.rules':'Активные правила','d.dev.unavailable':'Недоступно',
     'd.dev.behavior.title':'Поведение политики','d.dev.behavior.desc':'Общие параметры тенанта доставляются подключённым клиентам с каждой опубликованной версией политики. Изменения проходят предпросмотр влияния и сохраняются в неизменяемой истории.','d.dev.behavior.rules.title':'Действия правил','d.dev.behavior.rules.configured':'Каждое активное правило использует собственное настроенное действие «Мониторинг» или «Блокировка».','d.dev.behavior.rules.monitor':'Все совместимые активные правила отслеживают запросы, даже если отдельное правило настроено на блокировку.','d.dev.behavior.rules.block':'Все совместимые активные правила блокируют совпавшие запросы, даже если отдельное правило настроено на мониторинг.','d.dev.behavior.rules.use_each':'По каждому правилу','d.dev.behavior.rules.monitor_all':'Все отслеживать','d.dev.behavior.rules.block_all':'Все блокировать','d.dev.behavior.retention.title':'Хранение инструкций ИИ для аудита','d.dev.behavior.retention.desc':'Выберите, как инструкции авторинга ИИ сохраняются в неизменяемой истории аудита.','d.dev.behavior.retention.redacted':'Редактированный текст','d.dev.behavior.retention.hash_only':'Только хэш','d.dev.behavior.retention.redacted_desc':'Сохраняет текст для проверки после маскирования чувствительных значений.','d.dev.behavior.retention.hash_desc':'Сохраняет только односторонний хэш; исходную инструкцию нельзя просмотреть или восстановить.','d.dev.behavior.read_only':'Изменять этот параметр могут только менеджеры политики.',
     'd.dev.excl.added':'Исключение добавлено','d.dev.excl.add_fail':'Не удалось добавить исключение — {error}','d.dev.excl.removed':'Исключение удалено','d.dev.excl.remove_fail':'Не удалось удалить исключение — {error}','d.dev.set_open':'Устройства пропускают запрос при неполной проверке','d.dev.set_closed':'Устройства блокируют запрос при неполной проверке','d.dev.update_fail':'Не удалось обновить поведение устройств — {error}','d.dev.traffic.updated':'Маршрутизация трафика обновлена','d.dev.traffic.update_fail':'Не удалось обновить маршрутизацию — {error}','d.dev.load_fail':'Не удалось загрузить активную политику',
@@ -3438,7 +3436,7 @@ const i18n = {
     'd.tasks.share_creds': 'Поделитесь данными доступа с командой',
     'd.tasks.share_creds_desc': 'Сотрудникам нужен URL тенанта и App ID для подключения устройств.',
     'd.tasks.connect_user': 'Подключите первого пользователя',
-    'd.tasks.connect_user_desc': 'Хотя бы один сотрудник должен установить WCF Client и подключиться к тенанту.',
+    'd.tasks.connect_user_desc': 'Хотя бы один сотрудник должен установить Bypass Gateway Client и подключиться к тенанту.',
     'd.tasks.configure_sso': 'Настройте SSO',
     'd.tasks.configure_sso_desc': 'Подключите Microsoft Entra для политик по группам. Другие провайдеры идентификации в этой сборке недоступны.',
     'd.tasks.complete': 'Настройка завершена',
@@ -3447,8 +3445,8 @@ const i18n = {
     'd.tasks.tenant_url': 'URL тенанта', 'd.tasks.app_id': 'App ID (секрет)',
     'd.tasks.copy': 'Копировать', 'd.tasks.copied': 'Скопировано!',
     'd.tasks.install_steps': 'Вашим сотрудникам нужно:',
-    'd.tasks.install_s1': 'Установить WCF Client со страницы загрузок',
-    'd.tasks.install_s2': 'Открыть дашборд WCF (localhost:8401)',
+    'd.tasks.install_s1': 'Установить Bypass Gateway Client со страницы загрузок',
+    'd.tasks.install_s2': 'Открыть панель Bypass Gateway Client (localhost:8401)',
     'd.tasks.install_s3': 'Выбрать режим «Организация», ввести URL тенанта и App ID',
     'd.tasks.install_s4': 'Войти с корпоративным аккаунтом',
     'd.tasks.progress': '{p}% выполнено',
@@ -3727,7 +3725,7 @@ const i18n = {
     'd.crumb.distill': 'Аудит взаимодействий', 'd.crumb.tasks': 'Задачи',
     // Integrations view
     'd.int.title': 'Интеграции',
-    'd.int.sub': 'Подключите инструменты идентификации, безопасности и продуктивности к WebCook Gateway.',
+    'd.int.sub': 'Подключите инструменты идентификации, безопасности и продуктивности к Bypass Gateway.',
     'd.int.cat.identity': 'Идентификация и доступ',
     'd.int.cat.siem': 'SIEM и управление логами',
     'd.int.cat.productivity': 'Продуктивность и коммуникации',
@@ -3801,9 +3799,9 @@ const i18n = {
     'd.apps.domain_req': 'Домен обязателен', 'd.apps.domain_invalid': 'Введите только корректное имя хоста, например chat.example.com.',
     'd.apps.domain_hint': 'Только имя хоста. Не добавляйте https://, путь, порт, IP-адрес или маску.',
     'd.apps.name_hint': 'Необязательно. Если название не указано, используется домен.',
-    'd.apps.builtin_note': 'Стандартные название и домен управляются WebCook: их нельзя переименовать или удалить. Категорию каталога для этого тенанта можно изменить.',
+    'd.apps.builtin_note': 'Стандартные название и домен управляются Bypass: их нельзя переименовать или удалить. Категорию каталога для этого тенанта можно изменить.',
     'd.apps.custom_note': 'Новый домен добавляется в каталог политики и наследует текущий режим приложений. После сохранения опубликуйте явное разрешение или блокировку выше.',
-    'd.apps.default_category': 'Стандарт WebCook: {category}',
+    'd.apps.default_category': 'Стандарт Bypass: {category}',
     'd.apps.add_error': 'Не удалось добавить ИИ-сервис', 'd.apps.update_error': 'Не удалось изменить ИИ-сервис',
     'd.apps.restore_error': 'Не удалось восстановить стандартную категорию', 'd.apps.remove_error': 'Не удалось удалить ИИ-сервис',
     'd.apps.request_timeout': 'Время ожидания истекло. Проверьте соединение и повторите попытку.',
@@ -4730,7 +4728,7 @@ async function renderOverview() {
     <div class="page-head">
       <div>
         <h1>${t('d.ov.welcome')}</h1>
-        <p>${isRealOrg ? t('d.ov.sub_real') : "WebCook Gateway has been screening Meridian Bank's AI traffic. Here's what we've seen."}</p>
+        <p>${isRealOrg ? t('d.ov.sub_real') : "Bypass Gateway has been screening Meridian Bank's AI traffic. Here's what we've seen."}</p>
       </div>
       <div class="page-tools">
         ${isRealOrg ? `<div class="date-picker" role="group" aria-label="Dashboard date range">
@@ -8970,7 +8968,7 @@ function renderPlayground() {
   c.style.padding = '0';
   c.style.maxWidth = 'none';
   const theme = document.documentElement.getAttribute('data-theme') || 'light';
-  c.innerHTML = '<iframe id="playgroundFrame" class="playground-frame" title="WebCook Gateway live demo" src="/demo?embed=1&theme=' + encodeURIComponent(theme) + '" allow="clipboard-write"></iframe>';
+  c.innerHTML = '<iframe id="playgroundFrame" class="playground-frame" title="Bypass Gateway live demo" src="/demo?embed=1&theme=' + encodeURIComponent(theme) + '" allow="clipboard-write"></iframe>';
 }
 
 async function renderDemo() {
@@ -10970,7 +10968,7 @@ document.getElementById('userMenu').addEventListener('keydown', function(event) 
 })();
 
 /* ============================================================================
-   webcook Console reskin — shared helpers + page renderers (.wc). Wired to the
+   bypass Console reskin — shared helpers + page renderers (.wc). Wired to the
    real APIs (getDashboardStats, getTenantPolicy, fetchAllProcessActivity,
    getDashboardCompliance, getDashboardChainStatus, policy preview/publish).
    ============================================================================ */
@@ -12779,7 +12777,7 @@ function wcDownloadDemoCompliance(fw,format){
     : {sample_data:true,notice:'Generated examples for product evaluation. This file is not compliance evidence.',framework:fw,framework_label:FW_LABELS[fw]||fw,controls:sampleControls};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob); const a=document.createElement('a');
-  a.href=url; a.download=`webcook-demo-${fw}-${format==='oscal'?'oscal':'evidence'}.json`; a.click(); URL.revokeObjectURL(url);
+  a.href=url; a.download=`bypass-demo-${fw}-${format==='oscal'?'oscal':'evidence'}.json`; a.click(); URL.revokeObjectURL(url);
 }
 function wcCompPaint(){
   const root=document.getElementById('wcCompRoot'); if(!root) return;
@@ -13710,7 +13708,7 @@ if(qp.get('new')==='1' && tenantHandoffOwnedByCurrentUser()){const banner=docume
 }
 </script>
 
-<!-- webcook Console reskin overlays (body-level) -->
+<!-- bypass Console reskin overlays (body-level) -->
 <div class="wc-scrim" id="wcScrim"></div>
 <div class="wc-sheet wc" id="wcSheet" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="wcSheetTitle">
   <div class="grab"></div>

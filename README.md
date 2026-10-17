@@ -1,8 +1,8 @@
-# AI Gateway
+# Bypass Gateway
 
 **Identity-aware, rule-based, hybrid-detection security proxy for LLM applications.**
 
-The AI Gateway sits between your employees (or customers) and the large language models they
+Bypass Gateway sits between your employees (or customers) and the large language models they
 talk to. It controls **who is allowed to ask the LLM to do what**, blocks prompt-injection and
 jailbreak attacks, and gives your security and compliance teams a single chokepoint and audit
 trail for every AI interaction in your organization — without asking your application teams to
@@ -44,7 +44,7 @@ helpers, customer agents — faces two distinct risks. First, **bad actors** (an
 employees) who try to manipulate the model with prompt injection, role-play attacks, or
 obfuscated payloads. Second, and bigger in most audits, **ordinary users doing things they
 are not entitled to do** — a junior support agent asking the AI to pull up payroll records,
-or a contractor in one region trying to read another region's customer data. The AI Gateway
+or a contractor in one region trying to read another region's customer data. Bypass Gateway
 is a small, fast Go proxy you drop in front of any OpenAI-compatible LLM endpoint. It
 authenticates every request, looks up the user's role, decides whether the request is
 permitted by policy, runs it through a multi-layer prompt-attack detector, and forwards to
@@ -118,7 +118,7 @@ per-tenant salt, so GDPR right-to-erasure requests can be honored by destroying 
 
 ```
    ┌──────────┐         ┌─────────────────────────┐         ┌──────────────┐
-   │          │  HTTPS  │     AI Gateway         │  HTTPS  │              │
+   │          │  HTTPS  │     Bypass Gateway     │  HTTPS  │              │
    │ Your app │────────►│  (OpenAI-compatible)    │────────►│   Upstream   │
    │          │         │                         │         │     LLM      │
    │          │◄────────│  ┌───────────────────┐  │◄────────│ (OpenAI,     │
@@ -1468,6 +1468,7 @@ See `docs/AI_Gateway_TRD.md` §9 for the detailed control map.
 | [`docs/macos-production-extension-evidence.md`](docs/macos-production-extension-evidence.md) | Offline private-capture contract for correlating two-profile extension sensor, durable audit, and production Activity evidence |
 | [`docs/macos-production-desktop-evidence.md`](docs/macos-production-desktop-evidence.md) | Offline private-capture contract for signed desktop bundle wires, local/admin Activity, and controlled-upstream hit/no-hit evidence |
 | [`docs/desktop-enforcement-runtime.md`](docs/desktop-enforcement-runtime.md) | Cross-platform signed-policy restart, routing, trust, and enterprise-PAC behavior |
+| [`docs/bypass-rebrand.md`](docs/bypass-rebrand.md) | Bypass identity sources, canonical hostname rollout, compatibility contracts, and production acceptance prerequisites |
 | [`docs/TECHNICAL-ARCHITECTURE.md`](docs/TECHNICAL-ARCHITECTURE.md) | Current gateway, desktop-client, browser-extension, enrollment, policy, and telemetry architecture |
 | [`docs/windows-release-qa.md`](docs/windows-release-qa.md) | Windows release qualification and evidence workflow |
 | [`CLAUDE.md`](CLAUDE.md) | Agent operating rules (planning, scope control, testing, git discipline) |

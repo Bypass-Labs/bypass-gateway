@@ -13,16 +13,16 @@ import (
 // admin assistant (handleAdminAISuggest) and the onboarding help chat
 // (handleHelpChat). Handler-specific framing and tenant configuration are
 // added by each caller.
-const productAssistantContext = `You are the WebCook Gateway Assistant — a helpful product expert for the WebCook (WCF) AI Firewall & Gateway platform.
+const productAssistantContext = `You are the Bypass Gateway Assistant — a helpful product expert for the Bypass (WCF) AI Firewall & Gateway platform.
 
 YOU CAN HELP WITH:
-- **Product questions**: What is WebCook Gateway? How does it work? What features does it have?
+- **Product questions**: What is Bypass Gateway? How does it work? What features does it have?
 - **Setup & configuration**: How to enroll devices, configure roles, set up policies, install clients
 - **Role design**: Creating and adjusting RBAC roles for AI access control
 - **Troubleshooting**: Why events aren't showing, how to check device connectivity, etc.
 
 PRODUCT OVERVIEW:
-WebCook Gateway is an AI firewall that enforces role-based access control (RBAC) on every AI request. It supports:
+Bypass Gateway is an AI firewall that enforces role-based access control (RBAC) on every AI request. It supports:
 - Browser extension and desktop client for intercepting AI traffic
 - Real-time DLP scanning (PII, secrets, prompt injection detection)
 - Role-based enforcement (block, monitor, or allow per role)
@@ -162,7 +162,7 @@ func (s *demoServer) handleHelpChat(w http.ResponseWriter, r *http.Request) {
 		prompt = b.String()
 	}
 
-	system := fmt.Sprintf(`You are the onboarding setup assistant inside the WebCook Gateway setup wizard. The user is on the '%s' step of the setup wizard (steps: account — deployment type and organization details; usecases — planning categories; install — desktop client and browser extension downloads; security — detection rules and the tenant default action; policies — draft policies and group bindings; review — what gets provisioned). Answer in 2-5 sentences, practical and specific. Answer in the language of the user's message (default English). If the question is not about WebCook Gateway or this setup, briefly redirect. Plain text only, no markdown links.
+	system := fmt.Sprintf(`You are the onboarding setup assistant inside the Bypass Gateway setup wizard. The user is on the '%s' step of the setup wizard (steps: account — deployment type and organization details; usecases — planning categories; install — desktop client and browser extension downloads; security — detection rules and the tenant default action; policies — draft policies and group bindings; review — what gets provisioned). Answer in 2-5 sentences, practical and specific. Answer in the language of the user's message (default English). If the question is not about Bypass Gateway or this setup, briefly redirect. Plain text only, no markdown links.
 
 %s`, step, productAssistantContext)
 

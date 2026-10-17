@@ -1,6 +1,6 @@
 # Self-hosted macOS release runner
 
-This runbook moves WebCook's macOS release build, native tests, signing,
+This runbook moves Bypass Gateway’s macOS release build, native tests, signing,
 packaging, notarization, and protected qualification from GitHub-hosted macOS
 compute to the Mac Studio runner labeled `webcook-macos-release`.
 
@@ -156,7 +156,7 @@ smoke workflow is the non-publishing readiness gate.
   VM from a clean snapshot when unexplained state persists.
 - Patch macOS, Xcode tools, Go, Python, `gh`, `aws`, and `rg` deliberately.
   Re-run the manual smoke after every host-tool or runner update.
-- Inspect the VM for stale WebCook package, trust, routing, launch-agent, and
+- Inspect the VM for stale client package, trust, routing, launch-agent, and
   temporary-keychain state after a cancelled or power-interrupted native job.
   Do not approve another release until cleanup is verified.
 - Keep the physical Mac Studio's other workloads outside the VM and reserve

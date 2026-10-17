@@ -3,24 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" type="image/svg+xml" href="/logo-shield-dark.svg">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<title>Get started — webcook | AI Gateway</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" type="image/svg+xml" href="/logo-shield.svg">
+<link rel="icon" href="/favicon.ico?v=2" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<title>Get started — Bypass Gateway</title>
+<link rel="canonical" href="https://gateway.bypasslabs.ai/get-started">
 <style>
   :root {
     --bg: #FAFAF8; --bg-subtle: #F1F1ED;
     --ink: #16181D; --ink-secondary: #4B5563; --ink-tertiary: #6B7280;
     --border: #E4E4DE;
     --exhibit-bg: #0E1116; --exhibit-border: #1F242C; --exhibit-ink: #D6DBE3; --exhibit-muted: #7D8590;
-    --accent: #007a49; --accent-ink: #FFFFFF;
-    --allow: #00b56a; --block: #d91440; --escalate: #a3671c; --uninspected: #6a7482;
-    --font-sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
-    --font-display: "Bricolage Grotesque", "Instrument Sans", sans-serif;
-    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+    --accent: #b92b17; --accent-on:#fff; --accent-ink: #FFFFFF;
+    --allow: #00b56a; --block: #d91440; --escalate: #a3671c; --uninspected: #746a64;
+    --font-sans: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     --text-display: clamp(2.5rem, 5vw, 3.75rem);
     --text-h2: clamp(1.75rem, 3vw, 2.25rem);
     --text-h3: 1.125rem;
@@ -241,15 +239,16 @@
   }
 </style>
 <script type="application/ld+json" id="releaseMachineMetadata">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"WebCook Gateway clients","applicationCategory":"SecurityApplication","releaseStatus":"pending"}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Bypass Gateway clients","applicationCategory":"SecurityApplication","releaseStatus":"pending"}
 </script>
+<link rel="stylesheet" href="/assets/brand.css?v=1">
 </head>
 <body>
 
 <div class="nav-wrap">
 <nav>
-  <a class="brand" href="/" aria-label="webcook">
-    <img src="/logo-wordmark-light.svg" alt="webcook" style="height:22px;width:auto">
+  <a class="brand" href="/" aria-label="Bypass Gateway">
+    <img src="/logo-wordmark-light.svg" alt="Bypass Gateway" style="height:27px;width:auto">
   </a>
   <div class="nav-spacer"></div>
   <button class="nav-toggle" onclick="document.querySelector('.nav-items').classList.toggle('open')" aria-label="Menu">
@@ -277,7 +276,7 @@
         <div class="hero-copy">
           <p class="eyebrow" data-i18n="hero.eyebrow">Deployment start</p>
           <h1 data-i18n="hero.title">Bring AI traffic <em>under control.</em></h1>
-          <p class="hero-sub" data-i18n="hero.sub">Choose a personal evaluation or connect to your organization, then install WebCook Gateway on the traffic path you want to protect.</p>
+          <p class="hero-sub" data-i18n="hero.sub">Choose a personal evaluation or connect to your organization, then install Bypass Gateway on the traffic path you want to protect.</p>
         </div>
         <div class="hero-route" aria-label="Setup sequence" data-i18n-aria-label="hero.route.label">
           <div class="hero-route-step"><span class="hero-route-num">01</span><span><strong data-i18n="hero.route.1">Choose a mode</strong><span data-i18n="hero.route.1.sub">Personal or organization</span></span></div>
@@ -300,7 +299,7 @@
           <h3 data-i18n="mode.ind.title">Quick Start (Self-serve)</h3>
           <p data-i18n="mode.ind.desc">For individual evaluation. Run the local dashboard without an organization or App ID; external Google or email sign-in depends on a configured identity service.</p>
           <ol class="mode-steps">
-            <li><span class="step-num">1</span><span data-i18n="mode.ind.s1">Download and run the WCF Client for your platform</span></li>
+            <li><span class="step-num">1</span><span data-i18n="mode.ind.s1">Download and run the Bypass Gateway Client for your platform</span></li>
             <li><span class="step-num">2</span><span data-i18n="mode.ind.s2">Open the local dashboard (http://localhost:8401)</span></li>
             <li><span class="step-num">3</span><span data-i18n="mode.ind.s3">Choose "Quick Start" and sign in with Google or email</span></li>
             <li><span class="step-num">4</span><span data-i18n="mode.ind.s4">Configure your apps to use the local proxy and start monitoring</span></li>
@@ -309,7 +308,7 @@
             <div class="mode-feat" data-i18n="mode.ind.f1">No organization setup needed</div>
             <div class="mode-feat" data-i18n="mode.ind.f2">External sign-in requires a configured provider</div>
             <div class="mode-feat" data-i18n="mode.ind.f3">Local proxy with traffic monitoring dashboard</div>
-            <div class="mode-feat" data-i18n="mode.ind.f4">Optional: connect to a WCF Gateway later</div>
+            <div class="mode-feat" data-i18n="mode.ind.f4">Optional: connect to Bypass Gateway later</div>
           </div>
         </div>
         <div class="mode-card">
@@ -318,7 +317,7 @@
           <p data-i18n="mode.org.desc">For teams and enterprises. Your IT admin provides a Tenant URL and App ID. The client applies downloaded policy locally and reports authenticated telemetry while provider traffic stays endpoint-side.</p>
           <ol class="mode-steps">
             <li><span class="step-num">1</span><span data-i18n="mode.org.s1">Get your Tenant URL and App ID from your IT administrator</span></li>
-            <li><span class="step-num">2</span><span data-i18n="mode.org.s2">Download and install the WCF Client</span></li>
+            <li><span class="step-num">2</span><span data-i18n="mode.org.s2">Download and install the Bypass Gateway Client</span></li>
             <li><span class="step-num">3</span><span data-i18n="mode.org.s3">Open the dashboard and enter your Tenant URL + App ID</span></li>
             <li><span class="step-num">4</span><span data-i18n="mode.org.s4">Sign in through your organization's identity provider</span></li>
           </ol>
@@ -380,7 +379,7 @@
             </div>
             <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
             <p class="release-assurance" data-release-validation>Checking native validation record...</p>
-            <p class="dl-disclosure" data-i18n="dl.win.permissions">Administrator approval is required for the per-machine MSI. The installer adds a Start menu shortcut; it does not install a Windows service. The client runs in the signed-in user's session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the WebCook CA for all users on the device; routing remains scoped to the signed-in user.</p>
+            <p class="dl-disclosure" data-i18n="dl.win.permissions">Administrator approval is required for the per-machine MSI. The installer adds a Start menu shortcut; it does not install a Windows service. The client runs in the signed-in user's session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the gateway’s local CA for all users on the device; routing remains scoped to the signed-in user.</p>
           </details>
         </div>
         <div class="dl-card" data-release-option>
@@ -575,7 +574,7 @@
     <div class="container">
       <p class="eyebrow" data-i18n="setup.eyebrow">Installation</p>
       <h2 data-i18n="setup.title">Setup instructions</h2>
-      <p class="lede" data-i18n="setup.sub">Platform-specific steps to install and configure the WCF Client.</p>
+      <p class="lede" data-i18n="setup.sub">Platform-specific steps to install and configure the Bypass Gateway Client.</p>
 
       <div class="setup-tabs">
         <button class="setup-tab on" data-tab="macos" data-i18n="setup.tab.mac">macOS</button>
@@ -593,7 +592,7 @@
             <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
             <div class="exhibit__body"><pre>open ./wcf-client-macos-universal.pkg</pre></div>
           </div>
-          <p class="note" data-i18n="setup.mac.1.note">The installer places its command inside the protected WebCook product directory and does not alter /usr/local/bin. Enrollment, routing, and login startup stay per-user and are completed after installation in the local dashboard.</p>
+          <p class="note" data-i18n="setup.mac.1.note">The installer places its command inside the protected product directory and does not alter /usr/local/bin. Enrollment, routing, and login startup stay per-user and are completed after installation in the local dashboard.</p>
         </div>
         <div class="setup-block">
           <h4><span class="step-num">2</span> <span data-i18n="setup.mac.2.title">Enroll in the local dashboard</span></h4>
@@ -628,7 +627,7 @@
         </div>
         <div class="setup-block">
           <h4><span class="step-num">2</span> <span data-i18n="setup.win.2.title">Run in the signed-in user's session</span></h4>
-          <p data-i18n="setup.win.2.desc">Open WCF Dashboard from the Start menu. Windows service mode is intentionally unavailable because routing and interactive credentials belong to the signed-in user. Enabling TLS inspection requests administrator approval for device-wide WebCook CA trust. Managed deployment must provide a per-user startup task.</p>
+          <p data-i18n="setup.win.2.desc">Open the client dashboard from the Start menu. Windows service mode is intentionally unavailable because routing and interactive credentials belong to the signed-in user. Enabling TLS inspection requests administrator approval for device-wide trust for the gateway’s local CA. Managed deployment must provide a per-user startup task.</p>
         </div>
         <div class="setup-block">
           <h4><span class="step-num">3</span> <span data-i18n="setup.win.3.title">Run manually (alternative)</span></h4>
@@ -729,7 +728,7 @@ const client = new OpenAI({
         </div>
         <div class="setup-block proxy-mode-b" style="margin-top:24px;">
           <h4 data-i18n="setup.proxy.b.title">Mode B — System-wide interception (managed devices)</h4>
-          <p data-i18n="setup.proxy.b.desc">Routes configured AI-destination HTTPS traffic through the client. TLS inspection requires the locally generated WCF root certificate:</p>
+          <p data-i18n="setup.proxy.b.desc">Routes configured AI-destination HTTPS traffic through the client. TLS inspection requires the locally generated client root certificate:</p>
           <div class="exhibit">
             <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
             <div class="exhibit__body"><pre><span class="comment"># 1. Start the client, open http://localhost:8401,
@@ -766,7 +765,7 @@ curl https://api.openai.com/v1/models -x http://localhost:8400</pre></div>
 <footer class="footer-wrap">
   <div class="footer-grid">
     <div class="footer-brand">
-      <span class="brand-small">WebCook Gateway</span>
+      <span class="brand-small">Bypass Gateway</span>
       <p data-i18n="foot.tagline">AI security for workforce, consumer, and agentic workloads.</p>
     </div>
     <div class="footer-col">
@@ -781,7 +780,7 @@ curl https://api.openai.com/v1/models -x http://localhost:8400</pre></div>
     </div>
   </div>
   <div class="footer-bottom">
-    <span>&copy; 2026 WebCook Technologies LLC</span>
+    <span>&copy; 2026 Bypass Labs</span>
     <div class="lang-switch" role="group" aria-label="Language">
       <button class="lang-opt" data-lang="en">EN</button>
       <button class="lang-opt" data-lang="ru">RU</button>
@@ -798,7 +797,7 @@ var i18n = {
     'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
     'hero.eyebrow': 'Deployment start',
     'hero.title': 'Bring AI traffic <em>under control.</em>',
-    'hero.sub': 'Choose a personal evaluation or connect to your organization, then install WebCook Gateway on the traffic path you want to protect.',
+    'hero.sub': 'Choose a personal evaluation or connect to your organization, then install Bypass Gateway on the traffic path you want to protect.',
     'hero.route.label': 'Setup sequence',
     'hero.route.1': 'Choose a mode', 'hero.route.1.sub': 'Personal or organization',
     'hero.route.2': 'Install a client', 'hero.route.2.sub': 'Endpoint or browser',
@@ -806,7 +805,7 @@ var i18n = {
     'dl.eyebrow': 'Downloads', 'dl.h': 'Choose your platform', 'dl.lede': 'Install the endpoint client or browser sensor for your platform.',
     'dl.win.title': 'Windows', 'dl.win.desc': 'Install the client to connect this computer to your organization.',
     'dl.win.btn': 'Download for Windows', 'dl.win.reqs': 'Windows 10/11 &middot; x64 &middot; MSI installer',
-    'dl.win.permissions': 'Administrator approval is required for the per-machine MSI. The installer adds a Start menu shortcut; it does not install a Windows service. The client runs in the signed-in user\'s session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the WebCook CA for all users on the device; routing remains scoped to the signed-in user.',
+    'dl.win.permissions': 'Administrator approval is required for the per-machine MSI. The installer adds a Start menu shortcut; it does not install a Windows service. The client runs in the signed-in user\'s session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the gateway’s local CA for all users on the device; routing remains scoped to the signed-in user.',
     'dl.mac.title': 'macOS', 'dl.mac.desc': 'Universal package for Intel and Apple silicon.',
     'dl.mac.btn': 'Download for macOS', 'dl.mac.reqs': 'macOS 12, 13, 14, 15, or 26 &middot; Intel or Apple silicon',
     'dl.mac.permissions': 'Run the package installer, then complete organization setup in the local dashboard.',
@@ -830,24 +829,24 @@ var i18n = {
     'modes.eyebrow': 'Setup modes', 'modes.title': 'Two ways to get started', 'modes.sub': 'Choose the mode that fits your situation. You can switch later.',
     'mode.ind.tag': 'INDIVIDUAL', 'mode.ind.title': 'Quick Start (Self-serve)',
     'mode.ind.desc': 'For individual evaluation. Run the local dashboard without an organization or App ID; external Google or email sign-in depends on a configured identity service.',
-    'mode.ind.s1': 'Download and run the WCF Client for your platform',
+    'mode.ind.s1': 'Download and run the Bypass Gateway Client for your platform',
     'mode.ind.s2': 'Open the local dashboard (http://localhost:8401)',
     'mode.ind.s3': 'Choose "Quick Start" and sign in with Google or email',
     'mode.ind.s4': 'Configure your apps to use the local proxy and start monitoring',
     'mode.ind.f1': 'No organization setup needed', 'mode.ind.f2': 'External sign-in requires a configured provider',
-    'mode.ind.f3': 'Local proxy with traffic monitoring dashboard', 'mode.ind.f4': 'Optional: connect to a WCF Gateway later',
+    'mode.ind.f3': 'Local proxy with traffic monitoring dashboard', 'mode.ind.f4': 'Optional: connect to Bypass Gateway later',
     'mode.org.tag': 'ORGANIZATION', 'mode.org.title': 'Join Organization',
     'mode.org.desc': 'For teams and enterprises. Your IT admin provides a Tenant URL and App ID. The client applies downloaded policy locally and reports authenticated telemetry while provider traffic stays endpoint-side.',
     'mode.org.s1': 'Get your Tenant URL and App ID from your IT administrator',
-    'mode.org.s2': 'Download and install the WCF Client',
+    'mode.org.s2': 'Download and install the Bypass Gateway Client',
     'mode.org.s3': 'Open the dashboard and enter your Tenant URL + App ID',
     'mode.org.s4': 'Sign in through your organization\'s identity provider',
     'mode.org.f1': 'Downloaded tenant policy applied by the endpoint client', 'mode.org.f2': 'RBAC with roles, scopes, topic and model restrictions. Managed and approved custom rules publish in signed v2 bundles for local enforcement',
     'mode.org.f3': 'Authenticated endpoint telemetry plus hash-chained central gateway audit records', 'mode.org.f4': 'Command-line and Windows registry configuration; MDM packaging is customer-managed',
-    'setup.eyebrow': 'Installation', 'setup.title': 'Setup instructions', 'setup.sub': 'Platform-specific steps to install and configure the WCF Client.',
+    'setup.eyebrow': 'Installation', 'setup.title': 'Setup instructions', 'setup.sub': 'Platform-specific steps to install and configure the Bypass Gateway Client.',
     'setup.tab.mac': 'macOS', 'setup.tab.win': 'Windows', 'setup.tab.linux': 'Linux', 'setup.tab.proxy': 'Proxy config',
     'setup.mac.1.title': 'Run the installer', 'setup.mac.1.desc': 'Open the package above and complete the installer prompts before finishing organization setup in the local dashboard:',
-    'setup.mac.1.note': 'The installer places its command inside the protected WebCook product directory and does not alter /usr/local/bin. Enrollment, routing, and login startup stay per-user and are completed after installation in the local dashboard.',
+    'setup.mac.1.note': 'The installer places its command inside the protected product directory and does not alter /usr/local/bin. Enrollment, routing, and login startup stay per-user and are completed after installation in the local dashboard.',
     'setup.mac.2.title': 'Enroll in the local dashboard', 'setup.mac.2.desc': 'Start the installed client as the signed-in user, never with sudo. Open http://127.0.0.1:8401, choose Join Organization, and paste the Tenant URL and App ID there; do not put the App ID in a command or LaunchAgent.',
     'setup.mac.2.note': 'Before enabling routing, wait for the expected organization and role plus Organization policy active with nonempty policy and bundle versions.',
     'setup.mac.3.title': 'Enable routing and login startup', 'setup.mac.3.desc': 'Choose Enable system proxy in the dashboard and unlock or confirm the current login Keychain if macOS asks. The installed root broker authenticates this installation owner and applies PAC through SystemConfiguration without separate networksetup authorization. When the dashboard reports enforcement ready, register the per-user LaunchAgent without sudo:',
@@ -855,7 +854,7 @@ var i18n = {
     'setup.mac.4.title': 'If macOS is unavailable', 'setup.mac.4.desc': 'If this release does not publish the macOS package, use the Windows or Linux artifacts on this page while the next package is prepared.',
     'setup.mac.4.note': 'Use only the immutable artifacts published on this page for the release you are evaluating.',
     'setup.win.1.title': 'Run the MSI installer', 'setup.win.1.desc': 'Verify the published SHA-256 above, then run the per-machine MSI with administrator approval. It installs wcf-client.exe and a Start menu shortcut.',
-    'setup.win.2.title': 'Run in the signed-in user\'s session', 'setup.win.2.desc': 'Open WCF Dashboard from the Start menu. Windows service mode is intentionally unavailable because routing and interactive credentials belong to the signed-in user. Enabling TLS inspection requests administrator approval for device-wide WebCook CA trust. Managed deployment must provide a per-user startup task.',
+    'setup.win.2.title': 'Run in the signed-in user\'s session', 'setup.win.2.desc': 'Open the client dashboard from the Start menu. Windows service mode is intentionally unavailable because routing and interactive credentials belong to the signed-in user. Enabling TLS inspection requests administrator approval for device-wide trust for the gateway’s local CA. Managed deployment must provide a per-user startup task.',
     'setup.win.3.title': 'Run manually (alternative)', 'setup.win.3.desc': 'Or run the client directly in PowerShell:',
     'setup.win.4.title': 'Open the dashboard', 'setup.win.4.desc': 'Navigate to http://localhost:8401 in your browser to complete setup and monitor traffic.',
     'setup.linux.1.title': 'Verify and install a native package', 'setup.linux.1.desc': 'Use the immutable checksum link above, then install the package matching your architecture and distribution. Native packages are recommended because they install the protected executable, per-user systemd unit, and declared trust-management dependencies.',
@@ -867,7 +866,7 @@ var i18n = {
     'setup.proxy.a.title': 'Mode A — SDK routing (recommended for developers, no certificate needed)',
     'setup.proxy.a.desc': 'Point your SDK at the local proxy as an OpenAI-compatible base URL:',
     'setup.proxy.b.title': 'Mode B — System-wide interception (managed devices)',
-    'setup.proxy.b.desc': 'Routes configured AI-destination HTTPS traffic through the client. TLS inspection requires the locally generated WCF root certificate:',
+    'setup.proxy.b.desc': 'Routes configured AI-destination HTTPS traffic through the client. TLS inspection requires the locally generated client root certificate:',
     'setup.proxy.b.note': 'The PAC targets known AI destinations. Certificate-pinned apps may reject the generated CA and require an explicit exception; automatic inventory is not implemented.',
     'cta.title': 'Ready to try it?', 'cta.sub': 'Download an evaluation build, choose a mode, and validate routing, certificate trust, and policy behavior on a test device.',
     'cta.download': 'Get started', 'cta.demo': 'View demo &rarr;',
@@ -879,7 +878,7 @@ var i18n = {
     'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
     'hero.eyebrow': 'Начало развёртывания',
     'hero.title': 'Возьмите ИИ-трафик <em>под контроль.</em>',
-    'hero.sub': 'Выберите личную оценку или подключитесь к организации, затем установите WebCook Gateway на путь трафика, который нужно защитить.',
+    'hero.sub': 'Выберите личную оценку или подключитесь к организации, затем установите Bypass Gateway на путь трафика, который нужно защитить.',
     'hero.route.label': 'Последовательность настройки',
     'hero.route.1': 'Выберите режим', 'hero.route.1.sub': 'Личный или организационный',
     'hero.route.2': 'Установите клиент', 'hero.route.2.sub': 'Устройство или браузер',
@@ -887,7 +886,7 @@ var i18n = {
     'dl.eyebrow': 'Загрузки', 'dl.h': 'Выберите платформу', 'dl.lede': 'Установите клиент для устройства или браузерный сенсор.',
     'dl.win.title': 'Windows', 'dl.win.desc': 'Установите клиент, чтобы подключить компьютер к вашей организации.',
     'dl.win.btn': 'Скачать для Windows', 'dl.win.reqs': 'Windows 10/11 &middot; x64 &middot; MSI-установщик',
-    'dl.win.permissions': 'Для установки MSI на компьютер нужно подтверждение администратора. Установщик добавляет ярлык в меню «Пуск», но не службу Windows. Клиент работает в сеансе вошедшего пользователя. Для автоматической TLS-инспекции требуется отдельное подтверждение администратора на установку сертификата WebCook CA для всех пользователей устройства; маршрутизация остаётся в рамках текущего пользователя.',
+    'dl.win.permissions': 'Для установки MSI на компьютер нужно подтверждение администратора. Установщик добавляет ярлык в меню «Пуск», но не службу Windows. Клиент работает в сеансе вошедшего пользователя. Для автоматической TLS-инспекции требуется отдельное подтверждение администратора на установку локального корневого сертификата шлюза для всех пользователей устройства; маршрутизация остаётся в рамках текущего пользователя.',
     'dl.mac.title': 'macOS', 'dl.mac.desc': 'Универсальный пакет для Intel и Apple silicon.',
     'dl.mac.btn': 'Скачать для macOS', 'dl.mac.reqs': 'macOS 12, 13, 14, 15 или 26 &middot; Intel или Apple silicon',
     'dl.mac.permissions': 'Запустите установщик пакета, затем завершите настройку организации в локальном дашборде.',
@@ -911,24 +910,24 @@ var i18n = {
     'modes.eyebrow': 'Режимы настройки', 'modes.title': 'Два пути начать', 'modes.sub': 'Выберите подходящий режим. Переключиться можно позже.',
     'mode.ind.tag': 'ИНДИВИДУАЛЬНЫЙ', 'mode.ind.title': 'Быстрый старт (самообслуживание)',
     'mode.ind.desc': 'Для индивидуальной оценки. Локальный дашборд работает без организации и App ID; внешний вход через Google или email требует настроенного сервиса идентификации.',
-    'mode.ind.s1': 'Скачайте и запустите WCF Client для вашей платформы',
+    'mode.ind.s1': 'Скачайте и запустите Bypass Gateway Client для вашей платформы',
     'mode.ind.s2': 'Откройте локальный дашборд (http://localhost:8401)',
     'mode.ind.s3': 'Выберите «Быстрый старт» и войдите через Google или email',
     'mode.ind.s4': 'Настройте приложения на использование локального прокси',
     'mode.ind.f1': 'Не нужна настройка организации', 'mode.ind.f2': 'Внешний вход требует настроенного провайдера',
-    'mode.ind.f3': 'Локальный прокси с дашбордом мониторинга', 'mode.ind.f4': 'Опционально: подключить WCF Gateway позже',
+    'mode.ind.f3': 'Локальный прокси с дашбордом мониторинга', 'mode.ind.f4': 'Опционально: подключить Bypass Gateway позже',
     'mode.org.tag': 'ОРГАНИЗАЦИЯ', 'mode.org.title': 'Присоединиться к организации',
     'mode.org.desc': 'Для команд и предприятий. IT-администратор предоставляет Tenant URL и App ID. Клиент применяет загруженную политику локально и отправляет аутентифицированную телеметрию; трафик провайдера остаётся на endpoint.',
     'mode.org.s1': 'Получите Tenant URL и App ID от IT-администратора',
-    'mode.org.s2': 'Скачайте и установите WCF Client',
+    'mode.org.s2': 'Скачайте и установите Bypass Gateway Client',
     'mode.org.s3': 'Откройте дашборд и введите Tenant URL + App ID',
     'mode.org.s4': 'Войдите через провайдера идентичности вашей организации',
     'mode.org.f1': 'Политика тенанта загружается и применяется endpoint-клиентом', 'mode.org.f2': 'RBAC с ролями, скоупами, ограничениями по темам и моделям. Управляемые и одобренные пользовательские правила публикуются в подписанных пакетах v2 для локального применения',
     'mode.org.f3': 'Аутентифицированная endpoint-телеметрия и HMAC-цепочка записей центрального шлюза', 'mode.org.f4': 'CLI и реестр Windows; MDM-пакет и развёртывание готовит заказчик',
-    'setup.eyebrow': 'Установка', 'setup.title': 'Инструкция по установке', 'setup.sub': 'Шаги установки и настройки WCF Client для каждой платформы.',
+    'setup.eyebrow': 'Установка', 'setup.title': 'Инструкция по установке', 'setup.sub': 'Шаги установки и настройки Bypass Gateway Client для каждой платформы.',
     'setup.tab.mac': 'macOS', 'setup.tab.win': 'Windows', 'setup.tab.linux': 'Linux', 'setup.tab.proxy': 'Настройка прокси',
     'setup.mac.1.title': 'Запустите установщик', 'setup.mac.1.desc': 'Откройте пакет выше и завершите шаги установщика, затем продолжите настройку организации в локальном дашборде:',
-    'setup.mac.1.note': 'Установщик размещает команду в защищённом каталоге продукта WebCook и не изменяет /usr/local/bin. Регистрация, маршрутизация и автозапуск остаются привязаны к текущему пользователю и завершаются после установки в локальном дашборде.',
+    'setup.mac.1.note': 'Установщик размещает команду в защищённом каталоге продукта Bypass и не изменяет /usr/local/bin. Регистрация, маршрутизация и автозапуск остаются привязаны к текущему пользователю и завершаются после установки в локальном дашборде.',
     'setup.mac.2.title': 'Зарегистрируйтесь в локальном дашборде', 'setup.mac.2.desc': 'Запустите установленный клиент от вошедшего пользователя, никогда через sudo. Откройте http://127.0.0.1:8401, выберите «Подключиться к организации» и вставьте Tenant URL и App ID там; не помещайте App ID в команду или LaunchAgent.',
     'setup.mac.2.note': 'До включения маршрутизации дождитесь ожидаемых организации и роли, состояния «Политика организации активна» и непустых версий политики и пакета.',
     'setup.mac.3.title': 'Включите маршрутизацию и автозапуск', 'setup.mac.3.desc': 'Выберите «Включить системный прокси» в дашборде и подтвердите только ожидаемые изменения пользовательской Связки ключей и сети. Когда дашборд сообщит о готовности контроля, зарегистрируйте пользовательский LaunchAgent без sudo:',
@@ -936,7 +935,7 @@ var i18n = {
     'setup.mac.4.title': 'Если macOS недоступна', 'setup.mac.4.desc': 'Если этот релиз не публикует пакет macOS, используйте артефакты Windows или Linux на этой странице, пока готовится следующий пакет.',
     'setup.mac.4.note': 'Используйте только неизменяемые артефакты, опубликованные на этой странице для проверяемого релиза.',
     'setup.win.1.title': 'Запустите MSI-установщик', 'setup.win.1.desc': 'Проверьте опубликованный SHA-256 выше, затем запустите MSI для установки на компьютер с подтверждением администратора. Он устанавливает wcf-client.exe и ярлык в меню «Пуск».',
-    'setup.win.2.title': 'Запустите в сеансе вошедшего пользователя', 'setup.win.2.desc': 'Откройте WCF Dashboard из меню «Пуск». Режим службы Windows намеренно недоступен, поскольку маршрутизация и интерактивные учётные данные относятся к вошедшему пользователю. Включение инспекции TLS запрашивает разрешение администратора на установку доверия к центру сертификации WebCook для всех пользователей устройства. Для управляемого развёртывания нужна задача автозапуска от имени пользователя.',
+    'setup.win.2.title': 'Запустите в сеансе вошедшего пользователя', 'setup.win.2.desc': 'Откройте панель клиента из меню «Пуск». Режим службы Windows намеренно недоступен, поскольку маршрутизация и интерактивные учётные данные относятся к вошедшему пользователю. Включение инспекции TLS запрашивает разрешение администратора на установку доверия к локальному центру сертификации шлюза для всех пользователей устройства. Для управляемого развёртывания нужна задача автозапуска от имени пользователя.',
     'setup.win.3.title': 'Запустить вручную (альтернатива)', 'setup.win.3.desc': 'Или запустите клиент напрямую в PowerShell:',
     'setup.win.4.title': 'Откройте дашборд', 'setup.win.4.desc': 'Перейдите на http://localhost:8401 в браузере для завершения настройки и мониторинга трафика.',
     'setup.linux.1.title': 'Проверьте и установите нативный пакет', 'setup.linux.1.desc': 'Используйте неизменяемую ссылку на контрольные суммы выше, затем установите пакет для своей архитектуры и дистрибутива. Нативные пакеты устанавливают защищённый бинарник, пользовательский юнит systemd и заявленные зависимости управления доверием.',
@@ -948,7 +947,7 @@ var i18n = {
     'setup.proxy.a.title': 'Режим A — маршрутизация SDK (рекомендуется для разработчиков, сертификат не нужен)',
     'setup.proxy.a.desc': 'Направьте SDK на локальный прокси как OpenAI-совместимый base URL:',
     'setup.proxy.b.title': 'Режим B — выборочный перехват (управляемые устройства)',
-    'setup.proxy.b.desc': 'Направляет HTTPS-трафик настроенных ИИ-направлений через клиент. Для TLS-инспекции нужен локально созданный корневой сертификат WCF:',
+    'setup.proxy.b.desc': 'Направляет HTTPS-трафик настроенных ИИ-направлений через клиент. Для TLS-инспекции нужен локально созданный корневой сертификат клиента:',
     'setup.proxy.b.note': 'PAC охватывает известные ИИ-направления. Приложения с cert-pinning могут отклонить созданный CA и потребовать явного исключения; автоматический инвентарь не реализован.',
     'cta.title': 'Готовы попробовать?', 'cta.sub': 'Скачайте оценочную сборку и проверьте маршрутизацию, доверие сертификату и поведение политик на тестовом устройстве.',
     'cta.download': 'Начать', 'cta.demo': 'Демо &rarr;',
@@ -1380,7 +1379,7 @@ function setMachineReleaseMetadata(payload, copy) {
     node.textContent = JSON.stringify({
       '@context': 'https://schema.org',
       '@type': 'SoftwareApplication',
-      name: 'WebCook Gateway clients',
+      name: 'Bypass Gateway clients',
       applicationCategory: 'SecurityApplication',
       releaseStatus: 'unavailable'
     });
@@ -1389,7 +1388,7 @@ function setMachineReleaseMetadata(payload, copy) {
   node.textContent = JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
-    name: 'WebCook Gateway clients',
+    name: 'Bypass Gateway clients',
     applicationCategory: 'SecurityApplication',
     softwareVersion: payload.version,
     datePublished: payload.release_date,

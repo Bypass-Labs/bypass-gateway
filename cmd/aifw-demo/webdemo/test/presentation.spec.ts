@@ -324,14 +324,14 @@ test.describe('presentation readiness', () => {
     await expect(page.locator('.ws-topbar')).toBeHidden();
     await expect(page.locator('.demo-context-strip')).toBeHidden();
     expect(await page.locator('body').evaluate(element => getComputedStyle(element).backgroundColor))
-      .toBe('rgb(240, 244, 248)');
+      .toBe('rgb(245, 244, 240)');
 
     await page.goto('/demo', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(page.locator('.demo-context-strip')).toBeVisible();
     await expect(page.locator('.demo-context-strip')).toContainText('fictional demo company');
     expect(await page.locator('body').evaluate(element => getComputedStyle(element).backgroundColor))
-      .toBe('rgb(240, 244, 248)');
+      .toBe('rgb(245, 244, 240)');
   });
 
   test('public Meridian dashboard renders substantive data in every visible navigation view', async ({ page }) => {

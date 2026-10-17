@@ -4,9 +4,9 @@
 Name:           wcf-client
 Version:        %{wcf_version}
 Release:        1
-Summary:        WebCook Client for local AI visibility and gateway policy
+Summary:        Bypass Gateway Client for local AI visibility and gateway policy
 License:        LicenseRef-Proprietary
-URL:            https://webcook.app
+URL:            https://bypasslabs.ai
 Source0:        wcf-client
 Source1:        wcf-client.service
 Source2:        wcf-client.desktop
@@ -18,7 +18,7 @@ Requires:       nss-tools
 Requires:       xdg-utils
 
 %description
-Local AI traffic visibility with optional WebCook Gateway policy. The package
+Local AI traffic visibility with optional Bypass Gateway policy. The package
 does not enable the user service or mutate user profiles during install.
 
 %prep

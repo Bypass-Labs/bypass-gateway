@@ -569,6 +569,6 @@ func (c *Config) ApplyDefaults() {
 		c.DashboardAddr = "127.0.0.1:8401"
 	}
 	if c.GatewayURL == "" {
-		c.GatewayURL = "https://gateway.webcook.app"
+		c.GatewayURL = "https://gateway.bypasslabs.ai"
 	}
 }

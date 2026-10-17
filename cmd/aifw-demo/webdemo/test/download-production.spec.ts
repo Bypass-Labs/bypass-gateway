@@ -22,7 +22,7 @@ async function verifyDownloads(browser: Browser, origin: string, info: TestInfo)
   const downloads: Download[] = [];
   const errors: string[] = [];
   const failures: { url: string; status: number }[] = [];
-  const evidence: { passed: boolean; views: object[]; downloads: object[]; http_errors: object[]; page_errors: string[]; page_sha256?: string; version?: string } = { passed: false, views: [], downloads: [], http_errors: failures, page_errors: errors };
+  const evidence: { origin: string; passed: boolean; views: object[]; downloads: object[]; http_errors: object[]; page_errors: string[]; page_sha256?: string; version?: string } = { origin, passed: false, views: [], downloads: [], http_errors: failures, page_errors: errors };
   context.on('response', response => {
     responses.set(response.url(), response);
     if (response.status() >= 400) failures.push({ url: response.url(), status: response.status() });
@@ -43,9 +43,11 @@ async function verifyDownloads(browser: Browser, origin: string, info: TestInfo)
         const metadataReady = page.waitForResponse(response => new URL(response.url()).pathname === '/api/downloads/metadata');
         const document = await page.goto(`${origin}/get-started?lang=${lang}`, { waitUntil: 'networkidle' });
         expect(document?.status()).toBe(200);
+        expect(new URL(document!.url()).origin, 'public page must stay on the qualified origin').toBe(origin);
         expect(sum(await document!.body()), 'live HTML must match the verified checkout').toBe(sourceHash);
         const metadataResponse = await metadataReady;
         expect(metadataResponse.status()).toBe(200);
+        expect(new URL(metadataResponse.url()).origin, 'metadata must come from the qualified origin').toBe(origin);
         const metadata = await metadataResponse.json();
         expect(metadata.version).toMatch(/^\d+\.\d+\.\d+$/);
         expect(metadata.artifacts.length).toBeGreaterThan(0);
@@ -180,8 +182,12 @@ test.describe('public download gate contract', () => {
   }
 });
 
-test('live public download promotion', async ({ browser }, info) => {
-  test.skip(process.env.AIFW_PUBLIC_DOWNLOAD_E2E !== '1', 'Requires explicit live public qualification.');
-  test.setTimeout(10 * 60_000);
-  await verifyDownloads(browser, 'https://gateway.webcook.app', info);
-});
+// Keep both origins literal: qualification must not silently replace legacy
+// compatibility coverage with a redirect to the canonical hostname.
+for (const origin of ['https://gateway.bypasslabs.ai', 'https://gateway.webcook.app']) {
+  test(`live public download promotion (${origin})`, async ({ browser }, info) => {
+    test.skip(process.env.AIFW_PUBLIC_DOWNLOAD_E2E !== '1', 'Requires explicit live public qualification.');
+    test.setTimeout(10 * 60_000);
+    await verifyDownloads(browser, origin, info);
+  });
+}

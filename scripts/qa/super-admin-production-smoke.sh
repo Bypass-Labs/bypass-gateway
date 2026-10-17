@@ -4,11 +4,14 @@ set -euo pipefail
 set +x
 umask 077
 
-readonly expected_base_url="https://gateway.webcook.app"
-if [ "${SUPER_ADMIN_BASE_URL:-}" != "$expected_base_url" ]; then
-  echo "ERROR: production smoke target must be exactly $expected_base_url" >&2
-  exit 2
-fi
+case "${SUPER_ADMIN_BASE_URL:-}" in
+  https://gateway.bypasslabs.ai|https://gateway.webcook.app) ;;
+  *)
+    echo "ERROR: production smoke target must be exactly https://gateway.bypasslabs.ai or https://gateway.webcook.app" >&2
+    exit 2
+    ;;
+esac
+readonly expected_base_url="$SUPER_ADMIN_BASE_URL"
 if [ -z "${SUPER_ADMIN_EMAIL:-}" ] || [ -z "${SUPER_ADMIN_PASSWORD:-}" ]; then
   echo "ERROR: production super-admin smoke credentials are not configured" >&2
   exit 2
