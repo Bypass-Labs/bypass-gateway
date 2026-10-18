@@ -790,7 +790,7 @@ window.handleEmailAuth = async function(e) {
       try {
         const responseToken = typeof data?.token === 'string' ? data.token.trim() : '';
         const responseEmail = typeof data?.email === 'string' ? data.email.trim() : '';
-        const onboarding = false;
+        const onboarding = data?.needs_onboarding === true;
         const tenantID = onboarding ? '' : normalizeTenantID(data?.tenant_id);
         if (!responseToken || !responseEmail || (!onboarding && !tenantID)) throw new Error('incomplete native signup response');
         localStorage.setItem('wcf-auth-token', responseToken);
