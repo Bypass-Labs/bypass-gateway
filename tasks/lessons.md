@@ -141,3 +141,7 @@ newer `job.workflow_*` context properties.
 ## Keep macOS build and client-QA roles separate
 
 The user requires one macOS VM solely for builds and a distinct VM for installed-client testing. Do not run package install/uninstall, trust, routing, browser, or service qualification in the build VM merely because an existing workflow combines them. Preserve unrelated Research VM workloads; use explicit VM identity and verify the resolved PID/window before UI input. AppleScript process-name references can collapse two same-name VM processes: use an indexed process reference and verify its UNIX PID and window title.
+
+## Follow the approved host/VM fallback
+
+When the user approves a physical Mac Studio build node and reuse of a working research VM for client QA, stop treating two fresh VMs as a prerequisite. Keep build and system-changing QA roles separate, preserve research files with a recovery snapshot, use a dedicated account per role, and use authorized external storage for bulky assets. Host administrator authentication is separate from VM authorization; never reuse the Linux password or run the host worker under the personal account.

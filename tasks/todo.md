@@ -1584,3 +1584,15 @@ Files: tasks/todo.md, tasks/lessons.md; external VM/evidence configuration and a
 - [v] Implement and independently review build/QA workflow separation as unpushed local commit `d3b6c7b`: 49 affected Python contracts, 20 Go release contracts, 79 unchanged evidence tests, actionlint and syntax checks pass. Native activation and protected CI remain pending.
 - [v] Create and read back separate QA group `webcook-macos-qa` (ID 7): only `webcook-ai/walter`, public repositories excluded, exactly the three existing main-pinned release/smoke workflows, zero runners. UI verification is not production API authority evidence.
 - [ ] Configure isolated runners and verify non-publishing smoke plus exact-package client acceptance before release use.
+
+## Task: Use the Mac Studio for builds and existing Research VM for QA (2026-10-17)
+Files: tasks/todo.md, tasks/lessons.md; reviewed PR279 runner documentation/configuration as identified by host audit; private provisioning scripts and evidence under walter-qa-evidence/2026-10-17/macos-host-build.
+
+- [v] Record user approval for physical-host builds, external storage, and reuse of Research VM while preserving research files.
+- [v] Verify Research guest command transport works as root; host has 54 GiB free, external APFS has 1.6 TiB free. Host lacks full Xcode and a build account; host sudo needs interactive authentication.
+- [x] Supersede the second-build-VM recovery/new-QA-VM plan with the user-approved host-build/existing-VM-QA layout; preserve broken VM and snapshot.
+- [v] Snapshot exact Research VM before provisioning (`30675de9-44f9-4594-9e85-3eac5289ebb3`); preserve the Research account/home and read-only share definition. No research-file writes; private home inventory hit macOS privacy restrictions and was stopped.
+- [v] Create non-admin host build account UID504 through macOS administrator authorization, private credentials note, verified runner2.338.0 and user-local ripgrep. Host build preflight and actual universal ad-hoc package build/verification pass. Register exact runner in group3 (ID87), leaving it offline. Private work/credentials remain internal; public archives and VM disks remain external.
+- [ ] Finish QA setup. Separate account UID502 has verified password and private home; CLT16.2 installed through Apple Software Update. External public artifacts transferred with verified checksums; package installation in progress. Clipboard/cloud/app/volume sharing disabled, research share definition preserved. Active QA GUI, remaining tools and runner registration pending.
+- [v] Update PR279 for host/VM roles and evidence-based CLT capabilities, preserving all identity/authority/artifact gates. Root reviewed all4 followup files;51 Python+20 Go contracts and actual non-admin host preflight/package proof pass. Pushed b18e061; exact-headCI39085166061 pending.
+- [ ] Register roles, run trusted preflights and actual native acceptance before claiming readiness.
