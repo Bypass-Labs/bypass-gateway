@@ -141,24 +141,53 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn('/usr/bin/sudo -n /usr/bin/true', browser)
         self.assertTrue(browser.rstrip().endswith('fi'))
 
-    def test_build_preflight_runs_without_gui_browser_or_sudo(self) -> None:
-        # Portable tool fixture: build succeeds without calling any absolute
-        # GUI/browser/sudo probe; wrong-role identities fail before such probes.
+    def _run_build_preflight_fixture(self, failure="", mode="build", runner_name="webcook-macos-release-01"):
+        # Only fixture executables run; the actual helper programs are never run.
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             fake_bin = root / "bin"
             fake_bin.mkdir()
+            developer = root / "CommandLineTools"
+            (developer / "SDKs/MacOSX.sdk").mkdir(parents=True)
             tools = ("bash curl dscl git gh jq openssl python3 rg security shasum sw_vers "
-                     "brew codesign go lipo pkgbuild pkgutil productbuild productsign spctl "
-                     "xcodebuild xcode-select xcrun uname id df").split()
+                     "brew codesign go clang lipo pkgbuild pkgutil productbuild productsign spctl "
+                     "xcode-select xcrun uname id df vtool notarytool stapler").split()
             bodies = {
                 "uname": 'if [ "$1" = "-s" ]; then echo Darwin; else echo arm64; fi',
                 "id": 'if [ "$1" = "-u" ]; then echo 501; else echo webcook-runner; fi',
-                "xcode-select": 'echo /Applications/Xcode.app/Contents/Developer',
-                "xcodebuild": "printf 'Xcode 26\\nBuild version 17A400\\n'",
+                "xcode-select": 'echo "$FIXTURE_DEVELOPER"',
                 "brew": 'echo Homebrew-test',
                 "dscl": 'echo "NFSHomeDirectory: $HOME"',
                 "df": "printf 'Filesystem 1024-blocks Used Available Capacity Mounted\\nfixture 99999999 0 99999999 0%% /\\n'",
+                "xcrun": '''if [ "$1" = "--find" ]; then
+  [ "$FIXTURE_FAILURE" != "missing-$2" ] || exit 1
+  echo "$FIXTURE_BIN/$2"
+elif [ "$1 $2 $3" = "--sdk macosx --show-sdk-path" ]; then
+  [ "$FIXTURE_FAILURE" != "missing-sdk" ] || exit 1
+  echo "$FIXTURE_DEVELOPER/SDKs/MacOSX.sdk"
+elif [ "$1 $2 $3" = "--sdk macosx --show-sdk-version" ]; then
+  echo 15.5
+elif [ "$1" = vtool ]; then
+  if [ "$FIXTURE_FAILURE" = wrong-target ]; then
+    printf '    minos 12.0\\n    minos 13.0\\n'
+  else
+    printf '    minos 12.0\\n    minos 12.0\\n'
+  fi
+else
+  exit 2
+fi''',
+                "clang": '''if [ "$1" = "--version" ]; then echo 'Apple clang version fixture'; exit 0; fi
+printf '%s\\n' "$*" >> "$FIXTURE_COMPILE_LOG"
+case " $* " in
+  *" -framework $FIXTURE_FAILURE "*) echo 'fixture framework is unavailable' >&2; exit 42 ;;
+esac
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = -o ]; then shift; : > "$1"; exit 0; fi
+  shift
+done
+exit 2''',
+                "lipo": '''if [ "$FIXTURE_FAILURE" = wrong-architecture ]; then echo arm64
+else echo 'x86_64 arm64'; fi''',
             }
             for name in tools:
                 path = fake_bin / name
@@ -167,18 +196,58 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             env = dict(os.environ, PATH=str(fake_bin) + ":/usr/bin:/bin", HOME=str(root),
                        RUNNER_OS="macOS", RUNNER_ARCH="ARM64", RUNNER_TEMP=str(root),
                        RUNNER_WORKSPACE=str(root / "actions-runner/_work/repo"),
-                       RUNNER_NAME="webcook-macos-release-01")
-            result = subprocess.run(["/bin/bash", str(MACOS_PREFLIGHT_PATH), "build"],
+                       GITHUB_WORKSPACE=str(REPO_ROOT), RUNNER_NAME=runner_name,
+                       FIXTURE_FAILURE=failure, FIXTURE_DEVELOPER=str(developer),
+                       FIXTURE_BIN=str(fake_bin), FIXTURE_COMPILE_LOG=str(root / "compile.log"))
+            result = subprocess.run(["/bin/bash", str(MACOS_PREFLIGHT_PATH), mode],
                                     env=env, text=True, capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("preflight passed for mode=build", result.stdout)
-            for mode, name in (("qualification", "webcook-macos-release-01"),
-                               ("build", "webcook-macos-qa-01")):
-                env["RUNNER_NAME"] = name
-                result = subprocess.run(["/bin/bash", str(MACOS_PREFLIGHT_PATH), mode],
-                                        env=env, text=True, capture_output=True)
+            log = root / "compile.log"
+            commands = log.read_text().splitlines() if log.exists() else []
+            self.assertEqual(list(root.glob("macos-toolchain.*")), [], "probe must clean up on every exit")
+            return result, commands
+
+    def test_build_preflight_runs_without_gui_browser_or_sudo(self) -> None:
+        result, commands = self._run_build_preflight_fixture()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("preflight passed for mode=build", result.stdout)
+        self.assertEqual(len(commands), 2)
+        for command in commands:
+            for flag in ("-arch arm64", "-arch x86_64", "-mmacosx-version-min=12.0", "-fobjc-arc", "-Wall -Wextra -Werror"):
+                self.assertIn(flag, command)
+        self.assertIn("-framework Foundation -framework SystemConfiguration", commands[0])
+        self.assertIn("wcf-routing-mutator.m", commands[0])
+        self.assertIn("-framework AppKit -DWCF_LAUNCHER_PRODUCTION_BUILD=1", commands[1])
+        self.assertIn("wcf-app-launcher.m", commands[1])
+        for mode, name in (("qualification", "webcook-macos-release-01"),
+                           ("build", "webcook-macos-qa-01")):
+            result, commands = self._run_build_preflight_fixture(mode=mode, runner_name=name)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Wrong runner identity", result.stderr)
+            self.assertEqual(commands, [])
+
+    def test_preflight_rejects_missing_selected_compiler_sdk_or_notary_tools(self) -> None:
+        for failure, message in (("missing-clang", "Apple toolchain executable is unavailable: clang"),
+                                 ("missing-sdk", "Selected macOS SDK is unavailable"),
+                                 ("missing-notarytool", "Apple toolchain executable is unavailable: notarytool"),
+                                 ("missing-stapler", "Apple toolchain executable is unavailable: stapler"),
+                                 ("missing-vtool", "Apple toolchain executable is unavailable: vtool")):
+            with self.subTest(failure=failure):
+                result, commands = self._run_build_preflight_fixture(failure)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("Wrong runner identity", result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(commands, [])
+
+    def test_preflight_rejects_missing_framework_or_wrong_native_output(self) -> None:
+        for failure, message in (("Foundation", "cannot compile/link routing helper"),
+                                 ("SystemConfiguration", "cannot compile/link routing helper"),
+                                 ("AppKit", "cannot compile/link launcher helper"),
+                                 ("wrong-architecture", "is not exactly arm64 and x86_64"),
+                                 ("wrong-target", "must target macOS 12.0")):
+            with self.subTest(failure=failure):
+                result, commands = self._run_build_preflight_fixture(failure)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertGreater(len(commands), 0)
 
     def test_adhoc_macos_alpha_cannot_fail_the_candidate_run(self) -> None:
         self.assertIn(
@@ -476,11 +545,8 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             'console_user="$(/usr/bin/stat -f \'%Su\' /dev/console)"',
             "/usr/bin/sudo -n /usr/bin/true",
             "minimum_kib=$((20 * 1024 * 1024))",
-            "notarytool stapler",
+            "clang vtool notarytool stapler",
             'developer_dir="$(xcode-select -p)"',
-            "/Applications/Xcode*.app/Contents/Developer",
-            'xcode_version="$(xcodebuild -version)"',
-            '[[ "$xcode_version" == Xcode\\ *$\'\\n\'Build\\ version\\ * ]]',
             'brew_version="$(brew --version | head -n 1)"',
             "/Applications/Safari.app:com.apple.Safari",
             "/Applications/Google Chrome.app:com.google.Chrome",
@@ -625,8 +691,11 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("persistent macOS runner cleanup failed", result.stderr)
 
-    def test_preflight_rejects_clt_and_missing_browser_or_homebrew(self) -> None:
-        self.assertIn("Command Line Tools are not sufficient", self.macos_preflight)
+    def test_preflight_requires_capabilities_browser_and_homebrew(self) -> None:
+        self.assertNotIn("xcodebuild", self.macos_preflight)
+        self.assertNotIn("/Applications/Xcode*.app", self.macos_preflight)
+        self.assertIn('xcrun --sdk macosx --show-sdk-path', self.macos_preflight)
+        self.assertIn('xcrun vtool -show-build', self.macos_preflight)
         self.assertIn("Required qualification browser is missing", self.macos_preflight)
         self.assertIn("Could not identify Homebrew", self.macos_preflight)
 
