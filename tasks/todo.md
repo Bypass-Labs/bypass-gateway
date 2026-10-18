@@ -1787,3 +1787,17 @@ Files: cmd/wcf-client/auth.go, cmd/wcf-client/dashboard_security_test.go, tasks/
 - [v] Replace the OS command fixture with a restored in-process launcher; the exact callback state test passes on native macOS, Ubuntu ARM64 and Windows ARM64 (Windows now runs instead of skipping).
 - [v] Full `make all` passes all 35 Go test packages, formatting, vet and builds; full client race tests pass; independent 4/4-file review has no findings and diff-check is clean.
 - [ ] Merge only after exact-head CI succeeds and verify resulting main.
+
+
+# Task: Correct ES/MSA relative-time grammar (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/relative-time.spec.js`, `tasks/todo.md`.
+
+- [v] Preserve exact9b50 provenance and root-owned full browser baseline (347 passed,7 opt-in skips); run existing frontend unit baseline and the new actual-source regression file RED before product changes.
+- [v] Add one count/unit formatter for the three source consumers, using native ES/AR grammar while preserving EN/RU templates, caller rounding/thresholds, invalid/future/now behavior, numeric14 chart input, existing direction/layout and fmtTimeAgo.
+- [v] Run focused RED/GREEN, full units/catalogs on host default and Node24; collect focused EN/ES/AR real-page synthetic-fixture rendering without shared services.
+- [v] Review exact three-file diff, preserve final hashes/results and commit the verified checkpoint without push; root owns combined full browser validation/integration.
+
+## Results
+
+Existing frontend baseline234/234 passed. The new actual-source regression file failed17 of38 cases before the formatter change and passed38/38 afterward. Full frontend/catalog suites pass272/272 on Node26.8.2 and Node24.21.0 (both ICU78.3), with no skips. Six synthetic local-page rendering cases pass for EN/ES/AR at1440/390; current Activity rows/details and the Overview numeric14-day caption fit without overflow or browser errors. The legacy Overview event expression is covered by unit tests, not claimed as a current routed UI journey. Exact EN/RU abbreviations, caller rounding/thresholds, timestamp guards, fmtTimeAgo and chart direction/layout remain unchanged. Root-owned exact9b50 browser baseline347 passed/7 existing opt-in skips is reused by explicit instruction; root owns the combined final full browser suite and integration. Private evidence: localization-relative-time-implementation/{REPORT.md,SUMMARY.json}. No push, shared service, provider or VM work.

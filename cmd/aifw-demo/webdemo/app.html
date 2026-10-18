@@ -4204,6 +4204,13 @@ function clientSyncMessageHTML(key, vars) {
   });
 }
 function fmtNum(n) { return Number(n).toLocaleString(currentLang); }
+function formatTimeAgoCount(count, unit) {
+  if (currentLang === 'es' || currentLang === 'ar') {
+    return new Intl.RelativeTimeFormat(currentLang, {numeric:'always', style:unit==='day'?'long':'short'}).format(-count, unit);
+  }
+  const key = unit==='minute'?'d.ov.m_ago':unit==='hour'?'d.ov.h_ago':'d.fa.days_ago';
+  return t(key, {n:count});
+}
 const METRIC_UNIT_FORMS = Object.freeze({
   en: {
     request:{one:'request',other:'requests'}, token:{one:'token',other:'tokens'}, error:{one:'error',other:'errors'},
@@ -5211,7 +5218,7 @@ function renderSampleEvents(filter, root = document) {
     const sourceIndex = sourceEvents.indexOf(e);
     const eventSummary = e.auditRecord ? e.summary : e.prompt;
     const eventTime = Number.isFinite(e.tMin)
-      ? (e.tMin<60?t('d.ov.m_ago',{n:e.tMin}):t('d.ov.h_ago',{n:Math.round(e.tMin/60)}))
+      ? (e.tMin<60?formatTimeAgoCount(e.tMin,'minute'):formatTimeAgoCount(Math.round(e.tMin/60),'hour'))
       : fmtTime(e.ts);
     return `<div class="event" role="button" tabindex="0" onkeydown="activateOnKeyboard(event)" data-audit-event-id="${esc(e.id || '')}" data-audit-verdict="${esc(e.verdict || '')}" onclick="openEventDrawer(${sourceIndex})">
       <span class="event-verdict ${vCls}">${esc(verdictLabel(e.verdict))}</span>
@@ -11156,7 +11163,7 @@ function wcFmtAgo(ts){
   const then = typeof ts==='number'?ts:Date.parse(ts);
   if(!Number.isFinite(then)) return '—';
   const m=Math.max(0,Math.floor((Date.now()-then)/60000));
-  return m<1?t('d.fa.now'):m<60?t('d.ov.m_ago',{n:m}):m<1440?t('d.ov.h_ago',{n:Math.floor(m/60)}):t('d.fa.days_ago',{n:Math.floor(m/1440)});
+  return m<1?t('d.fa.now'):m<60?formatTimeAgoCount(m,'minute'):m<1440?formatTimeAgoCount(Math.floor(m/60),'hour'):formatTimeAgoCount(Math.floor(m/1440),'day');
 }
 function wcNum(n){return Number(n||0).toLocaleString(currentLang);}
 function wcNormEvent(e,i){
@@ -11544,7 +11551,7 @@ function wcDrawChart(box,days){
     ${grid}<path d="${area('n')}" fill="url(#wcGa)"/><path d="${pathFor('n')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
     <path d="${pathFor('b')}" fill="none" stroke="var(--blocked)" stroke-width="1.6" stroke-linejoin="round"/>
     ${days.map((d,i)=>`<circle cx="${X(i)}" cy="${Y(d.n)}" r="2.5" fill="var(--accent)" opacity="0"/>`).join('')}
-    <text direction="ltr" x="${LB}" y="${H-4}" font-size="10" fill="var(--faint)" font-family="var(--mono)">${esc(t('d.fa.days_ago',{n:fmtNum(14)}))}</text>
+    <text direction="ltr" x="${LB}" y="${H-4}" font-size="10" fill="var(--faint)" font-family="var(--mono)">${esc(formatTimeAgoCount(14,'day'))}</text>
     <text direction="ltr" x="${W-PAD}" y="${H-4}" text-anchor="end" font-size="10" fill="var(--faint)" font-family="var(--mono)">${esc(tr('d.common.today'))}</text></svg><div class="ts-guide" hidden></div><div class="ts-tip" hidden></div><div class="ts-hover-layer">${hcols}</div>`;
 }
 window.wcChartHover=(i)=>{
