@@ -1489,3 +1489,17 @@ Files: `scripts/qa/macos-runner-preflight.sh`,
 - [v] Require exact admin membership only for qualification. Positive admin boundary and non-admin build controls pass.
 - [v] Updated provisioning docs;33 release contracts and full after suites pass:35 Go packages,270 Python tests (266 passed,4 unchanged Darwin skips), shell syntax/diff checks. Independent review: no findings.
 - [v] Independent review passed; updated PR #292 published at75ac3f7 with exact local evidence. Required CI and external maintainer review remain pending.
+
+# Task: Make existing onboarding drafts keyboard editable (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, `tasks/todo.md`. Frozen carrier PR293 remains untouched.
+
+- [v] Retain exact bcf9183 combined full baseline:35 Go packages,266 Python passes/4 existing skips,202 frontend passes,276 browser passes/6 existing opt-ins; source/tree invariant.
+- [v] Reproduce through normal local signup and a manual draft: a complete Tab cycle has Remove but no Edit affordance; pointer opening works. Preserve the separate wizard-restoration helper error without claiming a second product defect.
+- [v] Add failing real-browser keyboard regression: Tab cannot reach the missing Edit button. Add localized semantic Edit and stable return target; the focused case now passes EN/RU desktop/390px Enter/Space, Escape/save and pointer controls without changing Remove or draft content.
+- [v] Four-view keyboard/edit regression passes. Fresh normal UI EN1440/RU390 checks also pass with no page errors/failed requests/overflow. Full after:35 Go packages/vet/build,202 frontend,276 browser passes;6 unchanged opt-in skips,0 flaky results. All frozen tracked hashes match.
+- [v] Root reviewed the three-file patch with no blocking findings. Commit locally after full PASS; hold carrier integration/push for the separately reviewed macOS fixture follow-up.
+
+## Results — existing onboarding draft keyboard edit
+
+A native localized Edit button opens the same existing draft with Enter or Space. Its stable ID restores focus after Save replaces the list; pointer card clicks focus the same control before opening. Remove and draft name/Rego/bindings/validation are preserved. Regression RED preceded the product change; focused four-view and full after suites pass. Original frozen carrier remains untouched. Evidence: private `2026-10-18/remaining-issues/existing-card-keyboard/`; the earlier fresh-context helper error remains explicitly unqualified.
