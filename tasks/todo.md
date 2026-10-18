@@ -11,7 +11,7 @@ Files: `deployments/macos/preinstall`, `deployments/macos/postinstall`,
 - [v] Cover missing optional addresses, actual nondefault loopback ports, malformed configuration refusal and invalid configured-address refusal in existing native fixtures.
 - [v] Read optional addresses through a small script-local helper used by each script's multiple callers: validate an object through read-only canonical JSON conversion, distinguish a missing key from a present non-string value, and emit only successful string extractions. Keep configuration contents private. Preserve mandatory identity, ownership, PID, health, loopback and transaction guards. Apple `plutil -lint` rejects valid nonempty JSON and is unsuitable here.
 - [v] Run full portable after checks, independent diff review, and exact-source native lifecycle/install/uninstall fixtures:35 Go packages and270 Python tests (266pass,4 unchanged skips);33 native helper cases; all seven native invocations pass after the two documented fixture/environment corrections. Preserve original failures and unchanged production hashes.
-- [ ] Commit the verified repair and combine it with reviewed onboarding fixes before updating the carrier PR.
+- [v] Commit the verified repair and combine it with reviewed onboarding fixes before updating the carrier PR.
 
 Native evidence: private `2026-10-18/remaining-issues/macos-gate-audit/fixture-mode-validation/`.
 This repair does not establish installed-client or signed-release acceptance.
@@ -1492,10 +1492,10 @@ Files: `cmd/aifw-demo/onboarding_policy_suggest.go`, `cmd/aifw-demo/join_api_tes
 `scripts/qa/macos-runner-preflight.sh`, `scripts/qa/test_release_workflow_contract.py`,
 `docs/macos-self-hosted-runner.md`, `tasks/todo.md`; final main refresh may include the separately reviewed PR281 dependency files.
 
-- [ ] Preserve carrier PR293 ancestry and normally merge reviewed PR294 and PR292 checkpoints; retain every additive task section.
-- [ ] Wait for PR281's final main base, merge it normally, and verify ancestry plus exact reviewed code bytes.
-- [ ] Freeze the combined source and run full Go/Python/frontend/browser verification once, including targeted24 fallback,12 focus and QA-admin regressions.
-- [ ] Prepare accurate combined PR description/diff/evidence for root review before any push; reference132/129/141 without auto-close.
+- [v] Preserve carrier PR293 ancestry and normally merge reviewed PR294 and PR292 checkpoints; retain every additive task section.
+- [v] Wait for PR281's final main base, merge it normally, and verify ancestry plus exact reviewed code bytes.
+- [v] Freeze the combined source and run full Go/Python/frontend/browser verification once, including targeted24 fallback,12 focus and QA-admin regressions.
+- [v] Prepare accurate combined PR description/diff/evidence for root review before any push; reference132/129/141 without auto-close.
 
 Integration adds no product behavior beyond the individually reviewed fixes. Root owns PR/CI consolidation decisions; no independent approval, merge, closure or CI cancellation.
 
@@ -1545,3 +1545,20 @@ Files: `cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/test/pres
 ## Results — existing onboarding draft keyboard edit
 
 A native localized Edit button opens the same existing draft with Enter or Space. Its stable ID restores focus after Save replaces the list; pointer card clicks focus the same control before opening. Remove and draft name/Rego/bindings/validation are preserved. Regression RED preceded the product change; focused four-view and full after suites pass. Original frozen carrier remains untouched. Evidence: private `2026-10-18/remaining-issues/existing-card-keyboard/`; the earlier fresh-context helper error remains explicitly unqualified.
+
+## Results: final reviewed fix integration (2026-10-18)
+
+The carrier preserves the reviewed original PR292/293/294 commits and current
+main3844f0b. Normal merges also retain keyboard-edit repairfce7903 and Mac address
+repairac2db52 without code conflicts. Existing drafts now expose a keyboard Edit
+control and retain return focus across saves/refills; localized local-fallback
+disclosure and exact macOS QA admin checks remain intact.
+
+The base carrier's full local suites and all four protected CI jobs passed. The
+keyboard follow-up passed35 Go packages,202 frontend tests and276 browser tests
+(six unchanged opt-in skips, zero flaky results). The disjoint Mac repair passed
+full Go/Python suites,33 native helper cases and seven native fixture invocations
+with baseline restoration. Final integration compares all executable bytes to
+those reviewed candidates. Final-head protected CI, independent maintainer
+approval and actual installed-package acceptance remain separate pending gates.
+Refs132/129/141; no broad issue is auto-closed by these scoped repairs.
