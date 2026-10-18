@@ -610,6 +610,79 @@ func TestOnboardingPolicySuggestStaysPendingOnlyAndRateLimited(t *testing.T) {
 	}
 }
 
+func TestOnboardingPolicyApplicationAssumptionsRespectLocale(t *testing.T) {
+	for _, language := range []struct {
+		code, remoteName, remoteDescription, remoteAssumption string
+		chatgptMapping, claudeMapping                         string
+	}{
+		{
+			code: "en", remoteName: "Remote review draft",
+			remoteDescription: "Review this proposed draft before publication.",
+			remoteAssumption:  "The remote model supplied this review assumption.",
+			chatgptMapping:    "The draft mapped the named OpenAI chat service to chatgpt for local review.",
+			claudeMapping:     "The draft mapped the named Claude service to claude for local review.",
+		},
+		{
+			code: "ru", remoteName: "Черновик модели для проверки",
+			remoteDescription: "Проверьте предложенный черновик перед публикацией.",
+			remoteAssumption:  "Модель добавила эту предпосылку для проверки.",
+			chatgptMapping:    "В черновике указанный чат-сервис OpenAI сопоставлен с chatgpt для локальной проверки.",
+			claudeMapping:     "В черновике указанный сервис Claude сопоставлен с claude для локальной проверки.",
+		},
+	} {
+		for _, application := range []struct{ id, mapping string }{
+			{"chatgpt", language.chatgptMapping}, {"claude", language.claudeMapping},
+		} {
+			for _, model := range []string{"none", "success", "unavailable"} {
+				t.Run(language.code+"/"+application.id+"/"+model, func(t *testing.T) {
+					var server *demoServer
+					var capture *policyAuthoringRequestCapture
+					const remoteRego = "package onboarding.remote\n\ndefault allow = false"
+					if model != "none" {
+						content, err := json.Marshal(onboardingPolicyRemoteDraft{
+							Name: language.remoteName, Description: language.remoteDescription,
+							Rego: remoteRego, Assumptions: []string{language.remoteAssumption},
+						})
+						if err != nil {
+							t.Fatal(err)
+						}
+						status := http.StatusOK
+						if model == "unavailable" {
+							status = http.StatusBadRequest
+						}
+						server, capture = newRemotePolicyAuthoringTestServer(t, string(content), status)
+					}
+					draft, assumptions, _ := server.suggestOnboardingPolicyDraft(t.Context(), "127.0.0.1",
+						"Block secrets in "+application.id, language.code,
+						[]onboardingPolicyBindingDraft{{ID: "finance", Name: "Finance"}})
+					if draft.Method != "ai" || !draft.Validation.Valid || strings.Join(draft.Bindings, ",") != "finance" {
+						t.Fatalf("draft contract changed: %+v", draft)
+					}
+					if model == "success" {
+						if draft.Name != language.remoteName || draft.Rego != remoteRego || !containsRunString(assumptions, language.remoteAssumption) {
+							t.Fatalf("remote draft was not retained: draft=%+v assumptions=%q", draft, assumptions)
+						}
+					} else if !strings.Contains(draft.Rego, `input.app == "`+application.id+`"`) || !strings.Contains(draft.Rego, `selected_rules := {"secrets"}`) {
+						t.Fatalf("fallback lost requested application or sensitive-data scope: %s", draft.Rego)
+					}
+					if capture != nil && len(capture.snapshot()) != 1 {
+						t.Fatalf("upstream calls=%d, want 1", len(capture.snapshot()))
+					}
+					if model == "unavailable" && !containsRunString(assumptions, onboardingPolicyLocaleFor(language.code).FallbackAssumption) {
+						t.Fatalf("missing model-unavailable disclosure: %q", assumptions)
+					}
+					if !containsRunString(assumptions, application.mapping) {
+						t.Fatalf("missing %s application-mapping assumption %q: %q", language.code, application.mapping, assumptions)
+					}
+					if language.code == "ru" && strings.Contains(strings.Join(assumptions, "\n"), "The draft mapped") {
+						t.Fatalf("English system assumption in Russian draft: %q", assumptions)
+					}
+				})
+			}
+		}
+	}
+}
+
 func TestOnboardingPolicyValidateUsesAuthoritativeOPAParser(t *testing.T) {
 	s, pendingToken := newOnboardingAPITestServer(t)
 

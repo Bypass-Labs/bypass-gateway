@@ -81,6 +81,8 @@ type onboardingPolicyLocale struct {
 	UnavailableMessage  string
 	UnavailableRecovery string
 	FallbackAssumption  string
+	ChatGPTMapping      string
+	ClaudeMapping       string
 	ClarifyScaffold     string
 	Description         string
 	GroupDescription    string
@@ -121,6 +123,8 @@ func onboardingPolicyLocaleFor(lang string) onboardingPolicyLocale {
 			UnavailableMessage:  "Подсказка для черновика сейчас недоступна.",
 			UnavailableRecovery: "Отредактируйте черновик вручную или попробуйте снова позже.",
 			FallbackAssumption:  "Модель недоступна, поэтому подготовлен безопасный локальный черновик-шаблон.",
+			ChatGPTMapping:      "В черновике указанный чат-сервис OpenAI сопоставлен с chatgpt для локальной проверки.",
+			ClaudeMapping:       "В черновике указанный сервис Claude сопоставлен с claude для локальной проверки.",
 			ClarifyScaffold:     "Инструкция осталась общей, поэтому создан консервативный черновик для ручной доработки.",
 			Description:         "Черновик предложения для проверки и правки перед любым развёртыванием шлюза.",
 			GroupDescription:    "Черновик ограничен выбранными привязками групп.",
@@ -144,6 +148,8 @@ func onboardingPolicyLocaleFor(lang string) onboardingPolicyLocale {
 		UnavailableMessage:  "The draft suggestion helper is unavailable right now.",
 		UnavailableRecovery: "Edit the draft manually or try again later.",
 		FallbackAssumption:  "The model was unavailable, so a safe local draft scaffold was prepared instead.",
+		ChatGPTMapping:      "The draft mapped the named OpenAI chat service to chatgpt for local review.",
+		ClaudeMapping:       "The draft mapped the named Claude service to claude for local review.",
 		ClarifyScaffold:     "The request stayed broad, so the draft was kept conservative for manual refinement.",
 		Description:         "Draft suggestion prepared for review and editing before any gateway deployment.",
 		GroupDescription:    "This draft is scoped to the selected group bindings.",
@@ -511,7 +517,7 @@ func deterministicOnboardingPolicyDraft(
 		}
 		if len(rules) > 0 {
 			name = locale.SensitiveGuardName
-			appID, mapped := onboardingPolicyApplicationID(lower)
+			appID, mapped := onboardingPolicyApplicationID(lower, locale)
 			if mapped != "" {
 				assumptions = append(assumptions, mapped)
 			}
@@ -556,12 +562,12 @@ func onboardingBusinessHoursWindow(lower string) (onboardingHoursWindow, bool) {
 	return onboardingHoursWindow{startHour: startHour, endHour: endHour}, true
 }
 
-func onboardingPolicyApplicationID(lower string) (string, string) {
+func onboardingPolicyApplicationID(lower string, locale onboardingPolicyLocale) (string, string) {
 	switch {
 	case containsNaturalLanguagePhrase(lower, "chatgpt") || containsNaturalLanguagePhrase(lower, "openai service"):
-		return "chatgpt", "The draft mapped the named OpenAI chat service to chatgpt for local review."
+		return "chatgpt", locale.ChatGPTMapping
 	case containsNaturalLanguagePhrase(lower, "claude"):
-		return "claude", "The draft mapped the named Claude service to claude for local review."
+		return "claude", locale.ClaudeMapping
 	default:
 		return "", ""
 	}
