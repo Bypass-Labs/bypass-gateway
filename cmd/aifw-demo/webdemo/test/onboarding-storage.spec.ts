@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
@@ -17,53 +20,78 @@ type DemoServerHandle = {
 async function startRealDemoServer(): Promise<DemoServerHandle> {
   const port = 49100 + Math.floor(Math.random() * 500);
   const origin = `http://127.0.0.1:${port}`;
-  const child = spawn(goBinary, ['run', './cmd/aifw-demo', '-addr', `127.0.0.1:${port}`, '-configs', 'configs/demo'], {
-    cwd: process.cwd(),
-    env: {
-      ...process.env,
-      AIFW_DEMO_IGNORE_ENV_FILE: '1',
-      AIFW_DEMO_SCRIPTED_ONLY: '1',
-      AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP: '1',
-      DEMO_ADMIN_EMAIL: '',
-      DEMO_ADMIN_PASSWORD: '',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const buildDir = mkdtempSync(join(tmpdir(), 'walter-onboarding-'));
+  const binary = join(buildDir, process.platform === 'win32' ? 'aifw-demo.exe' : 'aifw-demo');
+  try {
+    await promisify(execFile)(goBinary, ['build', '-o', binary, './cmd/aifw-demo'], {
+      cwd: process.cwd(),
+      timeout: 240_000,
+    });
+  } catch (error) {
+    rmSync(buildDir, { recursive: true, force: true });
+    throw error;
+  }
+
+  let child: ReturnType<typeof spawn>;
+  try {
+    child = spawn(binary, ['-addr', `127.0.0.1:${port}`, '-configs', 'configs/demo'], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        AIFW_DEMO_IGNORE_ENV_FILE: '1',
+        AIFW_DEMO_SCRIPTED_ONLY: '1',
+        AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP: '1',
+        DEMO_ADMIN_EMAIL: '',
+        DEMO_ADMIN_PASSWORD: '',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    rmSync(buildDir, { recursive: true, force: true });
+    throw error;
+  }
   const logs: string[] = [];
   child.stdout?.on('data', chunk => logs.push(String(chunk)));
   child.stderr?.on('data', chunk => logs.push(String(chunk)));
-
-  const deadline = Date.now() + 240_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) {
-      throw new Error(`demo server exited early (${child.exitCode}): ${logs.join('')}`);
-    }
+  let spawnError: Error | undefined;
+  child.once('error', error => { spawnError = error; });
+  const closed = new Promise<void>(resolve => child.once('close', () => resolve()));
+  const close = async () => {
+    if (child.pid && child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+    const killTimer = setTimeout(() => child.kill('SIGKILL'), 10_000);
+    let stopTimer: ReturnType<typeof setTimeout>;
     try {
-      const response = await fetch(`${origin}/readyz`);
-      if (response.ok) {
-        return {
-          origin,
-          close: async () => {
-            if (child.exitCode !== null) return;
-            child.kill('SIGTERM');
-            await new Promise<void>(resolve => {
-              const timer = setTimeout(() => {
-                child.kill('SIGKILL');
-                resolve();
-              }, 10_000);
-              child.once('exit', () => {
-                clearTimeout(timer);
-                resolve();
-              });
-            });
-          },
-        };
+      await Promise.race([
+        closed,
+        new Promise<never>((_, reject) => {
+          stopTimer = setTimeout(() => reject(new Error(`demo server ${child.pid} did not stop; retained ${buildDir}`)), 20_000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(killTimer);
+      clearTimeout(stopTimer!);
+    }
+    rmSync(buildDir, { recursive: true, force: true });
+  };
+
+  try {
+    const deadline = Date.now() + 240_000;
+    while (Date.now() < deadline) {
+      if (spawnError) throw spawnError;
+      if (child.exitCode !== null || child.signalCode !== null) {
+        throw new Error(`demo server exited early (${child.exitCode ?? child.signalCode}): ${logs.join('')}`);
       }
-    } catch {}
-    await new Promise(resolve => setTimeout(resolve, 500));
+      try {
+        const response = await fetch(`${origin}/readyz`);
+        if (response.ok) return { origin, close };
+      } catch {}
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    throw new Error(`demo server did not become ready: ${logs.join('')}`);
+  } catch (error) {
+    await close();
+    throw error;
   }
-  child.kill('SIGKILL');
-  throw new Error(`demo server did not become ready: ${logs.join('')}`);
 }
 
 async function signUpAccount(page: Page, origin: string, email: string, password: string, organizationName: string) {
@@ -462,7 +490,7 @@ test.describe.serial('real server signup collision recovery', () => {
   });
 
   test.afterAll(async () => {
-    await demo.close();
+    await demo?.close();
   });
 
   test('two independent accounts using the same organization name receive distinct tenant IDs and remain isolated', async ({ browser, request }) => {
@@ -524,11 +552,13 @@ test.describe.serial('real server signup collision recovery', () => {
     }
   });
 
-  test('a signup retry with the same credentials reuses the existing organization instead of duplicating it', async ({ browser }) => {
+  test('a signup retry with the same credentials and a fresh login reuse the existing organization', async ({ browser }) => {
     const firstContext = await browser.newContext();
     const retryContext = await browser.newContext();
+    const loginContext = await browser.newContext();
     const page = await firstContext.newPage();
     const retryPage = await retryContext.newPage();
+    const loginPage = await loginContext.newPage();
     const email = `recovery-${randomUUID()}@example.test`;
     const password = `Qa-${randomUUID()}-A9!`;
     const organizationName = `Recovery Collision ${randomUUID().slice(0, 8)}`;
@@ -558,9 +588,48 @@ test.describe.serial('real server signup collision recovery', () => {
       expect((await retryRegister).status()).toBe(200);
       expect((await retryDashboard).status()).toBe(200);
       await retryPage.waitForURL(new RegExp(`/app\\?tenant=${firstTenantID}(?:&|$)`));
+
+      const setupRequests: string[] = [];
+      loginPage.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (request.method() === 'POST' && ['/api/auth/register', '/api/org/provision'].includes(path)) {
+          setupRequests.push(path);
+        }
+      });
+      await loginPage.goto(`${demo.origin}/login`);
+      await expect(loginPage.locator('#loginTitle')).toHaveText('Sign in to your account');
+      await loginPage.locator('#loginEmail').fill(email);
+      await loginPage.locator('#loginPassword').fill(password);
+      const loginResponse = loginPage.waitForResponse(response => (
+        new URL(response.url()).pathname === '/api/auth/login' &&
+        response.request().method() === 'POST'
+      ));
+      const loginDashboard = loginPage.waitForResponse(response => (
+        new URL(response.url()).pathname === '/app' &&
+        response.request().resourceType() === 'document'
+      ));
+      const [response] = await Promise.all([loginResponse, loginPage.locator('#btnSubmit').click()]);
+      expect(response.status()).toBe(200);
+      expect((await loginDashboard).status()).toBe(200);
+      await expect(loginPage).toHaveURL(new RegExp(`/app\\?tenant=${firstTenantID}(?:&|$)`));
+      await expect(loginPage.locator('.side-link[data-view="overview"]')).toBeVisible();
+      const sessionToken = await loginPage.evaluate(() => localStorage.getItem('wcf-auth-token') || '');
+      const sessionResponse = await loginPage.request.get(`${demo.origin}/api/auth/session`, {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      expect(sessionResponse.status()).toBe(200);
+      const session = await sessionResponse.json();
+      expect({ tenantID: session.tenant_id, needsOnboarding: session.needs_onboarding, workspace: session.workspace_type })
+        .toEqual({ tenantID: firstTenantID, needsOnboarding: false, workspace: 'organization_admin' });
+      expect(await loginPage.evaluate(() => ({
+        email: localStorage.getItem('wcf-auth-email'),
+        tenantID: localStorage.getItem('wcf-tenant'),
+      }))).toEqual({ email, tenantID: firstTenantID });
+      expect(setupRequests).toEqual([]);
     } finally {
       await firstContext.close().catch(() => {});
       await retryContext.close().catch(() => {});
+      await loginContext.close().catch(() => {});
     }
   });
 });
