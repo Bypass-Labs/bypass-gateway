@@ -1837,3 +1837,18 @@ Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/locales/app.js`,
 ## Results
 
 Full frontend baseline272/272 passed. The original actual-source regression reproduced9 failures with7 preservation controls passing. Initial candidate16/16 focused and288/288 full results remain preserved separately. Root review then found the Arabic verb-prefixed guard dual; the new complete-caption test reproduced exactly1 failure in24 cases before its correction. Final focused24/24 and full frontend/catalog296/296 pass on Node26.8.2 and24.21.0 (ICU78.3), with no skips. Two test-harness mistakes are retained separately and are not counted as product RED. Four local synthetic ES/AR1440/390 rendering contexts pass16 count states, including full guard-caption assertions, normal selector navigation and no overflow/page errors/network mutations. Existing mobile accordion ellipsis, policy data and original EN/RU expression branches remain unchanged. Final private evidence: localization-policy-counts/final-candidate/{REPORT.md,SUMMARY.json,candidate.patch}; initial evidence is preserved in its parent directory. Root verified the final frozen manifest and source before committing; the combined full browser suite remains pending.
+
+
+## Task: Correct ES/MSA member and rule-match row counts (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/policy-row-counts.spec.js`, `tasks/todo.md`.
+
+- [v] Create isolated child of reviewed `0db403fb` and verify fresh full frontend baseline: 296 tests pass. Reuse the prior exact-c2 full browser baseline (355 pass, seven opt-in skips) as coordinated.
+- [v] Execute the actual policy/rule renderers in new regressions; preserve meaningful old-source RED for ES singular and Arabic count/label forms, with EN/RU compatibility controls.
+- [v] Correct only the two row consumers using existing metric forms/helpers, preserving numeric emphasis, zero class/truthiness, escaped localized copy, live data sources, and complete EN/RU expressions.
+- [v] Verify focused and full frontend units; 27 focused / 323 full pass, and all four real-page ES/AR 1440/390 runs pass counts, zero/bold behavior, escaping, refresh, and RTL fit. Root owns the final combined full browser run.
+- [v] Obtain independent final source review and commit this isolated checkpoint locally; root reviewed all three files, exact hashes/logs, and Arabic mobile/Spanish desktop screenshots with no findings. No push, PR, domain, provider, or VM changes.
+
+## Results — ES/MSA member and rule-match row counts
+
+Fresh parent baseline: 296 frontend tests pass. The 27 new whole-renderer regressions reproduce nine old-source failures with 18 compatibility/control passes, then all 27 pass; full final frontend suite: 323 pass. Four isolated actual-page browser runs cover ES/AR at 1440/390 with synthetic GET-only API data, counts 0/1/2/3/11/1000, unchanged zero/bold semantics, escaped raw names, numeric coercion, ordinary reload refresh, and no page/console errors, outbound requests, mutations, or document overflow. All eight screenshots inspected. The observed Spanish desktop `1000 coincidencias` cell can overlap the neighboring control; its text and CSS are unchanged by this grammar fix, so this separate existing layout observation is not claimed fixed. Root owns the final combined full browser run; no standalone full-after-browser claim or deployment/provider/native acceptance.
