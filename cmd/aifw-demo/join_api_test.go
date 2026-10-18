@@ -633,12 +633,20 @@ func TestOnboardingPolicyApplicationAssumptionsRespectLocale(t *testing.T) {
 		for _, application := range []struct{ id, mapping string }{
 			{"chatgpt", language.chatgptMapping}, {"claude", language.claudeMapping},
 		} {
-			for _, model := range []string{"none", "success", "unavailable"} {
+			for _, model := range []string{"none", "no-runtime", "unconfigured", "scripted", "success", "unavailable"} {
 				t.Run(language.code+"/"+application.id+"/"+model, func(t *testing.T) {
 					var server *demoServer
 					var capture *policyAuthoringRequestCapture
 					const remoteRego = "package onboarding.remote\n\ndefault allow = false"
-					if model != "none" {
+					switch model {
+					case "none":
+					case "no-runtime":
+						server = &demoServer{}
+					case "unconfigured":
+						server = &demoServer{rt: &demoRuntime{mode: modeLive}}
+					case "scripted":
+						server = &demoServer{rt: &demoRuntime{mode: modeScripted, scriptedOnly: true}}
+					default:
 						content, err := json.Marshal(onboardingPolicyRemoteDraft{
 							Name: language.remoteName, Description: language.remoteDescription,
 							Rego: remoteRego, Assumptions: []string{language.remoteAssumption},
@@ -668,8 +676,8 @@ func TestOnboardingPolicyApplicationAssumptionsRespectLocale(t *testing.T) {
 					if capture != nil && len(capture.snapshot()) != 1 {
 						t.Fatalf("upstream calls=%d, want 1", len(capture.snapshot()))
 					}
-					if model == "unavailable" && !containsRunString(assumptions, onboardingPolicyLocaleFor(language.code).FallbackAssumption) {
-						t.Fatalf("missing model-unavailable disclosure: %q", assumptions)
+					if disclosed := containsRunString(assumptions, onboardingPolicyLocaleFor(language.code).FallbackAssumption); disclosed != (model != "success") {
+						t.Fatalf("local fallback disclosure=%v for model=%s: %q", disclosed, model, assumptions)
 					}
 					if !containsRunString(assumptions, application.mapping) {
 						t.Fatalf("missing %s application-mapping assumption %q: %q", language.code, application.mapping, assumptions)

@@ -360,11 +360,11 @@ func (s *demoServer) suggestOnboardingPolicyDraft(
 	locale := onboardingPolicyLocaleFor(lang)
 	fallback, assumptions, clarifications := deterministicOnboardingPolicyDraft(instruction, lang, bindings)
 	if s == nil || s.rt == nil {
-		return fallback, assumptions, clarifications
+		return fallback, append(assumptions, locale.FallbackAssumption), clarifications
 	}
 	upstream := s.rt.policyAuthoringModel(remoteIP)
 	if upstream == nil || upstream.complete == nil {
-		return fallback, assumptions, clarifications
+		return fallback, append(assumptions, locale.FallbackAssumption), clarifications
 	}
 	remote, remoteAssumptions, remoteClarifications, err := requestRemoteOnboardingPolicyDraft(ctx, upstream, instruction, lang, bindings)
 	if err != nil {
