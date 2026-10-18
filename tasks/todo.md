@@ -1456,3 +1456,24 @@ Files: `cmd/aifw-demo/onboarding_policy_suggest.go`, `cmd/aifw-demo/join_api_tes
 - [ ] Prepare accurate combined PR description/diff/evidence for root review before any push; reference132/129/141 without auto-close.
 
 Integration adds no product behavior beyond the individually reviewed fixes. Root owns PR/CI consolidation decisions; no independent approval, merge, closure or CI cancellation.
+
+# Task: Preserve onboarding drawer return focus (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/onboarding.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, `tasks/todo.md`.
+
+- [v] Establish full Go/frontend/browser baseline on main `ad8e513`:35 Go packages,202 frontend tests,276 browser tests passed;6 existing opt-in skips.
+- [v] Reproduce lost focus after manual save and AI refill/Escape with ordinary UI regression at EN/RU1440/390: all12 focus assertions failed before product changes.
+- [v] Keep original drawer opener across content refill and restore the current opening control after policy-list replacement. Preserve validation/draft semantics. Focused regression passes all12 new assertions and existing editor checks.
+- [v] Run focused red/green, full Go/frontend/browser verification and report exact outcomes:12 focus assertions RED before the fix, focused GREEN; both full runs35 Go packages/202 frontend/276 browser passed,6 unchanged opt-in skips.
+
+Scope is New Draft manual save / AI refill-Escape / AI save focus. Existing nonfocusable policy-card edit controls are a separate accessibility boundary. Scope excludes provider/fallback disclosure, Russian mapping, server policy persistence, publication and native enforcement.
+
+## Results — New Draft return focus
+
+The drawer preserves its original opener while AI refills its content. Saving renders
+the replacement policy list before closing and resolves a detached opener by stable
+ID. Only New Draft save/refill focus is qualified; existing nonfocusable policy-card
+editing remains a separate boundary. No policy validation/persistence/enforcement
+semantics changed. Full baseline and after checks pass; no snapshots updated.
+Evidence: private `2026-10-18/remaining-issues/onboarding-focus/`.
