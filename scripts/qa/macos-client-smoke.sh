@@ -4080,23 +4080,213 @@ launcher_config_before="$(shasum -a 256 "$client_config" | awk '{print $1}')"
 capture_routing "$work_dir/launcher-routing-before.json"
 pgrep -x wcf-client | LC_ALL=C sort -n >"$work_dir/launcher-processes-before.txt"
 launcher_canary="launcher-argument-must-not-arrive-$(openssl rand -hex 8)"
-/usr/bin/open -W -n "$installed_launcher_app" --args ignored \
-  --tenant-url https://launcher.invalid --app-id "$launcher_canary" \
+# The launcher opens the real default HTTP browser. Bind and normally close only
+# that new application, including failed handoffs, before continuing qualification.
+cat >"$work_dir/launcher-browser.swift" <<'LAUNCHER_SWIFT'
+import AppKit
+import Darwin
+import Foundation
+
+// BEGIN LAUNCHER BROWSER OWNERSHIP
+struct BrowserIdentity: Equatable {
+    let pid: Int32
+    let uid: UInt32
+    let launched: Double
+    let started: Double
+    let bundle: String
+    let executable: String
+}
+enum BrowserFailure: Error { case refused(String) }
+
+func claimBrowser(_ candidates: [NSRunningApplication], preexisting: Bool,
+                  bundle: String, executable: String, uid: UInt32,
+                  notBefore: Double) throws -> (NSRunningApplication, BrowserIdentity)? {
+    guard !preexisting else { throw BrowserFailure.refused("default HTTP browser was already running") }
+    guard candidates.count <= 1 else { throw BrowserFailure.refused("default HTTP browser identity is ambiguous") }
+    guard let application = candidates.first else { return nil }
+    // LaunchServices may publish the app before launchDate/executable/libproc
+    // metadata is available. Leave it unclaimed until the bounded observer retries.
+    guard let identity = browserIdentity(application) else { return nil }
+    guard identity.uid == uid,
+          identity.bundle == bundle, identity.executable == executable,
+          identity.launched.isFinite, identity.launched > 0, identity.started >= notBefore,
+          let current = currentBrowser(identity.pid), application.isEqual(current) else {
+        throw BrowserFailure.refused("new default HTTP browser identity could not be bound")
+    }
+    return (application, identity)
+}
+
+func quitBrowser(_ application: NSRunningApplication, identity: BrowserIdentity) throws {
+    if application.isTerminated { return }
+    guard let current = currentBrowser(identity.pid), application.isEqual(current),
+          browserIdentity(current) == identity else {
+        throw BrowserFailure.refused("owned browser identity changed; refusing termination")
+    }
+    guard application.terminate() || application.isTerminated else {
+        throw BrowserFailure.refused("owned browser refused normal termination")
+    }
+    let deadline = browserNow() + 15
+    while !application.isTerminated {
+        guard browserNow() < deadline else {
+            throw BrowserFailure.refused("owned browser did not exit after normal termination")
+        }
+        browserPump()
+    }
+}
+// END LAUNCHER BROWSER OWNERSHIP
+
+func canonical(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
+func browserNow() -> Double { ProcessInfo.processInfo.systemUptime }
+func browserPump() { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05)) }
+func currentBrowser(_ pid: Int32) -> NSRunningApplication? { NSRunningApplication(processIdentifier: pid) }
+func browserIdentity(_ application: NSRunningApplication) -> BrowserIdentity? {
+    guard let launched = application.launchDate, let bundle = application.bundleURL,
+          let executable = application.executableURL, application.processIdentifier > 0 else { return nil }
+    var info = proc_bsdinfo()
+    let size = MemoryLayout<proc_bsdinfo>.size
+    guard proc_pidinfo(application.processIdentifier, PROC_PIDTBSDINFO, 0, &info, Int32(size)) == size else { return nil }
+    var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+    guard proc_pidpath(application.processIdentifier, &path, UInt32(path.count)) > 0,
+          canonical(URL(fileURLWithPath: String(cString: path))) == canonical(executable) else { return nil }
+    return BrowserIdentity(pid: application.processIdentifier, uid: info.pbi_uid,
+        launched: launched.timeIntervalSince1970,
+        started: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000,
+        bundle: canonical(bundle), executable: canonical(executable))
+}
+
+guard CommandLine.arguments.count == 5 else {
+    FileHandle.standardError.write(Data("launcher browser: invalid phase arguments\n".utf8))
+    exit(1)
+}
+let open = Process()
+var owned: (NSRunningApplication, BrowserIdentity)?
+var failure: String?
+var interrupted = false
+var openStopRequested = false
+var result: [String: Any] = ["ok": false, "preexisting_browser_absent": false,
+    "normal_browser_exit_observed": false, "qualification_contract": "macos_launcher_browser_ownership_v1"]
+// Receive cooperative harness cleanup on the run loop; never signal the browser by PID.
+let signals = [SIGTERM, SIGINT, SIGHUP].map { number -> DispatchSourceSignal in
+    signal(number, SIG_IGN)
+    let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+    source.setEventHandler { interrupted = true }
+    source.resume()
+    return source
+}
+
+do {
+    guard let dashboard = URL(string: CommandLine.arguments[3]), dashboard.scheme == "http",
+          dashboard.host == "127.0.0.1",
+          let handler = NSWorkspace.shared.urlForApplication(toOpen: dashboard),
+          let bundle = Bundle(url: handler), let identifier = bundle.bundleIdentifier,
+          let executable = bundle.executableURL else {
+        throw BrowserFailure.refused("default HTTP browser could not be resolved")
+    }
+    let bundlePath = canonical(handler), executablePath = canonical(executable)
+    func candidates() -> [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter {
+            $0.bundleIdentifier == identifier || $0.bundleURL.map(canonical) == bundlePath ||
+                $0.executableURL.map(canonical) == executablePath
+        }
+    }
+    _ = try claimBrowser([], preexisting: !candidates().isEmpty, bundle: bundlePath,
+                         executable: executablePath, uid: getuid(), notBefore: 0)
+    result["preexisting_browser_absent"] = true
+    result["default_http_bundle"] = bundlePath
+    result["default_http_executable"] = executablePath
+    result["default_http_identifier"] = identifier
+    // Kernel process-start time establishes freshness. Keep the exact AppKit
+    // launchDate as an additional identity field without assuming its precision.
+    let started = Date().timeIntervalSince1970
+    // These are the original installed-app launch and canary arguments, unchanged.
+    open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+    open.arguments = ["-W", "-n", CommandLine.arguments[1], "--args", "ignored",
+                      "--tenant-url", "https://launcher.invalid", "--app-id", CommandLine.arguments[2]]
+    try open.run()
+    let openDeadline = browserNow() + 15
+    let browserDeadline = browserNow() + 60
+    repeat {
+        browserPump()
+        let observed = try claimBrowser(candidates(), preexisting: false, bundle: bundlePath,
+            executable: executablePath, uid: getuid(), notBefore: started)
+        if let previous = owned, let observed = observed {
+            guard previous.0.isEqual(observed.0), previous.1 == observed.1 else {
+                throw BrowserFailure.refused("default HTTP browser changed during application launch")
+            }
+        }
+        if owned == nil { owned = observed }
+        if interrupted { failure = "LaunchServices phase interrupted" }
+        if NSWorkspace.shared.urlForApplication(toOpen: dashboard).map(canonical) != bundlePath {
+            failure = "default HTTP handler changed during application launch"
+        }
+        if open.isRunning && browserNow() >= openDeadline {
+            failure = "installed application did not complete its bounded existing-client LaunchServices handoff"
+        }
+        if !open.isRunning && open.terminationStatus != 0 {
+            failure = failure ?? "installed application failed through LaunchServices"
+        }
+        // Even a failed handoff may already have queued the browser launch. Keep
+        // observing within the same bound so failure cleanup can bind it safely.
+        if failure != nil && open.isRunning && !openStopRequested {
+            openStopRequested = true
+            open.terminate()
+        }
+        if owned?.0.isTerminated == true {
+            throw BrowserFailure.refused("new default HTTP browser exited before launch completed")
+        }
+        guard browserNow() < browserDeadline else {
+            throw BrowserFailure.refused("new default HTTP browser did not finish launching within 60 seconds")
+        }
+    } while open.isRunning || owned?.0.isFinishedLaunching != true
+    result["launchservices_open_exit"] = open.terminationStatus
+} catch BrowserFailure.refused(let message) {
+    failure = (failure.map { $0 + "; " } ?? "") + message
+} catch {
+    failure = (failure.map { $0 + "; " } ?? "") + "LaunchServices phase failed (\(type(of: error)))"
+}
+// Both success and failure converge here before any later launcher assertions.
+if open.isRunning {
+    if !openStopRequested { open.terminate() }
+    let deadline = browserNow() + 5
+    while open.isRunning && browserNow() < deadline { browserPump() }
+    if open.isRunning { failure = (failure ?? "") + "; owned open process did not exit" }
+}
+if let (application, identity) = owned {
+    result["pid"] = identity.pid
+    result["uid"] = identity.uid
+    result["launch_time"] = identity.launched
+    result["process_start_time"] = identity.started
+    do {
+        try quitBrowser(application, identity: identity)
+        result["normal_browser_exit_observed"] = true
+    } catch BrowserFailure.refused(let message) {
+        failure = (failure.map { $0 + "; " } ?? "") + message
+    } catch { failure = "owned browser cleanup failed" }
+}
+result["ok"] = failure == nil
+if let failure = failure {
+    result["failure"] = failure
+    FileHandle.standardError.write(Data(("launcher browser: " + failure + "\n").utf8))
+}
+do {
+    let data = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
+    try data.write(to: URL(fileURLWithPath: CommandLine.arguments[4]), options: .withoutOverwriting)
+} catch {
+    FileHandle.standardError.write(Data("launcher browser: could not retain ownership evidence\n".utf8))
+    exit(1)
+}
+withExtendedLifetime(signals) {}
+exit(failure == nil ? 0 : 1)
+LAUNCHER_SWIFT
+xcrun swiftc -module-cache-path "$work_dir/launcher-swift-modules" \
+  "$work_dir/launcher-browser.swift" -o "$work_dir/launcher-browser"
+"$work_dir/launcher-browser" "$installed_launcher_app" "$launcher_canary" "$dashboard_url" \
+  "$evidence_dir/launcher-browser.json" \
   >"$evidence_dir/launcher-open.stdout.log" 2>"$evidence_dir/launcher-open.stderr.log" &
 launcher_open_pid=$!
-launcher_open_deadline=$(( $(date +%s) + 15 ))
-while kill -0 "$launcher_open_pid" >/dev/null 2>&1; do
-  if (( $(date +%s) >= launcher_open_deadline )); then
-    kill "$launcher_open_pid" >/dev/null 2>&1 || true
-    wait "$launcher_open_pid" >/dev/null 2>&1 || true
-    launcher_open_pid=""
-    die 'installed application did not complete its bounded existing-client LaunchServices handoff'
-  fi
-  sleep 0.1
-done
 if ! wait "$launcher_open_pid"; then
   launcher_open_pid=""
-  die 'installed application failed through LaunchServices'
+  die 'installed application LaunchServices/browser ownership phase failed; inspect launcher-browser.json'
 fi
 launcher_open_pid=""
 wait_until 'dashboard after installed application launch' 10 dashboard_status
