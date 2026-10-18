@@ -314,14 +314,17 @@ include the installed tools; host resolution is verified.
 
 QA has compatible Apple CLT16.2, Go, Chrome, AWS CLI, Homebrew, GitHub CLI,
 ripgrep, jq, Node24 and Python3.14 installed. Its separate account successfully
-logged in. Parallels Tools27.0.3 installed successfully and its requested normal
-restart entered a new VM process at 18:35 PDT. Finished desktop readiness and full
-QA preflight remain pending; the host desktop is currently locked. Do not restart an active package installer or duplicate a registration
-whose host transport timed out; inspect the existing guest/GitHub identity first.
+logged in. Parallels Tools27.0.3 installed successfully; its normal restart completed
+at 18:35 PDT and the QA account owns the console. Direct Parallels capture shows
+Finder, including while the host screen is locked. External-disk small-I/O latency
+is slowing startup; full QA preflight and tool checks remain pending. Preserve
+running work rather than repeating installers or registrations after a transport
+timeout; inspect existing guest processes and GitHub identity first.
 
 [PR #279](https://github.com/webcook-ai/walter/pull/279) separates host builds from
-system-changing QA; all four exact-head checks pass for `b18e061`. It remains a
-draft pending activation prerequisites. Main is still unprotected and signed
+system-changing QA; all four code-head checks passed for `b18e061`. The later
+documentation-only `bbb7c2b` corrects service activation order; its CI is running.
+The PR remains a draft pending activation prerequisites. Main is still unprotected and signed
 release environment controls are absent; the pending owner decision is unchanged.
 Trusted main-only preflights, package handoff and actual installed-client acceptance
 are not yet established. #179/#174/#172/#141 remain open.
