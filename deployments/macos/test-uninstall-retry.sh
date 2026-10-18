@@ -107,6 +107,7 @@ make_fake ps \
   'fi' \
   'exit 1'
 make_fake lsof \
+  'case " $* " in *" -iTCP:"*) printf "%s\\n" "$*" >>"$WCF_TEST_LISTENER_LOG" ;; esac' \
   'if [ " $* " = " -a -p 5151 -d txt -Fn " ]; then printf "n%s\\nn/usr/lib/dyld\\n" "$WCF_TEST_BINARY"; exit 0; fi' \
   'case " $* " in *" -a -p "*" -d txt -Fn "*) printf "n/bin/sh\\nn/usr/lib/dyld\\n"; exit 0 ;; esac' \
   'exit 1'
@@ -274,6 +275,7 @@ fixture_env=(
   WCF_TEST_HOME="$fixture_home"
   WCF_TEST_RECEIPT="$receipt"
   WCF_TEST_CALL_LOG="$call_log"
+  WCF_TEST_LISTENER_LOG="$work/listener.calls"
   WCF_TEST_CLEANUP_FAILURE="$cleanup_failure"
   WCF_TEST_ROOT_FAILURE="$root_failure"
   WCF_TEST_LAUNCHER_FAILURE="$launcher_failure"
@@ -432,16 +434,49 @@ for print_error_kind in transient domain; do
 done
 print_error_kind=""
 
+mkdir -m 0700 -p "$fixture_home/.wcf"
+for invalid_config in '{' '[]' '{"dashboard_addr":null}' '{"proxy_addr":[]}' \
+  '{"proxy_addr":{}}' '{"dashboard_addr":18401}' '{"dashboard_addr":"192.0.2.1:18401"}'; do
+  printf '%s\n' "$invalid_config" >"$fixture_home/.wcf/client-config.json"
+  chmod 0600 "$fixture_home/.wcf/client-config.json"
+  config_hash="$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')"
+  run_fixture "$work/invalid-config.out"
+  case "$invalid_config" in
+    *192.0.2.1*) ;;
+    *) grep -Fq 'client configuration is invalid' "$work/invalid-config.out" || { cat "$work/invalid-config.out" >&2; exit 1; } ;;
+  esac
+  [[ $RUN_STATUS -ne 0 && -z "$(grep -v '^--version$' "$call_log" || true)" && ! -e "$recovery_file" && \
+    -f "$broker_service" && -S "$broker_socket" && \
+    "$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')" = "$config_hash" ]] || {
+    echo "uninstall accepted or mutated invalid client configuration: $invalid_config" >&2
+    exit 1
+  }
+  assert_full_entry
+done
+# Use native plutil on missing keys through the existing retry boundary.
+printf '{}\n' >"$fixture_home/.wcf/client-config.json"
+config_hash="$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')"
 run_fixture "$work/cleanup-failure.out"
 [[ $RUN_STATUS -eq 73 ]] || { cat "$work/cleanup-failure.out" >&2; exit 1; }
+[[ "$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')" = "$config_hash" ]]
+grep -Fq -- '-iTCP:8401 ' "$work/listener.calls"
+grep -Fq -- '-iTCP:8400 ' "$work/listener.calls"
 assert_full_entry
 [[ -f "$broker_service" && -S "$broker_socket" && ! -e "$recovery_file" ]] || {
   echo "cleanup failure did not preserve the live recovery authority" >&2
   exit 1
 }
 
+printf '{"dashboard_addr":"127.0.0.1:18401","proxy_addr":"127.0.0.1:18400"}\n' \
+  >"$fixture_home/.wcf/client-config.json"
+config_hash="$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')"
+: >"$work/listener.calls"
 run_fixture "$work/root-failure.out"
 [[ $RUN_STATUS -eq 74 ]] || { cat "$work/root-failure.out" >&2; exit 1; }
+[[ "$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')" = "$config_hash" ]]
+grep -Fq -- '-iTCP:18401 ' "$work/listener.calls"
+grep -Fq -- '-iTCP:18400 ' "$work/listener.calls"
+! grep -Eq -- '-iTCP:840[01] ' "$work/listener.calls"
 assert_full_entry
 [[ -f "$recovery_file" && ! -e "$broker_service" && ! -e "$broker_socket" && \
   ! -e "$broker_journal" ]] || {
