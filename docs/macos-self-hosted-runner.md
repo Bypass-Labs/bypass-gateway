@@ -152,7 +152,7 @@ This develop mode does **not** claim installed-client acceptance or publication.
    runner state, caches, workspaces or secrets there unless a separately reviewed location enforces
    ownership and the exact workspace contract is updated and verified.
 6. Prepare each runner's service under its dedicated account, but leave both
-   runners offline until step 7 completes the workflow cutover. Do not install
+   runners offline until step 8 completes the activation checks. Do not install
    an auto-start service yet: a reboot or login could otherwise start the old
    combined-role workflow on the physical host. QA's process owner must own
    `/dev/console`. GitHub's macOS `svc.sh` runs without sudo and installs a
@@ -164,14 +164,18 @@ This develop mode does **not** claim installed-client acceptance or publication.
    Do not store Apple signing files, notary keys, workflow GitHub tokens or R2
    credentials in machine images or persistent user profiles. Protected workflows
    supply temporary credentials at runtime.
-7. Review and merge the workflow change only with both roles provisioned and
-   the required trust controls verified. Verify the merged main revision and
-   its CI; cancel any queued jobs from the earlier combined-role workflow before
-   bringing either runner online. Then install/start the prepared services and
-   run both manual preflight roles from main. Inspect the exact runner identities.
-   No throwaway release tag is
-   needed for readiness. Then use the next planned candidate for actual native
-   acceptance, signing, notarization and publication qualification.
+7. With both roles provisioned, review the workflow change and require its
+   exact-head CI to pass before merging. Verify the merged main revision and
+   its CI while keeping both runners offline. Merging configuration does not
+   authorize runner activation or establish native acceptance.
+8. Before installing or starting either runner service, obtain the required
+   owner decisions and verify all trust controls above. This activation gate
+   applies to every macOS job, including manual preflight and develop smoke.
+   Cancel any queued jobs from the earlier combined-role workflow, then install
+   and start the prepared services. Run both manual preflight roles from main
+   and inspect the exact runner identities. No throwaway release tag is needed
+   for readiness. Use the next planned candidate for actual native acceptance,
+   signing, notarization and publication qualification.
 
 ## Operation and recovery
 
