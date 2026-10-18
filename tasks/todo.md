@@ -1562,3 +1562,34 @@ with baseline restoration. Final integration compares all executable bytes to
 those reviewed candidates. Final-head protected CI, independent maintainer
 approval and actual installed-package acceptance remain separate pending gates.
 Refs132/129/141; no broad issue is auto-closed by these scoped repairs.
+
+
+# Task: Bound installed macOS Chrome startup readiness (2026-10-18)
+
+Files: `scripts/qa/macos-dashboard-enrollment.py`,
+`scripts/qa/test_macos_dashboard_enrollment.py`, `tasks/todo.md`,
+`.github/workflows/macos-release-privileged.yml`, `.github/workflows/macos-runner-smoke.yml`.
+
+- [v] Retain exact 97339155 baseline and native slow-start evidence. Frozen baseline: 270 Python tests, 266 passed, four existing skips, all tracked hashes unchanged.
+- [v] Add startup regressions and capture old-source RED for delayed endpoint, transient HTTP readiness, liveness, deadline and strict refusal; fast-start controls remain valid.
+- [v] Use one 120-second startup budget, bounded HTTP attempts, child-exit failure and strict discovery validation. Cover Python 3.9 socket.timeout separately and reject missing/non-string/empty target types; legitimate target absence remains retryable.
+- [v] Register the new regression file in both existing native workflow test lists. Root approved this two-line scope expansion; no workflow authority or execution gate changes.
+- [v] Final focused 13/13 and full 283 Python tests pass: 279 passed, four identical skips; all 270 baseline cases retained and executable hashes unchanged during the final run. Pinned actionlint 1.7.7, smoke safety contract and diff checks pass. Root independently reviewed the final executable changes; commit/integration remain root-owned.
+
+## Results — installed Chrome startup readiness
+
+Cold-VM evidence showed the endpoint file at 4.144 seconds but usable HTTP discovery
+at 26.194 seconds after two transport timeouts. Startup now shares a 120-second
+monotonic deadline across the endpoint file and target discovery, caps HTTP socket
+timeouts by the remaining budget, rejects late success and stops when the owned
+Chrome child exits. Malformed/unsafe/multiple-page responses fail immediately.
+No dashboard action or enrollment retry was added; secret handling, launch flags,
+enrollment completion, cleanup and evidence output are unchanged.
+
+The initial broad run passed but overlapped the subsequent workflow edits and is
+retained as a mixed run, not an exact baseline. The authoritative before run used
+a separate clean checkout at 97339155; the final after run used frozen candidate
+bytes. A prior green candidate and the later strict target-type RED/GREEN are also
+retained. Native installed-client acceptance on the final helper is still pending
+with the Mac QA owner; local Python tests do not substitute for it.
+Evidence: private `2026-10-18/remaining-issues/macos-chrome-startup-readiness/`.
