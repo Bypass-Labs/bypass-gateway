@@ -151,7 +151,10 @@ This develop mode does **not** claim installed-client acceptance or publication.
    public installer archives verified against official checksums. Do not put host
    runner state, caches, workspaces or secrets there unless a separately reviewed location enforces
    ownership and the exact workspace contract is updated and verified.
-6. Start each runner under its dedicated account; QA's process owner must own
+6. Prepare each runner's service under its dedicated account, but leave both
+   runners offline until step 7 completes the workflow cutover. Do not install
+   an auto-start service yet: a reboot or login could otherwise start the old
+   combined-role workflow on the physical host. QA's process owner must own
    `/dev/console`. GitHub's macOS `svc.sh` runs without sudo and installs a
    per-user LaunchAgent; its login-session lifecycle must be accounted for.
    Any separately provisioned custom service must still run as the non-admin
@@ -162,8 +165,11 @@ This develop mode does **not** claim installed-client acceptance or publication.
    credentials in machine images or persistent user profiles. Protected workflows
    supply temporary credentials at runtime.
 7. Review and merge the workflow change only with both roles provisioned and
-   the required trust controls verified. Run both manual preflight roles from
-   main and inspect the exact runner identities. No throwaway release tag is
+   the required trust controls verified. Verify the merged main revision and
+   its CI; cancel any queued jobs from the earlier combined-role workflow before
+   bringing either runner online. Then install/start the prepared services and
+   run both manual preflight roles from main. Inspect the exact runner identities.
+   No throwaway release tag is
    needed for readiness. Then use the next planned candidate for actual native
    acceptance, signing, notarization and publication qualification.
 
