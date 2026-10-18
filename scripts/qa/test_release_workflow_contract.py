@@ -1,10 +1,14 @@
 import pathlib
 import re
 import os
+import json
+import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest import mock
 from typing import Optional
 
 
@@ -910,6 +914,130 @@ else echo 'x86_64 arm64'; fi''',
             '"filename": provenance.name',
             manifest_step,
         )
+
+
+class OperatorPACBudgetTests(unittest.TestCase):
+    pairs = (
+        ("https://openai.com/", "openai.com"),
+        ("https://api.openai.com/v1/responses", "api.openai.com"),
+        ("https://chatgpt.com/", "chatgpt.com"),
+        ("https://cdn.chatgpt.com/", "cdn.chatgpt.com"),
+        ("https://oaistatic.com/", "oaistatic.com"),
+        ("https://cdn.oaistatic.com/", "cdn.oaistatic.com"),
+        ("https://oaiusercontent.com/", "oaiusercontent.com"),
+        ("https://files.oaiusercontent.com/", "files.oaiusercontent.com"),
+    )
+
+    def setUp(self):
+        self.node = shutil.which("node")
+        self.assertIsNotNone(self.node, "Node.js is required for the real PAC budget regression")
+        self.smoke = (REPO_ROOT / "scripts/qa/macos-client-smoke.sh").read_text(encoding="utf-8")
+        self.marker = 'python3 - "$work_dir/operator-safe.pac" <<\'PY\'\n'
+        self.assertEqual(self.smoke.count(self.marker), 1)
+        self.check = self.smoke.split(self.marker, 1)[1].split("\nPY\n", 1)[0]
+
+    def run_pac(self, pac, startup_delay=0):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            path = root / "operator-safe.pac"
+            path.write_text(pac, encoding="utf-8")
+            env = os.environ.copy()
+            if startup_delay:
+                launcher = root / "node"
+                launcher.write_text(
+                    "#!/usr/bin/env python3\nimport os, sys, time\n"
+                    f"time.sleep({startup_delay!r})\n"
+                    f"os.execv({self.node!r}, [{self.node!r}, *sys.argv[1:]])\n",
+                    encoding="utf-8",
+                )
+                launcher.chmod(0o700)
+                env["PATH"] = str(root) + os.pathsep + env["PATH"]
+            return subprocess.run(
+                [sys.executable, "-c", self.check, str(path)], env=env,
+                text=True, capture_output=True, timeout=40, check=False,
+            )
+
+    def test_valid_pac_and_dns_helper_pass_all_operator_routes(self):
+        result = self.run_pac('''function FindProxyForURL(url, host) {
+          return ["openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com"]
+            .some(domain => dnsDomainIs(host, domain)) ? "DIRECT" : "PROXY 127.0.0.1:8400";
+        }''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_each_of_the_eight_exact_operator_routes_must_be_direct(self):
+        for url, host in self.pairs:
+            with self.subTest(host=host):
+                result = self.run_pac(
+                    "function FindProxyForURL(url, host) { return url === " + json.dumps(url)
+                    + " && host === " + json.dumps(host)
+                    + ' ? "PROXY 127.0.0.1:8400" : "DIRECT"; }'
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("operator-safety PAC route is not DIRECT", result.stderr)
+
+    def test_invalid_pac_has_fixed_diagnostic_without_program_text(self):
+        result = self.run_pac("function FindProxyForURL( PRIVATE_PAC_SENTINEL")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("operator-safety PAC evaluation failed", result.stderr)
+        self.assertNotIn("PRIVATE_PAC_SENTINEL", result.stdout + result.stderr)
+
+    def test_top_level_route_and_microtask_loops_hit_javascript_budget(self):
+        for pac in (
+            'while (true) {} function FindProxyForURL() { return "DIRECT"; }',
+            'function FindProxyForURL() { while (true) {} }',
+            'Promise.resolve().then(() => { while (true) {} }); '
+            'function FindProxyForURL() { return "DIRECT"; }',
+        ):
+            with self.subTest(pac=pac):
+                result = self.run_pac(pac)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("operator-safety PAC JavaScript exceeded 5000ms", result.stderr)
+
+    def test_all_eight_calls_share_one_javascript_budget(self):
+        result = self.run_pac('''function FindProxyForURL() {
+          const until = Date.now() + 750;
+          while (Date.now() < until) {}
+          return "DIRECT";
+        }''')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("operator-safety PAC JavaScript exceeded 5000ms", result.stderr)
+
+    def test_slow_node_startup_does_not_consume_or_expand_javascript_budget(self):
+        valid = self.run_pac('function FindProxyForURL() { return "DIRECT"; }', startup_delay=5.5)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        looping = self.run_pac('function FindProxyForURL() { while (true) {} }', startup_delay=5.5)
+        self.assertNotEqual(looping.returncode, 0)
+        self.assertIn("operator-safety PAC JavaScript exceeded 5000ms", looping.stderr)
+
+    def test_pac_context_has_no_process_require_or_host_schedulers(self):
+        result = self.run_pac('''function FindProxyForURL() {
+          return typeof process === "undefined" && typeof require === "undefined"
+            && typeof setTimeout === "undefined" && typeof queueMicrotask === "undefined"
+            ? "DIRECT" : "PROXY 127.0.0.1:8400";
+        }''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_total_process_timeout_is_bounded_and_does_not_dump_pac(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "operator-safe.pac"
+            path.write_text("PRIVATE_PAC_SENTINEL", encoding="utf-8")
+            for stdout, stage in ((None, "Node ready marker absent"),
+                                  (b"PAC_NODE_READY\n", "Node ready marker observed")):
+                with self.subTest(stage=stage):
+                    failure = subprocess.TimeoutExpired("node", 30, output=stdout)
+                    with mock.patch.object(sys, "argv", ["operator-check", str(path)]), \
+                            mock.patch.object(subprocess, "run", side_effect=failure) as run:
+                        with self.assertRaises(SystemExit) as raised:
+                            exec(compile(self.check, "operator-check", "exec"), {})
+                    self.assertEqual(str(raised.exception),
+                                     "operator-safety PAC Node process exceeded 30s total budget (" + stage + ")")
+                    self.assertEqual(run.call_args.kwargs["timeout"], 30)
+                    self.assertNotIn("PRIVATE_PAC_SENTINEL", repr(run.call_args.args))
+
+    def test_pac_gate_still_precedes_machine_wide_routing(self):
+        end = self.smoke.index("\nPY\n", self.smoke.index(self.marker))
+        self.assertLess(end, self.smoke.index("start_routing_watchdog initial-safe"))
+        self.assertLess(end, self.smoke.index("dashboard_post '/api/proxy-env' '{\"enable\":true}'"))
 
 
 if __name__ == "__main__":
