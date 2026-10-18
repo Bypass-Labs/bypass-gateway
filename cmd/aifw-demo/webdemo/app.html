@@ -13560,7 +13560,7 @@ function wcPolPaint(){
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${incChips}</div>
       ${scope.mode==='users'
         ?`<select id="wcPolScopeSubAdd" class="pick" style="width:100%;"><option value="">${esc(tr('d.pol.scope.addperson'))}</option>${subOpts(scope.subs)}</select>`
-        :`<select id="wcPolScopeGroupAdd" class="pick" style="width:100%;"><option value="">${esc(tr('d.pol.np.addgroup'))}</option>${scopeRemaining.map(g=>`<option value="${esc(g.sam)}">${esc(glabel(g))} · ${fmtNum(g.count)} ${esc(tr('d.ug.members'))}</option>`).join('')}</select>`}
+        :`<select id="wcPolScopeGroupAdd" class="pick" style="width:100%;"><option value="">${esc(tr('d.pol.np.addgroup'))}</option>${scopeRemaining.map(g=>`<option value="${esc(g.sam)}">${esc(glabel(g))} · ${currentLang==='es'||currentLang==='ar'?`${esc(tr('d.ug.members'))}: ${fmtNum(g.count)}`:`${fmtNum(g.count)} ${esc(tr('d.ug.members'))}`}</option>`).join('')}</select>`}
       <div style="margin-top:12px;"><label class="enf-lab">${esc(tr('d.pol.scope.except'))}</label>
         <p class="appcfg-help" style="margin-top:0">${esc(tr('d.pol.scope.excepthint'))}</p>
         ${scope.exclude.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${scope.exclude.map(s=>subChip(s,'data-scopexdel')).join('')}</div>`:''}
@@ -13570,8 +13570,8 @@ function wcPolPaint(){
     const main=summary+scopeStrip+scopeEditor+acts
       +acc('access',tr('d.pol.acc.access'),`${pl(W.models_allow.length,'d.pol.u.model')} · ${pl(W.tools_allow.length,'d.pol.u.tool')} · ${pl(W.scopes_allow.length,'d.pol.u.scope')}`,accessInner)
       +acc('guard',tr('d.pol.acc.guard'),`${tr('d.pol.blocks')} ${pl(W.topics_deny.length,'d.pol.u.topic',true)} · ${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label} · ${tr('d.pol.pii')} ${esc(rolePIIDisplayLabel(W.pii_policy))}`,guardInner)
-      +acc('rules',tr('d.pol.acc.rules'),`${attachedCustom.length} ${tr('d.pol.u.custom')} · ${appliedManaged}/${managedRules.length} ${tr('d.pol.u.managed')}`,detrulesInner)
-      +acc('adv',tr('d.pol.acc.adv'),`${tr('d.pol.adv.sum')}${advCount?' · '+advCount+' '+tr('d.pol.set'):''}`,advInner)
+      +acc('rules',tr('d.pol.acc.rules'),currentLang==='es'||currentLang==='ar'?`${tr('d.pol.u.custom')}: ${attachedCustom.length} · ${tr('d.pol.u.managed')}: ${appliedManaged}/${managedRules.length}`:`${attachedCustom.length} ${tr('d.pol.u.custom')} · ${appliedManaged}/${managedRules.length} ${tr('d.pol.u.managed')}`,detrulesInner)
+      +acc('adv',tr('d.pol.acc.adv'),currentLang==='es'||currentLang==='ar'?`${tr('d.pol.adv.sum')}${advCount?' · '+tr('d.pol.set')+': '+advCount:''}`:`${tr('d.pol.adv.sum')}${advCount?' · '+advCount+' '+tr('d.pol.set'):''}`,advInner)
       +`<datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
     body=`<div class="pol-main">${main}</div>
       ${P.dirty?`<div class="pendbar"><span>${tr('d.pol.pend.unsaved')}${esc(W.name)}</span><button class="btn" id="wcPolDiscard">${tr('d.pol.pend.discard')}</button><button class="btn accent" id="wcPolSave">${tr('d.pol.pend.save')}</button></div>`:''}`;

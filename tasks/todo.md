@@ -1852,3 +1852,16 @@ Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/policy-row-
 ## Results — ES/MSA member and rule-match row counts
 
 Fresh parent baseline: 296 frontend tests pass. The 27 new whole-renderer regressions reproduce nine old-source failures with 18 compatibility/control passes, then all 27 pass; full final frontend suite: 323 pass. Four isolated actual-page browser runs cover ES/AR at 1440/390 with synthetic GET-only API data, counts 0/1/2/3/11/1000, unchanged zero/bold semantics, escaped raw names, numeric coercion, ordinary reload refresh, and no page/console errors, outbound requests, mutations, or document overflow. All eight screenshots inspected. The observed Spanish desktop `1000 coincidencias` cell can overlap the neighboring control; its text and CSS are unchanged by this grammar fix, so this separate existing layout observation is not claimed fixed. Root owns the final combined full browser run; no standalone full-after-browser claim or deployment/provider/native acceptance.
+
+# Task: Correct remaining Guided count captions in ES/MSA (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/locales/app.js`, `cmd/aifw-demo/webdemo/test/policy-counts.spec.js`, `tasks/todo.md`.
+
+- [v] Establish fresh296-unit baseline on exact0db403f and add whole-caption source regressions RED before product edits.
+- [v] Correct only ES/AR Guided rules/advanced/scope-picker label:value captions and the bounded catalogue agreement templates; preserve full EN/RU expressions, numeric values, ratios, health gates, escaping and policy behavior.
+- [v] Run focused RED/GREEN and full units/catalogs; collect ES/AR1440/390 real-page synthetic rendering for singular, mixed1of3, zero omission and scope picker.
+- [v] Freeze exact four-file patch/results for root review before commit. No push, shared service, production or VM actions; root owns the combined full browser suite.
+
+## Results: Remaining Guided count captions
+
+Fresh exact0db403f frontend baseline296/296 passed. The expanded actual-source regression retained32 passing controls and reproduced10 caption failures before product changes (42total). After, focused42/42 and full frontend/catalog314/314 pass on Node26.8.2 and24.21.0 (ICU78.3), with zero failures/skips. The patch changes only three Guided-renderer expressions and ten ES/AR catalogue values; original EN/RU expressions, counts/ratios, health gates, scope option IDs/escaping and all other member consumers remain unchanged. Four synthetic real-page ES/AR1440/390 contexts pass20 count states plus the existing scope-picker options, with no overflow/browser errors/outbound or mutation requests. Complete accordion text is asserted in DOM; existing mobile ellipsis remains. Scope-picker singular/dual cases are unit-covered; the unchanged built-in browser directory options have counts3–4820. Private evidence: localization-guided-caption-fix/{REPORT.md,SUMMARY.json,candidate.patch}. Root reviewed the exact four-file patch, source proof,42 tests, manifest and screenshots, then authorized this local checkpoint; root owns combined full browser validation. No source outside the four named files, shared service, provider, production or VM changes.
