@@ -1377,3 +1377,30 @@ Files: `.github/actionlint.yaml`, `.github/workflows/macos-release-privileged.ym
 Prepared locally on `fix/macos-build-qa-separation-20261017` from main `6c63c740`. Native smoke step bodies and the final publication job are unchanged; canonical macOS inclusion now follows verified QA handoff, preserving optional-alpha early-failure behavior. Pre-edit baseline: 25 workflow contracts, 12 authority tests and focused Go release tests passed. Final checks: 49 workflow/authority/handoff tests, all 20 Go release-file tests, and 79 unchanged portable provenance/qualification tests passed; actionlint 1.7.7, YAML/91 inline bash scripts, shell syntax, secret scan and diff check passed. A retrospective broader-baseline attempt used an incomplete private archive and is explicitly not counted as passing.
 
 No VM, runner-group, production, release, push or PR action performed. Actual two-VM preflight, signed/native acceptance and infrastructure authority remain rollout prerequisites. Private evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-17/macos-build-qa-separation/`.
+
+## Task: Document approved host-build and VM-QA layout (2026-10-17)
+
+Files: `docs/macos-self-hosted-runner.md`, `tasks/todo.md`.
+
+The user approved the physical Mac Studio as the build-only node and reuse of
+the Research macOS VM for client QA under a separate account, preserving its
+existing files and taking a snapshot first. This supersedes the earlier
+two-fresh-VM provisioning and manual alternation plan. Host/VM provisioning is
+owned separately; this task changes documentation only.
+
+- [v] Establish the relevant release/authority/handoff contract baseline: 49 tests pass.
+- [v] Document the non-admin host build account, snapshot-preserving Research
+  VM QA account, internal private runner storage, and external public-asset-only
+  storage until ownership is enforced. Remove the obsolete host prohibition and
+  build/QA VM alternation; retain full Xcode and all existing release gates.
+- [v] Repeat the relevant contracts, inspect the two-file diff, and hand back
+  without committing, pushing, registering runners, or changing host/VM state.
+
+## Results: host-build and VM-QA documentation
+
+The approved topology is documented without changing runner identities, workflow
+restrictions, artifact integrity, full-Xcode preflight, or host privileges.
+All 49 Python release/authority/handoff contracts pass before and after the edit;
+all 20 Go release-file tests pass afterward. The two-file diff passes whitespace
+checks. Provisioning and real preflight remain pending operator work; these
+contract checks do not establish runner readiness. No commit or push performed.
