@@ -1421,3 +1421,14 @@ Files: `scripts/qa/macos-runner-preflight.sh`, `scripts/qa/test_release_workflow
 ## Results: selected Apple toolchain capability preflight
 
 Prepared uncommitted on `1fbcdf8`: supported Command Line Tools or full Xcode is accepted by actual SDK/tool capability, with the original role/user/GUI/browser/sudo/home/workspace/free-space and all workflow authority guards byte-preserved. Baseline 49/49 Python contracts passed; new regressions failed on the original gate, then all 51 passed. The exact compile-only capability block passed on the host's existing CLT16.4 / SDK15.5 / Apple clang17.0.0: both real package helpers have x86_64 and arm64 slices targeting macOS12.0; binaries were never run and temporary outputs were removed. This is not full runner or installed-client acceptance. Go release contracts, shell syntax and diff checks passed. Evidence: `walter-qa-evidence/2026-10-17/macos-build-qa-separation/clt-capability/`. No commit, push, VM, install, privilege or activation action.
+# Task: Match macOS QA preflight to native account requirements (2026-10-18)
+
+Files: `scripts/qa/macos-runner-preflight.sh`,
+`scripts/qa/test_release_workflow_contract.py`,
+`docs/macos-self-hosted-runner.md`, `tasks/todo.md`.
+
+- [v] Baseline full suite:35 Go packages and269 Python tests (265 passed,4 existing Darwin skips).
+- [v] Regression first:3 non-admin group fixtures incorrectly reached the GUI boundary; all failed before the guard.
+- [v] Require exact admin membership only for qualification. Positive admin boundary and non-admin build controls pass.
+- [v] Updated provisioning docs;33 release contracts and full after suites pass:35 Go packages,270 Python tests (266 passed,4 unchanged Darwin skips), shell syntax/diff checks. Independent review: no findings.
+- [ ] Review and publish the updated readiness PR with exact test evidence.
