@@ -22,8 +22,9 @@ Use one runner process per role and operating-system instance. Preflight checks
 the exact role-specific runner name, native Apple silicon, non-root
 `webcook-runner` account, home/workspace,
 a capable selected Apple toolchain/SDK, required tools, temporary storage and at least 20 GiB free. Only QA
-requires the active GUI account, identified Safari/Chrome installations and
-pre-authorized non-interactive sudo. The host build account has no admin or
+requires the active GUI account with admin membership in its runner process,
+identified Safari/Chrome installations and pre-authorized non-interactive sudo.
+The host build account has no admin or
 client-QA sudo grant and does not use the operator's account, keychain or profile.
 
 Keep both organization groups limited to `webcook-ai/walter`, with
@@ -123,7 +124,7 @@ This develop mode does **not** claim installed-client acceptance or publication.
 2. On the host create a dedicated non-admin `webcook-runner` build account with
    private home and runner directories; do not grant it sudo or access to the
    operator's credentials. In the QA VM create or reuse its separate non-root
-   `webcook-runner` account without replacing existing users or passwords. Install
+   `webcook-runner` administrator account without replacing existing users or passwords. Install
    current security updates and a compatible Apple Command Line Tools package
    or full Xcode, selected with `xcode-select`. Match the supported tool version
    to each machine's macOS version; do not copy the host's toolchain into the VM.
@@ -141,7 +142,10 @@ This develop mode does **not** claim installed-client acceptance or publication.
    Safari, current Chrome and its active account's GUI session. Native test
    tools are supplied by the pinned Go/Node setup actions where applicable.
 4. Grant non-interactive sudo only inside the isolated QA VM for the real
-   installation harness. Verify `sudo -n /usr/bin/true` there. Keep the build
+   installation harness. Verify `sudo -n /usr/bin/true` there. The native harness
+   also requires `admin` in the QA runner process's `id -Gn` output; sudo access
+   alone is insufficient. After changing membership, restart the QA runner
+   session and verify the new process groups before qualification. Keep the build
    runner free of this QA privilege and of installed client state.
 5. Create the two restricted organization runner groups above. From GitHub's
    New self-hosted runner page use the generated download/checksum commands.
