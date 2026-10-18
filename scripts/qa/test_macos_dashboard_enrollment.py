@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Bounded startup regressions for the installed dashboard enrollment helper."""
+
+from __future__ import annotations
+
+import http.client
+import importlib.util
+import json
+from pathlib import Path
+import socket
+import tempfile
+import unittest
+from unittest import mock
+
+
+SCRIPT = Path(__file__).with_name("macos-dashboard-enrollment.py")
+SPEC = importlib.util.spec_from_file_location("macos_dashboard_enrollment", SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+ENROLLMENT = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(ENROLLMENT)
+PAGE_URL = "ws://127.0.0.1:49123/devtools/page/test-page"
+
+
+class StartupReached(Exception):
+    """Stop before connecting to DevTools or performing any dashboard action."""
+
+
+class StartupTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.profile = self.root / "profile"
+        self.chrome = self.root / "Chrome"
+        self.chrome.write_bytes(b"fixture")
+        self.chrome.chmod(0o700)
+        self.secret = self.root / "secret.json"
+        self.secret.write_text(json.dumps({
+            "tenant_url": "http://127.0.0.1:49124", "app_id": "private-test-app-id",
+        }))
+        self.secret.chmod(0o600)
+        self.now = 0.0
+        self.endpoint_at = 0.0
+        self.port_contents = "49123\n/devtools/browser/test-browser\n"
+        self.exited_at = None
+        self.process = mock.Mock()
+        self.process.poll.side_effect = lambda: (
+            7 if self.exited_at is not None and self.now >= self.exited_at else None
+        )
+        self.argv = [str(SCRIPT), "--chrome", str(self.chrome),
+                     "--dashboard", "http://127.0.0.1:49125",
+                     "--profile-dir", str(self.profile), "--secret-file", str(self.secret),
+                     "--evidence", str(self.root / "evidence.json"),
+                     "--chrome-stderr", str(self.root / "chrome.stderr")]
+
+    def advance(self, seconds):
+        self.now += seconds
+        if self.now >= self.endpoint_at and self.profile.exists():
+            (self.profile / "DevToolsActivePort").write_text(self.port_contents)
+
+    def run_startup(self, discovery):
+        def spawn(*_args, **_kwargs):
+            self.advance(0)
+            return self.process
+
+        clock = mock.Mock(monotonic=lambda: self.now, sleep=self.advance)
+        with mock.patch.object(ENROLLMENT, "time", clock), \
+                mock.patch.object(ENROLLMENT.sys, "argv", self.argv), \
+                mock.patch.object(ENROLLMENT.subprocess, "Popen", side_effect=spawn), \
+                mock.patch.object(ENROLLMENT, "devtools_page", side_effect=discovery) as discover, \
+                mock.patch.object(ENROLLMENT, "DevTools", side_effect=StartupReached) as connect:
+            try:
+                ENROLLMENT.main()
+            finally:
+                self.process.terminate.assert_called_once()
+                self.process.wait.assert_called_once_with(timeout=5)
+                self.assertFalse(self.secret.exists())
+                self.assertFalse((self.root / "evidence.json").exists())
+                self.discover = discover
+                self.connect = connect
+
+    def test_immediate_readiness_keeps_single_connection_and_no_actions(self):
+        with self.assertRaises(StartupReached):
+            self.run_startup(lambda *_args, **_kwargs: PAGE_URL)
+        self.assertEqual(self.discover.call_count, 1)
+        self.connect.assert_called_once_with(PAGE_URL)
+
+    def test_endpoint_can_appear_after_old_fifteen_second_limit(self):
+        self.endpoint_at = 16.1
+        with self.assertRaises(StartupReached):
+            self.run_startup(lambda *_args, **_kwargs: PAGE_URL)
+        self.assertGreaterEqual(self.now, self.endpoint_at)
+        self.assertLess(self.now, 17)
+
+    def test_transport_startup_failures_are_retried_before_one_connection(self):
+        failures = iter([socket.timeout(), TimeoutError(), ConnectionRefusedError(),
+                         ConnectionResetError(), http.client.RemoteDisconnected()])
+
+        def discover(_port, *, timeout=2):
+            self.assertGreater(timeout, 0)
+            self.assertLessEqual(timeout, 2)
+            failure = next(failures, None)
+            if failure is not None:
+                self.advance(2)
+                raise failure
+            return PAGE_URL
+
+        with self.assertRaises(StartupReached):
+            self.run_startup(discover)
+        self.assertEqual(self.discover.call_count, 6)
+        self.connect.assert_called_once_with(PAGE_URL)
+
+    def test_empty_page_list_is_startup_absence(self):
+        with self.assertRaises(StartupReached):
+            self.run_startup(mock.Mock(side_effect=[None, PAGE_URL]))
+        self.assertEqual(self.discover.call_count, 2)
+        self.connect.assert_called_once_with(PAGE_URL)
+
+    def test_child_exit_stops_wait_before_endpoint_deadline(self):
+        self.endpoint_at = 999
+        self.exited_at = 0.5
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "Chrome exited"):
+            self.run_startup(lambda *_args, **_kwargs: PAGE_URL)
+        self.assertLess(self.now, 1)
+        self.discover.assert_not_called()
+
+    def test_endpoint_and_http_share_one_deadline(self):
+        self.endpoint_at = 118.5
+        timeouts = []
+
+        def discover(_port, *, timeout=2):
+            timeouts.append(timeout)
+            self.advance(timeout)
+            raise TimeoutError()
+
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "timed out.*Chrome"):
+            self.run_startup(discover)
+        self.assertAlmostEqual(self.now, 120)
+        self.assertEqual(len(timeouts), 1)
+        self.assertGreater(timeouts[0], 0)
+        self.assertLessEqual(timeouts[0], 1.5)
+        self.connect.assert_not_called()
+
+    def test_late_discovery_success_is_not_accepted(self):
+        def discover(*_args, **_kwargs):
+            self.advance(121)
+            return PAGE_URL
+
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "timed out.*Chrome"):
+            self.run_startup(discover)
+        self.connect.assert_not_called()
+
+    def test_invalid_endpoint_is_not_retried(self):
+        self.port_contents = "65536\n/devtools/browser/test-browser\n"
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "port.*range"):
+            self.run_startup(lambda *_args, **_kwargs: PAGE_URL)
+        self.assertEqual(self.now, 0)
+        self.discover.assert_not_called()
+
+    def test_invalid_discovery_is_not_retried(self):
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "unsafe discovery"):
+            self.run_startup(mock.Mock(side_effect=ENROLLMENT.EnrollmentUIError("unsafe discovery")))
+        self.assertEqual(self.discover.call_count, 1)
+        self.assertEqual(self.now, 0)
+
+
+class DiscoveryTests(unittest.TestCase):
+    def discover(self, payload, status=200, failure=None):
+        self.connection = mock.Mock()
+        response = self.connection.getresponse.return_value
+        response.status = status
+        response.read.return_value = payload
+        if failure is not None:
+            self.connection.getresponse.side_effect = failure
+        with mock.patch.object(ENROLLMENT.http.client, "HTTPConnection",
+                               return_value=self.connection) as constructor:
+            try:
+                return ENROLLMENT.devtools_page(49123)
+            finally:
+                constructor.assert_called_once_with("127.0.0.1", 49123, timeout=2)
+                self.connection.close.assert_called_once()
+
+    def test_valid_single_page_and_empty_startup_target_list(self):
+        self.assertEqual(self.discover(json.dumps([
+            {"type": "page", "webSocketDebuggerUrl": PAGE_URL},
+        ]).encode()), PAGE_URL)
+        self.assertIsNone(self.discover(b"[]"))
+        self.assertIsNone(self.discover(b'[{"type":"service_worker"}]'))
+
+    def test_transport_failure_always_closes_connection(self):
+        with self.assertRaises(TimeoutError):
+            self.discover(b"", failure=TimeoutError())
+
+    def test_refuses_invalid_oversized_or_non_success_responses(self):
+        for payload, status in [(b"not JSON", 200), (b"{}", 200), (b"[null]", 200),
+                                (b"[{}]", 200), (b'[{"type":42}]', 200),
+                                (b'[{"type":""}]', 200),
+                                (b"[]", 503), (b" " * (ENROLLMENT.MAX_MESSAGE + 1), 200)]:
+            with self.subTest(status=status, size=len(payload)):
+                with self.assertRaises(ENROLLMENT.EnrollmentUIError):
+                    self.discover(payload, status)
+
+    def test_refuses_multiple_pages_or_unsafe_websocket_without_retry(self):
+        page = {"type": "page", "webSocketDebuggerUrl": PAGE_URL}
+        for targets in [[page, page], *[
+            [{"type": "page", "webSocketDebuggerUrl": url}] for url in [
+                "ws://192.0.2.1:49123/devtools/page/foreign",
+                "ws://127.0.0.1:49124/devtools/page/foreign",
+                "ws://user@127.0.0.1:49123/devtools/page/foreign",
+                "http://127.0.0.1:49123/devtools/page/foreign",
+                42,
+            ]
+        ]]:
+            with self.subTest(targets=targets):
+                with self.assertRaises(ENROLLMENT.EnrollmentUIError):
+                    self.discover(json.dumps(targets).encode())
+
+
+if __name__ == "__main__":
+    unittest.main()

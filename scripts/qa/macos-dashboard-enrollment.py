@@ -230,17 +230,83 @@ def wait_until(description: str, predicate, timeout: float = 20) -> Any:
     raise EnrollmentUIError(f"timed out waiting for {description}")
 
 
-def devtools_page(port: int) -> str:
-    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
-    connection.request("GET", "/json/list")
-    response = connection.getresponse()
-    payload = response.read(MAX_MESSAGE + 1)
-    connection.close()
-    require(response.status == 200 and len(payload) <= MAX_MESSAGE, "Chrome target discovery failed")
-    targets = json.loads(payload.decode("utf-8"))
-    pages = [item for item in targets if item.get("type") == "page" and item.get("webSocketDebuggerUrl")]
+def devtools_page(port: int, timeout: float = 2) -> str | None:
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        connection.request("GET", "/json/list")
+        response = connection.getresponse()
+        require(response.status == 200, "Chrome target discovery failed")
+        payload = response.read(MAX_MESSAGE + 1)
+    finally:
+        connection.close()
+    require(len(payload) <= MAX_MESSAGE, "Chrome target discovery is oversized")
+    try:
+        targets = json.loads(payload.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise EnrollmentUIError("Chrome target discovery returned invalid JSON") from error
+    require(isinstance(targets, list) and all(
+        isinstance(item, dict) and isinstance(item.get("type"), str) and item["type"]
+        for item in targets),
+            "Chrome target discovery returned an invalid target list")
+    pages = [item for item in targets if item.get("type") == "page"]
+    if not pages:
+        return None
     require(len(pages) == 1, "Chrome did not expose exactly one isolated page")
-    return pages[0]["webSocketDebuggerUrl"]
+    url = pages[0].get("webSocketDebuggerUrl")
+    require(isinstance(url, str), "Chrome page has no DevTools URL")
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        safe = (parsed.scheme == "ws" and parsed.hostname == "127.0.0.1"
+                and parsed.port == port and not parsed.username and not parsed.password
+                and not parsed.query and not parsed.fragment
+                and parsed.path.startswith("/devtools/page/"))
+    except ValueError as error:
+        raise EnrollmentUIError("unsafe DevTools URL") from error
+    require(safe, "unsafe DevTools URL")
+    return url
+
+
+def wait_for_chrome_page(process: subprocess.Popen, profile: Path) -> str:
+    # A cold VM can publish the port file before HTTP/page readiness; share one deadline.
+    deadline = time.monotonic() + 120
+    port = None
+    while time.monotonic() < deadline:
+        require(process.poll() is None, "Chrome exited before DevTools became ready")
+        if port is None:
+            try:
+                descriptor = os.open(profile / "DevToolsActivePort", os.O_RDONLY
+                                     | getattr(os, "O_NOFOLLOW", 0) | os.O_NONBLOCK)
+            except FileNotFoundError:
+                pass
+            else:
+                with os.fdopen(descriptor, "rb") as stream:
+                    require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode),
+                            "Chrome DevTools endpoint is not a regular file")
+                    payload = stream.read(16 * 1024 + 1)
+                require(len(payload) <= 16 * 1024, "Chrome DevTools endpoint is oversized")
+                try:
+                    lines = payload.decode("ascii").splitlines()
+                except UnicodeError as error:
+                    raise EnrollmentUIError("Chrome DevTools port is invalid") from error
+                require(lines and lines[0].isdigit(), "Chrome DevTools port is invalid")
+                port = int(lines[0])
+                require(1 <= port <= 65535, "Chrome DevTools port is out of range")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        if port is not None:
+            try:
+                page = devtools_page(port, timeout=min(2, remaining))
+            except (ConnectionError, TimeoutError, socket.timeout, http.client.RemoteDisconnected,
+                    http.client.IncompleteRead):
+                page = None
+            require(process.poll() is None, "Chrome exited before DevTools became ready")
+            if time.monotonic() >= deadline:
+                break
+            if page is not None:
+                return page
+        time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+    raise EnrollmentUIError("timed out waiting for Chrome DevTools readiness")
 
 
 def main() -> int:
@@ -316,13 +382,7 @@ def main() -> int:
     os.close(stderr_descriptor)
     devtools = None
     try:
-        active_port = profile / "DevToolsActivePort"
-        wait_until("Chrome DevTools endpoint", active_port.exists, 15)
-        lines = active_port.read_text(encoding="utf-8").splitlines()
-        require(lines and lines[0].isdigit(), "Chrome DevTools port is invalid")
-        port = int(lines[0])
-        require(1 <= port <= 65535, "Chrome DevTools port is out of range")
-        devtools = DevTools(devtools_page(port))
+        devtools = DevTools(wait_for_chrome_page(process, profile))
         devtools.call("Page.enable")
         devtools.call("Runtime.enable")
         devtools.call("Page.navigate", {"url": args.dashboard})
