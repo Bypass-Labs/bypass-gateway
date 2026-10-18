@@ -1,3 +1,45 @@
+# Task: Preserve optional macOS client address defaults (2026-10-18)
+
+Files: `deployments/macos/preinstall`, `deployments/macos/postinstall`,
+`deployments/macos/uninstall.sh`, `deployments/macos/test-postinstall-lifecycle.sh`,
+`deployments/macos/test-install-transaction.sh`,
+`deployments/macos/test-uninstall-retry.sh`, and `tasks/todo.md`.
+
+- [v] Reproduce native lifecycle failure from launcher parent modes under umask077; explicitly model the package's0755 launcher directories without weakening production validation.
+- [v] Reproduce the subsequent native config-only failure: Apple plutil writes missing-key diagnostics to stdout, and optional-address reads capture them as configuration values.
+- [v] Record full portable baseline:35 Go packages and270 Python tests (266pass,4 existing Darwin skips); preserve native failure evidence.
+- [v] Cover missing optional addresses, actual nondefault loopback ports, malformed configuration refusal and invalid configured-address refusal in existing native fixtures.
+- [v] Read optional addresses through a small script-local helper used by each script's multiple callers: validate an object through read-only canonical JSON conversion, distinguish a missing key from a present non-string value, and emit only successful string extractions. Keep configuration contents private. Preserve mandatory identity, ownership, PID, health, loopback and transaction guards. Apple `plutil -lint` rejects valid nonempty JSON and is unsuitable here.
+- [v] Run full portable after checks, independent diff review, and exact-source native lifecycle/install/uninstall fixtures:35 Go packages and270 Python tests (266pass,4 unchanged skips);33 native helper cases; all seven native invocations pass after the two documented fixture/environment corrections. Preserve original failures and unchanged production hashes.
+- [ ] Commit the verified repair and combine it with reviewed onboarding fixes before updating the carrier PR.
+
+Native evidence: private `2026-10-18/remaining-issues/macos-gate-audit/fixture-mode-validation/`.
+This repair does not establish installed-client or signed-release acceptance.
+
+Replan after native verification: both lifecycle permission cases, policy, launcher
+and install-transaction fixtures passed. The new uninstall invalid-config assertion
+incorrectly rejected the required read-only `--version` identity check, although
+the configuration refusal itself passed. Permit only that call in this new
+assertion, retain all mutation-count and state-preservation checks, then rerun
+uninstall-retry and the not-yet-run version fixture. Preserve the first failure;
+the production scripts and five passing fixture invocations remain unchanged.
+
+The corrected uninstall fixture passed in106.04s. The version fixture reached its
+final real-repository check and correctly refused the branch-only test clone's
+missing release tags. Copy the existing historical tag refs, with exact hashes,
+into that isolated clone and rerun the unchanged version fixture. No tag creation,
+release publication, production source edit or remote ref change is involved.
+
+## Results: optional macOS address defaults
+
+All seven native fixture invocations and 33 helper cases pass on macOS15.2.
+The final guest baseline is unchanged, fixture remnants are cleaned, Research
+files and agents are preserved, and the official QA runner service is restored.
+Portable before/after suites pass:35 Go packages and270 Python tests (266 passed,
+four unchanged platform skips). The six executable files exactly match their
+reviewed and tested hashes. This proves installer fixtures, not full installed
+package acceptance. Evidence: private `2026-10-18/remaining-issues/macos-gate-audit/optional-address-uninstall-continuation/FINAL-NATIVE-REPORT.json`.
+
 # Task: Restore healthy main and clear verified backlog (2026-10-15)
 
 ## Policy review localization — issue #132 (2026-10-16)

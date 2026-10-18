@@ -2,6 +2,7 @@
 # Validate config-only and fresh-install behavior through a disposable,
 # path-rewritten copy of the production root postinstall script.
 set -Eeuo pipefail
+umask 077
 
 repo_root="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 source_postinstall="$repo_root/deployments/macos/postinstall"
@@ -126,6 +127,7 @@ make_fake ps \
   'fi' \
   'exit 64'
 make_fake lsof \
+  'case " $* " in *" -iTCP:"*) printf "%s\\n" "$*" >>"$WCF_TEST_LISTENER_LOG" ;; esac' \
   'if [ " $* " = " -a -p 5151 -d txt -Fn " ]; then printf "n%s\\nn/usr/lib/dyld\\n" "$WCF_TEST_BINARY"; exit 0; fi' \
   'if [ -n "${WCF_TEST_RUNNING:-}" ] && [ -f "$WCF_TEST_RUNNING" ]; then' \
   '  case " $* " in' \
@@ -136,11 +138,12 @@ make_fake lsof \
   '        printf "n%s\\nn/usr/lib/dyld\\n" "$WCF_TEST_BINARY"' \
   '      fi' \
   '      exit 0 ;;' \
-  '    *" -t $WCF_TEST_LOCK "*|*" -iTCP:8401 "*) printf "4242\\n"; exit 0 ;;' \
+  '    *" -t $WCF_TEST_LOCK "*|*" -iTCP:$WCF_TEST_DASHBOARD_PORT "*) printf "4242\\n"; exit 0 ;;' \
   '  esac' \
   'fi' \
   'exit 0'
 make_fake curl \
+  'printf "%s\\n" "$*" >>"$WCF_TEST_CURL_LOG"' \
   'cookie_jar=""; output=""; request="GET"' \
   'while [ "$#" -gt 0 ]; do' \
   '  case "$1" in' \
@@ -174,6 +177,9 @@ ln -s "$install_dir/uninstall.sh" "$uninstaller_link"
 printf '#!/bin/sh\nexit 0\n' >"$install_dir/uninstall.sh"
 chmod 0755 "$install_dir/uninstall.sh"
 mkdir -m 0755 -p "$launcher_macos" "$launcher_signature_dir"
+# mkdir -p leaves intermediate parents at the private umask; model the package's
+# canonical launcher modes explicitly before exercising postinstall validation.
+chmod 0755 "$launcher_app" "$launcher_contents" "$launcher_macos" "$launcher_signature_dir"
 printf '#!/bin/sh\nexit 0\n' >"$launcher_executable"
 sed 's|__WCF_PACKAGE_VERSION__|1.0.224|g' \
   "$repo_root/deployments/macos/WebCook Firewall-Info.plist" >"$launcher_info"
@@ -269,6 +275,8 @@ run_postinstall() {
   rm -f "$broker_service" "$client_service"
   set +e
   env WCF_TEST_USER="$fixture_user" WCF_TEST_UID="$fixture_uid" WCF_TEST_HOME="$fixture_home" \
+    WCF_TEST_DASHBOARD_PORT="${dashboard_port:-8401}" \
+    WCF_TEST_LISTENER_LOG="$work/listener.calls" WCF_TEST_CURL_LOG="$work/curl.calls" \
     WCF_TEST_FOREIGN_HOME="${foreign_home:-}" WCF_TEST_RUNNING="$work/runtime.state" \
     WCF_TEST_LOCK="$fixture_home/.wcf/.client-instance.lock" WCF_TEST_BINARY="$binary" \
     WCF_TEST_RESTART_LOG="$work/restart.calls" \
@@ -302,6 +310,26 @@ grep -Fq 'target volume must be the boot-volume root' "$work/postinstall.out" ||
 # Foreground-only/config-only state must remain byte-for-byte untouched and
 # must not be silently converted into a LaunchAgent.
 mkdir -m 0700 -p "$fixture_home/.wcf"
+# Failed extraction must not turn malformed or explicitly invalid values into
+# defaults. Keep native plutil here, including its diagnostic stdout behavior.
+for invalid_config in '{' '[]' '{"dashboard_addr":null}' '{"proxy_addr":[]}' \
+  '{"proxy_addr":{}}' '{"dashboard_addr":18401}' '{"dashboard_addr":"192.0.2.1:18401"}'; do
+  printf '%s\n' "$invalid_config" >"$fixture_home/.wcf/client-config.json"
+  chmod 0600 "$fixture_home/.wcf/client-config.json"
+  config_hash="$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')"
+  run_postinstall
+  case "$invalid_config" in
+    *192.0.2.1*) ;;
+    *) grep -Fq 'client configuration is invalid' "$work/postinstall.out" || { cat "$work/postinstall.out" >&2; exit 1; } ;;
+  esac
+  [[ $RUN_STATUS -ne 0 && ! -e "$install_dir/installation-owner" && \
+    ! -e "$work/client.calls" && ! -e "$work/restart.calls" && \
+    ! -e "$broker_service" && \
+    "$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')" = "$config_hash" ]] || {
+    echo "postinstall accepted or mutated invalid client configuration: $invalid_config" >&2
+    exit 1
+  }
+done
 printf '{"mode":"org","auth_token":"fixture-secret"}\n' >"$fixture_home/.wcf/client-config.json"
 chmod 0600 "$fixture_home/.wcf/client-config.json"
 config_hash="$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')"
@@ -345,6 +373,28 @@ done
   echo "foreground replacement changed the existing configuration" >&2
   exit 1
 }
+
+# Successful extraction must use the configured listeners, not silently fall
+# back to defaults. The existing exact PID/lock/replacement checks still apply.
+printf '{"mode":"org","auth_token":"fixture-secret","dashboard_addr":"127.0.0.1:18401","proxy_addr":"127.0.0.1:18400"}\n' \
+  >"$fixture_home/.wcf/client-config.json"
+config_hash="$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')"
+dashboard_port=18401
+printf 'old\n' >"$work/runtime.state"
+: >"$work/listener.calls"
+: >"$work/curl.calls"
+run_postinstall
+[[ $RUN_STATUS -eq 0 && "$(cat "$work/runtime.state")" = new && \
+  "$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')" = "$config_hash" ]] || {
+  cat "$work/postinstall.out" >&2
+  echo "postinstall did not preserve configured foreground listeners" >&2
+  exit 1
+}
+grep -Fq -- '-iTCP:18401 ' "$work/listener.calls"
+grep -Fq -- '-iTCP:18400 ' "$work/listener.calls"
+grep -Fq 'http://127.0.0.1:18401/api/health' "$work/curl.calls"
+! grep -Eq -- '-iTCP:840[01] |http://127\.0\.0\.1:8401/' "$work/listener.calls" "$work/curl.calls"
+dashboard_port=8401
 rm -f "$work/runtime.state" "$work/restart.calls"
 
 # A genuinely fresh interactive install writes only the root installation

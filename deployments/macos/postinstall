@@ -65,6 +65,17 @@ exists() {
   [ -e "$1" ] || [ -L "$1" ]
 }
 
+# Missing optional keys use the caller's defaults. Some Apple plutil versions
+# print extraction errors to stdout, so never treat failed output as a value.
+read_client_address() {
+  address_config_json="$(plutil -convert json -o - "$config" 2>/dev/null)" || return 1
+  case "$address_config_json" in \{*) ;; *) return 1 ;; esac
+  if address_type="$(plutil -type "$1" "$config" 2>/dev/null)"; then
+    [ "$address_type" = "string" ] || return 1
+    plutil -extract "$1" raw -o - "$config" 2>/dev/null
+  fi
+}
+
 process_executable_path() {
   # Tahoe reports dyld plus lazily mapped logging, ICU, and timezone data as
   # lsof txt entries. ps comm is the single kernel-reported executable path.
@@ -376,7 +387,7 @@ complete_install_transaction() {
         die "final loaded client lock is unsafe"
       [ "$(/usr/sbin/lsof -t "$final_lock" 2>/dev/null | sort -u || true)" = "$final_client_pid" ] || \
         die "final loaded client does not exclusively own its profile lock"
-      final_dashboard="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
+      final_dashboard="$(read_client_address dashboard_addr)" || die "client configuration is invalid or dashboard_addr is not a string"
       [ -n "$final_dashboard" ] || final_dashboard="127.0.0.1:8401"
       case "$final_dashboard" in localhost:[0-9]*|127.0.0.1:[0-9]*|'[::1]:'[0-9]*) ;; \
         *) die "final loaded client dashboard address is not loopback" ;; esac
@@ -408,7 +419,7 @@ complete_install_transaction() {
       [ "$(ps -p "$final_foreground_pids" -o uid= 2>/dev/null | tr -d ' ')" = "$console_uid" ] && \
         [ "$(process_executable_path "$final_foreground_pids")" = "$binary" ] || \
         die "final foreground client identity is invalid"
-      final_dashboard="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
+      final_dashboard="$(read_client_address dashboard_addr)" || die "client configuration is invalid or dashboard_addr is not a string"
       [ -n "$final_dashboard" ] || final_dashboard="127.0.0.1:8401"
       final_dashboard_port="${final_dashboard##*:}"
       [ "$(/usr/sbin/lsof -nP -iTCP:"$final_dashboard_port" -sTCP:LISTEN -t 2>/dev/null | sort -u || true)" = "$final_foreground_pids" ] || \
@@ -690,7 +701,7 @@ validate_restarted_loaded_client_snapshot() {
     [ "$(/usr/sbin/lsof -t "$restart_lock" 2>/dev/null | sort -u || true)" = "$restart_pid" ] || return 1
   restart_dashboard="127.0.0.1:8401"
   if [ -f "$config" ] && [ ! -L "$config" ]; then
-    restart_configured_dashboard="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
+    restart_configured_dashboard="$(read_client_address dashboard_addr)" || return 1
     [ -z "$restart_configured_dashboard" ] || restart_dashboard="$restart_configured_dashboard"
   fi
   case "$restart_dashboard" in localhost:[0-9]*|127.0.0.1:[0-9]*|'[::1]:'[0-9]*) ;; *) return 1 ;; esac
@@ -1127,8 +1138,8 @@ wait_for_client_service_absence() {
 }
 
 start_recorded_foreground_client() {
-  dashboard_addr="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
-  proxy_addr="$(plutil -extract proxy_addr raw -o - "$config" 2>/dev/null || true)"
+  dashboard_addr="$(read_client_address dashboard_addr)" || return 1
+  proxy_addr="$(read_client_address proxy_addr)" || return 1
   [ -n "$dashboard_addr" ] || dashboard_addr="127.0.0.1:8401"
   [ -n "$proxy_addr" ] || proxy_addr="127.0.0.1:8400"
   for foreground_address in "$dashboard_addr" "$proxy_addr"; do
@@ -1169,8 +1180,8 @@ start_recorded_foreground_client() {
 # foreground client after preinstall released the lock, stop that exact mapped
 # executable before user-state migration.  A foreign lock/listener aborts.
 if [ "$service_loaded" = "0" ]; then
-  dashboard_addr="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
-  proxy_addr="$(plutil -extract proxy_addr raw -o - "$config" 2>/dev/null || true)"
+  dashboard_addr="$(read_client_address dashboard_addr)" || die "client configuration is invalid or dashboard_addr is not a string"
+  proxy_addr="$(read_client_address proxy_addr)" || die "client configuration is invalid or proxy_addr is not a string"
   [ -n "$dashboard_addr" ] || dashboard_addr="127.0.0.1:8401"
   [ -n "$proxy_addr" ] || proxy_addr="127.0.0.1:8400"
   for address in "$dashboard_addr" "$proxy_addr"; do

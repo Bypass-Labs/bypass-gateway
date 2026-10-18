@@ -54,6 +54,17 @@ exists() {
   [ -e "$1" ] || [ -L "$1" ]
 }
 
+# Missing optional keys use the caller's defaults. Some Apple plutil versions
+# print extraction errors to stdout, so never treat failed output as a value.
+read_client_address() {
+  address_config_json="$(plutil -convert json -o - "$config" 2>/dev/null)" || return 1
+  case "$address_config_json" in \{*) ;; *) return 1 ;; esac
+  if address_type="$(plutil -type "$1" "$config" 2>/dev/null)"; then
+    [ "$address_type" = "string" ] || return 1
+    plutil -extract "$1" raw -o - "$config" 2>/dev/null
+  fi
+}
+
 process_executable_path() {
   # Tahoe reports dyld plus lazily mapped logging, ICU, and timezone data as
   # lsof txt entries. ps comm is the single kernel-reported executable path.
@@ -768,8 +779,8 @@ if [ "$recovery" = "0" ]; then
     [ -f "$config" ] && [ ! -L "$config" ] && \
       [ "$(stat -f '%u:%Lp' "$config" 2>/dev/null || true)" = "$owner_uid:600" ] || \
       die "client configuration is unsafe"
-    configured_dashboard="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
-    configured_proxy="$(plutil -extract proxy_addr raw -o - "$config" 2>/dev/null || true)"
+    configured_dashboard="$(read_client_address dashboard_addr)" || die "client configuration is invalid or dashboard_addr is not a string"
+    configured_proxy="$(read_client_address proxy_addr)" || die "client configuration is invalid or proxy_addr is not a string"
     [ -z "$configured_dashboard" ] || dashboard_addr="$configured_dashboard"
     [ -z "$configured_proxy" ] || proxy_addr="$configured_proxy"
   fi
