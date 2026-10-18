@@ -1441,3 +1441,18 @@ Same three-file scope. Independent browser QA found that offline/scripted sugges
 - [v] Extend EN/RU regression coverage to absent runtime, absent upstream, scripted mode and successful/failed upstream responses: 16 missing-disclosure failures before the fix, all 24 cases pass afterward.
 - [v] Reuse the existing localized fallback notice in both early returns; focused onboarding tests, full `make all` before/after and `git diff --check` pass.
 - [v] Check the real browser flow on `0925e6c`: English disclosure and mapping visibly pass; Russian response200 and DOM contain localized assumptions. The final Russian screenshot remains unqualified because the test helper closed an already-open disclosure; failures are retained and no product failure was inferred. Earlier independent Russian mapping checks pass at1440/390.
+
+
+# Task: Consolidate reviewed onboarding and macOS readiness fixes (2026-10-18)
+
+Files: `cmd/aifw-demo/onboarding_policy_suggest.go`, `cmd/aifw-demo/join_api_test.go`,
+`cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`,
+`scripts/qa/macos-runner-preflight.sh`, `scripts/qa/test_release_workflow_contract.py`,
+`docs/macos-self-hosted-runner.md`, `tasks/todo.md`; final main refresh may include the separately reviewed PR281 dependency files.
+
+- [ ] Preserve carrier PR293 ancestry and normally merge reviewed PR294 and PR292 checkpoints; retain every additive task section.
+- [ ] Wait for PR281's final main base, merge it normally, and verify ancestry plus exact reviewed code bytes.
+- [ ] Freeze the combined source and run full Go/Python/frontend/browser verification once, including targeted24 fallback,12 focus and QA-admin regressions.
+- [ ] Prepare accurate combined PR description/diff/evidence for root review before any push; reference132/129/141 without auto-close.
+
+Integration adds no product behavior beyond the individually reviewed fixes. Root owns PR/CI consolidation decisions; no independent approval, merge, closure or CI cancellation.
