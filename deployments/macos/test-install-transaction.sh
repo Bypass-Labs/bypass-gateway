@@ -105,6 +105,7 @@ make_fake ps \
   'fi' \
   'exit 1'
 make_fake lsof \
+  'case " $* " in *" -iTCP:"*) printf "%s\n" "$*" >>"$WCF_TEST_LISTENER_LOG" ;; esac' \
   'case " $* " in' \
   '  *" -a -p 4242 -d txt -Fn "*) printf "n/usr/sbin/installer\nn/usr/lib/dyld\n"; exit 0 ;;' \
   '  *" -a -p 6161 -d txt -Fn "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "n%s\nn/usr/lib/dyld\n" "$WCF_TEST_BINARY"; exit ;;' \
@@ -112,7 +113,7 @@ make_fake lsof \
   '    if [ -f "$WCF_TEST_CLIENT_LOADED" ]; then printf "6161\n"' \
   '    elif [ -s "$WCF_TEST_DEAD_PID_FILE" ]; then cat "$WCF_TEST_DEAD_PID_FILE"; fi' \
   '    exit ;;' \
-  '  *" -iTCP:8401 "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "6161\n"; exit ;;' \
+  '  *" -iTCP:$WCF_TEST_DASHBOARD_PORT "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "6161\n"; exit ;;' \
   '  *" -a -p "*" -d txt -Fn "*)' \
   '    requested_pid=""; previous=""' \
   '    for argument in "$@"; do [ "$previous" = -p ] && requested_pid="$argument"; previous="$argument"; done' \
@@ -135,6 +136,7 @@ make_fake pkgutil \
   'esac'
 make_fake plutil \
   'case " $* " in *" $WCF_TEST_LAUNCHER_INFO "*) exec /usr/bin/plutil "$@" ;; esac' \
+  'case " $* " in *" $WCF_TEST_CONFIG "*) exec /usr/bin/plutil "$@" ;; esac' \
   'key=""' \
   'while [ "$#" -gt 0 ]; do if [ "$1" = -extract ]; then key="$2"; break; fi; shift; done' \
   'case "$key" in' \
@@ -143,8 +145,6 @@ make_fake plutil \
   '  ProgramArguments.1) case " $* " in *" $WCF_TEST_CLIENT_PLIST "*) exit 1 ;; *) printf "%s\n" --darwin-routing-broker ;; esac ;;' \
   '  ProgramArguments.2) exit 1 ;;' \
   '  EnvironmentVariables.WCF_BACKGROUND_SERVICE) printf "1\n" ;;' \
-  '  dashboard_addr) printf "127.0.0.1:8401\n" ;;' \
-  '  proxy_addr) printf "127.0.0.1:8400\n" ;;' \
   '  status) printf "ok\n" ;;' \
   '  version) "$WCF_TEST_BINARY" --version | sed -n "s/^wcf-client //p" ;;' \
   '  UserName) printf "root\n" ;;' \
@@ -154,6 +154,7 @@ make_fake plutil \
   'esac'
 make_fake codesign 'exit 0'
 make_fake curl \
+  'printf "%s\n" "$*" >>"$WCF_TEST_CURL_LOG"' \
   'output=""; cookie_jar=""; request=GET' \
   'while [ "$#" -gt 0 ]; do case "$1" in --output) output="$2"; shift 2 ;; --cookie-jar) cookie_jar="$2"; shift 2 ;; --request) request="$2"; shift 2 ;; *) shift ;; esac; done' \
   'if [ "$request" = POST ]; then printf "{\"ok\":true}\n" >"$output"; rm -f "$WCF_TEST_CLIENT_LOADED" "$WCF_TEST_CLIENT_LOCK"; exit 0; fi' \
@@ -222,6 +223,9 @@ fixture_env=(
   WCF_TEST_CLIENT_LOADED="$client_loaded"
   WCF_TEST_CLIENT_LOCK="$client_lock"
   WCF_TEST_CLIENT_PLIST="$fixture_home/Library/LaunchAgents/ai.webcook.wcf-client.plist"
+  WCF_TEST_CONFIG="$fixture_home/.wcf/client-config.json"
+  WCF_TEST_LISTENER_LOG="$work/listener.calls"
+  WCF_TEST_CURL_LOG="$work/curl.calls"
   WCF_TEST_LAUNCHER_INFO="$launcher_info"
   WCF_TEST_RECEIPT="$receipt"
   WCF_TEST_FAKE_BIN="$fake_bin"
@@ -345,6 +349,7 @@ render_scripts() {
 run_preinstall() {
   set +e
   env "${fixture_env[@]}" WCF_TEST_BROKER_JOURNAL="$broker_journal" \
+    WCF_TEST_DASHBOARD_PORT="${dashboard_port:-8401}" \
     /bin/sh "$preinstall_script" fixture.pkg / / >"$work/preinstall.out" 2>&1
   PREINSTALL_STATUS=$?
   set -e
@@ -353,6 +358,7 @@ run_preinstall() {
 run_postinstall() {
   set +e
   env "${fixture_env[@]}" WCF_TEST_BROKER_JOURNAL="$broker_journal" \
+    WCF_TEST_DASHBOARD_PORT="${dashboard_port:-8401}" \
     /bin/sh "$postinstall_script" fixture.pkg / / >"$work/postinstall.out" 2>&1
   POSTINSTALL_STATUS=$?
   set -e
@@ -559,8 +565,29 @@ chmod 0600 "$fixture_home/Library/LaunchAgents/ai.webcook.wcf-client.plist" \
 : >"$client_loaded"
 : >"$client_lock"
 chmod 0600 "$client_lock"
+client_mutations="$(grep -v '^--version$' "$client_calls" || true)"
+for invalid_config in '{' '[]' '{"dashboard_addr":null}' '{"proxy_addr":[]}' \
+  '{"proxy_addr":{}}' '{"dashboard_addr":18401}' '{"dashboard_addr":"192.0.2.1:18401"}'; do
+  printf '%s\n' "$invalid_config" >"$fixture_home/.wcf/client-config.json"
+  config_hash="$(candidate_hash "$fixture_home/.wcf/client-config.json")"
+  run_preinstall
+  case "$invalid_config" in
+    *192.0.2.1*) ;;
+    *) grep -Fq 'client configuration is invalid' "$work/preinstall.out" || { cat "$work/preinstall.out" >&2; exit 1; } ;;
+  esac
+  [[ $PREINSTALL_STATUS -ne 0 && -e "$client_loaded" && -e "$client_lock" && \
+    -e "$broker_loaded" && -S "$broker_socket" && \
+    "$(candidate_hash "$fixture_home/.wcf/client-config.json")" = "$config_hash" && \
+    "$(grep -v '^--version$' "$client_calls" || true)" = "$client_mutations" ]] || {
+    echo "preinstall accepted or mutated invalid client configuration: $invalid_config" >&2
+    exit 1
+  }
+done
+printf '{}\n' >"$fixture_home/.wcf/client-config.json"
+config_hash="$(candidate_hash "$fixture_home/.wcf/client-config.json")"
 run_preinstall
 [[ $PREINSTALL_STATUS -eq 0 ]] || { cat "$work/preinstall.out" >&2; exit 1; }
+[[ "$(candidate_hash "$fixture_home/.wcf/client-config.json")" = "$config_hash" ]]
 assert_phase quiesced
 marker="$(transaction_marker)"
 grep -Fxq 'prior_install=package_with_broker' "$marker"
@@ -572,6 +599,12 @@ grep -Fxq 'prior_broker_state=loaded' "$marker"
 # Across interrupted payload layouts, reboot/autoload may independently start
 # the client, the broker, or both.  Each combination is authenticated and
 # returned to the same durable quiesced checkpoint before PackageKit resumes.
+printf '{"dashboard_addr":"127.0.0.1:18401","proxy_addr":"127.0.0.1:18400"}\n' \
+  >"$fixture_home/.wcf/client-config.json"
+config_hash="$(candidate_hash "$fixture_home/.wcf/client-config.json")"
+dashboard_port=18401
+: >"$work/listener.calls"
+: >"$work/curl.calls"
 rm -f "$launcher_resources"
 for partial_runtime in client broker both; do
   partial_removed=""
@@ -649,6 +682,11 @@ run_postinstall
 assert_phase awaiting_receipt
 marker="$(transaction_marker)"
 grep -Fxq 'landed_binary_version=2.0.0' "$marker"
+[[ "$(candidate_hash "$fixture_home/.wcf/client-config.json")" = "$config_hash" ]]
+grep -Fq -- '-iTCP:18401 ' "$work/listener.calls"
+grep -Fq -- '-iTCP:18400 ' "$work/listener.calls"
+grep -Fq 'http://127.0.0.1:18401/api/health' "$work/curl.calls"
+! grep -Eq -- '-iTCP:840[01] |http://127\.0\.0\.1:8401/' "$work/listener.calls" "$work/curl.calls"
 
 # A second install cannot consume an awaiting marker until the exact new
 # receipt commits; this preserves the broker's sole finalization authority.
