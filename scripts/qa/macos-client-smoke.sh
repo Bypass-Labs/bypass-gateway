@@ -4251,10 +4251,39 @@ for (const pair of [
   ["https://oaiusercontent.com/", "oaiusercontent.com"],
   ["https://files.oaiusercontent.com/", "files.oaiusercontent.com"],
 ]) {
-  if (FindProxyForURL(pair[0], pair[1]) !== "DIRECT") process.exit(41);
+  if (FindProxyForURL(pair[0], pair[1]) !== "DIRECT") throw "OPERATOR_ROUTE_NOT_DIRECT";
 }
 """
-subprocess.run(["node", "-e", script], check=True, timeout=5)
+bootstrap = r"""
+const vm = require("node:vm");
+const program = require("node:fs").readFileSync(0, "utf8");
+process.stdout.write("PAC_NODE_READY\n");
+try {
+  vm.runInNewContext(program, Object.create(null), {
+    timeout: 5000, microtaskMode: "afterEvaluate",
+  });
+} catch (error) {
+  process.exit(error === "OPERATOR_ROUTE_NOT_DIRECT" ? 41 :
+    error && error.code === "ERR_SCRIPT_EXECUTION_TIMEOUT" ? 42 : 43);
+}
+"""
+try:
+    # The total allowance includes cold Node startup, compilation and IPC; JS gets only 5000ms.
+    result = subprocess.run(["node", "-e", bootstrap], input=script, text=True,
+                            capture_output=True, timeout=30)
+except subprocess.TimeoutExpired as error:
+    stage = ("Node ready marker observed" if b"PAC_NODE_READY\n" in (error.stdout or b"")
+             else "Node ready marker absent")
+    raise SystemExit("operator-safety PAC Node process exceeded 30s total budget (" + stage + ")") from None
+except OSError:
+    raise SystemExit("operator-safety PAC Node process could not start") from None
+if result.returncode:
+    raise SystemExit({
+        41: "operator-safety PAC route is not DIRECT",
+        42: "operator-safety PAC JavaScript exceeded 5000ms",
+    }.get(result.returncode, "operator-safety PAC evaluation failed"))
+if result.stdout != "PAC_NODE_READY\n":
+    raise SystemExit("operator-safety PAC Node readiness marker missing")
 PY
 start_routing_watchdog initial-safe
 dashboard_post '/api/proxy-env' '{"enable":true}'

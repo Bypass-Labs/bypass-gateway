@@ -1698,3 +1698,36 @@ exact commands are in private `2026-10-18/remaining-issues/macos-devtools-timeou
 This is cleanup/diagnostic coverage, not a claim that the original installed Mac
 enrollment timeout is fixed or that native qualification passed. No native run,
 source commit or remote push was performed in this lane.
+
+# Task: Separate Node startup from the operator-safety PAC execution budget (2026-10-18)
+
+Files: `scripts/qa/macos-client-smoke.sh`,
+`scripts/qa/test_release_workflow_contract.py`, `tasks/todo.md`.
+
+- [v] Retain exact 5c9a229 source/native audit and run the existing release-workflow regression module before edits: 33/33 passed, source hashes unchanged.
+- [v] Add real-Node RED cases against the extracted operator-safety check: nine methods yielded 15 failing subcases and two expected timeout errors on unchanged source; valid PAC and pre-routing ordering controls passed.
+- [v] Run dnsDomainIs, the fetched PAC and all eight checks within one 5000ms VM evaluation; use a separate bounded 30-second total process allowance and fixed diagnostics without raw PAC/host capabilities.
+- [v] Run focused RED/GREEN, the complete existing regression module, shell syntax/diff and OCR review: 42/42 passed, no skips; executable hashes frozen; verified checkpoint ready to commit.
+
+The outer 30-second allowance covers Node startup, compilation and IPC; it is
+not an expanded JavaScript budget. No retries, native actions, service changes,
+browser-lane edits or shared-carrier mutations are authorized in this lane.
+Root owns the later combined full-suite/integration run and publication.
+
+## Results — operator-safety PAC execution budget
+
+The unchanged 33-test module passes. New real-Node cases reproduce the old
+five-second whole-process failure after delayed startup and distinguish route,
+syntax, aggregate-call and top-level/function/microtask loop failures. The final
+module passes all 42 tests in 37.736 seconds, with no removed tests or new skips.
+The existing smoke-safety contract and shell syntax check also pass. All eight
+URL/host pairs and source outside this one Python heredoc remain byte-identical;
+the original 33-test class is AST-identical.
+
+The fixed bootstrap receives the PAC on stdin, uses one timed context without
+exposed process/require/schedulers, and emits only fixed diagnostics. Node VM is
+not a security sandbox; this is the existing signed-policy PAC qualification
+boundary. Host verification used Node26.8.2/Python3.9.6. Native Node24.22.0 and
+the combined full suite remain separate root-owned checks. No VM, service,
+browser, carrier, remote publication or routing changes occurred in this lane.
+Evidence: private `2026-10-18/remaining-issues/macos-pac-budget/`.
