@@ -1602,3 +1602,11 @@ Files: tasks/todo.md, tasks/lessons.md, docs/local-development.md; reviewed PR27
 - [ ] Finish UI check after host unlock: Finder/Dock/desktop render and CmdN opened Finder, but unrelated stock HomeEnergyWidgets permission remains unopened after supported cancel/focus shortcuts had no effect. Modifier releases verified; no permission accepted or settings weakened. Run actual native acceptance before claiming release readiness. Activate services only after reviewed main and trust controls.
 
 - [v] Correct PR279 operator cutover order so service installation/start follows verified main/CI and obsolete-job cancellation. Commit `bbb7c2b` is pushed; all four exact-head CI39088017147 jobs and PR checks passed. The historical queued smoke was already cancelled; no obsolete queued job required cancellation. Host service log/tmp directories are private and verified; its proposed service is not installed or loaded.
+
+
+## Task: Separate reviewed workflow merge from runner activation (2026-10-17)
+Files: PR279 `docs/macos-self-hosted-runner.md`; local `tasks/todo.md` and `docs/local-development.md`; external audit/CI evidence.
+
+- [v] Audit actual trigger paths independently: main merge runs Linux CI and existing demo deployment/smokes, with no macOS trigger. Both runner processes/services remain absent. The reviewed operator sequence permits merge while offline; every Mac activation still requires owner-approved controls and actual native acceptance remains open.
+- [ ] If supported, correct only the operator sequence, verify the unchanged executable tree, and require all exact-head PR checks before merging the authorized workflow change.
+- [ ] Verify merged main CI, automatic deployment and production smoke on the exact revision; update the local development checkout. Keep both macOS services offline until activation controls and UI readiness are satisfied.
