@@ -2859,10 +2859,12 @@ function drawerFocusable() {
 }
 
 function openDrawer() {
-  drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const drawer = document.getElementById('obDrawer');
+  if (!drawer.classList.contains('open')) {
+    drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
   document.querySelector('.ob-wrap').inert = true;
   document.getElementById('obOverlayBg').classList.add('open');
-  const drawer = document.getElementById('obDrawer');
   drawer.inert = false;
   drawer.classList.add('open');
   drawer.setAttribute('aria-hidden', 'false');
@@ -2877,7 +2879,10 @@ function closeDrawer() {
   drawer.inert = true;
   document.getElementById('obOverlayBg').classList.remove('open');
   document.querySelector('.ob-wrap').inert = false;
-  if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();
+  const returnTarget = drawerReturnFocus?.isConnected
+    ? drawerReturnFocus
+    : document.getElementById(drawerReturnFocus?.id || '');
+  returnTarget?.focus();
   drawerReturnFocus = null;
 }
 window.closeDrawer = closeDrawer;
@@ -3953,8 +3958,8 @@ window.saveManualPolicy = async () => {
   window._pmDraft = null;
   window._pmDraftMeta = null;
   persistConfigurationDraft();
-  closeDrawer();
   renderPoliciesBody();
+  closeDrawer();
 };
 
 // ── Step: Provider ────────────────────────────────────────────────────────────
