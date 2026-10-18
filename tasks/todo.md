@@ -1699,3 +1699,16 @@ Files: local `tasks/todo.md`, `tasks/lessons.md`; external evidence under `2026-
 - [ ] Recheck native Linux enrollment access for #184 and execute the normal installed-client acceptance when available. Independently audit #183 capture acceptance and Mac runner gate scope.
 - [ ] Review the 12 newly opened dependency PRs using complete diff and upstream release evidence; validate compatible changes and integrate only reviewed, exact-head-green candidates.
 - [ ] Verify merged main and any actual issue closure with the matching acceptance evidence; preserve genuine deferred tasks separately.
+
+
+## Checkpoint: issue cleanup resumed (2026-10-18)
+
+- [v] Correct the overly broad Mac hold: production signing authority is separate from manual/ad-hoc readiness. One-file runbook correction is PR #292 (`001454f`), pending protected review/CI.
+- [v] Apply and read back main protection: four app-bound checks, strict current base, one approving review, stale-review dismissal and administrator enforcement. No force push/deletion or bypass allowance. Exercise it with reviewed PR #287 merged as `ad8e513`; exact-main CI/deployment still under supervision.
+- [v] Reproduce six Russian onboarding assumption failures, preserve six English controls, correct only locale copy, and pass all 12 cases plus full Go suite. PR #293 (`136b8d0`) is under independent actual-browser acceptance and protected CI/review.
+- [v] Recheck Ubuntu #184: released 1.0.267 package verifies, service remains disabled/inactive before enrollment; desktop session is locked and console input is not delivered. No native acceptance claim.
+- [v] Verify both Mac runner groups live in the owner UI: only private walter, three exact main-pinned workflows, public access off, distinct IDs87/88 and role labels. Dedicated Mac QA desktop now responds; unrelated stock widget prompts declined.
+- [ ] Integrate the remaining dependency PRs as one reviewed dependency-only batch preserving original heads and compress1.20.3; validate the combined graph and all four required checks.
+- [ ] Start the isolated Mac runner roles after current-main CI/readiness gates; obtain actual smoke/candidate evidence. Host service installation path is being checked against supported unprivileged launchd operation before requesting OS administrator authentication.
+
+Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/`. None of the 15 remaining issues has been falsely closed; provider logins, live AI credits, native acceptance and signed production requirements retain their actual boundaries.
