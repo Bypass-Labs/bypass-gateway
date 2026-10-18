@@ -17,21 +17,23 @@ attempt() {
   }
 }
 
-paths=("$RUNNER_TEMP"/AuthKey_*.p8)
+paths=("$RUNNER_TEMP"/macos-handoff-* "$RUNNER_TEMP/macos-develop-handoff")
 if [[ "$mode" == build ]]; then
   keychain="$RUNNER_TEMP/wcf-signing.keychain-db"
   [[ -e "$keychain" || -L "$keychain" ]] && attempt security delete-keychain "$keychain"
   paths+=(
+    "$RUNNER_TEMP"/AuthKey_*.p8
+    "$RUNNER_TEMP/macos-validated-build-provenance.json"
     "$keychain"
     "$RUNNER_TEMP/wcf-application.p12"
     "$RUNNER_TEMP/wcf-installer.p12"
     "$RUNNER_TEMP/wcf-notary-result.json"
-    "$RUNNER_TEMP"/wcf-trust-settings-*
-    "$RUNNER_TEMP/wcf-extension-candidate"
-    "$RUNNER_TEMP/wcf-macos-smoke-evidence"
   )
 else
   paths+=(
+    "$RUNNER_TEMP"/wcf-trust-settings-*
+    "$RUNNER_TEMP/wcf-extension-candidate"
+    "$RUNNER_TEMP/wcf-macos-smoke-evidence"
     "$RUNNER_TEMP/candidate-run.json"
     "$RUNNER_TEMP/macos-release-qualification"
     "$RUNNER_TEMP/wcf-prior-release-bootstrap"

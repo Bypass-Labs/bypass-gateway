@@ -3,4 +3,5 @@ self-hosted-runner:
     - demo
     - hetzner-ci
     - webcook-macos-release
+    - webcook-macos-qa
     - webcook-windows-release

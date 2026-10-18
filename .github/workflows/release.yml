@@ -158,6 +158,7 @@ jobs:
           python3 -m unittest \
             scripts/qa/test_release_workflow_contract.py \
             scripts/qa/test_validate_macos_runner_authority.py \
+            scripts/qa/test_validate_macos_artifact_handoff.py \
             -v
 
       - name: Legacy UI isolation
@@ -264,6 +265,16 @@ jobs:
             > "$RUNNER_TEMP/runner-group.json"
           gh api --paginate "/orgs/${GITHUB_REPOSITORY_OWNER}/actions/runner-groups/${group_id}/repositories?per_page=100" \
             --jq '.repositories' | jq -s 'add' > "$RUNNER_TEMP/runner-group-repositories.json"
+          qa_group_id="$(gh api "/orgs/${GITHUB_REPOSITORY_OWNER}/actions/runner-groups" \
+            --jq '.runner_groups[] | select(.name == "webcook-macos-qa") | .id')"
+          [[ "$qa_group_id" =~ ^[1-9][0-9]*$ ]] || {
+            echo 'Separate QA runner group evidence is unavailable.' >&2
+            exit 1
+          }
+          gh api "/orgs/${GITHUB_REPOSITORY_OWNER}/actions/runner-groups/${qa_group_id}" \
+            > "$RUNNER_TEMP/qa-runner-group.json"
+          gh api --paginate "/orgs/${GITHUB_REPOSITORY_OWNER}/actions/runner-groups/${qa_group_id}/repositories?per_page=100" \
+            --jq '.repositories' | jq -s 'add' > "$RUNNER_TEMP/qa-runner-group-repositories.json"
           jq -n \
             --arg source_commit "$SOURCE_COMMIT" \
             --arg tag_commit "$tag_commit" \
@@ -273,12 +284,17 @@ jobs:
             --slurpfile environment "$RUNNER_TEMP/environment.json" \
             --slurpfile group "$RUNNER_TEMP/runner-group.json" \
             --slurpfile repositories "$RUNNER_TEMP/runner-group-repositories.json" \
-            '{schema: 1, source_commit: $source_commit,
+            --slurpfile qa_group "$RUNNER_TEMP/qa-runner-group.json" \
+            --slurpfile qa_repositories "$RUNNER_TEMP/qa-runner-group-repositories.json" \
+            '{schema: 2, source_commit: $source_commit,
               tag_commit: $tag_commit, main_commit: $main_commit,
               main_protection: $main[0], tag_ruleset: $tag[0],
               environment: $environment[0], runner_group: $group[0],
               runner_group_repositories: $repositories[0],
-              runner_group_workflows: ($group[0].selected_workflows // [])}' \
+              runner_group_workflows: ($group[0].selected_workflows // []),
+              qa_runner_group: $qa_group[0],
+              qa_runner_group_repositories: $qa_repositories[0],
+              qa_runner_group_workflows: ($qa_group[0].selected_workflows // [])}' \
             > "$evidence"
           python3 scripts/qa/validate-macos-runner-authority.py --evidence "$evidence"
       - name: Retain organization-owner authority evidence
@@ -303,6 +319,8 @@ jobs:
     uses: webcook-ai/walter/.github/workflows/macos-release-privileged.yml@main
     with:
       release_tag: ${{ github.ref_name }}
+      extension_artifact_id: ${{ needs.build-extension.outputs.artifact_id }}
+      extension_artifact_digest: ${{ needs.build-extension.outputs.artifact_digest }}
     secrets: inherit
 
   build-linux:
@@ -446,6 +464,9 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      artifact_id: ${{ steps.extension.outputs.artifact-id }}
+      artifact_digest: ${{ steps.extension.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -471,7 +492,8 @@ jobs:
           cp -r icons pkg/
           cd pkg && zip -r ../wcf-sensor-chrome.zip . && cd ..
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - id: extension
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: extension-artifacts
           path: extension/wcf-sensor-chrome.zip
@@ -627,8 +649,8 @@ jobs:
     needs: [qualify-release-candidate, authorize-macos-runner]
     environment: macos-production-qualification
     runs-on:
-      group: webcook-macos-release
-      labels: [self-hosted, macOS, ARM64, webcook-macos-release]
+      group: webcook-macos-qa
+      labels: [self-hosted, macOS, ARM64, webcook-macos-qa]
     concurrency:
       group: macos-release-host
       cancel-in-progress: false
