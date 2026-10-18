@@ -832,7 +832,7 @@ const T = {
     'pol.local.only':'Saved in this browser only. Not enforced or published.',
     'pol.bind.label':'Bound to','pol.bind.all':'Everyone',
     'pol.view':'Review draft','pol.add':'Add','pol.add_to_my':'Add as draft','pol.added':'Drafted',
-    'pol.del':'Remove','pol.del.confirm':'Remove this policy?',
+    'pol.edit':'Edit','pol.del':'Remove','pol.del.confirm':'Remove this policy?',
     'pol.rec.heading':'Recommended for your industry',
     'pol.rec.eng.t':'Engineering protections','pol.rec.eng.s':'Engineers can use code patterns; secrets blocked for everyone; PII blocked outside Engineering.',
     'pol.rec.cs.t':'Customer-facing protections','pol.rec.cs.s':'Sales and Support cannot send customer PII to AI. Personal ChatGPT redirected to approved tools.',
@@ -1163,7 +1163,7 @@ const T = {
     'pol.local.only':'Сохранено только в этом браузере. Не публикуется и не применяется.',
     'pol.bind.label':'Привязка','pol.bind.all':'Все',
     'pol.view':'Проверить черновик','pol.add':'Добавить','pol.add_to_my':'Добавить как черновик','pol.added':'В черновике',
-    'pol.del':'Удалить','pol.del.confirm':'Удалить эту политику?',
+    'pol.edit':'Изменить','pol.del':'Удалить','pol.del.confirm':'Удалить эту политику?',
     'pol.rec.heading':'Рекомендуется для вашей отрасли',
     'pol.rec.eng.t':'Защита инженерных данных','pol.rec.eng.s':'Разработчики могут использовать код; секреты заблокированы для всех; персональные данные заблокированы вне группы разработки.',
     'pol.rec.cs.t':'Защита клиентских данных','pol.rec.cs.s':'Продажи и поддержка не могут отправлять персональные данные клиентов в ИИ. Личный ChatGPT перенаправляется на одобренные инструменты.',
@@ -3460,6 +3460,7 @@ function renderPoliciesBody() {
           </div>
         </div>
         <div class="ob-pol-card-actions">
+          <button type="button" id="polEditBtn${i}" class="ob-pol-add-btn" aria-haspopup="dialog" aria-controls="obDrawer" onclick="event.stopPropagation();openPolicyManualEditor(${i})">${t('pol.edit')}</button>
           <button class="ob-pol-del-btn" onclick="event.stopPropagation();deletePolicy(${i})">${t('pol.del')}</button>
         </div>
       </div>
@@ -3509,6 +3510,7 @@ function renderPoliciesBody() {
   document.querySelectorAll('[data-policy-edit]').forEach(el => el.onclick = (e) => {
     if (e.target.closest('button')) return;
     const i = Number(el.dataset.policyEdit);
+    document.getElementById(`polEditBtn${i}`)?.focus();
     openPolicyManualEditor(i);
   });
 }
