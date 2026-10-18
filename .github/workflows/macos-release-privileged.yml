@@ -153,7 +153,7 @@ jobs:
           python3 scripts/qa/validate-macos-runner-authority.py --evidence "$evidence"
       - name: Retain organization-owner authority evidence
         id: authority
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-runner-authority-${{ github.run_id }}
           path: ${{ runner.temp }}/macos-runner-authority.json
@@ -425,7 +425,7 @@ jobs:
       - name: Retain tagged immutable macOS candidate
         id: package
         if: ${{ always() && startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-candidate-stage
           path: |
@@ -437,7 +437,7 @@ jobs:
       - name: Retain local macOS QA package
         id: local_package
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-candidate-stage
           path: wcf-client-macos-universal.pkg
@@ -882,7 +882,7 @@ jobs:
 
       - name: Retain native macOS qualification evidence
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-native-qualification-evidence
           path: ${{ runner.temp }}/wcf-macos-smoke-evidence
@@ -899,7 +899,7 @@ jobs:
         # candidates require every acceptance step to succeed; ad-hoc native
         # smoke failure retains the existing truthful publication summary.
         if: ${{ always() && steps.handoff.outcome == 'success' && steps.native_tests.outcome == 'success' && steps.harness_tests.outcome == 'success' && (vars.APPLE_SIGNING_ENABLED != 'true' || success()) }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-artifacts
           path: |
