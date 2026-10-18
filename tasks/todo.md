@@ -1693,11 +1693,13 @@ not been substituted with local preflight or CI evidence.
 
 
 ## Task: Resume issue closure and new PR integration (2026-10-18)
-Files: local `tasks/todo.md`, `tasks/lessons.md`; external evidence under `2026-10-18/remaining-issues`; isolated PR worktrees for specifically identified fixes/dependency changes.
+Files: local `tasks/todo.md`, `tasks/lessons.md`, `docs/local-development.md`; external evidence under `2026-10-18/remaining-issues`; isolated PR worktrees for specifically identified fixes/dependency changes.
 
 - [ ] Reconcile each open issue's exact acceptance and current released/deployed evidence; distinguish intrinsic dependencies from broader rollout conditions.
 - [ ] Recheck native Linux enrollment access for #184 and execute the normal installed-client acceptance when available. Independently audit #183 capture acceptance and Mac runner gate scope.
-- [ ] Review the 12 newly opened dependency PRs using complete diff and upstream release evidence; validate compatible changes and integrate only reviewed, exact-head-green candidates.
+- [v] Review the 12 newly opened dependency PRs using complete diff and upstream release evidence; validate compatible changes and integrate only reviewed, exact-head-green candidates. PR287 merged first; carrier281 merged the other eleven after independent review, complete local validation and all four required checks. Main3844f0b exactly matches the reviewed dependency tree; post-merge qualification continues separately.
+- [v] Refresh the local operator guide with the verified host/VM roles, current runner lifecycle, private credential-note locations and remaining installed-client boundaries. Reviewed the two-file diff and verified both credential notes are owner-only0600; no credential contents copied.
+- [ ] Integrate and restart the local app only after the final stability main is qualified; preserve configuration and databases.
 - [ ] Verify merged main and any actual issue closure with the matching acceptance evidence; preserve genuine deferred tasks separately.
 
 

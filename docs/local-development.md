@@ -277,7 +277,63 @@ all passed with matching target/deployed/source revisions. The documentation
 correction is [recorded in #183](https://github.com/webcook-ai/walter/issues/183#issuecomment-6241887241);
 installed native/extension and provider acceptance remains outstanding.
 
-## Current VM development readiness (2026-10-17)
+## Current runner and VM readiness (2026-10-18)
+
+The physical Mac Studio is the build node. Its dedicated `webcook-runner`
+account is UID504, non-admin, with private work under
+`/Users/webcook-runner/actions-runner`. Runner87 belongs to restricted build
+group3. The managed service is `user/504/ai.webcook.macos-build-runner`; it uses
+the official runner service and is started explicitly, without automatic login
+or reboot startup. Do not install a second system service. Private account-local
+tools select Go1.26.9, Node24.22.0 and Apple Git2.39.5 without changing the
+personal user's toolchain. The actual [build smoke, attempt2](https://github.com/webcook-ai/walter/actions/runs/39144901773)
+passed after a private Git-path correction; the failed first attempt is retained.
+
+Client QA uses the existing `macOS 15.2 Research` VM, UUID
+`2b293105-6497-4399-a4ce-a515ca0bc4ea`, on the external drive. Research's UID501
+account/files and snapshot `30675de9-44f9-4594-9e85-3eac5289ebb3` remain preserved.
+The separate `webcook-runner` UID502 owns the GUI console and now has the guest
+admin membership required by the native installer tests. This guest privilege
+does not extend to the physical build account. Runner88 uses restricted QA
+group7 and the official GUI LaunchAgent
+`actions.runner.webcook-ai.webcook-macos-qa-01`. The actual [QA runner smoke](https://github.com/webcook-ai/walter/actions/runs/39144967266)
+passed. Parallels Tools27.0.3 and the pinned QA toolchain execute successfully.
+
+Both groups are restricted to private `webcook-ai/walter` and the exact existing
+main-pinned release, privileged reusable release, and manual-smoke workflows.
+Main protection now enforces all four GitHub Actions checks, an up-to-date base,
+one approving review with stale approvals dismissed, and administrator enforcement.
+Release/signing flags remain disabled. These controls supersede the historical
+unprotected/offline observations below; signed production authority remains a
+separate requirement.
+
+At the 2026-10-18 local-test checkpoint, the build service has been restored
+after a successful isolated build from exact source
+`ad8e5130f565fcf03b15002808de495e88b92fd2`. It produced a universal client,
+ad-hoc package and extension with retained checksums. The QA service is stopped
+intentionally while native fixture tests execute under UID502. Do not start a
+runner over that work. The package has not been installed or published; local
+version1.0.268 is not an immutable GitHub release. Main advanced during testing,
+so this build does not qualify newer main3844f0b.
+
+Account credentials are available to the host owner only in the private notes
+`/Users/stepan/.config/bypass-gateway-qa/macos-runner-account.json` and
+`/Users/stepan/.config/bypass-gateway-qa/macos-qa-account.json`. Never copy their
+contents into logs, Git, issues or chat. Reviewed service controls, local-test
+records and recovery procedures are retained under
+`/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/macos-gate-audit/`.
+Use the admin-aware QA controller after the membership correction. Native
+installation, browser enforcement and exact-artifact publication still require
+their own successful evidence before the corresponding issues can close.
+
+The Windows release group5 currently has no runner. The previous node was
+`webcook-windows-release-01` on `DESKTOP-FTHG3H8`; its location is pending.
+The local ARM64 Windows11 VM remains an installed-client QA machine and is not
+an x64 release node. Ubuntu's guest command channel works; session9 is a signed-in
+Wayland session but remains locked at the current read-only check. No new
+interactive enrollment or persistence acceptance is claimed for #184.
+
+## Historical VM development readiness (2026-10-17)
 
 Windows 11 ARM64 guest commands are working again. The installed signed
 v1.0.267 client remains available, and the browser-launch regression passed
