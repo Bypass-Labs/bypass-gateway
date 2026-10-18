@@ -20,7 +20,7 @@ def require(value: bool, message: str) -> None:
 
 
 def validate(evidence: dict) -> None:
-    require(evidence.get("schema") == 1, "unsupported authority evidence schema")
+    require(evidence.get("schema") == 2, "unsupported authority evidence schema")
     require(evidence.get("source_commit") == evidence.get("main_commit"),
             "workflow event source is not the exact protected main commit")
     require(evidence.get("tag_commit") == evidence.get("main_commit"),
@@ -70,20 +70,27 @@ def validate(evidence: dict) -> None:
     require(policy.get("protected_branches") is True,
             "macOS environment is not limited to protected branches")
 
-    group = evidence.get("runner_group", {})
-    require(group.get("name") == "webcook-macos-release", "wrong runner group")
-    require(group.get("visibility") == "selected", "runner group is not repository-restricted")
-    require(group.get("restricted_to_workflows") is True,
-            "runner group is not selected-workflow-restricted")
-    repositories = {repo.get("full_name") for repo in evidence.get("runner_group_repositories", [])}
-    require(repositories == {"webcook-ai/walter"},
-            "runner group repository access is not exactly webcook-ai/walter")
-    workflows = set(evidence.get("runner_group_workflows", []))
-    require(workflows == {
-        "webcook-ai/walter/.github/workflows/release.yml@refs/heads/main",
-        "webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main",
-        "webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main",
-    }, "runner group selected workflows are not pinned to protected main")
+    group_ids = []
+    for prefix, expected_name in (("", "webcook-macos-release"), ("qa_", "webcook-macos-qa")):
+        group = evidence.get(prefix + "runner_group", {})
+        group_id = group.get("id")
+        require(type(group_id) is int and group_id > 0, "runner group ID is missing")
+        group_ids.append(group_id)
+        require(group.get("name") == expected_name, "wrong runner group")
+        require(group.get("allows_public_repositories") is False, "runner group allows public repositories")
+        require(group.get("visibility") == "selected", "runner group is not repository-restricted")
+        require(group.get("restricted_to_workflows") is True,
+                "runner group is not selected-workflow-restricted")
+        repositories = {repo.get("full_name") for repo in evidence.get(prefix + "runner_group_repositories", [])}
+        require(repositories == {"webcook-ai/walter"},
+                "runner group repository access is not exactly webcook-ai/walter")
+        workflows = set(evidence.get(prefix + "runner_group_workflows", []))
+        require(workflows == {
+            "webcook-ai/walter/.github/workflows/release.yml@refs/heads/main",
+            "webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main",
+            "webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main",
+        }, "runner group selected workflows are not pinned to protected main")
+    require(len(set(group_ids)) == 2, "build and QA must use distinct runner groups")
 
 
 def main() -> int:
