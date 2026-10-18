@@ -1852,3 +1852,18 @@ Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/policy-row-
 ## Results — ES/MSA member and rule-match row counts
 
 Fresh parent baseline: 296 frontend tests pass. The 27 new whole-renderer regressions reproduce nine old-source failures with 18 compatibility/control passes, then all 27 pass; full final frontend suite: 323 pass. Four isolated actual-page browser runs cover ES/AR at 1440/390 with synthetic GET-only API data, counts 0/1/2/3/11/1000, unchanged zero/bold semantics, escaped raw names, numeric coercion, ordinary reload refresh, and no page/console errors, outbound requests, mutations, or document overflow. All eight screenshots inspected. The observed Spanish desktop `1000 coincidencias` cell can overlap the neighboring control; its text and CSS are unchanged by this grammar fix, so this separate existing layout observation is not claimed fixed. Root owns the final combined full browser run; no standalone full-after-browser claim or deployment/provider/native acceptance.
+
+
+## Task: Contain localized rule match text in its desktop cell (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, `tasks/todo.md`.
+
+- [v] Create isolated child of reviewed `63736ae` and verify fresh full frontend baseline: 323 tests pass. Preserve root's prior complete browser baseline (355 pass, seven opt-in skips).
+- [v] Add actual-page count-cell bounds regressions for EN/RU/ES/AR at desktop/mobile, including numeric emphasis, zero, and desktop selection mode; capture unchanged-CSS RED. Initial RED also exposed an overly strict vertical inline-box check; root-approved correction checks horizontal cell bounds, owning-row vertical bounds, and all neighboring controls without widening tolerances.
+- [v] Change only the existing desktop `.rlr .m` whitespace value from nowrap to normal, retaining grid widths, mobile styling, count copy, and actions.
+- [v] Verify focused browser GREEN and full frontend units; inspect all relevant locale/viewport captures. Root owns final combined full-browser acceptance.
+- [v] Obtain independent final review and commit this three-file checkpoint locally; root verified the final source/evidence/patch hashes and task diff with no findings; no push, shared integration, domain, provider, or VM changes.
+
+## Results — Rule match count layout
+
+Fresh parent baseline and final full frontend suites each pass all 323 tests. The final actual-page regression reproduces four desktop failures with four mobile controls passing on unchanged CSS; after the single desktop `white-space` change, all eight EN/RU/ES/AR 1440/390 cases pass, including ordinary desktop selection mode. Exact count text, numeric-only emphasis, unbolded zero/class, horizontal text containment, owning-row vertical bounds, neighboring controls and document fit are checked. All 12 final captures were inspected. The initial five-failure/three-pass measurement run remains preserved separately: its extra Arabic mobile inline-line-box failure was corrected to actual row/neighbor geometry after review, without relaxing the one-pixel allowance or changing mobile CSS. Both RED runs and final GREEN naturally leave zero database connections, drop their owned databases and stop their listeners. Source hashes are unchanged during final checks. Root reviewed the one-value CSS and 71-line browser test addition plus ES/AR screenshots; root also verified the final manifest/task diff and approved this local checkpoint. Root owns combined full-browser acceptance; no production, provider, domain, shared integration or VM changes.
