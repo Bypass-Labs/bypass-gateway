@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import socket
 import tempfile
+import traceback
 import unittest
 from unittest import mock
 
@@ -214,6 +215,101 @@ class DiscoveryTests(unittest.TestCase):
             with self.subTest(targets=targets):
                 with self.assertRaises(ENROLLMENT.EnrollmentUIError):
                     self.discover(json.dumps(targets).encode())
+
+
+class WebSocketTests(unittest.TestCase):
+    def test_failed_construction_closes_connected_socket(self):
+        for stage in ("configure", "send", "receive", "identity"):
+            with self.subTest(stage=stage):
+                sock = mock.Mock()
+                expected = OSError
+                if stage == "configure":
+                    sock.settimeout.side_effect = OSError("configuration failed")
+                elif stage == "send":
+                    sock.sendall.side_effect = socket.timeout("timed out")
+                elif stage == "receive":
+                    sock.recv.side_effect = socket.timeout("timed out")
+                else:
+                    sock.recv.return_value = (
+                        b"HTTP/1.1 101 Switching Protocols\r\n"
+                        b"Sec-WebSocket-Accept: invalid\r\n\r\n"
+                    )
+                    expected = ENROLLMENT.EnrollmentUIError
+                with mock.patch.object(ENROLLMENT.socket, "create_connection", return_value=sock):
+                    with self.assertRaises(expected):
+                        ENROLLMENT.WebSocket(PAGE_URL)
+                sock.close.assert_called_once_with()
+
+    def test_successful_handshake_retains_socket_and_buffer_until_close(self):
+        sock = mock.Mock()
+        sock.recv.return_value = (
+            b"HTTP/1.1 101 Switching Protocols\r\n"
+            b"Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\nremainder"
+        )
+        with mock.patch.object(ENROLLMENT.socket, "create_connection", return_value=sock) as connect, \
+                mock.patch.object(ENROLLMENT.secrets, "token_bytes", return_value=b"the sample nonce"):
+            websocket = ENROLLMENT.WebSocket(PAGE_URL)
+        connect.assert_called_once_with(("127.0.0.1", 49123), timeout=5)
+        sock.settimeout.assert_called_once_with(5)
+        sock.close.assert_not_called()
+        self.assertEqual(websocket.buffer, b"remainder")
+        websocket.close()
+        sock.close.assert_called_once_with()
+
+
+class DevToolsTests(unittest.TestCase):
+    def test_transport_timeout_names_method_without_secret_or_command_retry(self):
+        secret = "private-test-app-id-must-not-appear"
+        for stage in ("send", "receive"):
+            for exception_type in (socket.timeout, TimeoutError):
+                with self.subTest(stage=stage, exception_type=exception_type):
+                    websocket = mock.Mock()
+                    operation = websocket.send_json if stage == "send" else websocket.receive_json
+                    operation.side_effect = exception_type(secret)
+                    with mock.patch.object(ENROLLMENT, "WebSocket", return_value=websocket):
+                        devtools = ENROLLMENT.DevTools(PAGE_URL)
+                    with self.assertRaises(ENROLLMENT.EnrollmentUIError) as raised:
+                        devtools.call("Runtime.evaluate", {"expression": secret})
+                    self.assertEqual(str(raised.exception),
+                                     "Chrome DevTools command timed out: Runtime.evaluate")
+                    diagnostic = "".join(traceback.format_exception(
+                        type(raised.exception), raised.exception, raised.exception.__traceback__,
+                    ))
+                    self.assertNotIn(secret, diagnostic)
+                    websocket.send_json.assert_called_once_with({
+                        "id": 1, "method": "Runtime.evaluate", "params": {"expression": secret},
+                    })
+                    self.assertEqual(websocket.receive_json.call_count, 0 if stage == "send" else 1)
+                    self.assertEqual(devtools.next_id, 2)
+
+    def test_success_keeps_event_accounting_and_exact_matching_response(self):
+        websocket = mock.Mock()
+        websocket.receive_json.side_effect = [
+            {"method": "Runtime.exceptionThrown"},
+            {"id": 42, "result": {"unrelated": True}},
+            {"id": 1, "result": {"frameId": "fixture-frame"}},
+        ]
+        with mock.patch.object(ENROLLMENT, "WebSocket", return_value=websocket):
+            devtools = ENROLLMENT.DevTools(PAGE_URL)
+        self.assertEqual(devtools.call("Page.enable"), {"frameId": "fixture-frame"})
+        self.assertEqual(devtools.exceptions, 1)
+        websocket.send_json.assert_called_once_with({"id": 1, "method": "Page.enable", "params": {}})
+
+    def test_command_and_result_refusals_are_not_relabelled_or_retried(self):
+        for message, expected in [
+            ({"id": 1, "error": {"message": "private-response"}}, "command failed"),
+            ({"id": 1, "result": []}, "returned no result"),
+        ]:
+            with self.subTest(expected=expected):
+                websocket = mock.Mock()
+                websocket.receive_json.return_value = message
+                with mock.patch.object(ENROLLMENT, "WebSocket", return_value=websocket):
+                    devtools = ENROLLMENT.DevTools(PAGE_URL)
+                with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, expected) as raised:
+                    devtools.call("Page.enable")
+                self.assertNotIn("private-response", str(raised.exception))
+                self.assertEqual(websocket.send_json.call_count, 1)
+                self.assertEqual(websocket.receive_json.call_count, 1)
 
 
 if __name__ == "__main__":

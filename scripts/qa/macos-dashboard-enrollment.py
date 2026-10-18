@@ -88,36 +88,40 @@ class WebSocket:
         parsed = urllib.parse.urlsplit(url)
         require(parsed.scheme == "ws" and parsed.hostname == "127.0.0.1" and parsed.port, "unsafe DevTools URL")
         self.sock = socket.create_connection((parsed.hostname, parsed.port), timeout=5)
-        self.sock.settimeout(5)
-        self.buffer = bytearray()
-        key = base64.b64encode(secrets.token_bytes(16)).decode("ascii")
-        request = (
-            f"GET {parsed.path or '/'}{('?' + parsed.query) if parsed.query else ''} HTTP/1.1\r\n"
-            f"Host: 127.0.0.1:{parsed.port}\r\n"
-            "Upgrade: websocket\r\nConnection: Upgrade\r\n"
-            f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
-        ).encode("ascii")
-        self.sock.sendall(request)
-        headers = bytearray()
-        while b"\r\n\r\n" not in headers:
-            chunk = self.sock.recv(4096)
-            if not chunk:
-                raise EnrollmentUIError("Chrome rejected the DevTools WebSocket")
-            headers.extend(chunk)
-            require(len(headers) <= 64 * 1024, "DevTools handshake is oversized")
-        head, remainder = bytes(headers).split(b"\r\n\r\n", 1)
-        lines = head.split(b"\r\n")
-        require(lines[0].startswith(b"HTTP/1.1 101 "), "Chrome rejected the DevTools upgrade")
-        values = {}
-        for line in lines[1:]:
-            name, separator, value = line.partition(b":")
-            require(separator, "invalid DevTools handshake header")
-            values.setdefault(name.strip().lower(), []).append(value.strip())
-        expected = base64.b64encode(
-            hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
-        )
-        require(values.get(b"sec-websocket-accept") == [expected], "invalid DevTools WebSocket identity")
-        self.buffer.extend(remainder)
+        try:
+            self.sock.settimeout(5)
+            self.buffer = bytearray()
+            key = base64.b64encode(secrets.token_bytes(16)).decode("ascii")
+            request = (
+                f"GET {parsed.path or '/'}{('?' + parsed.query) if parsed.query else ''} HTTP/1.1\r\n"
+                f"Host: 127.0.0.1:{parsed.port}\r\n"
+                "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            ).encode("ascii")
+            self.sock.sendall(request)
+            headers = bytearray()
+            while b"\r\n\r\n" not in headers:
+                chunk = self.sock.recv(4096)
+                if not chunk:
+                    raise EnrollmentUIError("Chrome rejected the DevTools WebSocket")
+                headers.extend(chunk)
+                require(len(headers) <= 64 * 1024, "DevTools handshake is oversized")
+            head, remainder = bytes(headers).split(b"\r\n\r\n", 1)
+            lines = head.split(b"\r\n")
+            require(lines[0].startswith(b"HTTP/1.1 101 "), "Chrome rejected the DevTools upgrade")
+            values = {}
+            for line in lines[1:]:
+                name, separator, value = line.partition(b":")
+                require(separator, "invalid DevTools handshake header")
+                values.setdefault(name.strip().lower(), []).append(value.strip())
+            expected = base64.b64encode(
+                hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
+            )
+            require(values.get(b"sec-websocket-accept") == [expected], "invalid DevTools WebSocket identity")
+            self.buffer.extend(remainder)
+        except BaseException:
+            self.sock.close()
+            raise
 
     def send_frame(self, opcode: int, payload: bytes) -> None:
         require(len(payload) <= MAX_MESSAGE, "DevTools command is oversized")
@@ -186,19 +190,22 @@ class DevTools:
     def call(self, method: str, params: dict[str, Any] | None = None, timeout: float = 10) -> dict[str, Any]:
         request_id = self.next_id
         self.next_id += 1
-        self.websocket.send_json({"id": request_id, "method": method, "params": params or {}})
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            self.websocket.sock.settimeout(max(0.1, deadline - time.monotonic()))
-            message = self.websocket.receive_json()
-            if message.get("method") == "Runtime.exceptionThrown":
-                self.exceptions += 1
-            if message.get("id") != request_id:
-                continue
-            require("error" not in message, f"Chrome DevTools command failed: {method}")
-            result = message.get("result")
-            require(isinstance(result, dict), f"Chrome DevTools returned no result: {method}")
-            return result
+        try:
+            self.websocket.send_json({"id": request_id, "method": method, "params": params or {}})
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                self.websocket.sock.settimeout(max(0.1, deadline - time.monotonic()))
+                message = self.websocket.receive_json()
+                if message.get("method") == "Runtime.exceptionThrown":
+                    self.exceptions += 1
+                if message.get("id") != request_id:
+                    continue
+                require("error" not in message, f"Chrome DevTools command failed: {method}")
+                result = message.get("result")
+                require(isinstance(result, dict), f"Chrome DevTools returned no result: {method}")
+                return result
+        except (TimeoutError, socket.timeout):
+            raise EnrollmentUIError(f"Chrome DevTools command timed out: {method}") from None
         raise EnrollmentUIError(f"Chrome DevTools command timed out: {method}")
 
     def evaluate(self, expression: str, *, await_promise: bool = False) -> Any:
