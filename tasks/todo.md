@@ -1404,3 +1404,20 @@ All 49 Python release/authority/handoff contracts pass before and after the edit
 all 20 Go release-file tests pass afterward. The two-file diff passes whitespace
 checks. Provisioning and real preflight remain pending operator work; these
 contract checks do not establish runner readiness. No commit or push performed.
+
+
+## Task: Verify macOS toolchain capabilities instead of full IDE location (2026-10-17)
+
+Base: `1fbcdf8`. User-approved topology is the dedicated physical Mac Studio build account and preserved Research QA VM. The original requirement is supported Apple command-line tools; the package does not invoke `xcodebuild`. This scope does not install or execute a client, alter authority, register a runner, change privileges, commit, push or activate CI.
+
+Files: `scripts/qa/macos-runner-preflight.sh`, `scripts/qa/test_release_workflow_contract.py`, `docs/macos-self-hosted-runner.md`, `tasks/todo.md`.
+
+- [v] Record current focused baseline; add failing CLT success and missing compiler/SDK/framework/notary capability regressions.
+- [v] Replace the full-IDE path/version gate with selected developer-directory/SDK checks, required Apple tools, and compile-only checks of both actual package helpers with current universal/macOS 12.0/framework flags, verifying both slices and deployment targets; clean private temporary outputs on success and failure.
+- [v] Preserve role, user, workspace, free-space, GUI/browser/sudo and production authority guards; document compatible CLT or full Xcode capability requirements.
+- [v] Verify focused contracts, shell syntax and diff; execute only the isolated exact toolchain diagnostic on the host's current CLT, clearly distinguishing it from runner readiness; hand back without committing or pushing.
+
+
+## Results: selected Apple toolchain capability preflight
+
+Prepared uncommitted on `1fbcdf8`: supported Command Line Tools or full Xcode is accepted by actual SDK/tool capability, with the original role/user/GUI/browser/sudo/home/workspace/free-space and all workflow authority guards byte-preserved. Baseline 49/49 Python contracts passed; new regressions failed on the original gate, then all 51 passed. The exact compile-only capability block passed on the host's existing CLT16.4 / SDK15.5 / Apple clang17.0.0: both real package helpers have x86_64 and arm64 slices targeting macOS12.0; binaries were never run and temporary outputs were removed. This is not full runner or installed-client acceptance. Go release contracts, shell syntax and diff checks passed. Evidence: `walter-qa-evidence/2026-10-17/macos-build-qa-separation/clt-capability/`. No commit, push, VM, install, privilege or activation action.

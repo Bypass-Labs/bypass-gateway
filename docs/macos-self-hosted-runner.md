@@ -21,7 +21,7 @@ Never put the QA runner in the build group or give it the build custom label.
 Use one runner process per role and operating-system instance. Preflight checks
 the exact role-specific runner name, native Apple silicon, non-root
 `webcook-runner` account, home/workspace,
-full Xcode, required tools, temporary storage and at least 20 GiB free. Only QA
+a capable selected Apple toolchain/SDK, required tools, temporary storage and at least 20 GiB free. Only QA
 requires the active GUI account, identified Safari/Chrome installations and
 pre-authorized non-interactive sudo. The host build account has no admin or
 client-QA sudo grant and does not use the operator's account, keychain or profile.
@@ -120,9 +120,18 @@ This develop mode does **not** claim installed-client acceptance or publication.
    private home and runner directories; do not grant it sudo or access to the
    operator's credentials. In the QA VM create or reuse its separate non-root
    `webcook-runner` account without replacing existing users or passwords. Install
-   current security updates, full Xcode under `/Applications`, select it with
-   `xcode-select` and accept its license. The existing preflight requires full
-   Xcode; Command Line Tools alone do not satisfy this release policy.
+   current security updates and a compatible Apple Command Line Tools package
+   or full Xcode, selected with `xcode-select`. Match the supported tool version
+   to each machine's macOS version; do not copy the host's toolchain into the VM.
+   [Apple documents Command Line Tools as an alternative to full Xcode](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools).
+   Preflight verifies a selected macOS SDK, `clang`, `vtool`, `notarytool` and
+   `stapler`; it compiles/links both actual package helpers with the package's
+   Foundation/SystemConfiguration and AppKit flags, verifies exact arm64 and
+   x86_64 slices targeting macOS 12.0, then deletes its private outputs. It never
+   runs those helpers, installs a client or changes machine state. A full IDE
+   path or `xcodebuild` version is not required; failed capability checks are
+   blockers. This compile-only proof does not establish signing credentials,
+   notary-service access, runner authority or installed-client acceptance.
 3. Preinstall Homebrew, Git, Python 3, ripgrep, GitHub CLI, jq, Go from `go.mod`
    and the Apple tools required by preflight. QA additionally needs AWS CLI v2,
    Safari, current Chrome and its active account's GUI session. Native test
