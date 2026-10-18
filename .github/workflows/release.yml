@@ -298,7 +298,7 @@ jobs:
             > "$evidence"
           python3 scripts/qa/validate-macos-runner-authority.py --evidence "$evidence"
       - name: Retain organization-owner authority evidence
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-runner-authority-${{ github.run_id }}
           path: ${{ runner.temp }}/macos-runner-authority.json
@@ -447,7 +447,7 @@ jobs:
           test ! -e "$HOME/.wcf"
           test ! -e "$HOME/.config/systemd/user/wcf-client.service"
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-artifacts
           if-no-files-found: error
@@ -493,7 +493,7 @@ jobs:
           cd pkg && zip -r ../wcf-sensor-chrome.zip . && cd ..
 
       - id: extension
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: extension-artifacts
           path: extension/wcf-sensor-chrome.zip
@@ -1229,7 +1229,7 @@ jobs:
           find "$EVIDENCE_DIR" -type f -exec chmod 0644 {} +
 
       - name: Retain signed macOS release qualification evidence
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-release-qualification-evidence
           path: ${{ steps.evidence.outputs.evidence_dir }}
