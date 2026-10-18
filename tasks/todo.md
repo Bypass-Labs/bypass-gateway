@@ -1431,4 +1431,4 @@ Files: `scripts/qa/macos-runner-preflight.sh`,
 - [v] Regression first:3 non-admin group fixtures incorrectly reached the GUI boundary; all failed before the guard.
 - [v] Require exact admin membership only for qualification. Positive admin boundary and non-admin build controls pass.
 - [v] Updated provisioning docs;33 release contracts and full after suites pass:35 Go packages,270 Python tests (266 passed,4 unchanged Darwin skips), shell syntax/diff checks. Independent review: no findings.
-- [ ] Review and publish the updated readiness PR with exact test evidence.
+- [v] Independent review passed; updated PR #292 published at75ac3f7 with exact local evidence. Required CI and external maintainer review remain pending.
