@@ -1562,3 +1562,28 @@ with baseline restoration. Final integration compares all executable bytes to
 those reviewed candidates. Final-head protected CI, independent maintainer
 approval and actual installed-package acceptance remain separate pending gates.
 Refs132/129/141; no broad issue is auto-closed by these scoped repairs.
+
+
+## Task: Cover existing customer sign-in in the real-server onboarding regression
+Files: cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts, tasks/todo.md.
+
+- [v] Run the unchanged full browser suite on frozen97339155 with an isolated disposable PostgreSQL database; retain baseline and cleanup evidence.
+- [v] Extend the existing signup-retry case with a new browser context and normal /login → POST /api/auth/login using the newly created customer's credentials.
+- [v] Assert the same tenant/dashboard identity and no signup or provisioning request during the returning-customer sign-in; preserve existing retry/isolation assertions.
+- [v] Run the focused real-server case and the full browser suite after the test-only change, using separate disposable databases. First focused attempt found a test observation race reading response JSON after navigation; the pre-click capture also hit Chromium navigation eviction, so stop that approach and verify the genuine authenticated /api/auth/session response after UI navigation instead, retaining login200 and same-tenant/no-provision assertions.
+- [v] Review the two-file diff and record actual results/limitations for the final root review; local commit/push/PR are held until that review.
+
+The test must use the real server and normal browser login. No provider or production calls, direct database modification, synthetic auth response, product source change, or test weakening is permitted. The separate A3 negative-control canary is now published by root as diagnostic draft PR #295. Root observed the required browser RED; terminal workflow outcome was still pending at that handoff. This worktree does not modify that canary.
+
+
+### Reviewed lifecycle addition
+- [v] Reproduce and trace the pre-existing fixture orphan to `go run` wrapper-only termination; retain exact PID/cwd/task database evidence and the successful browser baseline separately.
+- [v] Build a private executable asynchronously with promisified execFile, spawn the actual server directly, and await its close event before deleting only its private directory. Preserve bounded TERM/KILL cleanup and cleanup of build/start failures.
+- [v] Run both real-server cases and require natural zero task database connections, no owned server and no private fixture executable left over; no external cleanup workaround.
+- [v] Run the single full browser after suite with the same natural cleanup assertions.
+
+Root independently reviewed the proposed direct-child lifecycle diff. Review correction: use asynchronous execFile with timeout240000, not execFileSync, so compilation does not block the test worker/event-loop timeouts. No mirrored process-mock tests are added. Windows uses a direct .exe child; no process groups, taskkill or broad PID signalling are introduced. Current native execution is macOS; Windows/Linux runtime acceptance is not claimed.
+
+
+### Results
+Unchanged full browser baseline: 276 passed, 6 existing opt-in skips, 0 flaky. Its browser exit was0; the private wrapper exited1 because the old go-run fixture left3 task-DB connections. Exact owned PID/cwd/DB evidence and scoped cleanup are retained. Two intermediate focused attempts exposed a test-only Chromium response-body/navigation observation race; both failures remain archived. The stable authenticated-session observation passed1/1, then the direct-child fixture passed both real-server cases2/2 with natural cleanup. Final full after suite: 276 passed, the same6 opt-in skips, 0 flaky, exit0; no cleanup workaround, no task DB connections/server/listener/private executable directory remained. Only the test and this task log changed. Native local validation used Go1.26.9, Node26.8.2, npm11.19.1 on macOS; Windows/Linux runtime qualification is not claimed. Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/a3-existing-login/`.
