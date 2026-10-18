@@ -331,8 +331,19 @@ timeout; inspect existing guest processes and GitHub identity first.
 `e42bf27e9a97f77200385105dd9efdb2a244932d`. It separates host builds from
 system-changing QA. All four final-head checks passed for `6603661` in
 [CI39089049247](https://github.com/webcook-ai/walter/actions/runs/39089049247),
-and the merged tree exactly matches the reviewed candidate. Main CI and the
-automatic deployment/smoke chain are still being verified at this checkpoint.
+and the merged tree exactly matches the reviewed candidate. The exact merged
+revision passed [main CI](https://github.com/webcook-ai/walter/actions/runs/39089817829),
+[deployment](https://github.com/webcook-ai/walter/actions/runs/39090504823),
+[authenticated admin smoke](https://github.com/webcook-ai/walter/actions/runs/39090554944),
+and [public download qualification](https://github.com/webcook-ai/walter/actions/runs/39090554945).
+The deployment and both production checks record the same source SHA. Ordinary
+curl health/readiness checks returned HTTP200 with all five components ready.
+One Python urllib health probe returned403; that client-specific result is retained,
+with no access-control changes or broader compatibility claim.
+Local merge `6328018` preserves both task histories. Every upstream file except
+local task/lesson history matches main; private configuration, launcher, running
+binary and web source checksums are unchanged. Local readiness passes all five
+checks and no application restart or database mutation was needed.
 The independent trigger audit permits this reviewed merge while both runner
 processes and startup services remain absent; fresh checks confirm that state.
 Before any Mac job or service start, owner-approved main/tag/environment/group

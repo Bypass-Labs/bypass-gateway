@@ -1609,7 +1609,7 @@ Files: PR279 `docs/macos-self-hosted-runner.md`; local `tasks/todo.md` and `docs
 
 - [v] Audit actual trigger paths independently: main merge runs Linux CI and existing demo deployment/smokes, with no macOS trigger. Both runner processes/services remain absent. The reviewed operator sequence permits merge while offline; every Mac activation still requires owner-approved controls and actual native acceptance remains open.
 - [v] Correct the operator sequence in 6603661 after independent approval; 13 previously reviewed non-document files are unchanged and the final document hash matches review. All four exact-head CI39089049247 checks pass. PR279 merged as e42bf27 with the exact reviewed tree; fresh process/service checks prove both runners remain offline.
-- [ ] Verify merged main CI, automatic deployment and production smoke on the exact revision; update the local development checkout. Keep both macOS services offline until activation controls and UI readiness are satisfied.
+- [v] Verify exact-main e42bf27: CI39089817829, deployment39090504823, authenticated smoke39090554944 and public downloads39090554945 all pass, with matching target/deployed/source SHA. Local merge6328018 preserves both task histories; app/config/launcher/binary are unchanged and local/production readiness passes. Both Mac processes/services remain absent; activation controls and UI/native acceptance remain pending.
 
 
 ## Task: Separate trusted macOS build and client-QA VMs (2026-10-17)
@@ -1675,3 +1675,18 @@ Files: `scripts/qa/macos-runner-preflight.sh`, `scripts/qa/test_release_workflow
 ## Results: selected Apple toolchain capability preflight
 
 Prepared uncommitted on `1fbcdf8`: supported Command Line Tools or full Xcode is accepted by actual SDK/tool capability, with the original role/user/GUI/browser/sudo/home/workspace/free-space and all workflow authority guards byte-preserved. Baseline 49/49 Python contracts passed; new regressions failed on the original gate, then all 51 passed. The exact compile-only capability block passed on the host's existing CLT16.4 / SDK15.5 / Apple clang17.0.0: both real package helpers have x86_64 and arm64 slices targeting macOS12.0; binaries were never run and temporary outputs were removed. This is not full runner or installed-client acceptance. Go release contracts, shell syntax and diff checks passed. Evidence: `walter-qa-evidence/2026-10-17/macos-build-qa-separation/clt-capability/`. No commit, push, VM, install, privilege or activation action.
+
+
+## Results: reviewed macOS workflow merged, runners remain offline
+
+PR279 is merged as `e42bf27` after final-head CI and independent review. The
+merged source tree equals reviewed `6603661`; the exact-main CI, deployment,
+authenticated production smoke and public download workflows all passed with
+matching revision evidence. Local main is integrated with only setup/history
+differences and without restarting the unchanged application or touching its data.
+The earlier blanket merge hold is superseded by the independently audited
+merge/activation sequence; owner-approved controls still gate every Mac job.
+Both runners remain stopped and their startup services absent. The corrected
+main-protection proposal includes required PR reviews and remains unapplied.
+Two draft PRs and15 issues remain open; native/provider/AI/owner acceptance has
+not been substituted with local preflight or CI evidence.
