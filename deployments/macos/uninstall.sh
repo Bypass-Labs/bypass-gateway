@@ -424,7 +424,8 @@ safe_root_directory "$install_dir"
 safe_root_directory /Library/LaunchDaemons
 safe_root_file "$uninstaller"
 command -v sudo >/dev/null 2>&1 || die "sudo is required to remove package-owned files"
-sudo -v
+# Command authorization can be passwordless even when validation-only sudo is not.
+sudo -n /usr/bin/true >/dev/null 2>&1 || sudo -v
 work="$(mktemp -d "${TMPDIR:-/tmp}/wcf-uninstall.XXXXXX")"
 cleanup() {
   cleanup_status=$?
@@ -660,7 +661,7 @@ if [ "$recovery" = "0" ]; then
   safe_root_file "$broker_mutator"
   [ "$(stat -f '%u:%Lp:%l' "$broker_mutator" 2>/dev/null || true)" = "0:700:1" ] || \
     die "routing broker mutator mode is unsafe"
-  /usr/bin/codesign --verify --strict --verbose=2 "$broker_mutator" >/dev/null 2>&1 || \
+  sudo /usr/bin/codesign --verify --strict --verbose=2 "$broker_mutator" >/dev/null 2>&1 || \
     die "routing broker mutator signature is invalid"
   safe_root_directory "$broker_runtime"
   [ "$(stat -f '%u:%Lp' "$broker_runtime" 2>/dev/null || true)" = "0:755" ] || \
