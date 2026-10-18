@@ -1823,3 +1823,17 @@ Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/relative-ti
 ## Results
 
 Existing frontend baseline234/234 passed. The new actual-source regression file failed17 of38 cases before the formatter change and passed38/38 afterward. Full frontend/catalog suites pass272/272 on Node26.8.2 and Node24.21.0 (both ICU78.3), with no skips. Six synthetic local-page rendering cases pass for EN/ES/AR at1440/390; current Activity rows/details and the Overview numeric14-day caption fit without overflow or browser errors. The legacy Overview event expression is covered by unit tests, not claimed as a current routed UI journey. Exact EN/RU abbreviations, caller rounding/thresholds, timestamp guards, fmtTimeAgo and chart direction/layout remain unchanged. Root-owned exact9b50 browser baseline347 passed/7 existing opt-in skips is reused by explicit instruction; root owns the combined final full browser suite and integration. Private evidence: localization-relative-time-implementation/{REPORT.md,SUMMARY.json}. No push, shared service, provider or VM work.
+
+# Task: Correct ES/MSA Guided policy counts (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/locales/app.js`, `cmd/aifw-demo/webdemo/test/policy-counts.spec.js`, `tasks/todo.md`.
+
+- [v] Record exact c2c142e base and full272-unit baseline; add actual-source focused regression and retain RED before product changes.
+- [v] Extend existing ES/AR metric forms for policy tools/models/data scopes/topics, with a narrow optional Arabic oblique-dual argument; preserve existing defaults and original EN/RU consumer branches. Correct only the ES/AR neutral conflict captions.
+- [v] Verify summary, health and accordion phrases for0/1/2/3/11, construct-state scope dual, unchanged default metrics/EN/RU markup, full units/catalogs and scoped ES/AR desktop/mobile rendered evidence. Members/matches remain separate.
+- [v] Correct the reviewed guard-caption boundary: its verb prefix requires Arabic oblique dual, while access captions remain standalone. Add full-caption actual-source RED/GREEN and rendered full-caption assertions, preserving initial candidate evidence.
+- [v] Root reviewed the corrected exact four-file patch, verified the frozen evidence hashes and inspected ES/AR mobile rendering before this checkpoint. Root owns full browser integration acceptance; no push or shared-service changes.
+
+## Results
+
+Full frontend baseline272/272 passed. The original actual-source regression reproduced9 failures with7 preservation controls passing. Initial candidate16/16 focused and288/288 full results remain preserved separately. Root review then found the Arabic verb-prefixed guard dual; the new complete-caption test reproduced exactly1 failure in24 cases before its correction. Final focused24/24 and full frontend/catalog296/296 pass on Node26.8.2 and24.21.0 (ICU78.3), with no skips. Two test-harness mistakes are retained separately and are not counted as product RED. Four local synthetic ES/AR1440/390 rendering contexts pass16 count states, including full guard-caption assertions, normal selector navigation and no overflow/page errors/network mutations. Existing mobile accordion ellipsis, policy data and original EN/RU expression branches remain unchanged. Final private evidence: localization-policy-counts/final-candidate/{REPORT.md,SUMMARY.json,candidate.patch}; initial evidence is preserved in its parent directory. Root verified the final frozen manifest and source before committing; the combined full browser suite remains pending.

@@ -4225,25 +4225,32 @@ const METRIC_UNIT_FORMS = Object.freeze({
   es: {
     request:{one:'solicitud',other:'solicitudes'}, token:{one:'token',other:'tokens'},
     error:{one:'error',other:'errores'}, second:{one:'segundo',other:'segundos'},
+    tool:{one:'herramienta',other:'herramientas'}, model:{one:'modelo',other:'modelos'},
+    scope:{one:'ámbito de datos',other:'ámbitos de datos'}, topic:{one:'tema',other:'temas'},
   },
   ar: {
     request:{zero:'طلب',one:'طلب',two:'طلبان',few:'طلبات',many:'طلبًا',other:'طلب'},
     token:{zero:'رمز',one:'رمز',two:'رمزان',few:'رموز',many:'رمزًا',other:'رمز'},
     error:{zero:'خطأ',one:'خطأ',two:'خطآن',few:'أخطاء',many:'خطأً',other:'خطأ'},
     second:{zero:'ثانية',one:'ثانية',two:'ثانيتان',few:'ثوانٍ',many:'ثانيةً',other:'ثانية'},
+    tool:{zero:'أداة',one:'أداة',two:'أداتان',twoOblique:'أداتين',few:'أدوات',many:'أداة',other:'أداة'},
+    model:{zero:'نموذج',one:'نموذج',two:'نموذجان',twoOblique:'نموذجين',few:'نماذج',many:'نموذجًا',other:'نموذج'},
+    scope:{zero:'نطاق بيانات',one:'نطاق بيانات',two:'نطاقا بيانات',twoOblique:'نطاقي بيانات',few:'نطاقات بيانات',many:'نطاق بيانات',other:'نطاق بيانات'},
+    topic:{zero:'موضوع',one:'موضوع',two:'موضوعان',twoOblique:'موضوعين',few:'موضوعات',many:'موضوعًا',other:'موضوع'},
   },
 });
-function metricUnitLabel(value, unit) {
+function metricUnitLabel(value, unit, obliqueDual=false) {
   const count=Number(value)||0;
   const locale=currentLang;
   const forms=METRIC_UNIT_FORMS[locale][unit];
   const category=new Intl.PluralRules(locale).select(count);
+  if (obliqueDual && category==='two' && forms.twoOblique) return forms.twoOblique;
   return forms[category]||forms.other;
 }
-function formatMetricCount(value, unit) {
+function formatMetricCount(value, unit, obliqueDual=false) {
   const count=Number(value)||0;
-  if (currentLang === 'ar' && (count === 1 || count === 2)) return metricUnitLabel(count, unit);
-  return `${fmtNum(count)} ${metricUnitLabel(count,unit)}`;
+  if (currentLang === 'ar' && (count === 1 || count === 2)) return metricUnitLabel(count, unit, obliqueDual);
+  return `${fmtNum(count)} ${metricUnitLabel(count,unit,obliqueDual)}`;
 }
 function formatCompactMetricNumber(value) {
   const count=Number(value)||0;
@@ -13459,10 +13466,10 @@ function wcPolPaint(){
     const health=[];
     if(!W.models_allow.length) health.push(tr('d.pol.h.nomodels'));
     else if(!W.tools_allow.length) health.push(tr('d.pol.h.notools'));
-    if(conflicts.length) health.push(tr('d.pol.h.conflict',{n:conflicts.length+' '+tr('d.pol.u.tool')+(currentLang==='en'&&conflicts.length>1?'s':'')}));
+    if(conflicts.length) health.push(tr('d.pol.h.conflict',{n:currentLang==='es'||currentLang==='ar'?formatMetricCount(conflicts.length,'tool'):conflicts.length+' '+tr('d.pol.u.tool')+(currentLang==='en'&&conflicts.length>1?'s':'')}));
     const _tel=wcPolTelFor(W.name);
     if(_tel.any&&W.models_allow.length){const unusedM=W.models_allow.filter(m=>!_tel.modelsUsed.includes(m)); if(unusedM.length) health.push(tr('d.pol.h.unused',{n:unusedM.length}));}
-    const n=(k,s)=>`<b>${W[k].length} ${tr(s)}${currentLang==='en'&&W[k].length!==1?'s':''}</b>`;
+    const n=(k,s)=>`<b>${currentLang==='es'||currentLang==='ar'?formatMetricCount(W[k].length,s.slice('d.pol.u.'.length),true):`${W[k].length} ${tr(s)}${currentLang==='en'&&W[k].length!==1?'s':''}`}</b>`;
     const summary=`<div class="pol-summary"><div class="s1">${esc(wcRolePretty(W))} ${tr('d.pol.sum.grants')} ${n('tools_allow','d.pol.u.tool')}, ${n('models_allow','d.pol.u.model')}${W.scopes_allow.length?', '+n('scopes_allow','d.pol.u.scope'):''}${W.topics_deny.length?', '+tr('d.pol.sum.andblocks')+' '+n('topics_deny','d.pol.u.topic'):''}. <b>${tr('d.pol.sum.deny')}</b></div>
       <div class="s2"><span>${tr('d.pol.sum.runtime')} <b>${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label}</b></span><span>${tr('d.pol.pii')} <b>${esc(rolePIIDisplayLabel(W.pii_policy))}</b></span>${health.map(h=>`<span class="warn">⚠ ${esc(h)}</span>`).join('')}</div></div>`;
     const one=(label,dim,field,cls,pick,empty)=>`<div class="st"><div class="st-h"><b>${label}</b><span class="dim">${dim}</span></div><div class="st-1"><div class="chips">${wcChips(field,cls,empty)}${pick}</div></div></div>`;
@@ -13516,7 +13523,7 @@ function wcPolPaint(){
     const open=P.open||(P.open=new Set(['access']));
     const acc=(id,title,sum,inner)=>`<div class="acc ${open.has(id)?'open':''}"><button class="acc-h" data-acc="${id}"><span class="chev">▸</span><b>${title}</b><span class="acc-sum">${esc(sum)}</span></button>${open.has(id)?`<div class="acc-b">${inner}</div>`:''}</div>`;
     const acts=`<div class="pol-acts"><button class="btn sm" id="wcPolAI"><span style="color:var(--accent);font-weight:700">✦</span> ${tr('d.pol.act.ai')}</button><button class="btn sm" id="wcPolTpl">${tr('d.pol.act.tpl')}</button><button class="btn sm" id="wcPolRename">${tr('d.pol.act.rename')}</button></div>`;
-    const pl=(nu,k)=>`${nu} ${tr(k)}${currentLang==='en'&&nu!==1?'s':''}`;
+    const pl=(nu,k,obliqueDual=false)=>currentLang==='es'||currentLang==='ar'?formatMetricCount(nu,k.slice('d.pol.u.'.length),obliqueDual):`${nu} ${tr(k)}${currentLang==='en'&&nu!==1?'s':''}`;
     const scopeStrip=`<div class="pol-scope">
       <span class="ps-item"><span class="ps-k">${tr('d.pol.appliesto')}</span> <b>${W.when&&W.when.trim()?esc(wcPolScopeSummary(W.when)):tr('d.pol.everyoneShort')}</b></span>
       ${W.extends&&W.extends.length?`<span class="ps-item"><span class="ps-k">${tr('d.pol.inherits')}</span> <b>${W.extends.map(x=>esc(wcRolePretty({name:x}))).join(', ')}</b></span>`:''}
@@ -13555,7 +13562,7 @@ function wcPolPaint(){
       <div style="display:flex;gap:8px;margin-top:10px;"><button type="button" class="btn sm" id="wcPolScopeCancel">${tr('d.pol.scope.cancel')}</button><button type="button" class="btn accent sm" id="wcPolScopeSave">${tr('d.pol.scope.save')}</button></div></div>`;
     const main=summary+scopeStrip+scopeEditor+acts
       +acc('access',tr('d.pol.acc.access'),`${pl(W.models_allow.length,'d.pol.u.model')} · ${pl(W.tools_allow.length,'d.pol.u.tool')} · ${pl(W.scopes_allow.length,'d.pol.u.scope')}`,accessInner)
-      +acc('guard',tr('d.pol.acc.guard'),`${tr('d.pol.blocks')} ${pl(W.topics_deny.length,'d.pol.u.topic')} · ${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label} · ${tr('d.pol.pii')} ${esc(rolePIIDisplayLabel(W.pii_policy))}`,guardInner)
+      +acc('guard',tr('d.pol.acc.guard'),`${tr('d.pol.blocks')} ${pl(W.topics_deny.length,'d.pol.u.topic',true)} · ${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label} · ${tr('d.pol.pii')} ${esc(rolePIIDisplayLabel(W.pii_policy))}`,guardInner)
       +acc('rules',tr('d.pol.acc.rules'),`${attachedCustom.length} ${tr('d.pol.u.custom')} · ${appliedManaged}/${managedRules.length} ${tr('d.pol.u.managed')}`,detrulesInner)
       +acc('adv',tr('d.pol.acc.adv'),`${tr('d.pol.adv.sum')}${advCount?' · '+advCount+' '+tr('d.pol.set'):''}`,advInner)
       +`<datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
