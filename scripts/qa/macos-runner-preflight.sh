@@ -42,6 +42,13 @@ expected_runner=webcook-macos-release-01
   exit 1
 }
 if [[ "$mode" == qualification ]]; then
+  id -Gn | tr ' ' '\n' | grep -qx admin || {
+    echo "The QA runner process must have macOS admin group membership for native package tests." >&2
+    echo "Provision the isolated QA account as an administrator and restart its runner session." >&2
+    exit 1
+  }
+fi
+if [[ "$mode" == qualification ]]; then
   console_user="$(/usr/bin/stat -f '%Su' /dev/console)"
   [[ -n "$console_user" && "$console_user" != "root" &&
      "$console_user" != "loginwindow" && "$console_user" == "$runner_user" ]] || {

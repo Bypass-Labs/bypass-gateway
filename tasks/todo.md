@@ -1477,3 +1477,15 @@ ID. Only New Draft save/refill focus is qualified; existing nonfocusable policy-
 editing remains a separate boundary. No policy validation/persistence/enforcement
 semantics changed. Full baseline and after checks pass; no snapshots updated.
 Evidence: private `2026-10-18/remaining-issues/onboarding-focus/`.
+
+# Task: Match macOS QA preflight to native account requirements (2026-10-18)
+
+Files: `scripts/qa/macos-runner-preflight.sh`,
+`scripts/qa/test_release_workflow_contract.py`,
+`docs/macos-self-hosted-runner.md`, `tasks/todo.md`.
+
+- [v] Baseline full suite:35 Go packages and269 Python tests (265 passed,4 existing Darwin skips).
+- [v] Regression first:3 non-admin group fixtures incorrectly reached the GUI boundary; all failed before the guard.
+- [v] Require exact admin membership only for qualification. Positive admin boundary and non-admin build controls pass.
+- [v] Updated provisioning docs;33 release contracts and full after suites pass:35 Go packages,270 Python tests (266 passed,4 unchanged Darwin skips), shell syntax/diff checks. Independent review: no findings.
+- [v] Independent review passed; updated PR #292 published at75ac3f7 with exact local evidence. Required CI and external maintainer review remain pending.
