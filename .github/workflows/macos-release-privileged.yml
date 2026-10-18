@@ -495,7 +495,7 @@ jobs:
             --name "macos-candidate-stage" --run-id "$GITHUB_RUN_ID" --source "$EXPECTED_SOURCE"
 
       - name: Download exact package handoff
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build-macos.outputs.artifact_id }}
           merge-multiple: true
@@ -518,7 +518,7 @@ jobs:
             --name "extension-artifacts" --run-id "$GITHUB_RUN_ID" --source "$EXPECTED_SOURCE"
 
       - name: Download exact extension handoff
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ inputs.extension_artifact_id }}
           merge-multiple: true
@@ -541,7 +541,7 @@ jobs:
             --name "macos-runner-authority-${GITHUB_RUN_ID}" --run-id "$GITHUB_RUN_ID" --source "$EXPECTED_SOURCE"
 
       - name: Download exact authority handoff
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.authorize-macos-runner.outputs.artifact_id }}
           merge-multiple: true
