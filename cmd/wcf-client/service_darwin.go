@@ -26,7 +26,8 @@ const (
 	darwinLaunchctlTimeout         = 15 * time.Second
 	darwinLaunchStartAttempts      = 150
 	darwinLaunchStartRetryDelay    = 100 * time.Millisecond
-	darwinLaunchStopAttempts       = 20
+	darwinLaunchStopTimeout        = 5*time.Second + darwinRoutingLifecycleTimeout
+	darwinLaunchStopErrorGrace     = 2 * time.Second
 	darwinLaunchStopRetryDelay     = 100 * time.Millisecond
 	darwinServiceLockAttempts      = 50
 	darwinServiceLockRetryDelay    = 100 * time.Millisecond
@@ -47,7 +48,7 @@ type darwinServiceDependencies struct {
 	homeDir      func() (string, error)
 	executable   func() (string, error)
 	uid          func() int
-	launchctl    func(...string) (string, error)
+	launchctl    func(context.Context, ...string) (string, error)
 	instanceLock func(string) (func(), error)
 }
 
@@ -166,7 +167,7 @@ func installDarwinService(cfg *Config, deps darwinServiceDependencies) error {
 	}
 
 	domainTarget, serviceTarget := darwinLaunchctlTargets(uid)
-	serviceBefore, err := inspectDarwinLaunchAgent(deps, serviceTarget)
+	serviceBefore, err := inspectDarwinLaunchAgent(context.Background(), deps, serviceTarget)
 	if err != nil {
 		return fmt.Errorf("install macOS LaunchAgent: inspect existing service: %w", err)
 	}
@@ -181,7 +182,7 @@ func installDarwinService(cfg *Config, deps darwinServiceDependencies) error {
 
 	serviceStopped := false
 	if serviceBefore.loaded {
-		if err := stopDarwinLaunchAgent(deps, serviceTarget, plistPath); err != nil {
+		if err := stopDarwinLaunchAgent(context.Background(), deps, serviceTarget, plistPath); err != nil {
 			return fmt.Errorf("install macOS LaunchAgent: stop existing service before reading configuration: %w", err)
 		}
 		serviceStopped = true
@@ -224,7 +225,7 @@ func installDarwinService(cfg *Config, deps darwinServiceDependencies) error {
 	serviceMutationAttempted := false
 	rollback := func(cause error) error {
 		if serviceMutationAttempted {
-			if err := stopDarwinLaunchAgent(deps, serviceTarget, plistPath); err != nil {
+			if err := stopDarwinLaunchAgent(context.Background(), deps, serviceTarget, plistPath); err != nil {
 				return errors.Join(cause, fmt.Errorf("install macOS LaunchAgent rollback could not stop the partial service; preserved current files for recovery: %w", err))
 			}
 		}
@@ -320,7 +321,7 @@ func removeDarwinService(deps darwinServiceDependencies) error {
 	}
 
 	_, serviceTarget := darwinLaunchctlTargets(uid)
-	state, err := inspectDarwinLaunchAgent(deps, serviceTarget)
+	state, err := inspectDarwinLaunchAgent(context.Background(), deps, serviceTarget)
 	if err != nil {
 		return fmt.Errorf("remove macOS LaunchAgent: inspect service: %w", err)
 	}
@@ -331,7 +332,7 @@ func removeDarwinService(deps darwinServiceDependencies) error {
 		if err := verifyDarwinLaunchAgentIdentity(state, plistPath, program); err != nil {
 			return fmt.Errorf("remove macOS LaunchAgent: refuse loaded foreign service: %w", err)
 		}
-		if err := stopDarwinLaunchAgent(deps, serviceTarget, plistPath); err != nil {
+		if err := stopDarwinLaunchAgent(context.Background(), deps, serviceTarget, plistPath); err != nil {
 			return fmt.Errorf("remove macOS LaunchAgent: stop service: %w", err)
 		}
 	}
@@ -641,8 +642,8 @@ func darwinLaunchctlTargets(uid int) (string, string) {
 	return domain, domain + "/" + launchAgentLabel
 }
 
-func inspectDarwinLaunchAgent(deps darwinServiceDependencies, serviceTarget string) (darwinLaunchAgentState, error) {
-	out, err := deps.launchctl("print", serviceTarget)
+func inspectDarwinLaunchAgent(ctx context.Context, deps darwinServiceDependencies, serviceTarget string) (darwinLaunchAgentState, error) {
+	out, err := deps.launchctl(ctx, "print", serviceTarget)
 	if err != nil {
 		if darwinLaunchAgentAbsent(out, err) {
 			return darwinLaunchAgentState{}, nil
@@ -673,7 +674,7 @@ func verifyDarwinLaunchAgentIdentity(state darwinLaunchAgentState, plistPath, pr
 }
 
 func startDarwinLaunchAgent(deps darwinServiceDependencies, domainTarget, serviceTarget, plistPath, program string) error {
-	if _, err := deps.launchctl("bootstrap", domainTarget, plistPath); err != nil {
+	if _, err := deps.launchctl(context.Background(), "bootstrap", domainTarget, plistPath); err != nil {
 		return fmt.Errorf("launchctl bootstrap failed: %w", err)
 	}
 	// The owned plist is RunAtLoad, so bootstrap already requests its initial
@@ -682,7 +683,7 @@ func startDarwinLaunchAgent(deps darwinServiceDependencies, domainTarget, servic
 	var state darwinLaunchAgentState
 	for attempt := 0; attempt < darwinLaunchStartAttempts; attempt++ {
 		var err error
-		state, err = inspectDarwinLaunchAgent(deps, serviceTarget)
+		state, err = inspectDarwinLaunchAgent(context.Background(), deps, serviceTarget)
 		if err != nil {
 			return fmt.Errorf("verify launchd service: %w", err)
 		}
@@ -699,8 +700,16 @@ func startDarwinLaunchAgent(deps darwinServiceDependencies, domainTarget, servic
 	return fmt.Errorf("service did not reach running state (state=%q pid=%d)", state.state, state.pid)
 }
 
-func stopDarwinLaunchAgent(deps darwinServiceDependencies, serviceTarget, plistPath string) error {
-	state, err := inspectDarwinLaunchAgent(deps, serviceTarget)
+func stopDarwinLaunchAgent(parent context.Context, deps darwinServiceDependencies, serviceTarget, plistPath string) error {
+	// Allow the five-second listener shutdown plus one existing routing recovery
+	// operation. This is an observation cap, not a worst-case bound on sequential
+	// recovery work; timeout must leave the owned files available for retry.
+	ctx, cancel := context.WithTimeout(parent, darwinLaunchStopTimeout)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("inspect launchd service before stopping: %w", err)
+	}
+	state, err := inspectDarwinLaunchAgent(ctx, deps, serviceTarget)
 	if err != nil {
 		return err
 	}
@@ -710,39 +719,52 @@ func stopDarwinLaunchAgent(deps darwinServiceDependencies, serviceTarget, plistP
 	if err := verifyDarwinLaunchAgentIdentity(state, plistPath, ""); err != nil {
 		return err
 	}
-	out, err := deps.launchctl("bootout", serviceTarget)
-	bootoutErr := err
-	for attempt := 0; attempt < darwinLaunchStopAttempts; attempt++ {
-		after, inspectErr := inspectDarwinLaunchAgent(deps, serviceTarget)
+	out, bootoutErr := deps.launchctl(ctx, "bootout", serviceTarget)
+	waitCtx := ctx
+	if bootoutErr != nil {
+		// Retain the former approximately two-second observation grace after a
+		// command error: launchd may already be removing the owned service.
+		var cancelGrace context.CancelFunc
+		waitCtx, cancelGrace = context.WithTimeout(ctx, darwinLaunchStopErrorGrace)
+		defer cancelGrace()
+	}
+	for waitCtx.Err() == nil {
+		after, inspectErr := inspectDarwinLaunchAgent(waitCtx, deps, serviceTarget)
+		if waitCtx.Err() != nil {
+			break
+		}
 		if inspectErr != nil {
 			return fmt.Errorf("verify launchd service stopped: %w", inspectErr)
 		}
 		if !after.loaded {
 			return nil
 		}
-		// Never turn a delayed launchd transition into an opportunity to stop a
-		// replacement job. Reconfirm the owned plist identity on every sample.
-		if identityErr := verifyDarwinLaunchAgentIdentity(after, plistPath, ""); identityErr != nil {
+		// Do not stop a replacement job, even if it reuses the owned plist path.
+		if identityErr := verifyDarwinLaunchAgentIdentity(after, plistPath, state.program); identityErr != nil {
 			return fmt.Errorf("verify launchd service while stopping: %w", identityErr)
 		}
-		if attempt+1 < darwinLaunchStopAttempts {
-			time.Sleep(darwinLaunchStopRetryDelay)
+		timer := time.NewTimer(darwinLaunchStopRetryDelay)
+		select {
+		case <-waitCtx.Done():
+			timer.Stop()
+		case <-timer.C:
 		}
 	}
+	deadlineErr := fmt.Errorf("launchd still reports the service loaded after bootout; stop observation deadline reached: %w", waitCtx.Err())
 	if bootoutErr != nil && !darwinLaunchAgentAbsent(out, bootoutErr) {
-		return fmt.Errorf("launchctl bootout failed and the service remained loaded: %w", bootoutErr)
+		return errors.Join(fmt.Errorf("launchctl bootout failed and the service remained loaded: %w", bootoutErr), deadlineErr)
 	}
-	return errors.New("launchd still reports the service loaded after bootout")
+	return deadlineErr
 }
 
-func runDarwinLaunchctl(args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), darwinLaunchctlTimeout)
+func runDarwinLaunchctl(parent context.Context, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, darwinLaunchctlTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, darwinLaunchctlCommand, args...).CombinedOutput()
 	detail := strings.TrimSpace(string(out))
 	if err != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return detail, fmt.Errorf("launchctl %s timed out after %s: %w", strings.Join(args, " "), darwinLaunchctlTimeout, ctx.Err())
+		if ctx.Err() != nil {
+			return detail, fmt.Errorf("launchctl %s interrupted: %w", strings.Join(args, " "), ctx.Err())
 		}
 		if detail == "" {
 			detail = err.Error()

@@ -45,7 +45,7 @@ broker_journal="$broker_state/pac-transaction.json"
 mkdir -m 0700 -p "$install_dir" "$wcf_dir" "$work/bin" "$work/transient" \
   "$work/LaunchDaemons" "$broker_runtime" "$broker_state"
 printf 'retry-state\n' >"$wcf_dir/client-config.json"
-printf '#!/bin/sh\nprintf "%%s\\n" "$1" >>"%s"\n[ "$1" != --uninstall-cleanup ]\n' \
+printf '#!/bin/sh\nprintf "%%s\\n" "$1" >>"%s"\n[ "$1" != "${WCF_TEST_FAIL_CLIENT_COMMAND:---uninstall-cleanup}" ]\n' \
   "$work/client.calls" >"$installed_binary"
 printf '#!/bin/sh\nprintf "called\\n" >>"%s"\nexit 0\n' \
   "$work/uninstaller.calls" >"$installed_uninstaller"
@@ -56,7 +56,7 @@ chmod 0755 "$installed_binary" "$installed_uninstaller" "$installed_mutator"
 ln -s "$installed_binary" "$installed_link"
 ln -s "$installed_uninstaller" "$installed_uninstall_link"
 
-force_pristine_routing() { return 0; }
+force_pristine_routing() { printf "called\n" >>"$work/pristine.calls"; }
 remove_owned_hosts_block() { return 0; }
 stop_sudo_keepalive() { return 0; }
 remove_managed_preferences_fixture() { return 0; }
@@ -131,6 +131,42 @@ grep -Fq 'retained the installed client, broker recovery assets, uninstaller' "$
   echo "smoke cleanup did not reach the injected product cleanup boundary" >&2
   exit 1
 }
+
+# A still-running client must be the final product boundary: privileged
+# routing recovery and the packaged uninstaller cannot race its shutdown.
+rm -f "$work/client.calls" "$work/uninstaller.calls" "$work/sudo.calls"
+export WCF_TEST_FAIL_CLIENT_COMMAND=--remove
+managed_update_env_owned=0
+shasum -a 256 "$installed_binary" "$installed_uninstaller" "$installed_mutator" \
+  "$broker_plist" "$broker_socket" "$wcf_dir/client-config.json" >"$work/assets.before"
+set +e
+( false; cleanup ) >"$work/remove-failed-cleanup.out" 2>&1
+status=$?
+set -e
+[[ $status -eq 1 ]] || { cat "$work/remove-failed-cleanup.out" >&2; exit 1; }
+[[ "$(cat "$work/client.calls")" == --remove ]] || {
+  echo "smoke cleanup invoked a product mutator after --remove failed" >&2
+  exit 1
+}
+[[ ! -e "$work/uninstaller.calls" && ! -e "$work/sudo.calls" && ! -e "$work/pristine.calls" ]] || {
+  echo "smoke cleanup crossed a privileged or pristine boundary after --remove failed" >&2
+  exit 1
+}
+[[ -L "$installed_link" && "$(readlink "$installed_link")" == "$installed_binary" && \
+   -L "$installed_uninstall_link" && "$(readlink "$installed_uninstall_link")" == "$installed_uninstaller" && \
+   -d "$broker_runtime" && -d "$broker_state" ]] || {
+  echo "smoke cleanup removed recovery links or directories after --remove failed" >&2
+  exit 1
+}
+shasum -a 256 -c "$work/assets.before" >/dev/null || {
+  echo "smoke cleanup changed retry assets after --remove failed" >&2
+  exit 1
+}
+grep -Fq 'retained the installed client, broker recovery assets, uninstaller' "$work/remove-failed-cleanup.out" || {
+  echo "smoke cleanup omitted actionable preservation evidence after --remove failed" >&2
+  exit 1
+}
+unset WCF_TEST_FAIL_CLIENT_COMMAND
 
 # A durable package transaction or owner request is a stronger preservation
 # boundary: cleanup must not invoke any installed product mutator at all.

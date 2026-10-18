@@ -2158,17 +2158,18 @@ cleanup() {
     if ! "$installed_binary" --remove >/dev/null 2>&1; then
       cleanup_failed=1
       preserve_client_recovery=1
-    fi
-    if ! "$installed_binary" --uninstall-cleanup >/dev/null 2>&1; then
-      cleanup_failed=1
-      preserve_client_recovery=1
-    fi
-    if ! "$installed_binary" --darwin-routing-broker-recover >/dev/null 2>&1 || \
-       ! "$installed_binary" --darwin-routing-broker-probe >/dev/null 2>&1 || \
-       ! /usr/bin/sudo -n /bin/test ! -e "$broker_journal" || \
-       ! /usr/bin/sudo -n /bin/test ! -L "$broker_journal"; then
-      cleanup_failed=1
-      preserve_client_recovery=1
+    else
+      if ! "$installed_binary" --uninstall-cleanup >/dev/null 2>&1; then
+        cleanup_failed=1
+        preserve_client_recovery=1
+      fi
+      if ! "$installed_binary" --darwin-routing-broker-recover >/dev/null 2>&1 || \
+         ! "$installed_binary" --darwin-routing-broker-probe >/dev/null 2>&1 || \
+         ! /usr/bin/sudo -n /bin/test ! -e "$broker_journal" || \
+         ! /usr/bin/sudo -n /bin/test ! -L "$broker_journal"; then
+        cleanup_failed=1
+        preserve_client_recovery=1
+      fi
     fi
   fi
   if ((preserve_client_recovery == 0)) && [[ -x "$installed_uninstaller" ]]; then

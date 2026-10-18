@@ -1782,3 +1782,21 @@ Scope approved: isolated child of `08cdf537`; fixture initial policy has `exclud
 The exact initial fixture value now includes `excluded-ai.test` before the four operator families. Production remains exact four-family; direct probes remain four. Native replacement/removal retains four families after startup readiness, then restores initial before teardown; the existing continuous PAC guard is unchanged. Cleanup removes only the bound initial value and preserves a later-phase value for canonical client ownership cleanup. Six new behavioral methods cover exactness, wrong-stage/foreign refusal, phase polling/restoration, evidence hashes, and cleanup preservation.
 
 Original installed `08cdf537` failure is preserved. Local baseline/RED/GREEN evidence and frozen hashes: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/macos-fixture-no-proxy/`. Full Python before: 297 (293 passed, 4 skipped); after: 303 (299 passed, same 4 skipped). Node 24.21.0 / Python 3.9.6 host validation; both versions of the 38-case watchdog module are proposed additions to the next fresh native candidate pipeline. No VM, client policy, timeout, release, or authority changes; native installed acceptance remains pending.
+
+
+# Task: Bound macOS service shutdown and preserve cleanup ordering (2026-10-18)
+
+Files: `cmd/wcf-client/service_darwin.go`, `cmd/wcf-client/service_darwin_test.go`, `cmd/wcf-client/enforcer_lifecycle_test.go` (exact bootstrap token only), `scripts/qa/macos-client-smoke.sh`, `deployments/macos/test-smoke-cleanup-recovery.sh`, `tasks/todo.md`.
+
+- [v] Trace the three stop callers (install replacement, install rollback, removal), all inspection/launchctl callers, and the bootstrap ordering source contract.
+- [v] Run unchanged baselines: make all passed35 packages and both builds with child umask022; Python: 297 executed / 293 passed / 4 existing skips; cleanup fixture passed. Preserved initial umask077 fixture-only failure separately.
+- [v] Reproduce delayed shutdown beyond the old20 samples and downstream cleanup after failed removal with failing executable tests; both RED before product changes.
+- [v] Derive one 80-second stop deadline before initial inspection: the existing five-second listener shutdown plus the existing 75-second Darwin routing lifecycle recovery budget. Propagate parent context and retain the per-command 15-second cap, one bootout, exact identity checks, and failure retention. A nonzero bootout retains only the old approximately two-second observation grace, capped by the parent deadline; conclusive disappearance still succeeds.
+- [v] Guard uninstall-cleanup and broker mutation after failed --remove, without changing the separate NO_PROXY lane.
+- [v] Verify delayed stop, aggregate cancellation, inspection/identity errors, permanent loaded state, and existing success/refusal coverage. Focused 12 top-level tests plus 7 subtests PASS; full make all 35 packages/builds PASS; full QA Python 297 executed / 293 passed / 4 existing skips; full client race 1264 PASS records including subtests, 1 existing platform skip, 0 failures; cleanup regression and syntax/diff checks PASS.
+- [v] Freeze diff, source hashes, and evidence for root review before commit. Root reviewed the code and RED/GREEN scope without findings; final hash review remains pending. No commit, push, or native acceptance claim.
+
+This bounded wait does not guarantee every pathological sequential recovery operation finishes: expiry fails closed and preserves retry assets. Native installed acceptance remains separate. No VM or service operation is part of these fixtures.
+
+## Results
+Both executable regressions failed before the product fix and pass afterward. The bounded stop observes one listener allowance plus one routing-operation budget; expiry preserves recovery assets. Native shutdown latency remains unmeasured. The original installed smoke failure is preserved separately. Six reviewed files only; no NO_PROXY or VM changes.
