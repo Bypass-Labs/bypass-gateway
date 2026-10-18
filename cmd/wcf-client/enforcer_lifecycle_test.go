@@ -437,7 +437,7 @@ func TestUserServiceInstallersPersistBeforeStarting(t *testing.T) {
 		startToken string
 	}{
 		{file: "service_linux.go", startToken: `deps.systemctl("enable", systemdUnit)`},
-		{file: "service_darwin.go", startToken: `deps.launchctl("bootstrap", domainTarget, plistPath)`},
+		{file: "service_darwin.go", startToken: `deps.launchctl(context.Background(), "bootstrap", domainTarget, plistPath)`},
 	} {
 		data, err := os.ReadFile(filepath.Join(dir, tc.file))
 		if err != nil {
