@@ -787,6 +787,77 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#drawerFoot .btn.done')).toHaveText('Закрыть');
   });
 
+  for (const language of ['en','ru','es','ar']) {
+    for (const width of [1440,390]) {
+      test(`rule match text stays inside its cell in ${language} at ${width}px`, async ({ page }, testInfo) => {
+        const counts=[0,1000,1234567];
+        const pageErrors:string[]=[];
+        page.on('pageerror',error=>pageErrors.push(String(error)));
+        await page.route('**/api/user/preferences',route=>route.fulfill({json:{language}}));
+        const rules=counts.map(count=>policyRuleFixture({
+          id:`layout-match-${count}`,name:`Match count ${count}`,
+          telemetry:{available:true,match_count:count,last_match_at:null,evidence_available:false},
+        }));
+        await page.route('**/api/admin/policy/rules?*',route=>route.fulfill({
+          json:{revision:7,version:'policy-v7',total:rules.length,rules},
+        }));
+        await page.setViewportSize({width,height:width===390?844:900});
+        const prefix=language==='en'?'':`/${language}`;
+        await page.goto(`${prefix}/app?tenant=acme&view=rules`);
+        await expect(page.locator('.rlr')).toHaveCount(counts.length);
+        await expect(page.locator('html')).toHaveAttribute('lang',language);
+        await expect(page.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+        await page.evaluate(()=>document.fonts.ready);
+        for (const selecting of width===1440?[false,true]:[false]) {
+          if(selecting) {
+            await page.locator('button[onclick^="wcRuleSelectMode("]').click();
+            await expect(page.locator('#rlList')).toHaveClass(/selecting/);
+          }
+          for (const count of counts) {
+            const cell=page.locator(`.rlr[data-rule="layout-match-${count}"] .m`);
+            const number=await page.evaluate(({count,language})=>Number(count).toLocaleString(language),{count,language});
+            const noun={en:'matches',ru:'совпадений',es:'coincidencias'}[language];
+            await expect(cell).toHaveText(language==='ar'?`المطابقات: ${number}`:`${number} ${noun}`);
+            await expect(cell.locator('b')).toHaveCount(count?1:0);
+            if(count)await expect(cell.locator('b')).toHaveText(number);
+            expect(await cell.evaluate(element=>element.classList.contains('zero'))).toBe(count===0);
+          }
+          const measurements=await page.locator('.rlr').evaluateAll(rows=>rows.map(row=>{
+            const cell=row.querySelector<HTMLElement>('.m')!;
+            const range=document.createRange();range.selectNodeContents(cell);
+            const rect=(value:DOMRect)=>({left:value.left,right:value.right,top:value.top,bottom:value.bottom});
+            return {
+              id:row.getAttribute('data-rule'),row:rect(row.getBoundingClientRect()),cell:rect(cell.getBoundingClientRect()),
+              text:[...range.getClientRects()].map(rect),
+              neighbors:['.rname','.cAction','.cSev','.cPri','.rtgl','.go','.rchk'].map(selector=>rect(row.querySelector(selector)!.getBoundingClientRect())),
+              scrollWidth:cell.scrollWidth,clientWidth:cell.clientWidth,
+            };
+          }));
+          await testInfo.attach(`count-cell-bounds-${selecting?'selecting':'normal'}`,{
+            body:JSON.stringify(measurements,null,2),contentType:'application/json',
+          });
+          await page.screenshot({path:testInfo.outputPath(`counts-${selecting?'selecting':'normal'}.png`),fullPage:true});
+          for (const measurement of measurements) {
+            expect.soft(measurement.scrollWidth,`${measurement.id} complete count fits`).toBeLessThanOrEqual(measurement.clientWidth+1);
+            for (const text of measurement.text) {
+              expect.soft(text.left,`${measurement.id} text left`).toBeGreaterThanOrEqual(measurement.cell.left-1);
+              expect.soft(text.right,`${measurement.id} text right`).toBeLessThanOrEqual(measurement.cell.right+1);
+              expect.soft(text.top,`${measurement.id} text stays in owning row`).toBeGreaterThanOrEqual(measurement.row.top-1);
+              expect.soft(text.bottom,`${measurement.id} text stays in owning row`).toBeLessThanOrEqual(measurement.row.bottom+1);
+              for (const neighbor of measurement.neighbors) {
+                const overlapX=Math.min(text.right,neighbor.right)-Math.max(text.left,neighbor.left);
+                const overlapY=Math.min(text.bottom,neighbor.bottom)-Math.max(text.top,neighbor.top);
+                expect.soft(overlapX>1&&overlapY>1,`${measurement.id} count does not cover adjacent control`).toBe(false);
+              }
+            }
+          }
+          expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+        }
+        expect(pageErrors).toEqual([]);
+      });
+    }
+  }
+
   test('rules compose complete touch cards on phone viewports', async ({ page }) => {
     const viewports = [
       { width: 320, height: 568 },
