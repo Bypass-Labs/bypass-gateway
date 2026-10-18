@@ -1562,3 +1562,41 @@ with baseline restoration. Final integration compares all executable bytes to
 those reviewed candidates. Final-head protected CI, independent maintainer
 approval and actual installed-package acceptance remain separate pending gates.
 Refs132/129/141; no broad issue is auto-closed by these scoped repairs.
+
+## Task: Respect command-scoped sudo authorization during macOS uninstall
+
+Files: `deployments/macos/uninstall.sh`, `scripts/qa/macos-client-smoke.sh`,
+`deployments/macos/test-uninstall-retry.sh`,
+`deployments/macos/test-smoke-safety-contract.py`, `tasks/todo.md`.
+
+- [v] Preserve exact973 installed native RED: ordinary codesign cannot read the valid root0700 mutator; the same signature verifies with sudo. Mixed PASSWD/NOPASSWD policy permits the harmless command but denies validation-only sudo.
+- [v] Extend existing fixtures for noninteractive authorization, interactive fallback, denial without mutation, real protected signed helper verification and invalid-signature refusal, and keepalive success/failure.
+- [v] Use the harmless command authorization probe with ordinary interactive fallback; verify the already-validated mutator signature with sudo; use the same harmless command in the bounded keepalive. No sudo policy or file-mode relaxation.
+- [v] Run focused RED/GREEN and existing applicable package/helper contracts; independently review exact diff before any installed recovery. Preserve the failed full-package run and its residual recovery assets.
+- [v] Record final source hashes, test evidence, and a separately reviewed VM-only recovery procedure. No package install, full smoke retry, or release action in this change.
+
+## Results: macOS uninstall authorization repair
+
+The updated uninstall and keepalive tests fail against unchanged `97339155`
+production source and pass against this patch. Four isolated macOS 15.2 / UID 502
+fixtures pass: uninstall retry 59.48s (including real root0700 signed Mach-O,
+corrupt signature, and unsafe-mode cases), install transaction 174.61s, smoke
+cleanup 0.50s, and smoke safety 5.51s. The full Python suite completes 270 tests
+(266 passed, 4 unchanged Darwin skips); host syntax and focused contracts pass.
+
+A separately reviewed root-owned 0555 copy of the fixed uninstaller recovered
+the exact failed 1.0.268 ad-hoc package as its recorded ordinary owner, exit 0 in
+11.07s. Installed source, sudo policy, and protected helper modes were not
+rewritten. Both versions of the three inert `.wcf` files were archived and
+hash-verified before removing only those known files. Independent final
+baseline proves package, receipt, broker, transaction, app, client state,
+proxy/CA/hosts/environment residue absent and the original trust policy restored.
+The exact QA runner service was restored after an empty five-status GitHub
+queue readback; independent status proves launchd → bash 6635 → node 6640 → Listener 6641
+as UID 502, with no Worker.
+
+The original 973 installed smoke remains RED. Separate Chrome diagnostics
+proved endpoint creation 16.089s on the first probe and complete HTTP readiness
+26.194s on the second; the separate browser-readiness lane owns that fix.
+No full package smoke retry, release, tag, or publication is claimed here.
+Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/macos-gate-audit/candidate-97339155/uninstall-fix/`.

@@ -5,6 +5,8 @@ import ast
 import pathlib
 import re
 import subprocess
+import tempfile
+from unittest import mock
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -77,12 +79,44 @@ require(
 require("pre-authorized non-interactive sudo" in SMOKE, "pre-authorized sudo contract is absent")
 require("/usr/bin/sudo -n /usr/bin/true" in SMOKE,
         "initial non-interactive sudo proof is absent")
-require("[sudo, \"-n\", \"-v\"]" in SMOKE and "timeout=10" in SMOKE,
-        "bounded non-interactive sudo keepalive is absent")
 require(SMOKE.index("/usr/bin/sudo -n /usr/bin/true") < SMOKE.index("start_sudo_keepalive\n"),
         "sudo keepalive starts before initial authorization proof")
 require("stop_sudo_keepalive\n  rm -rf \"$work_dir\"" in SMOKE,
         "cleanup does not stop the tracked sudo keepalive")
+# Run the exact embedded keepalive against an authorization boundary, without
+# real sudo or a 20-second wait. A command-scoped grant must work even though
+# validation-only sudo is denied; denial and timeout must retain the marker.
+keepalive = (
+    SMOKE.split("start_sudo_keepalive() {", 1)[1]
+    .split("<<'PY' &\n", 1)[1].split("\nPY\n", 1)[0]
+)
+with tempfile.TemporaryDirectory(prefix="wcf-keepalive-") as temporary:
+    for outcome in ("allowed", "denied", "timeout"):
+        marker = pathlib.Path(temporary) / outcome
+        namespace = {}
+        calls = []
+
+        def authorize(argv, **kwargs):
+            calls.append((argv, kwargs))
+            namespace["stopping"] = True  # Finish after this one iteration.
+            if outcome == "timeout":
+                raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+            permitted = outcome == "allowed" and argv == ["sudo-fixture", "-n", "/usr/bin/true"]
+            return subprocess.CompletedProcess(argv, 0 if permitted else 1)
+
+        with mock.patch("sys.argv", ["keepalive", "1", "sudo-fixture", str(marker)]), \
+                mock.patch("time.sleep"), mock.patch("signal.signal"), \
+                mock.patch("os.kill"), mock.patch("subprocess.run", side_effect=authorize):
+            try:
+                exec(compile(keepalive, "production-sudo-keepalive", "exec"), namespace)
+                exit_status = 0
+            except SystemExit as error:
+                exit_status = error.code
+        require(len(calls) == 1 and calls[0][1]["stdin"] == subprocess.DEVNULL
+                and calls[0][1]["timeout"] == 10, "keepalive lost its noninteractive bound")
+        require((exit_status == 0 and not marker.exists()) if outcome == "allowed"
+                else (exit_status == 1 and marker.is_file()),
+                f"keepalive mishandled {outcome} authorization")
 require(re.search(r"(?m)(?<![/\\w])sudo -n", SMOKE) is None and
         "$(command -v sudo)" not in SMOKE,
         "native smoke retains a PATH-resolved privileged sudo invocation")
