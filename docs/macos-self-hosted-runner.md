@@ -1,182 +1,207 @@
-# Self-hosted macOS release runner
+# Separate macOS build and client-QA runners
 
-This runbook moves WebCook's macOS release build, native tests, signing,
-packaging, notarization, and protected qualification from GitHub-hosted macOS
-compute to the Mac Studio runner labeled `webcook-macos-release`.
+Use the physical Mac Studio as the build-only node under a dedicated non-admin
+account. It compiles universal binaries, creates packages, signs and notarizes
+them. The separate client-QA macOS VM runs
+native client/package/browser tests and installed-client acceptance, including
+installation, removal, trust, authorization, routing and launch-agent changes.
+The user approved reusing the existing Research VM for QA after a preserving
+snapshot, with a separate QA account and its existing files retained. Client QA
+must never run in another account on the physical build host.
 
-## Isolation boundary
+## Fixed roles and trusted scheduling
 
-The release harness is not a read-only build. It installs and removes the
-client package, changes user trust and routing state, exercises launch agents,
-and uses non-interactive `sudo`. A separate user on a shared macOS installation
-does not isolate those system-wide effects.
+| Role | Runner name | Group and custom label | System-changing client QA |
+| --- | --- | --- | --- |
+| Build | `webcook-macos-release-01` | `webcook-macos-release` | Never |
+| Client QA | `webcook-macos-qa-01` | `webcook-macos-qa` | Only in this VM |
 
-Run the worker inside a dedicated macOS VM on the Mac Studio:
+Both registrations retain the default `self-hosted`, `macOS`, `ARM64` labels.
+Never put the QA runner in the build group or give it the build custom label.
+Use one runner process per role and operating-system instance. Preflight checks
+the exact role-specific runner name, native Apple silicon, non-root
+`webcook-runner` account, home/workspace,
+a capable selected Apple toolchain/SDK, required tools, temporary storage and at least 20 GiB free. Only QA
+requires the active GUI account, identified Safari/Chrome installations and
+pre-authorized non-interactive sudo. The host build account has no admin or
+client-QA sudo grant and does not use the operator's account, keychain or profile.
 
-- the VM contains no personal or unrelated development workloads;
-- one non-root runner account owns the active GUI session;
-- only one GitHub runner instance exists in the VM;
-- the VM has its own disk, login keychain, network state, and snapshots;
-- the host can continue running unrelated work outside the VM; and
-- the runner account has pre-authorized non-interactive `sudo` only inside this
-  isolated VM.
-
-Do not register the release runner directly on the shared host OS. Do not expose
-it to fork pull requests or general CI.
-
-## Repository controls
-
-The two release jobs and the manual smoke workflow explicitly target the
-organization runner group `webcook-macos-release` and require all of these
-labels:
-
-```text
-self-hosted
-macOS
-ARM64
-webcook-macos-release
-```
-
-Runner selection is pinned in reviewed workflow code rather than redirected by
-a mutable repository variable. A missing or offline runner queues the job and
-cannot silently route work to `macos-latest`.
-
-Keep the organization runner group limited to `webcook-ai/walter` and exactly
-these selected workflows pinned to the protected `main` ref:
+Keep both organization groups limited to `webcook-ai/walter`, with
+`visibility=selected`, `allows_public_repositories=false` and
+`restricted_to_workflows=true`. Each group must select exactly:
 
 - `webcook-ai/walter/.github/workflows/release.yml@refs/heads/main`
 - `webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main`
 - `webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main`
 
-Before a Developer ID signed/notarized production run, an organization owner
-must retain the runner-group API evidence showing `visibility=selected`,
-`restricted_to_workflows=true`, the single selected repository, and those three
-selected workflow refs. Repository tokens returning HTTP 403 are not evidence
-that this production boundary exists. Store a least-privilege
-organization-owner GitHub App or fine-grained token able to read runner-group
-policy as the protected environment secret `MACOS_RUNNER_AUTHORITY_TOKEN`; do
-not use a general personal token. Ad-hoc alpha runs do not consume that owner
-credential or claim that production authority: their hosted gate uses the
-read-only workflow token to prove that the caller source, exact release tag,
-trusted reusable workflow checkout, and current `main` all name one commit,
-then retains that narrower alpha authority evidence.
-The tag-triggered workflow calls `macos-release-privileged.yml@main`; only jobs
-directly defined in that protected-main reusable workflow receive runner-group
-access. The exact selected-workflow allowlist is the platform identity
-boundary. The hosted authority job runs validator code from a protected
-`refs/heads/main` checkout, proves that checkout is the exact live main API
-commit, and separately proves that the caller event commit and release tag
-both resolve to that commit before the self-hosted job can start. The
-self-hosted job then checks out that authorized caller commit explicitly.
+This selected-workflow allowlist is the platform identity boundary. No fork,
+general CI, arbitrary workflow ref or GitHub-hosted fallback is allowed. The
+production authority validator requires primary API evidence for both exact
+groups with distinct IDs; a missing QA group fails authorization. Runner names
+and groups do not attest operating-system separation: provisioning review must
+record the host build account and the separate QA VM identity, disk and account.
 
-Protect `main` with required pull-request reviews, required status checks, and
-administrator enforcement. Create the active `macos-release-tags` tag ruleset
-covering `refs/tags/v*` and restricting creation, update, and deletion. Protect
-the `macos-production-qualification` environment with the nonempty
-`webcook-ai/release-maintainers` team as its required reviewers, administrator
-bypass disabled, and protected-branch/tag deployment policy. The hosted
-`authorize-macos-runner` job verifies and retains all of this primary API
-evidence for production signing. In ad-hoc alpha mode it instead retains the
-narrow current-main/tag binding described above. Both modes require the release
-tag to resolve to exact current `main` before any tagged code can queue a
-privileged macOS job.
+Protect `main` with required pull-request reviews, required status checks and
+administrator enforcement. Retain the active `macos-release-tags` ruleset for
+`refs/tags/v*`, restricting creation, update and deletion. Protect the
+`macos-production-qualification` environment with the nonempty
+`webcook-ai/release-maintainers` team as required reviewers, administrator bypass
+disabled and protected-branch/tag deployment policy. Before signed production
+execution, the hosted authority job verifies these controls and both groups.
+HTTP 403 or missing policy is a blocker, not evidence of protection.
 
-## VM provisioning
+Use a least-privilege organization-owner GitHub App or fine-grained credential
+able to read this policy as the protected environment secret
+`MACOS_RUNNER_AUTHORITY_TOKEN`; do not create a broad personal token. The tag
+caller uses `macos-release-privileged.yml@main`. Its hosted gate runs validator
+code from a protected `refs/heads/main` checkout, proves that checkout equals
+the exact live main API commit, and binds the caller event commit and release
+tag to the same commit before either self-hosted role can start.
 
-1. Create a persistent macOS VM on the Mac Studio with enough CPU and memory for
-   universal Go builds and native browser tests, at least 100 GiB of disk, and
-   at least 20 GiB free before every job.
-2. Create a dedicated non-root account named `webcook-runner`. Log that account
-   into the GUI, keep the VM awake while the runner is enabled, and do not use
-   the account for interactive development.
-3. Install current macOS security updates and full Xcode under `/Applications`,
-   select it with `xcode-select`, and accept its license. Command Line Tools
-   alone are insufficient.
-4. Preinstall Homebrew, Safari, current Google Chrome, `git`, Go from `go.mod`,
-   Python 3, ripgrep, GitHub CLI, AWS CLI v2,
-   and the Apple command-line tools used by `codesign`, `pkgbuild`,
-   `productbuild`, `productsign`, `notarytool`, and `stapler`.
-5. Confirm the runner account can execute `sudo -n /usr/bin/true`. This broad
-   privilege is acceptable only inside the dedicated release VM because the
-   native harness must install and remove real packages.
-6. From the organization's **Settings > Actions > Runners > New self-hosted
-   runner** page, use GitHub's generated download and checksum commands. The
-   registration token is short-lived and must never be committed or posted in
-   an issue.
-7. Configure the downloaded runner from the VM's runner account:
+Ad-hoc alpha retains its narrower, existing current-main/tag authority gate and
+does not consume the owner credential or claim production protection. A failed
+optional alpha does not block the required Windows/Linux candidate. It cannot
+claim successful native acceptance without the actual attestation. These rules
+do not make signed production optional.
 
-   ```bash
-   cd /Users/webcook-runner/actions-runner
-   ./config.sh \
-     --url https://github.com/webcook-ai \
-     --token "$RUNNER_REGISTRATION_TOKEN" \
-     --name webcook-macos-release-01 \
-     --runnergroup webcook-macos-release \
-     --labels webcook-macos-release \
-     --work _work \
-     --unattended \
-     --replace
-   ```
+## Immutable build-to-QA handoff
 
-   Keep GitHub's default `self-hosted`, `macOS`, and architecture labels. Do not
-   use `--no-default-labels`.
-8. Start the runner in the dedicated account's active GUI session and configure
-   it to return after VM restarts. The runner process owner and `/dev/console`
-   owner must be the same account.
+`build-macos` retains `macos-candidate-stage` after package/provenance creation. Its
+upload action exposes immutable artifact ID and digest and the computed
+version. The dependent `qualify-macos-candidate` job uses these outputs, the
+caller's exact extension upload ID/digest and the hosted authority artifact
+ID/digest. Before consuming them it verifies GitHub artifact metadata: exact
+ID, name, digest, unexpired state, workflow run and source commit. Downloads
+use artifact IDs and `digest-mismatch: error`, never a mutable name lookup.
 
-Do not store Apple signing files, notary keys, GitHub tokens, or R2 credentials
-in the VM image. The protected workflows supply them at runtime, use temporary
-paths and a temporary keychain, and scrub those paths after use.
+QA then validates package provenance against the exact run, attempt, source,
+version, package bytes and, for signed candidates, expected Apple identities.
+It revalidates the retained source authority before running native fixtures or
+installing anything. QA does not rebuild or re-sign the package and receives no
+P12, signing-keychain or notary secrets. Its native smoke retains the existing
+trust-right restoration, authenticated cleanup, real browser and exact-package
+acceptance. Only QA uploads `macos-native-qualification-evidence` and the
+truthful ad-hoc publication summary. QA alone uploads the same package and
+provenance bytes as canonical `macos-artifacts` after verified handoff and
+successful native fixture prerequisites. Early QA preflight, transport or
+fixture failure leaves only the staging artifact, so the unchanged candidate
+gate omits optional macOS and can still qualify Windows/Linux. Signed promotion
+requires all QA steps to succeed. Unsigned native smoke failure retains the
+existing explicit failed-native summary; it never claims passed acceptance.
+Build cleanup removes signing material;
+QA cleanup removes its qualification and trust-recovery temporary material.
 
-## Cutover
+Phase-two `qualify-macos-release` also runs on the QA role. It verifies the
+immutable candidate and aggregates the existing independently supplied
+production enrollment and true prior-version upgrade evidence. This evidence
+aggregation is not a substitute for installed-client QA. Current source pins,
+protected environment review, Apple identity/notarization checks, native
+attestation, production/upgrade authorities and final publication revalidation
+remain required. No changes to release gates are implied by moving jobs.
 
-1. Confirm the runner is **Online** and **Idle** in repository settings with the
-   four required labels.
-2. Merge the workflow change only after the runner is online.
-3. Manually run **macOS Self-Hosted Runner Smoke** from `main`. It uses no
-   repository secrets and verifies the active GUI owner, required tools,
-   non-root execution, non-interactive privilege, selected full-Xcode path and
-   version, Homebrew identity/version, Safari and Chrome bundle
-   identities/versions, temporary storage, and free disk.
-4. Inspect the smoke logs and confirm it ran on
-   `webcook-macos-release-01`, not a GitHub-hosted machine.
-5. Use the next planned release tag for the first complete candidate. Verify
-   native tests, signing, notarization, package evidence, and artifact upload
-   before approving protected publication.
+The main-only manual workflow offers `mode=preflight` with `role=build` or
+`role=qualification`. Run both separately. `mode=develop-release-candidate`
+first binds the requested SHA to current `develop`, builds a non-publishing
+ad-hoc candidate on the build host, then runs the existing native fixture/harness
+tests on QA. Trusted role-control scripts come from the reviewed workflow's
+exact main checkout, even when develop lacks them. The artifact is bound by
+upload ID/digest, checksums and metadata to its exact source, run and attempt.
+This develop mode does **not** claim installed-client acceptance or publication.
 
-Do not create a throwaway version tag solely to test the runner. The manual
-smoke workflow is the non-publishing readiness gate.
+## Provision and cut over
 
-## Routine operation
+1. Preserve the existing Research VM's files and accounts, and record a completed
+   snapshot before preparing its separate QA account. System-changing QA affects
+   that guest's trust, routing and services, so reserve the VM for QA during each
+   run and verify cleanup before resuming other work. Keep its disk, keychains and
+   network state separate from the physical build host. Keep at least 20 GiB free
+   on each runner's working filesystem. Never clone a live runner registration.
+2. On the host create a dedicated non-admin `webcook-runner` build account with
+   private home and runner directories; do not grant it sudo or access to the
+   operator's credentials. In the QA VM create or reuse its separate non-root
+   `webcook-runner` account without replacing existing users or passwords. Install
+   current security updates and a compatible Apple Command Line Tools package
+   or full Xcode, selected with `xcode-select`. Match the supported tool version
+   to each machine's macOS version; do not copy the host's toolchain into the VM.
+   [Apple documents Command Line Tools as an alternative to full Xcode](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools).
+   Preflight verifies a selected macOS SDK, `clang`, `vtool`, `notarytool` and
+   `stapler`; it compiles/links both actual package helpers with the package's
+   Foundation/SystemConfiguration and AppKit flags, verifies exact arm64 and
+   x86_64 slices targeting macOS 12.0, then deletes its private outputs. It never
+   runs those helpers, installs a client or changes machine state. A full IDE
+   path or `xcodebuild` version is not required; failed capability checks are
+   blockers. This compile-only proof does not establish signing credentials,
+   notary-service access, runner authority or installed-client acceptance.
+3. Preinstall Homebrew, Git, Python 3, ripgrep, GitHub CLI, jq, Go from `go.mod`
+   and the Apple tools required by preflight. QA additionally needs AWS CLI v2,
+   Safari, current Chrome and its active account's GUI session. Native test
+   tools are supplied by the pinned Go/Node setup actions where applicable.
+4. Grant non-interactive sudo only inside the isolated QA VM for the real
+   installation harness. Verify `sudo -n /usr/bin/true` there. Keep the build
+   runner free of this QA privilege and of installed client state.
+5. Create the two restricted organization runner groups above. From GitHub's
+   New self-hosted runner page use the generated download/checksum commands.
+   Register each role under `/Users/webcook-runner/actions-runner` in its own OS
+   using its exact name, group and custom label. Keep default labels and `_work`
+   as workspace.
+   Registration tokens are short-lived: never retain them in evidence or Git.
+   Keep the host home, registration, work and temporary files on its internal,
+   ownership-enforced filesystem with private directory permissions. The existing
+   external APFS volume ignores ownership: the host runner may use it only for
+   public installer archives verified against official checksums. Do not put host
+   runner state, caches, workspaces or secrets there unless a separately reviewed location enforces
+   ownership and the exact workspace contract is updated and verified.
+6. Prepare each runner's service under its dedicated account, but leave both
+   runners offline until step 8 completes the activation checks. Do not install
+   an auto-start service yet: a reboot or login could otherwise start the old
+   combined-role workflow on the physical host. QA's process owner must own
+   `/dev/console`. GitHub's macOS `svc.sh` runs without sudo and installs a
+   per-user LaunchAgent; its login-session lifecycle must be accounted for.
+   Any separately provisioned custom service must still run as the non-admin
+   build account and invoke `runsvc.sh`, as required by
+   [GitHub's service documentation](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/configure-the-application?platform=mac).
+   Verify the build registration maps to the physical host and QA to its VM.
+   Do not store Apple signing files, notary keys, workflow GitHub tokens or R2
+   credentials in machine images or persistent user profiles. Protected workflows
+   supply temporary credentials at runtime.
+7. With both roles provisioned, review the workflow change and require its
+   exact-head CI to pass before merging. Verify the merged main revision and
+   its CI while keeping both runners offline. Merging configuration does not
+   authorize runner activation or establish native acceptance.
+8. Before installing or starting either runner service, obtain the required
+   owner decisions and verify all trust controls above. This activation gate
+   applies to every macOS job, including manual preflight and develop smoke.
+   Cancel any queued jobs from the earlier combined-role workflow, then install
+   and start the prepared services. Run both manual preflight roles from main
+   and inspect the exact runner identities. No throwaway release tag is needed
+   for readiness. Use the next planned candidate for actual native acceptance,
+   signing, notarization and publication qualification.
 
-- Keep one runner process and one job at a time. All macOS release and smoke
-  jobs share the `macos-release-host` concurrency group and never cancel a
-  release already in progress.
-- Keep at least 20 GiB free. Remove old runner diagnostic logs and rebuild the
-  VM from a clean snapshot when unexplained state persists.
-- Patch macOS, Xcode tools, Go, Python, `gh`, `aws`, and `rg` deliberately.
-  Re-run the manual smoke after every host-tool or runner update.
-- Inspect the VM for stale WebCook package, trust, routing, launch-agent, and
-  temporary-keychain state after a cancelled or power-interrupted native job.
-  Do not approve another release until cleanup is verified.
-- Keep the physical Mac Studio's other workloads outside the VM and reserve
-  enough host capacity that a release job cannot starve them.
+## Operation and recovery
 
-## Failure and rollback
+All macOS jobs retain the shared `macos-release-host` concurrency group and
+never cancel an active release. Job concurrency does not start or stop VMs.
+The host build runner and the one client-QA VM can remain available together;
+no build/QA VM alternation is required. The dependent QA job waits for its
+distinct runner and consumes only the verified artifact handoff. Before stopping
+QA, wait for runner idle and completed cleanup, with no installer, uninstaller,
+trust restoration or browser qualification remaining. Guests receive no
+host-control credentials or shared runner state.
 
-If the VM or runner is offline, macOS jobs remain queued and do not fall back to
-billable hosted macOS compute. Restore the VM and resume the queued job.
+Patch each environment deliberately and rerun its preflight after tool/runner
+changes.
+Inspect QA for retained client, trust, routing and launch-agent state after
+interruption; do not resume until authenticated cleanup is verified. Inspect
+build for temporary signing material. If a runner is offline, the correct role
+queues without falling back. Disabling `MACOS_RELEASE_ENABLED` before creating
+a planned release tag explicitly omits macOS; it never weakens acceptance for
+an included macOS package.
 
-If macOS must be removed from an urgent cross-platform candidate, set
-`MACOS_RELEASE_ENABLED=false` before creating the release tag. This explicitly
-omits macOS; it does not weaken signing or qualification for a candidate that
-contains a macOS package.
-
-After suspected runner compromise:
-
-1. disable or delete the runner in repository settings;
-2. revoke its runner registration and GitHub credentials;
-3. rotate every secret exposed to jobs that ran after the suspected event;
-4. discard the VM rather than attempting in-place cleanup;
-5. provision a clean VM and registration; and
-6. run the manual smoke before restoring macOS releases.
+After suspected compromise, disable that registration, revoke credentials,
+rotate secrets exposed to affected jobs and preserve incident evidence. Rebuild
+an affected QA environment from a trusted clean state while preserving the user's
+Research files. For a host build compromise, investigate the physical host and
+restore a trusted OS/account state before creating a clean build registration;
+recreating the account alone does not establish that the host is clean. Rerun
+preflight in the original restricted role and review the other role and retained
+artifact/evidence before accepting a release.

@@ -11,6 +11,14 @@ on:
         options:
           - preflight
           - develop-release-candidate
+      role:
+        description: Separate VM role for preflight
+        required: true
+        default: build
+        type: choice
+        options:
+          - build
+          - qualification
       develop_sha:
         description: Exact current develop commit for the candidate build
         required: false
@@ -24,8 +32,8 @@ permissions:
   contents: read
 
 jobs:
-  smoke:
-    if: github.ref == 'refs/heads/main' && inputs.mode == 'preflight'
+  smoke-build:
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'preflight' && inputs.role == 'build'
     runs-on:
       group: webcook-macos-release
       labels: [self-hosted, macOS, ARM64, webcook-macos-release]
@@ -36,7 +44,38 @@ jobs:
           persist-credentials: false
 
       - name: Verify isolated runner prerequisites
-        run: ./scripts/qa/macos-runner-preflight.sh all
+        run: ./scripts/qa/macos-runner-preflight.sh build
+
+      - name: Prove job-local temporary storage
+        run: |
+          set -euo pipefail
+          probe="$RUNNER_TEMP/webcook-macos-runner-smoke"
+          cleanup() { rm -rf "$probe"; }
+          trap cleanup EXIT
+          install -d -m 0700 "$probe"
+          printf '%s\n' "$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT" > "$probe/probe"
+          chmod 0600 "$probe/probe"
+          [[ "$(stat -f '%Su:%Lp' "$probe/probe")" == "$(id -un):600" ]]
+
+      - name: Scrub smoke workspace
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/webcook-macos-runner-smoke"
+          git clean -ffdx
+
+  smoke-qa:
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'preflight' && inputs.role == 'qualification'
+    runs-on:
+      group: webcook-macos-qa
+      labels: [self-hosted, macOS, ARM64, webcook-macos-qa]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify isolated runner prerequisites
+        run: ./scripts/qa/macos-runner-preflight.sh qualification
 
       - name: Prove job-local temporary storage
         run: |
@@ -67,7 +106,21 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       SOURCE_SHA: ${{ inputs.develop_sha }}
+    outputs:
+      artifact_id: ${{ steps.candidate.outputs.artifact-id }}
+      artifact_digest: ${{ steps.candidate.outputs.artifact-digest }}
     steps:
+      - name: Check out trusted runner controls
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Retain trusted role controls before develop checkout
+        run: |
+          set -euo pipefail
+          install -d -m 0700 "$RUNNER_TEMP/macos-role-controls"
+          cp scripts/qa/macos-runner-preflight.sh scripts/qa/scrub-persistent-macos-runner.sh \
+            scripts/qa/validate-macos-artifact-handoff.py "$RUNNER_TEMP/macos-role-controls/"
       - name: Bind request to exact current develop source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,7 +170,7 @@ jobs:
           node-version: '24'
 
       - name: Verify isolated macOS release runner
-        run: ./scripts/qa/macos-runner-preflight.sh build
+        run: bash "$RUNNER_TEMP/macos-role-controls/macos-runner-preflight.sh" build
 
       - name: Build exact extension companion
         working-directory: extension
@@ -136,32 +189,6 @@ jobs:
             cd pkg
             zip -r ../wcf-sensor-chrome.zip .
           )
-
-      - name: Native macOS client and package tests
-        run: |
-          set -euo pipefail
-          go test -race -count=1 -timeout 10m ./cmd/wcf-client
-          ./deployments/macos/test-derive-package-version.sh
-          ./deployments/macos/test-postinstall-policy.sh
-          ./deployments/macos/test-app-launcher.sh
-          ./deployments/macos/test-postinstall-lifecycle.sh
-          ./deployments/macos/test-uninstall-retry.sh
-          ./deployments/macos/test-install-latest-resolution.sh
-          ./deployments/macos/test-install-team-pinning.sh
-          ./deployments/macos/test-install-transaction.sh
-          ./deployments/macos/test-pkgutil-receipt-contract.sh
-          ./deployments/macos/test-smoke-cleanup-recovery.sh
-          ./deployments/macos/test-smoke-pristine-refusal.sh
-          python3 deployments/macos/test-smoke-safety-contract.py
-
-      - name: Native macOS qualification harness tests
-        run: |
-          python3 -m unittest \
-            scripts/qa/test_macos_production_extension_evidence.py \
-            scripts/qa/test_macos_chrome_extension_install.py \
-            scripts/qa/test_macos_hosts_owned_block.py \
-            scripts/qa/test_macos_safari_webdriver.py \
-            scripts/qa/test_macos_routing_watchdog.py
 
       - name: Compute test candidate version
         id: version
@@ -252,6 +279,7 @@ jobs:
           } > SHA256SUMS
 
       - name: Retain non-publishing candidate artifacts
+        id: candidate
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: macos-develop-rc-artifacts
@@ -266,4 +294,119 @@ jobs:
 
       - name: Scrub candidate workspace
         if: always()
-        run: ./scripts/qa/scrub-persistent-macos-runner.sh build
+        run: |
+          status=0
+          bash "$RUNNER_TEMP/macos-role-controls/scrub-persistent-macos-runner.sh" build || status=$?
+          rm -rf "$RUNNER_TEMP/macos-role-controls" || status=1
+          exit "$status"
+
+  test-develop-candidate:
+    # This is native fixture/harness validation, not installed-client acceptance.
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'develop-release-candidate'
+    needs: develop-release-candidate
+    runs-on:
+      group: webcook-macos-qa
+      labels: [self-hosted, macOS, ARM64, webcook-macos-qa]
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 45
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out trusted runner controls
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Retain trusted role controls before develop checkout
+        run: |
+          set -euo pipefail
+          install -d -m 0700 "$RUNNER_TEMP/macos-role-controls"
+          cp scripts/qa/macos-runner-preflight.sh scripts/qa/scrub-persistent-macos-runner.sh \
+            scripts/qa/validate-macos-artifact-handoff.py "$RUNNER_TEMP/macos-role-controls/"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.develop_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+
+      - name: Verify isolated macOS QA runner
+        run: bash "$RUNNER_TEMP/macos-role-controls/macos-runner-preflight.sh" qualification
+
+      - name: Verify immutable develop artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.develop-release-candidate.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.develop-release-candidate.outputs.artifact_digest }}
+          EXPECTED_SOURCE: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || { echo 'Missing producer artifact ID.' >&2; exit 1; }
+          gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}" > "$RUNNER_TEMP/macos-handoff-develop.json"
+          python3 "$RUNNER_TEMP/macos-role-controls/validate-macos-artifact-handoff.py" \
+            --metadata "$RUNNER_TEMP/macos-handoff-develop.json" \
+            --artifact-id "$ARTIFACT_ID" --digest "$ARTIFACT_DIGEST" \
+            --name "macos-develop-rc-artifacts" --run-id "$GITHUB_RUN_ID" --source "$EXPECTED_SOURCE"
+
+      - name: Download exact develop handoff
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.develop-release-candidate.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: ${{ runner.temp }}/macos-develop-handoff
+
+      - name: Verify exact develop handoff before native tests
+        env:
+          EXPECTED_SOURCE: ${{ inputs.develop_sha }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/macos-develop-handoff"
+          shasum -a 256 -c SHA256SUMS
+          jq -e --arg source "$EXPECTED_SOURCE" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            '.schema == 1 and .purpose == "non_publishing_develop_release_candidate_test" and
+             .source_sha == $source and .run_id == $run and .run_attempt == $attempt and
+             .package_trust == "local_adhoc" and .distribution == "internal_test_only" and .notarized == false' \
+            macos-develop-rc-metadata.json > /dev/null
+
+      - name: Native macOS client and package tests
+        run: |
+          set -euo pipefail
+          go test -race -count=1 -timeout 10m ./cmd/wcf-client
+          ./deployments/macos/test-derive-package-version.sh
+          ./deployments/macos/test-postinstall-policy.sh
+          ./deployments/macos/test-app-launcher.sh
+          ./deployments/macos/test-postinstall-lifecycle.sh
+          ./deployments/macos/test-uninstall-retry.sh
+          ./deployments/macos/test-install-latest-resolution.sh
+          ./deployments/macos/test-install-team-pinning.sh
+          ./deployments/macos/test-install-transaction.sh
+          ./deployments/macos/test-pkgutil-receipt-contract.sh
+          ./deployments/macos/test-smoke-cleanup-recovery.sh
+          ./deployments/macos/test-smoke-pristine-refusal.sh
+          python3 deployments/macos/test-smoke-safety-contract.py
+
+      - name: Native macOS qualification harness tests
+        run: |
+          python3 -m unittest \
+            scripts/qa/test_macos_production_extension_evidence.py \
+            scripts/qa/test_macos_chrome_extension_install.py \
+            scripts/qa/test_macos_hosts_owned_block.py \
+            scripts/qa/test_macos_safari_webdriver.py \
+            scripts/qa/test_macos_routing_watchdog.py
+
+      - name: Scrub persistent macOS QA runner state
+        if: always()
+        run: |
+          status=0
+          bash "$RUNNER_TEMP/macos-role-controls/scrub-persistent-macos-runner.sh" qualification || status=$?
+          rm -rf "$RUNNER_TEMP/macos-role-controls" || status=1
+          exit "$status"

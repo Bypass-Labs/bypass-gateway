@@ -8,7 +8,7 @@ in [AI_Gateway_TRD.md](AI_Gateway_TRD.md).
 ## This machine
 
 - Checkout: `/Users/stepan/dev/walter-local`
-- Branch: `dev/local-gateway`, with `origin/main` at `6c63c74` integrated on
+- Branch: `dev/local-gateway`, with `origin/main` at `e42bf27` integrated on
   2026-10-17. Local launcher/configuration commits are preserved. `main` is
   the remote default and includes the policy-review, Activity and Downloads fixes.
 - Application: <http://127.0.0.1:48081/app>
@@ -327,12 +327,18 @@ browser/client interaction remain pending. This is not installed-client acceptan
 running work rather than repeating installers or registrations after a transport
 timeout; inspect existing guest processes and GitHub identity first.
 
-[PR #279](https://github.com/webcook-ai/walter/pull/279) separates host builds from
-system-changing QA; all four code-head checks passed for `b18e061`. The later
-documentation-only `bbb7c2b` corrects service activation order; all four exact-head
-CI39088017147 jobs and PR checks passed.
-The PR remains a draft pending activation prerequisites. Main is still unprotected and signed
-release environment controls are absent; the pending owner decision is unchanged.
+[PR #279](https://github.com/webcook-ai/walter/pull/279) is merged as
+`e42bf27e9a97f77200385105dd9efdb2a244932d`. It separates host builds from
+system-changing QA. All four final-head checks passed for `6603661` in
+[CI39089049247](https://github.com/webcook-ai/walter/actions/runs/39089049247),
+and the merged tree exactly matches the reviewed candidate. Main CI and the
+automatic deployment/smoke chain are still being verified at this checkpoint.
+The independent trigger audit permits this reviewed merge while both runner
+processes and startup services remain absent; fresh checks confirm that state.
+Before any Mac job or service start, owner-approved main/tag/environment/group
+controls must be verified. Main is still unprotected and signed release environment
+controls are absent. The earlier protection proposal also lacked required PR
+reviews; a corrected one-review proposal is prepared outside Git and not applied.
 Trusted main-only preflights, package handoff and actual installed-client acceptance
 are not yet established. #179/#174/#172/#141 remain open.
 
