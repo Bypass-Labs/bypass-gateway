@@ -1787,3 +1787,25 @@ Files: cmd/wcf-client/auth.go, cmd/wcf-client/dashboard_security_test.go, tasks/
 - [v] Replace the OS command fixture with a restored in-process launcher; the exact callback state test passes on native macOS, Ubuntu ARM64 and Windows ARM64 (Windows now runs instead of skipping).
 - [v] Full `make all` passes all 35 Go test packages, formatting, vet and builds; full client race tests pass; independent 4/4-file review has no findings and diff-check is clean.
 - [ ] Merge only after exact-head CI succeeds and verify resulting main.
+
+
+## Task: Localize pending download details and Spanish enforcement readiness (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/get-started.html`, `cmd/aifw-demo/webdemo/locales/get-started.js`, `cmd/aifw-demo/webdemo/test/download-onboarding.spec.ts`, `tasks/todo.md`.
+
+- [v] Preserve unchanged exact-9b50 frontend unit and managed browser baselines: 234/234 unit tests; 347 browser passes, seven existing skips, zero failures/flaky. The known old real-server fixture orphan required ownership-proven SIGTERM cleanup; task DB reached zero connections and was dropped, and the managed listener stopped.
+- [v] Add eight actual-page held-metadata regressions: old product source passed both English cases and failed all six RU/ES/AR cases on English pending copy. No skips/flaky cases; task database and listener cleaned naturally.
+- [v] Localize all 54 pending metadata values/assurances with signing/distribution distinction, and correct only the Spanish policy-enforcement readiness clause; exact product diff reviewed privately before application.
+- [v] Verify eight new browser cases and all 22 existing Downloads cases, plus 234/234 frontend unit/catalog tests; no failures, skips, or flaky focused cases. Arabic mobile and all four pending-state screenshots were reviewed. Root will run one full after-browser suite after normally combining this fix with the separately owned relative-time fix from the same exact baseline.
+- [v] Obtain independent source review and freeze the locally committed checkpoint; root reviewed all four files, exact composition, unchanged prior tests, and ES/Arabic screenshots (`root-review.json`). No push, merge, domain, provider, or VM changes.
+
+Scope excludes dashboard relative-time grammar, glossary preferences, inherited documentation copy, feature-branch refresh, and all deployment changes. Original draft checkout and branches remain untouched.
+
+
+## Results: Pending download localization checkpoint (2026-10-18)
+
+All 54 pending artifact labels now use the selected locale, preserving signing versus distribution wording and English defaults. The Spanish macOS instructions explicitly wait for policy enforcement readiness. Metadata loader/validation code, download URLs, enabled-state rules, credentials, domains, and backend routes are byte-unchanged. Existing browser test bytes are preserved; eight real-page cases were appended.
+
+Exact parent 9b50a377: unchanged baseline 234 unit passes and 347 browser passes with seven existing opt-in skips, zero failures/flaky. New regression RED: two English passes and six RU/ES/AR failures on old-source English pending text. After: eight new cases plus 22 existing Downloads cases passed, and all 234 unit/catalog tests passed. Focused runs naturally ended with zero task-DB connections, dropped databases, and stopped listeners. Baseline alone needed the documented ownership-proven cleanup of the inherited real-server fixture child; that separately repaired helper is not changed here. Full after-browser acceptance is reserved for root's combined Downloads/relative-time candidate.
+
+Private evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/localization-download-pending/`. Static marketing-page regeneration is unnecessary because all four get-started routes serve the shared runtime HTML/catalog. No PR, branch refresh, DNS/auth configuration, production, or VM mutation was performed.
