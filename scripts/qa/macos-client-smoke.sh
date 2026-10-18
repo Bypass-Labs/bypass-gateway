@@ -1677,7 +1677,7 @@ while not stopping:
     try:
         os.kill(parent_pid, 0)
         completed = subprocess.run(
-            [sudo, "-n", "-v"], stdin=subprocess.DEVNULL,
+            [sudo, "-n", "/usr/bin/true"], stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             timeout=10, check=False,
         )
