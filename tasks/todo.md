@@ -1421,3 +1421,16 @@ Files: `scripts/qa/macos-runner-preflight.sh`, `scripts/qa/test_release_workflow
 ## Results: selected Apple toolchain capability preflight
 
 Prepared uncommitted on `1fbcdf8`: supported Command Line Tools or full Xcode is accepted by actual SDK/tool capability, with the original role/user/GUI/browser/sudo/home/workspace/free-space and all workflow authority guards byte-preserved. Baseline 49/49 Python contracts passed; new regressions failed on the original gate, then all 51 passed. The exact compile-only capability block passed on the host's existing CLT16.4 / SDK15.5 / Apple clang17.0.0: both real package helpers have x86_64 and arm64 slices targeting macOS12.0; binaries were never run and temporary outputs were removed. This is not full runner or installed-client acceptance. Go release contracts, shell syntax and diff checks passed. Evidence: `walter-qa-evidence/2026-10-17/macos-build-qa-separation/clt-capability/`. No commit, push, VM, install, privilege or activation action.
+
+
+## Task: Declare Node for trusted CI PAC runtime tests (2026-10-18)
+Files: `.github/workflows/ci-engine.yml`, `tasks/todo.md`.
+
+- [v] Preserve the exact PR #293 CI failure: run `39174909453`, head `08cdf537e92f70203dbb37ad959d464768268d12`; all nine real PAC tests fail because the trusted `ci` job has no Node executable, while the 33 existing workflow contracts pass.
+- [v] Establish the unchanged main `3844f0bdbbd6d0ce8a285963ee899c0d721d2ed6` workflow/security contract baseline: 33 Python workflow tests, 20 Go release tests, all six architecture/security lints, secret scan, and actionlint pass.
+- [v] Add the existing pinned `actions/setup-node` action with Node 24 before architecture/security lints; explicitly disable automatic package-manager caching and retain all permissions, guards, runner selection, and test assertions.
+- [v] Validate the workflow and existing workflow/security contracts: before/after 33 Python tests, 20 Go release tests, all six architecture/security lints, secret scan, and actionlint 1.7.7 pass. All nine unchanged candidate PAC tests pass with Node 24.21.0 and Python 3.9.6 (36.984s); source hashes are unchanged.
+- [v] Prepare the two-file diff and validation evidence for independent review; no push or main-pinned caller change. The prerequisite PR must reach protected main before a fresh PR #293 run can use the repaired trusted engine.
+
+## Results
+Added only the existing pinned Node 24 setup step with automatic package caching disabled. No permissions, triggers, runner selection, assertions, or runtime product source changed. Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/ci-node-prerequisite/`. Original run `39174909453` remains failed evidence; local checks do not establish remote or native acceptance.
