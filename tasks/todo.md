@@ -1730,3 +1730,14 @@ Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/`. N
 - [x] Windows release capacity: existing restrictedgroup5 haszero runners. Historicalnode16 machineDESKTOP-FTHG3H8; local Windows VM isARM64 installed-client QA. Owner endpoint-location question pending, independent work continues.
 
 Evidence: private `walter-qa-evidence/2026-10-18/remaining-issues/`.
+
+# Task: Refresh local development from qualified main3844 (2026-10-18)
+
+Files: main's reviewed dependency/workflow changes through a normal merge,
+`docs/local-development.md`, and `tasks/todo.md`. Preserve the existing private
+`.env.demo`, launcher, database and original checkout/server.
+
+- [v] Verify exact-main CI, deployment, authenticated admin and public Downloads qualification all passed; capture clean local branch and configuration/launcher hashes.
+- [v] Normally merge3844f0b without conflict and update the documented development base.
+- [v] Rebuild the local embedded application, replace only its verified48081 process, and verify health/readiness plus unchanged private config/launcher: HTTP200/ok and all five readiness components pass; PID15538. Original8181 remains untouched.
+- [v] Prepare the verified local integration checkpoint for commit. Unmerged carrier293 remains separate.

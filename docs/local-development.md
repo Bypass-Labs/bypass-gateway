@@ -8,8 +8,8 @@ in [AI_Gateway_TRD.md](AI_Gateway_TRD.md).
 ## This machine
 
 - Checkout: `/Users/stepan/dev/walter-local`
-- Branch: `dev/local-gateway`, with `origin/main` at `e42bf27` integrated on
-  2026-10-17. Local launcher/configuration commits are preserved. `main` is
+- Branch: `dev/local-gateway`, with `origin/main` at `3844f0b` integrated on
+  2026-10-18. Local launcher/configuration commits are preserved. `main` is
   the remote default and includes the policy-review, Activity and Downloads fixes.
 - Application: <http://127.0.0.1:48081/app>
 - Demo workspace: <http://127.0.0.1:48081/demo>
