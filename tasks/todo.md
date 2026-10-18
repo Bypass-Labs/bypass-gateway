@@ -1666,3 +1666,35 @@ executable/test/workflow file matches its reviewed checkpoint exactly. The
 original failed973 package run and successful recovery remain recorded. Fresh
 combined-source checks, protected CI and installed native qualification follow
 this frozen candidate; independent maintainer approval remains required.
+
+# Task: Preserve macOS enrollment DevTools timeout context and socket cleanup (2026-10-18)
+
+Files: `scripts/qa/macos-dashboard-enrollment.py`,
+`scripts/qa/test_macos_dashboard_enrollment.py`, `tasks/todo.md`.
+
+- [v] Record the exact 5140e5c baseline and run the complete existing Python QA suite before executable edits: 283 tests, 279 passed, four unchanged skips; helper/test hashes stable.
+- [v] Reproduce failed WebSocket construction leaking its connected socket and DevTools transport timeout losing its method label: four close failures and four send/receive timeout errors on unchanged helper; all 13 original cases plus success/refusal controls retained.
+- [v] Close only the failed constructor's owned socket and translate command send/receive timeout into a fixed, secret-safe method-labelled error without retries or changed timeout budgets: focused 18/18 GREEN.
+- [v] Verify the complete Python QA suite, source invariance, diff and OCR delegate review: 288 tests, 284 passed, four identical skips; executable/test hashes frozen throughout.
+- [v] Root independently reviewed all three files and verified final source/log identities; no findings. Commit and publication remain separate steps.
+
+The successful blank-Chrome native probe does not establish the stage of the
+original installed-enrollment timeout. Startup budgets, enrollment actions and
+completion assertions stay unchanged; native qualification remains separate.
+
+## Results — DevTools cleanup and timeout context
+
+Full Python QA baseline passed 283 tests (279 passed, four existing Linux-only
+skips); focused unchanged-helper RED produced four missing-close failures and
+four unlabelled send/receive timeout errors. The five new test methods pass with
+the fix, and the full after suite passes 288 tests (284 passed, the same four
+skips). All 13 original test methods remain unchanged. Removing only the two
+added exception-handler wrappers reconstructs the original helper AST exactly.
+
+The approved host FreeRDP dependency transaction occurred between baseline and
+after, with no overlapping tests; Python 3.9.6 and the core development tools
+were unchanged and linkage checks passed before after-tests began. Evidence and
+exact commands are in private `2026-10-18/remaining-issues/macos-devtools-timeout/`.
+This is cleanup/diagnostic coverage, not a claim that the original installed Mac
+enrollment timeout is fixed or that native qualification passed. No native run,
+source commit or remote push was performed in this lane.
