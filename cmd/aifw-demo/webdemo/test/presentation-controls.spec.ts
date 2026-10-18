@@ -6309,6 +6309,30 @@ test.describe('presentation-safe controls', () => {
         await expect.soft(page.locator('#polCreateBtn'), `${current.lang} ${viewport.width}px manual save returns focus`)
           .toBeFocused({ timeout: 1000 });
 
+        const existingCard = page.locator('[data-policy-edit="0"]');
+        const editDraft = existingCard.getByRole('button', {
+          name: current.lang === 'ru' ? 'Изменить' : 'Edit', exact: true,
+        });
+        await page.keyboard.press('Shift+Tab');
+        await expect(existingCard.locator('.ob-pol-del-btn')).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await expect(editDraft).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#pm_name')).toHaveValue('Contractor guard');
+        await expect(page.locator('#pm_bind_summary')).toHaveText(current.scopeOne);
+        await page.keyboard.press('Escape');
+        await expect(editDraft).toBeFocused();
+        await page.keyboard.press('Space');
+        await expect(page.locator('#pm_name')).toHaveValue('Contractor guard');
+        await expect(page.locator('#pm_rego')).toHaveValue('package onboarding.manual\n\ndefault allow = false');
+        await manualSave.click();
+        await expect(editDraft).toBeFocused();
+        await expect(existingCard).toContainText(current.lang === 'ru' ? 'Юридический отдел' : 'Legal');
+        await existingCard.locator('.ob-pol-title').click();
+        await expect(page.locator('#pm_name')).toHaveValue('Contractor guard');
+        await page.keyboard.press('Escape');
+        await expect(editDraft).toBeFocused();
+
         await page.getByRole('button', { name: current.createButton }).click();
         await page.locator('#pm_bindings .ob-group-chip[data-grp="finance"]').click();
         await expect(page.locator('#pm_bind_summary')).toHaveText(current.scopeOne);
