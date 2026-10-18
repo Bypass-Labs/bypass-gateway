@@ -1421,3 +1421,14 @@ Files: `scripts/qa/macos-runner-preflight.sh`, `scripts/qa/test_release_workflow
 ## Results: selected Apple toolchain capability preflight
 
 Prepared uncommitted on `1fbcdf8`: supported Command Line Tools or full Xcode is accepted by actual SDK/tool capability, with the original role/user/GUI/browser/sudo/home/workspace/free-space and all workflow authority guards byte-preserved. Baseline 49/49 Python contracts passed; new regressions failed on the original gate, then all 51 passed. The exact compile-only capability block passed on the host's existing CLT16.4 / SDK15.5 / Apple clang17.0.0: both real package helpers have x86_64 and arm64 slices targeting macOS12.0; binaries were never run and temporary outputs were removed. This is not full runner or installed-client acceptance. Go release contracts, shell syntax and diff checks passed. Evidence: `walter-qa-evidence/2026-10-17/macos-build-qa-separation/clt-capability/`. No commit, push, VM, install, privilege or activation action.
+
+
+# Task: Localize onboarding application-mapping assumptions (2026-10-18)
+
+Scope: `cmd/aifw-demo/onboarding_policy_suggest.go`, `cmd/aifw-demo/join_api_test.go`, and this plan. Preserve generated Rego, bindings, auth, draft-only behavior, and English copy. No production state or provider requests.
+
+- [v] Record clean-main full Go baseline before edits: make all PASS, 20.827s, exact main e42bf27.
+- [v] Add failing regression for EN/RU ChatGPT and Claude assumptions in deterministic, successful remote, and failed remote suggestions: six Russian failures and six English passes before the fix.
+- [v] Localize only application-mapping assumption text using the existing locale structure; preserve English strings and application IDs.
+- [v] Run focused regressions (4 top-level tests and 12 subtests PASS), full make all (35 test-bearing packages PASS before and after; 20.827s / 18.303s), and git diff --check; retain red/green evidence.
+- [v] Prepare uncommitted patch and evidence for root; issue #132 remains open for its broader acceptance requirements.
