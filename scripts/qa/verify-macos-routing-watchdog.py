@@ -50,6 +50,9 @@ EXPECTED_NO_PROXY = ",".join(
     value for family in DIRECT_HOST_FAMILIES for value in (family, "." + family)
 )
 EXPECTED_NO_PROXY_SHA256 = hashlib.sha256(EXPECTED_NO_PROXY.encode("ascii")).hexdigest()
+FIXTURE_INITIAL_NO_PROXY_SHA256 = hashlib.sha256(
+    ("excluded-ai.test,.excluded-ai.test," + EXPECTED_NO_PROXY).encode("ascii")
+).hexdigest()
 MAX_EVENT_LOG_BYTES = 128 * 1024
 MAX_EVENT_COUNT = 2048
 PRODUCTION_CLEANUP_DWELL_SECONDS = 3.0
@@ -443,7 +446,7 @@ def verify_event_log(
             require(record["direct_probe_count"] == 4,
                     "watchdog proxy environment did not probe four families")
             digest = record["no_proxy_sha256"]
-            require(digest == EXPECTED_NO_PROXY_SHA256,
+            require(digest == FIXTURE_INITIAL_NO_PROXY_SHA256,
                     "watchdog NO_PROXY identity is invalid")
         elif event == "operator_safety_missing":
             require(active_interval is None, "watchdog reported nested unsafe intervals")

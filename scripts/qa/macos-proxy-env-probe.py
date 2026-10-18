@@ -2,7 +2,8 @@
 """Launch-time HTTP_PROXY/NO_PROXY operator-safety probe for macOS QA.
 
 Fixture mode retains the deterministic four-host HTTP contract used by the
-native smoke harness.  Production mode is deliberately narrower: it sends
+native smoke harness, with its exact initial signed host exclusions. Production
+mode is deliberately narrower: it sends
 credential-free HEAD requests to a fixed set of public OpenAI endpoints and
 proves that both those endpoints and their boundary controls are interpreted
 correctly by a newly launched process.
@@ -19,6 +20,7 @@ import urllib.request
 
 FAMILIES = ("openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com")
 EXPECTED_NO_PROXY = ",".join(value for family in FAMILIES for value in (family, "." + family))
+FIXTURE_INITIAL_NO_PROXY = "excluded-ai.test,.excluded-ai.test," + EXPECTED_NO_PROXY
 PRODUCTION_PROBE_URLS = (
     "https://openai.com/",
     "https://api.openai.com/v1/models",
@@ -154,9 +156,10 @@ def main():
         "expected proxy is not an explicit credential-free loopback HTTP endpoint",
     )
     parsed_urls = validate_urls(args.url, args.mode)
+    expected_no_proxy = EXPECTED_NO_PROXY if args.mode == "production" else FIXTURE_INITIAL_NO_PROXY
     require(os.environ.get("HTTP_PROXY") == args.expected_proxy, "HTTP_PROXY readback is not exact")
     require(os.environ.get("HTTPS_PROXY") == args.expected_proxy, "HTTPS_PROXY readback is not exact")
-    require(os.environ.get("NO_PROXY") == EXPECTED_NO_PROXY, "NO_PROXY readback is not exact")
+    require(os.environ.get("NO_PROXY") == expected_no_proxy, "NO_PROXY readback is not exact")
     for name in ENVIRONMENT_NAMES:
         if name in ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"):
             continue
@@ -165,7 +168,7 @@ def main():
     proxies = urllib.request.getproxies_environment()
     require(proxies.get("http") == args.expected_proxy and proxies.get("https") == args.expected_proxy,
             "new process did not recognize the exact proxy environment")
-    require(proxies.get("no") == EXPECTED_NO_PROXY, "new process did not recognize exact NO_PROXY")
+    require(proxies.get("no") == expected_no_proxy, "new process did not recognize exact NO_PROXY")
     for host in PRODUCTION_PROBE_HOSTS if args.mode == "production" else ():
         require(urllib.request.proxy_bypass_environment(host, proxies),
                 f"new process did not bypass protected endpoint {host}")

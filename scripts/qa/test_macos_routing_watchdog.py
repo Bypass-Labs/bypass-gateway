@@ -44,6 +44,7 @@ EXPECTED_NO_PROXY = (
     "openai.com,.openai.com,chatgpt.com,.chatgpt.com,"
     "oaistatic.com,.oaistatic.com,oaiusercontent.com,.oaiusercontent.com"
 )
+FIXTURE_INITIAL_NO_PROXY = "excluded-ai.test,.excluded-ai.test," + EXPECTED_NO_PROXY
 PRODUCTION_URLS = [
     "https://openai.com/",
     "https://api.openai.com/v1/models",
@@ -59,6 +60,7 @@ PRODUCTION_URLS = [
 class Fixture:
     def __init__(self) -> None:
         self.safe = True
+        self.pac_reads = 0
         self.pac_override: str | None = None
         self.dashboard_available = True
         self.control_paths: list[str] = []
@@ -109,6 +111,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         with self.fixture.lock:
+            self.fixture.pac_reads += 1
             available = self.fixture.dashboard_available
             pac = self.fixture.pac_override
             if pac is None:
@@ -200,6 +203,63 @@ class ProxyEnvironmentProbeTests(unittest.TestCase):
         live_hosts = {call.args[1].hostname for call in response.call_args_list}
         self.assertNotIn("cdn.chatgpt.com", live_hosts)
         self.assertNotIn("oaiusercontent.com", live_hosts)
+
+    def test_fixture_probe_accepts_initial_policy_and_probes_only_operator_hosts(self) -> None:
+        urls = [f"http://{host}/wcf-operator-no-proxy/test" for host in
+                ("openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com")]
+        arguments = [str(PROXY_PROBE), "--expected-proxy", "http://127.0.0.1:8400"]
+        for url in urls:
+            arguments.extend(("--url", url))
+        output = io.StringIO()
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.status = 200
+        response.read.return_value = b"WCF Linux browser upstream OK"
+        with (
+            mock.patch.object(sys, "argv", arguments),
+            mock.patch.dict(os.environ, {
+                "HTTP_PROXY": "http://127.0.0.1:8400",
+                "HTTPS_PROXY": "http://127.0.0.1:8400",
+                "NO_PROXY": FIXTURE_INITIAL_NO_PROXY,
+            }, clear=True),
+            mock.patch.object(self.probe.urllib.request, "build_opener") as build,
+            contextlib.redirect_stdout(output),
+        ):
+            build.return_value.open.return_value = response
+            self.probe.main()
+        value = json.loads(output.getvalue())
+        self.assertEqual(value["direct_probe_count"], 4)
+        self.assertEqual([call.args[0] for call in build.return_value.open.call_args_list], urls)
+        self.assertEqual(build.call_args.args[0].proxies["no"], FIXTURE_INITIAL_NO_PROXY)
+
+    def test_probe_rejects_wrong_phase_and_foreign_no_proxy_before_requests(self) -> None:
+        fixture_urls = [f"http://{host}/wcf-operator-no-proxy/test" for host in
+                        ("openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com")]
+        cases = [
+            ("fixture", EXPECTED_NO_PROXY),
+            ("fixture", "*"),
+            ("fixture", FIXTURE_INITIAL_NO_PROXY + ",foreign.example"),
+            ("fixture", FIXTURE_INITIAL_NO_PROXY.replace("excluded-ai.test", "notexcluded-ai.test")),
+            ("fixture", EXPECTED_NO_PROXY + ",excluded-ai.test,.excluded-ai.test"),
+            ("production", FIXTURE_INITIAL_NO_PROXY),
+        ]
+        for mode, no_proxy in cases:
+            with self.subTest(mode=mode, no_proxy=no_proxy):
+                arguments = [str(PROXY_PROBE), "--mode", mode, "--expected-proxy",
+                             "http://127.0.0.1:8400"]
+                for url in PRODUCTION_URLS if mode == "production" else fixture_urls:
+                    arguments.extend(("--url", url))
+                with (
+                    mock.patch.object(sys, "argv", arguments),
+                    mock.patch.dict(os.environ, {
+                        "HTTP_PROXY": "http://127.0.0.1:8400",
+                        "HTTPS_PROXY": "http://127.0.0.1:8400", "NO_PROXY": no_proxy,
+                    }, clear=True),
+                    mock.patch.object(self.probe.urllib.request, "build_opener") as build,
+                    self.assertRaisesRegex(SystemExit, "NO_PROXY readback is not exact"),
+                ):
+                    self.probe.main()
+                build.assert_not_called()
 
     def test_production_probe_rejects_substituted_real_endpoint(self) -> None:
         urls = list(PRODUCTION_URLS)
@@ -329,6 +389,10 @@ class WatchdogTests(unittest.TestCase):
             "    value = state.get('environment', {}).get(sys.argv[2], '')\n"
             "    if value: print(value)\n"
             "    raise SystemExit(0 if value else 1)\n"
+            "if len(sys.argv) == 4 and sys.argv[1] == 'setenv':\n"
+            "    state['environment'][sys.argv[2]] = sys.argv[3]\n"
+            "    save_state()\n"
+            "    raise SystemExit(0)\n"
             "if len(sys.argv) == 3 and sys.argv[1] == 'unsetenv':\n"
             "    state.get('environment', {}).pop(sys.argv[2], None)\n"
             "    save_state()\n"
@@ -408,12 +472,12 @@ class WatchdogTests(unittest.TestCase):
             "#!/usr/bin/env python3\n"
             "import json, os, sys, urllib.request\n"
             + state_prelude +
-            f"expected_no_proxy = {EXPECTED_NO_PROXY!r}\n"
+            "production = '--mode' in sys.argv and sys.argv[sys.argv.index('--mode') + 1] == 'production'\n"
+            f"expected_no_proxy = {EXPECTED_NO_PROXY!r} if production else {FIXTURE_INITIAL_NO_PROXY!r}\n"
             "if os.environ.get('HTTP_PROXY') != 'http://127.0.0.1:8400': raise SystemExit(2)\n"
             "if os.environ.get('HTTPS_PROXY') != 'http://127.0.0.1:8400': raise SystemExit(3)\n"
             "if os.environ.get('NO_PROXY') != expected_no_proxy: raise SystemExit(4)\n"
             "urls = [sys.argv[index + 1] for index, value in enumerate(sys.argv[:-1]) if value == '--url']\n"
-            "production = '--mode' in sys.argv and sys.argv[sys.argv.index('--mode') + 1] == 'production'\n"
             "expected_urls = ['https://openai.com/', 'https://api.openai.com/v1/models', "
             "'https://chatgpt.com/', 'https://cdn.chatgpt.com/', 'https://oaistatic.com/', "
             "'https://cdn.oaistatic.com/', 'https://oaiusercontent.com/', "
@@ -441,6 +505,7 @@ class WatchdogTests(unittest.TestCase):
         self.proxy_env_probe.chmod(0o755)
 
     def reset_network(self) -> None:
+        self.expected_no_proxy = FIXTURE_INITIAL_NO_PROXY
         self.state_path.write_text(
             json.dumps(
                 {
@@ -467,7 +532,7 @@ class WatchdogTests(unittest.TestCase):
                     "environment": {
                         "HTTP_PROXY": "http://127.0.0.1:8400",
                         "HTTPS_PROXY": "http://127.0.0.1:8400",
-                        "NO_PROXY": EXPECTED_NO_PROXY,
+                        "NO_PROXY": FIXTURE_INITIAL_NO_PROXY,
                         "NODE_EXTRA_CA_CERTS": str(self.root / "ca" / "wfca.crt"),
                     },
                 }
@@ -539,6 +604,7 @@ class WatchdogTests(unittest.TestCase):
         )
 
     def start_production_client(self) -> subprocess.Popen[bytes]:
+        self.expected_no_proxy = EXPECTED_NO_PROXY
         client = subprocess.Popen([
             "/usr/bin/python3",
             "-c",
@@ -566,6 +632,7 @@ class WatchdogTests(unittest.TestCase):
         )
         self.production_plist.chmod(0o600)
         state = self.state()
+        state["environment"]["NO_PROXY"] = EXPECTED_NO_PROXY
         state.update({
             "client_pid": client.pid,
             "client_executable": "/usr/bin/python3",
@@ -701,7 +768,7 @@ class WatchdogTests(unittest.TestCase):
         environment = self.state()["environment"]
         self.assertNotEqual(environment.get("HTTP_PROXY"), "http://127.0.0.1:8400")
         self.assertNotEqual(environment.get("HTTPS_PROXY"), "http://127.0.0.1:8400")
-        self.assertNotEqual(environment.get("NO_PROXY"), EXPECTED_NO_PROXY)
+        self.assertNotEqual(environment.get("NO_PROXY"), self.expected_no_proxy)
         self.assertNotEqual(
             environment.get("NODE_EXTRA_CA_CERTS"), str(self.root / "ca" / "wfca.crt")
         )
@@ -794,6 +861,94 @@ class WatchdogTests(unittest.TestCase):
         rejected = self.verify(tampered_log, rejected_summary)
         self.assertNotEqual(rejected.returncode, 0)
         self.assertFalse(rejected_summary.exists())
+
+    def test_production_rejects_and_preserves_fixture_initial_no_proxy(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        subprocess.run([str(self.launchctl), "setenv", "NO_PROXY", FIXTURE_INITIAL_NO_PROXY], check=True)
+        command, event_log, ready_file, _, environment = self.production_command(
+            "production-fixture-env", os.getpid(), client.pid
+        )
+        completed = subprocess.run(command, env=environment, check=False, timeout=8)
+        self.assertEqual(completed.returncode, 70)
+        self.assertFalse(ready_file.exists())
+        self.assertIsNotNone(client.poll())
+        self.assert_only_exact_pac_disabled()
+        self.assertEqual(self.state()["environment"]["NO_PROXY"], FIXTURE_INITIAL_NO_PROXY)
+        self.assertFalse(any(item["event"] == "proxy_environment_probe" for item in self.events(event_log)))
+
+    def test_fixture_startup_rejects_wrong_stage_and_foreign_no_proxy(self) -> None:
+        for index, no_proxy in enumerate((
+            EXPECTED_NO_PROXY, "*", FIXTURE_INITIAL_NO_PROXY + ",foreign.example",
+            FIXTURE_INITIAL_NO_PROXY.replace("openai.com", "openai.com.invalid"),
+        )):
+            with self.subTest(no_proxy=no_proxy):
+                self.reset_network()
+                subprocess.run([str(self.launchctl), "setenv", "NO_PROXY", no_proxy], check=True)
+                command, event_log, ready_file, _ = self.command(f"wrong-stage-{index}", os.getpid())
+                completed = subprocess.run(command, check=False, timeout=8)
+                self.assertEqual(completed.returncode, 70)
+                self.assertFalse(ready_file.exists())
+                self.assertEqual(self.state()["environment"].get("NO_PROXY"), no_proxy)
+                self.assert_only_exact_pac_disabled()
+                events = self.events(event_log)
+                self.assertFalse(any(item["event"] == "proxy_environment_probe" for item in events))
+                self.assertEqual([item["reason"] for item in events if item["event"] == "watchdog_tripped"],
+                                 ["unsafe_proxy_environment"])
+
+    def test_fixture_policy_phases_do_not_revalidate_startup_environment(self) -> None:
+        self.reset_network()
+        command, event_log, ready_file, finish_file = self.command("policy-phases", os.getpid())
+        watchdog = subprocess.Popen(command)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
+        # Replacement and removal both retain the four operator host exclusions.
+        for stage in ("replacement", "removed", "initial"):
+            no_proxy = FIXTURE_INITIAL_NO_PROXY if stage == "initial" else EXPECTED_NO_PROXY
+            subprocess.run([str(self.launchctl), "setenv", "NO_PROXY", no_proxy], check=True)
+            reads = self.fixture.pac_reads
+            self.wait_for(lambda: self.fixture.pac_reads >= reads + 2, timeout=8)
+            self.assertIsNone(watchdog.poll(), stage)
+        subprocess.run([str(self.networksetup), "-setautoproxystate", "Wi-Fi", "off"], check=True)
+        self.request_finish(finish_file)
+        self.assertEqual(watchdog.wait(timeout=3), 0)
+        self.assertEqual(self.state()["environment"]["NO_PROXY"], FIXTURE_INITIAL_NO_PROXY)
+        records = self.events(event_log)
+        probes = [item for item in records if item["event"] == "proxy_environment_probe"]
+        self.assertEqual(len(probes), 1)
+        self.assertEqual(probes[0]["no_proxy_sha256"],
+                         hashlib.sha256(FIXTURE_INITIAL_NO_PROXY.encode("ascii")).hexdigest())
+        self.assertEqual(probes[0]["direct_probe_count"], 4)
+        verified = self.verify(event_log, self.root / "policy-phases-summary.json")
+        self.assertEqual(verified.returncode, 0, verified.stderr.decode())
+        # Evidence from the later phase, or an arbitrary identity, cannot qualify startup.
+        for index, no_proxy in enumerate((EXPECTED_NO_PROXY, "foreign.example")):
+            probes[0]["no_proxy_sha256"] = hashlib.sha256(no_proxy.encode("ascii")).hexdigest()
+            invalid = self.root / f"wrong-phase-evidence-{index}.jsonl"
+            invalid.write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
+            invalid.chmod(0o600)
+            rejected = self.verify(invalid, self.root / f"wrong-phase-summary-{index}.json")
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn(b"NO_PROXY identity is invalid", rejected.stderr)
+
+    def test_fixture_failure_preserves_later_phase_environment_for_owner_cleanup(self) -> None:
+        self.reset_network()
+        command, event_log, ready_file, _ = self.command("phase-failure", os.getpid())
+        watchdog = subprocess.Popen(command)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
+        subprocess.run([str(self.launchctl), "setenv", "NO_PROXY", EXPECTED_NO_PROXY], check=True)
+        with self.fixture.lock:
+            self.fixture.safe = False
+        self.assertEqual(watchdog.wait(timeout=8), 70)
+        self.assert_only_exact_pac_disabled()
+        self.assertEqual(self.state()["environment"]["NO_PROXY"], EXPECTED_NO_PROXY)
+        self.assert_fixture_restore_requested()
+        events = self.events(event_log)
+        self.assertFalse(any(item["event"] == "exact_environment_cleared" and item["name"] == "NO_PROXY"
+                             for item in events))
+        self.assertEqual([item["reason"] for item in events if item["event"] == "watchdog_tripped"],
+                         ["unsafe_pac"])
 
     def test_foreign_no_proxy_trips_before_ready_and_disables_exact_pac(self) -> None:
         self.reset_network()

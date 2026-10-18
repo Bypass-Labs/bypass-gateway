@@ -335,7 +335,7 @@ dashboard_url='http://127.0.0.1:8401'
 gateway_url='http://127.0.0.1:18431'
 proxy_url='http://127.0.0.1:8400'
 pac_url='http://127.0.0.1:8401/proxy.pac'
-operator_no_proxy='openai.com,.openai.com,chatgpt.com,.chatgpt.com,oaistatic.com,.oaistatic.com,oaiusercontent.com,.oaiusercontent.com'
+fixture_initial_no_proxy='excluded-ai.test,.excluded-ai.test,openai.com,.openai.com,chatgpt.com,.chatgpt.com,oaistatic.com,.oaistatic.com,oaiusercontent.com,.oaiusercontent.com'
 gateway_binary=""
 chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 cookie_jar="$work_dir/dashboard.cookies"
@@ -4481,8 +4481,8 @@ wait_until 'CA trust, PAC, and complete enforcement' 60 enforcement_ready
 wait_until 'independent routing watchdog' 10 routing_watchdog_ready
 [[ "$(launchctl getenv HTTP_PROXY)" == "$proxy_url" ]] || die 'launchd HTTP_PROXY is not exact'
 [[ "$(launchctl getenv HTTPS_PROXY)" == "$proxy_url" ]] || die 'launchd HTTPS_PROXY is not exact'
-[[ "$(launchctl getenv NO_PROXY)" == "$operator_no_proxy" ]] || \
-  die 'launchd NO_PROXY does not protect the four operator-safety families'
+[[ "$(launchctl getenv NO_PROXY)" == "$fixture_initial_no_proxy" ]] || \
+  die 'launchd NO_PROXY does not match the initial signed fixture exclusions'
 [[ "$(launchctl getenv NODE_EXTRA_CA_CERTS)" == "$ca_cert" ]] || die 'launchd CA identity is not exact'
 for name in http_proxy https_proxy ALL_PROXY all_proxy no_proxy REQUESTS_CA_BUNDLE \
   SSL_CERT_FILE CURL_CA_BUNDLE GIT_SSL_CAINFO AWS_CA_BUNDLE; do
