@@ -153,7 +153,7 @@ jobs:
           python3 scripts/qa/validate-macos-runner-authority.py --evidence "$evidence"
       - name: Retain organization-owner authority evidence
         id: authority
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-runner-authority-${{ github.run_id }}
           path: ${{ runner.temp }}/macos-runner-authority.json
@@ -425,7 +425,7 @@ jobs:
       - name: Retain tagged immutable macOS candidate
         id: package
         if: ${{ always() && startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-candidate-stage
           path: |
@@ -437,7 +437,7 @@ jobs:
       - name: Retain local macOS QA package
         id: local_package
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-candidate-stage
           path: wcf-client-macos-universal.pkg
@@ -472,7 +472,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
 
@@ -495,7 +495,7 @@ jobs:
             --name "macos-candidate-stage" --run-id "$GITHUB_RUN_ID" --source "$EXPECTED_SOURCE"
 
       - name: Download exact package handoff
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build-macos.outputs.artifact_id }}
           merge-multiple: true
@@ -518,7 +518,7 @@ jobs:
             --name "extension-artifacts" --run-id "$GITHUB_RUN_ID" --source "$EXPECTED_SOURCE"
 
       - name: Download exact extension handoff
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ inputs.extension_artifact_id }}
           merge-multiple: true
@@ -541,7 +541,7 @@ jobs:
             --name "macos-runner-authority-${GITHUB_RUN_ID}" --run-id "$GITHUB_RUN_ID" --source "$EXPECTED_SOURCE"
 
       - name: Download exact authority handoff
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.authorize-macos-runner.outputs.artifact_id }}
           merge-multiple: true
@@ -882,7 +882,7 @@ jobs:
 
       - name: Retain native macOS qualification evidence
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-native-qualification-evidence
           path: ${{ runner.temp }}/wcf-macos-smoke-evidence
@@ -899,7 +899,7 @@ jobs:
         # candidates require every acceptance step to succeed; ad-hoc native
         # smoke failure retains the existing truthful publication summary.
         if: ${{ always() && steps.handoff.outcome == 'success' && steps.native_tests.outcome == 'success' && steps.harness_tests.outcome == 'success' && (vars.APPLE_SIGNING_ENABLED != 'true' || success()) }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-artifacts
           path: |
