@@ -1432,3 +1432,12 @@ Scope: `cmd/aifw-demo/onboarding_policy_suggest.go`, `cmd/aifw-demo/join_api_tes
 - [v] Localize only application-mapping assumption text using the existing locale structure; preserve English strings and application IDs.
 - [v] Run focused regressions (4 top-level tests and 12 subtests PASS), full make all (35 test-bearing packages PASS before and after; 20.827s / 18.303s), and git diff --check; retain red/green evidence.
 - [v] Prepare uncommitted patch and evidence for root; issue #132 remains open for its broader acceptance requirements.
+
+## Follow-up: disclose local onboarding scaffolds when no model is configured
+
+Same three-file scope. Independent browser QA found that offline/scripted suggestions omitted the localized fallback disclosure that model errors already show. Preserve draft method, Rego, bindings and remote-success behavior.
+
+- [v] Record the current candidate's full Go baseline before edits: `make all` passes.
+- [v] Extend EN/RU regression coverage to absent runtime, absent upstream, scripted mode and successful/failed upstream responses: 16 missing-disclosure failures before the fix, all 24 cases pass afterward.
+- [v] Reuse the existing localized fallback notice in both early returns; focused onboarding tests, full `make all` before/after and `git diff --check` pass.
+- [ ] Verify actual EN/RU browser presentation of the fallback disclosure.
