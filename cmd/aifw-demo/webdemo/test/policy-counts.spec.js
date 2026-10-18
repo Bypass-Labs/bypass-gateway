@@ -40,6 +40,38 @@ function policyCounts(language) {
     context.W.topics_deny=Array(count).fill('synthetic');
     return vm.runInContext(guard[1],context);
   };
+  const rules=line("+acc('rules',").match(/tr\('d.pol.acc.rules'\),(.+),detrulesInner\)/);
+  const advanced=line("+acc('adv',").match(/tr\('d.pol.acc.adv'\),(.+),advInner\)/);
+  const applied=line('const managedCard=').match(/<span class="dim">(.+)<\/span><\/div>/);
+  const attached=line("tr('d.pol.cr.attached'").match(/<span class="dim">(.+)<\/span><\/div>/);
+  const scope=line('id="wcPolScopeGroupAdd"').match(/scopeRemaining\.map\(g=>(.+)\)\.join\(''\)/);
+  for (const expression of [rules,advanced,applied,attached,scope]) expect(expression).not.toBeNull();
+  context.ruleCaptions=(count,appliedCount,total)=>{
+    context.attachedCustom=Array(count).fill({});
+    context.appliedManaged=appliedCount;
+    context.managedRules=Array(total).fill({});
+    return {
+      accordion:vm.runInContext(rules[1],context),
+      attached:vm.runInContext('`'+attached[1]+'`',context),
+      managed:vm.runInContext('`'+applied[1]+'`',context),
+    };
+  };
+  context.advanced=(deniedTools,deniedScopes,tokens,rpm)=>{
+    Object.assign(context.W,{tools_deny:Array(deniedTools).fill('tool'),scopes_deny:Array(deniedScopes).fill('scope'),tokens_per_day:tokens,requests_per_minute:rpm});
+    return vm.runInContext('(()=>{'+line('const advCount=')+'return '+advanced[1]+';})()',context);
+  };
+  const unused=line('if(_tel.any&&W.models_allow.length)');
+  context.unused=(count,any=true,used=[])=>{
+    context.W.models_allow=Array.from({length:count},(_,i)=>'model'+i);
+    context._tel={any,modelsUsed:used};context.health=[];
+    vm.runInContext(unused,context);
+    return context.health;
+  };
+  context.scopeOption=count=>{
+    context.g={sam:'group"<&',name:'Synthetic <&',count};
+    context.glabel=group=>group.name;
+    return vm.runInContext(scope[1],context);
+  };
   return context;
 }
 
@@ -126,4 +158,74 @@ test.each(['en','ru','es','ar'])('%s existing metric labels and default count ou
       expect(context.formatMetricCount(count,unit,true)).toBe(expected);
     }
   }
+});
+
+const captionCounts=[0,1,2,3,11];
+const managedRatios=[[0,0],[1,1],[1,3],[2,3],[11,11]];
+for (const language of ['es','ar']) {
+  test(`${language} complete rules accordion uses category labels with unchanged ratios`,()=>{
+    const context=policyCounts(language);
+    for (const [index,count] of captionCounts.entries()) {
+      const [applied,total]=managedRatios[index];
+      expect(context.ruleCaptions(count,applied,total).accordion).toBe(language==='es'
+        ? `Personalizadas: ${count} · Gestionadas: ${applied}/${total}`
+        : `المخصَّصة: ${count} · المُدارة: ${applied}/${total}`);
+    }
+  });
+  test(`${language} advanced caption preserves zero omission and composite element count`,()=>{
+    const context=policyCounts(language);
+    expect(context.advanced(0,0,0,0)).toBe(context.t('d.pol.adv.sum'));
+    for (const count of [1,2,3,11]) {
+      const label=language==='es'?'Elementos configurados':'العناصر المضبوطة';
+      expect(context.advanced(count,0,0,0)).toBe(`${context.t('d.pol.adv.sum')} · ${label}: ${count}`);
+    }
+    const label=language==='es'?'Elementos configurados':'العناصر المضبوطة';
+    expect(context.advanced(2,1,500,100)).toBe(`${context.t('d.pol.adv.sum')} · ${label}: 5`);
+  });
+  test(`${language} unused-model health retains recent-use and least-privilege meaning`,()=>{
+    const context=policyCounts(language);
+    for (const count of [1,2,3,11]) expect(context.unused(count)).toEqual([language==='es'
+      ? `Modelos permitidos sin uso reciente: ${count}. Reducir los permisos al mínimo necesario.`
+      : `${count} من النماذج المسموح بها لم تُستخدم مؤخرًا — يُنصح بتقليص الصلاحيات إلى الحد الأدنى اللازم.`]);
+  });
+  test(`${language} attached custom rule card uses a count-neutral caption`,()=>{
+    const context=policyCounts(language);
+    for (const count of captionCounts) expect(context.ruleCaptions(count,0,0).attached).toBe(language==='es'
+      ? `Reglas vinculadas: ${count}`
+      : `عدد القواعد المرتبطة: ${count}`);
+  });
+  test(`${language} managed rule card preserves applied and total counts`,()=>{
+    const context=policyCounts(language);
+    for (const [applied,total] of managedRatios) expect(context.ruleCaptions(0,applied,total).managed).toBe(language==='es'
+      ? `Reglas aplicadas: ${applied} de ${total}`
+      : `القواعد المطبقة: ${applied} من أصل ${total}`);
+  });
+  test(`${language} Guided scope options keep escaped group identity and label the member count`,()=>{
+    const context=policyCounts(language);
+    for (const count of captionCounts) expect(context.scopeOption(count)).toBe(
+      `<option value="group&quot;&lt;&amp;">Synthetic &lt;&amp; · ${language==='es'?'miembros':'أعضاء'}: ${new Intl.NumberFormat(language).format(count)}</option>`);
+  });
+}
+
+test.each(['en','ru'])('%s complete Guided captions preserve original expressions',language=>{
+  const context=policyCounts(language);
+  for (const [index,count] of captionCounts.entries()) {
+    const [applied,total]=managedRatios[index];
+    const result=context.ruleCaptions(count,applied,total);
+    expect(result.accordion).toBe(`${count} ${context.t('d.pol.u.custom')} · ${applied}/${total} ${context.t('d.pol.u.managed')}`);
+    expect(result.attached).toBe(context.t('d.pol.cr.attached',{n:count}));
+    expect(result.managed).toBe(context.t('d.pol.mr.apply',{a:applied,b:total}));
+    expect(context.advanced(count,0,0,0)).toBe(`${context.t('d.pol.adv.sum')}${count?' · '+count+' '+context.t('d.pol.set'):''}`);
+    expect(context.unused(count)).toEqual(count?[context.t('d.pol.h.unused',{n:count})]:[]);
+    expect(context.scopeOption(count)).toBe(`<option value="group&quot;&lt;&amp;">Synthetic &lt;&amp; · ${new Intl.NumberFormat(language).format(count)} ${context.t('d.ug.members')}</option>`);
+  }
+  expect(context.advanced(2,1,500,100)).toBe(`${context.t('d.pol.adv.sum')} · 5 ${context.t('d.pol.set')}`);
+});
+
+test.each(['en','ru','es','ar'])('%s unused-model health keeps telemetry and used-model gates',language=>{
+  const context=policyCounts(language);
+  expect(context.unused(0)).toEqual([]);
+  expect(context.unused(3,false)).toEqual([]);
+  expect(context.unused(3,true,['model0','model1','model2'])).toEqual([]);
+  expect(context.unused(3,true,['model0','model1'])).toEqual(context.unused(1));
 });
