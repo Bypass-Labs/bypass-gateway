@@ -1715,3 +1715,16 @@ Files: local `tasks/todo.md`, `tasks/lessons.md`; external evidence under `2026-
 Independent onboarding review completed 10m32s conservative active time: Russian mapping copy passes EN/RU at1440/390; real UI-created Monitor drafts survive reload. Confirmed save/AI-refill keyboard-focus defect is being fixed separately. PR293 follow-up `0925e6c` adds the existing localized disclosure when no model is configured; 16 regression failures reproduced before the correction, all24 cases and full Go checks now pass. Actual fallback UI recheck is pending. No genuine AI, native enforcement or production acceptance is inferred.
 
 Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/`. None of the 15 remaining issues has been falsely closed; provider logins, live AI credits, native acceptance and signed production requirements retain their actual boundaries.
+
+
+## Remaining-issue stabilization checkpoint — 2026-10-18
+
+- [v] Mainad8 passed CI39143649607, deploy39144508053, authenticated smoke39146058154 and download qualification39146058148. Sanitized log target/source SHA matchesad8; live healthz returnedok.
+- [v] Physical Mac build service stop/start lifecycle passed independently; service returned to UID504 launchd ownership before local test handoff.
+- [v] Fixed and independently reviewed QA preflight's missing admin membership guard; PR292 published75ac3f7, local checkpointa7fb9b9.35 Go packages and full Python suite passed before/after (265/266 passed,4 unchanged platform skips). Initial task-note EOF whitespace was corrected and final diff-check passed.
+- [v] Focus fix PR294 published5be97b3;12 regressions RED/GREEN, full35Go/202frontend/276browser+6unchanged skips passed before/after. PR293e80e722 has localized mappings and all missing local-fallback disclosures with24 passing behavior cases.
+- [ ] Integrate reviewed292/293/294 in carrier293 after dependency281. Preserve commit ancestry, validate final combined tree and request external maintainer review only on concrete final results. Close redundant PRs only after main contains the work.
+- [ ] Complete Mac local exact-source build and native fixture tests using separate dedicated roles; preserve Research data. Pin required tool versions privately; no release/package-install claim from these tests.
+- [x] Windows release capacity: existing restrictedgroup5 haszero runners. Historicalnode16 machineDESKTOP-FTHG3H8; local Windows VM isARM64 installed-client QA. Owner endpoint-location question pending, independent work continues.
+
+Evidence: private `walter-qa-evidence/2026-10-18/remaining-issues/`.
