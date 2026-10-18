@@ -79,6 +79,8 @@ EXPECTED_NO_PROXY = ",".join(
     for family in DIRECT_HOST_FAMILIES
     for value in (family, "." + family)
 )
+# Both fixture watchdogs start with the initial signed exclusion policy.
+FIXTURE_INITIAL_NO_PROXY = "excluded-ai.test,.excluded-ai.test," + EXPECTED_NO_PROXY
 PROXY_ENVIRONMENT_NAMES = (
     "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy",
     "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy",
@@ -161,6 +163,9 @@ def loopback_http_base(raw: str) -> bool:
 class RoutingWatchdog:
     def __init__(self, args: argparse.Namespace):
         self.args = args
+        self.expected_no_proxy = (
+            EXPECTED_NO_PROXY if args.mode == "production" else FIXTURE_INITIAL_NO_PROXY
+        )
         self.expected_pac = canonical_pac_identity(args.pac_url)
         require(self.expected_pac is not None, "PAC URL must be an explicit loopback /proxy.pac URL")
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -787,8 +792,8 @@ class RoutingWatchdog:
                 "launchd HTTP_PROXY is not the exact WCF endpoint")
         require(values["HTTPS_PROXY"] == self.args.proxy_url,
                 "launchd HTTPS_PROXY is not the exact WCF endpoint")
-        require(values["NO_PROXY"] == EXPECTED_NO_PROXY,
-                "launchd NO_PROXY does not protect the four operator-safety families")
+        require(values["NO_PROXY"] == self.expected_no_proxy,
+                "launchd NO_PROXY does not match the exact startup exclusion policy")
         for name in ("http_proxy", "https_proxy", "ALL_PROXY", "all_proxy", "no_proxy"):
             require(values[name] == "", f"launchd retained foreign proxy environment {name}")
         return values
@@ -877,7 +882,7 @@ class RoutingWatchdog:
         fields = {
             "probe_contract": self.probe_contract,
             "direct_host_families": list(DIRECT_HOST_FAMILIES),
-            "no_proxy_sha256": hashlib.sha256(EXPECTED_NO_PROXY.encode("ascii")).hexdigest(),
+            "no_proxy_sha256": hashlib.sha256(values["NO_PROXY"].encode("ascii")).hexdigest(),
         }
         if self.args.mode == "production":
             fields.update({
@@ -1003,7 +1008,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
         expected = {
             "HTTP_PROXY": self.args.proxy_url,
             "HTTPS_PROXY": self.args.proxy_url,
-            "NO_PROXY": EXPECTED_NO_PROXY,
+            "NO_PROXY": self.expected_no_proxy,
             "NODE_EXTRA_CA_CERTS": self.args.node_ca_path,
         }
         success = True
@@ -1291,6 +1296,8 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                             self.exact_proxy_environment_values()
                     except Exception:
                         return 70 if self.trip("production_owner_identity_lost") else 71
+                # Fixture replacement/removal changes NO_PROXY after readiness;
+                # PAC safety remains continuous, but startup identity is checked once.
                 if self.proxy_environment_probe_count == 0:
                     try:
                         self.verify_proxy_environment()

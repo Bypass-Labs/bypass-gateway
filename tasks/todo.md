@@ -1766,3 +1766,19 @@ All harness bytes outside this launch phase, including the PAC operator check an
 existing launcher assertions/evidence, match the exact baseline. No VM, service,
 UI, browser profile, TCC or product environment changes were made. Private evidence:
 `2026-10-18/remaining-issues/macos-launcher-browser-ownership/`.
+
+## Task: Bind macOS fixture NO_PROXY to its startup policy (2026-10-18)
+Files: `scripts/qa/macos-client-smoke.sh`, `scripts/qa/macos-routing-watchdog.py`, `scripts/qa/macos-proxy-env-probe.py`, `scripts/qa/verify-macos-routing-watchdog.py`, `scripts/qa/test_macos_routing_watchdog.py`, `tasks/todo.md`.
+
+Scope approved: isolated child of `08cdf537`; fixture initial policy has `excluded-ai.test` followed by four operator families. Production retains exactly four families. No client, policy, timeout, cleanup authority, VM, or release changes. Both fixture watchdogs start after initial policy restoration; replacement/removed phases retain operator-only exclusions after readiness. Nonmatching cleanup values remain for canonical ownership-aware client cleanup.
+
+- [v] Record full Python and relevant Go contract baseline — 297 tests, 4 unchanged skips; release/runner contracts and four signed-policy/ownership cases pass.
+- [v] Add failing tests for exact initial startup/probe/evidence, wrong-stage and foreign values, phase transitions, and ownership-limited cleanup — six methods: five fail against original source; production rejection control passes.
+- [v] Correct only fixture expectations; retain production exactness and four direct HTTP probes — six focused methods pass.
+- [v] Run focused regressions, full Python suite, relevant Go contracts, shell syntax and diff checks — after: 303 Python tests (299 passed, 4 unchanged skips), 35 release/runner Go contracts and 4 signed-policy/ownership Go cases pass.
+- [v] Freeze exact diff/hashes for independent root review before commit; installed native acceptance remains pending.
+
+## Results: Fixture startup NO_PROXY correction
+The exact initial fixture value now includes `excluded-ai.test` before the four operator families. Production remains exact four-family; direct probes remain four. Native replacement/removal retains four families after startup readiness, then restores initial before teardown; the existing continuous PAC guard is unchanged. Cleanup removes only the bound initial value and preserves a later-phase value for canonical client ownership cleanup. Six new behavioral methods cover exactness, wrong-stage/foreign refusal, phase polling/restoration, evidence hashes, and cleanup preservation.
+
+Original installed `08cdf537` failure is preserved. Local baseline/RED/GREEN evidence and frozen hashes: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/macos-fixture-no-proxy/`. Full Python before: 297 (293 passed, 4 skipped); after: 303 (299 passed, same 4 skipped). Node 24.21.0 / Python 3.9.6 host validation; both versions of the 38-case watchdog module are proposed additions to the next fresh native candidate pipeline. No VM, client policy, timeout, release, or authority changes; native installed acceptance remains pending.
