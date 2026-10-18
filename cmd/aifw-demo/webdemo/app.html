@@ -4227,6 +4227,7 @@ const METRIC_UNIT_FORMS = Object.freeze({
     error:{one:'error',other:'errores'}, second:{one:'segundo',other:'segundos'},
     tool:{one:'herramienta',other:'herramientas'}, model:{one:'modelo',other:'modelos'},
     scope:{one:'ámbito de datos',other:'ámbitos de datos'}, topic:{one:'tema',other:'temas'},
+    member:{one:'miembro',other:'miembros'}, match:{one:'coincidencia',other:'coincidencias'},
   },
   ar: {
     request:{zero:'طلب',one:'طلب',two:'طلبان',few:'طلبات',many:'طلبًا',other:'طلب'},
@@ -4237,6 +4238,7 @@ const METRIC_UNIT_FORMS = Object.freeze({
     model:{zero:'نموذج',one:'نموذج',two:'نموذجان',twoOblique:'نموذجين',few:'نماذج',many:'نموذجًا',other:'نموذج'},
     scope:{zero:'نطاق بيانات',one:'نطاق بيانات',two:'نطاقا بيانات',twoOblique:'نطاقي بيانات',few:'نطاقات بيانات',many:'نطاق بيانات',other:'نطاق بيانات'},
     topic:{zero:'موضوع',one:'موضوع',two:'موضوعان',twoOblique:'موضوعين',few:'موضوعات',many:'موضوعًا',other:'موضوع'},
+    member:{zero:'عضو',one:'عضو',two:'عضوان',few:'أعضاء',many:'عضوًا',other:'عضو'},
   },
 });
 function metricUnitLabel(value, unit, obliqueDual=false) {
@@ -6939,6 +6941,11 @@ function renderGroupedRuleRows(rules, canManage){
       const actList=[...new Set([...acts,curAction])];
       const editable=managed&&canManage&&!pending;
       const mc=Number(rule.telemetry&&rule.telemetry.match_count||rule.match_count||0)||0;
+      const matchesHTML=currentLang==='ar'
+        ? `${esc(tr('d.rk.col.matches'))}: ${mc?`<b>${esc(fmtNum(mc))}</b>`:esc(fmtNum(mc))}`
+        : currentLang==='es'
+          ? `${mc?`<b>${esc(fmtNum(mc))}</b>`:esc(fmtNum(mc))} ${esc(metricUnitLabel(mc,'match'))}`
+          : mc?`<b>${fmtNum(mc)}</b> ${tr('d.rk.matches')}`:`0 ${tr('d.rk.matches')}`;
       const badges=(staged?`<span class="rbadge staged">${tr('d.rk.staged')}</span>`:'')+(rule.override_applied?`<span class="rbadge" title="${esc(tr('d.rules.below_recommended'))}">${tr('d.rk.badge.overridden')}</span>`:'')+(pending?`<span class="rbadge">${tr('d.rk.badge.pending')}</span>`:'');
       return `<div class="rlr ${sel?'sel':''} ${staged?'staged':''}" data-rule="${esc(rule.id)}" data-cat="${cat}" data-pri="${rule.priority||0}"
         onclick="wcRuleRowBackgroundClick(event,this.dataset.rule)"
@@ -6950,7 +6957,7 @@ function renderGroupedRuleRows(rules, canManage){
         <span class="cAction" data-mobile-label="${esc(tr('d.rk.col.action'))}">${editable?`<span class="seg mini aseg" role="group" aria-label="${tr('d.rk.col.action')}">${['monitor','block'].map(a=>`<button type="button" class="${curAction===a?'on i-'+ruleCap(a):''}" onclick="event.stopPropagation();wcRuleSetAction(this.closest('.rlr').dataset.rule,'${a}')">${esc(ruleActionLabel(a))}</button>`).join('')}</span>`:`<span class="actlbl sevt-${curAction==='block'?'High':curAction==='monitor'?'Medium':'Low'}">${esc(ruleActionLabel(curAction))}</span>`}</span>
         <span class="cSev sevt-${esc(ruleCap(rule.severity))}" data-mobile-label="${esc(tr('d.rk.col.severity'))}">${esc(ruleSevLabel(rule.severity))}</span>
         <span class="cPri" data-mobile-label="${esc(tr('d.rk.col.priority'))}">${rule.priority||'—'}</span>
-        <span class="m ${mc?'':'zero'}" data-mobile-label="${esc(tr('d.rk.col.matches'))}">${mc?`<b>${fmtNum(mc)}</b> ${tr('d.rk.matches')}`:`0 ${tr('d.rk.matches')}`}</span>
+        <span class="m ${mc?'':'zero'}" data-mobile-label="${esc(tr('d.rk.col.matches'))}">${matchesHTML}</span>
         <span class="rtgl" data-mobile-label="${esc(tr('d.rk.col.on'))}">${(canManage&&!pending)?`<span class="seg mini rstatus" role="group" aria-label="${tr('d.rk.col.on')}"><button type="button" class="${active?'on i-On':''}" aria-pressed="${active}" onclick="event.stopPropagation();wcRuleSetEnabled(this.closest('.rlr').dataset.rule,true)">${esc(t('d.rk.enabled'))}</button><button type="button" class="${active?'':'on i-Off'}" aria-pressed="${!active}" onclick="event.stopPropagation();wcRuleSetEnabled(this.closest('.rlr').dataset.rule,false)">${esc(t('d.rk.disabled'))}</button></span>`:`<span class="actlbl sevt-${active?'Medium':'Low'}">${esc(t(active?'d.rk.enabled':'d.rk.disabled'))}</span>`}</span>
         <button type="button" class="go" aria-label="${esc(tr('d.fp.details'))}" onclick="event.stopPropagation();wcRuleRowClick(event,this.closest('.rlr').dataset.rule)"><span class="go-label">${esc(tr('d.fp.details'))}</span><span aria-hidden="true">›</span></button></div>`;
     }).join('');
@@ -13411,7 +13418,7 @@ function wcPolIndexPaint(root){
     const denyBadge=!ma?`<span class="pbadge deny">${tr('d.pol.deniesall')}</span>`:'';
     const stagedBadge=(P.dirty&&P.cur===r.name)?`<span class="pbadge staged">${tr('d.pol.staged')}</span>`:'';
     return `<button type="button" class="prow" data-team="${esc(r.name)}">
-      <span class="pteam"><b>${esc(wcRolePretty(r))}</b>${scopeBadge}${denyBadge}${stagedBadge}<span class="sub">${applies}${r.extends&&r.extends.length?' · '+esc(tr('d.pol.inherits'))+' '+r.extends.map(x=>esc(wcRolePretty({name:x}))).join(', '):''} · ${t.users} ${tr('d.pol.members')}</span></span>
+      <span class="pteam"><b>${esc(wcRolePretty(r))}</b>${scopeBadge}${denyBadge}${stagedBadge}<span class="sub">${applies}${r.extends&&r.extends.length?' · '+esc(tr('d.pol.inherits'))+' '+r.extends.map(x=>esc(wcRolePretty({name:x}))).join(', '):''} · ${currentLang==='es'||currentLang==='ar'?esc(formatMetricCount(t.users,'member')):`${t.users} ${tr('d.pol.members')}`}</span></span>
       <span class="psumm">
         <span class="pc pc-models" data-mobile-label="${tr('d.pol.col.models')}"><span class="ml">${tr('d.pol.col.models')} </span>${ma}</span>
         <span class="pc pc-tools" data-mobile-label="${tr('d.pol.col.tools')}"><span class="ml">${tr('d.pol.col.tools')} </span>${ta}</span>
