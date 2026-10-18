@@ -1731,3 +1731,38 @@ boundary. Host verification used Node26.8.2/Python3.9.6. Native Node24.22.0 and
 the combined full suite remain separate root-owned checks. No VM, service,
 browser, carrier, remote publication or routing changes occurred in this lane.
 Evidence: private `2026-10-18/remaining-issues/macos-pac-budget/`.
+
+# Task: Own the default browser launched by the macOS application smoke (2026-10-18)
+
+Files: `scripts/qa/macos-client-smoke.sh`,
+`deployments/macos/test-smoke-safety-contract.py`, `tasks/todo.md`.
+
+- [v] Freeze exact 5c9a229 baseline in an isolated worktree; existing safety-contract and cleanup-recovery tests pass. Retain the actual installed-run Safari residue as native RED evidence.
+- [v] Add focused failing ownership/normal-quit regression coverage without opening a browser or changing native state: unchanged source refuses the new ownership contract; the retained installed-run Safari residue is the actual native RED.
+- [v] Bind the actual default HTTP handler and its new NSRunningApplication identity, UID, launch date, process start and executable; refuse preexisting/ambiguous applications. Preserve the real installed-app invocation, normally quit only the owned browser with bounded observed exit, including failure cleanup.
+- [v] Run scoped before/after safety, cleanup and Swift compilation checks; review the frozen three-file diff. Root owns full-suite integration and subsequent native installed qualification.
+
+No force quit, broad process kill, browser profile access/deletion, TCC changes,
+product launch suppression, VM/service operations or release actions are in scope.
+The PAC operator check is a separate repair and remains byte-for-byte unchanged.
+
+## Results — default browser lifecycle ownership
+
+The existing safety and cleanup-recovery tests pass before and after the change.
+The new ownership contract fails on unchanged 5c9a229; the fixed inline Swift
+logic passes 18 behavior cases covering preexisting/ambiguous/foreign identity,
+partial metadata becoming observable, PID reuse, changed identity, already exited
+apps, normal-quit refusal, asynchronous exit and the 15-second quit deadline.
+The complete AppKit/libproc phase compiles and links with host Swift 6.1.2 on
+macOS 26.3.1; neither it nor any live browser was executed. Native macOS 15.2
+compilation and actual termination remain pending, not inferred from these tests.
+
+The actual `/usr/bin/open -W -n` invocation and all canary arguments are preserved.
+Its 15-second handoff bound remains separate from a 60-second browser discovery/
+finished-launch bound and 15-second observed normal-quit bound. Cooperative failure
+cleanup runs before later launcher assertions; it never force-quits a browser.
+Fixed earlier failure context is retained when a later timeout/refusal is added.
+All harness bytes outside this launch phase, including the PAC operator check and
+existing launcher assertions/evidence, match the exact baseline. No VM, service,
+UI, browser profile, TCC or product environment changes were made. Private evidence:
+`2026-10-18/remaining-issues/macos-launcher-browser-ownership/`.

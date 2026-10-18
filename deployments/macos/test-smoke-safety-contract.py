@@ -5,6 +5,7 @@ import ast
 import pathlib
 import re
 import subprocess
+import sys
 import tempfile
 from unittest import mock
 
@@ -39,6 +40,108 @@ def require(condition, message):
     if not condition:
         raise SystemExit("test-smoke-safety-contract: " + message)
 
+
+# Exercise the exact inline ownership logic with disposable native API doubles.
+# The platform adapter is compiled separately; no test opens or quits an app.
+require("// BEGIN LAUNCHER BROWSER OWNERSHIP" in SMOKE,
+        "LaunchServices smoke does not own and normally close its new default browser")
+browser_swift = SMOKE.split("<<'LAUNCHER_SWIFT'\n", 1)[1].split("\nLAUNCHER_SWIFT\n", 1)[0]
+browser_core = browser_swift.split("// BEGIN LAUNCHER BROWSER OWNERSHIP\n", 1)[1].split(
+    "// END LAUNCHER BROWSER OWNERSHIP", 1)[0]
+require("forceTerminate" not in browser_swift and "kill(" not in browser_swift,
+        "browser ownership uses force termination or PID-only signalling")
+if sys.platform == "darwin":
+    with tempfile.TemporaryDirectory(prefix="wcf-browser-ownership-") as temporary:
+        directory = pathlib.Path(temporary)
+        (directory / "phase.swift").write_text(browser_swift, encoding="utf-8")
+        subprocess.run(["/usr/bin/xcrun", "swiftc", "-module-cache-path",
+                        str(directory / "modules"), str(directory / "phase.swift"),
+                        "-o", str(directory / "phase")], check=True)
+        fixture = r'''
+import Foundation
+var clock: Double = 100
+func browserNow() -> Double { clock }
+func browserPump() { clock += 1 }
+final class NSRunningApplication {
+    static var current: NSRunningApplication?
+    let processIdentifier: Int32 = 41
+    var record: BrowserIdentity?
+    var ended = false
+    var acceptsQuit = true
+    var exitAt: Double? = nil
+    var quitCalls = 0
+    var isTerminated: Bool { ended || (exitAt.map { clock >= $0 } ?? false) }
+    init() {}
+    convenience init?(processIdentifier: Int32) { return nil }
+    func isEqual(_ other: NSRunningApplication) -> Bool { self === other }
+    func terminate() -> Bool { quitCalls += 1; return acceptsQuit }
+}
+func currentBrowser(_ pid: Int32) -> NSRunningApplication? { NSRunningApplication.current }
+func browserIdentity(_ application: NSRunningApplication) -> BrowserIdentity? { application.record }
+func check(_ value: @autoclosure () -> Bool, _ message: String) {
+    if !value() { fatalError(message) }
+}
+func refuses(_ message: String, _ action: () throws -> Void) {
+    do { try action(); fatalError("accepted " + message) } catch BrowserFailure.refused(_) {} catch { fatalError("unexpected error") }
+}
+'''
+        cases = r'''
+let good = BrowserIdentity(pid: 41, uid: 502, launched: 95, started: 95,
+                           bundle: "/Browser.app", executable: "/Browser.app/Browser")
+func app(_ identity: BrowserIdentity? = good) -> NSRunningApplication {
+    let result = NSRunningApplication(); result.record = identity
+    NSRunningApplication.current = result; return result
+}
+func claim(_ candidates: [NSRunningApplication], prior: Bool = false) throws -> (NSRunningApplication, BrowserIdentity)? {
+    try claimBrowser(candidates, preexisting: prior, bundle: good.bundle, executable: good.executable,
+                     uid: 502, notBefore: 90)
+}
+let absent = try claim([])
+check(absent == nil, "no application is not a claimed application")
+refuses("preexisting", { _ = try claim([], prior: true) })
+let first = app()
+refuses("ambiguous", { _ = try claim([first, first]) })
+let claimed = try claim([first])
+check(claimed!.1 == good, "new matching app must be claimable")
+for invalid in [
+    BrowserIdentity(pid: 41, uid: 501, launched: 95, started: 95, bundle: good.bundle, executable: good.executable),
+    BrowserIdentity(pid: 41, uid: 502, launched: 0, started: 95, bundle: good.bundle, executable: good.executable),
+    BrowserIdentity(pid: 41, uid: 502, launched: 95, started: 89, bundle: good.bundle, executable: good.executable),
+    BrowserIdentity(pid: 41, uid: 502, launched: 95, started: 95, bundle: "/Other.app", executable: good.executable),
+    BrowserIdentity(pid: 41, uid: 502, launched: 95, started: 95, bundle: good.bundle, executable: "/Other")
+] { let candidate = app(invalid); refuses("foreign/stale identity", { _ = try claim([candidate]) }); check(candidate.quitCalls == 0, "unowned app was touched") }
+let unknown = app(nil)
+let unclaimed = try claim([unknown])
+check(unclaimed == nil && unknown.quitCalls == 0, "partial metadata must remain unclaimed")
+unknown.record = good
+let nowObservable = try claim([unknown])
+check(nowObservable!.1 == good, "newly observable metadata must permit binding")
+let original = app(); _ = app()
+refuses("PID reuse on claim", { _ = try claim([original]) })
+let replaced = app(); _ = app()
+refuses("PID reuse on cleanup", { try quitBrowser(replaced, identity: good) })
+check(replaced.quitCalls == 0, "replacement received quit")
+let changed = app(); changed.record = BrowserIdentity(pid: 41, uid: 501, launched: 95, started: 95, bundle: good.bundle, executable: good.executable)
+refuses("changed metadata", { try quitBrowser(changed, identity: good) })
+check(changed.quitCalls == 0, "changed identity received quit")
+let ended = app(); ended.ended = true
+try quitBrowser(ended, identity: good)
+check(ended.quitCalls == 0, "already terminated app was signalled")
+let refusing = app(); refusing.acceptsQuit = false
+refuses("quit refused", { try quitBrowser(refusing, identity: good) })
+check(refusing.quitCalls == 1, "normal quit was not requested exactly once")
+let delayed = app(); delayed.exitAt = clock + 3
+try quitBrowser(delayed, identity: good)
+check(delayed.quitCalls == 1 && delayed.isTerminated, "accepted request was mistaken for observed exit")
+let stuck = app(); let before = clock
+refuses("quit timeout", { try quitBrowser(stuck, identity: good) })
+check(stuck.quitCalls == 1 && clock - before == 15, "normal quit exceeded bound or was repeated")
+print("browser ownership: 18 behavior cases PASS")
+'''
+        (directory / "fixture.swift").write_text(fixture + browser_core + cases, encoding="utf-8")
+        subprocess.run(["/usr/bin/xcrun", "swiftc", "-module-cache-path", str(directory / "modules"),
+                        str(directory / "fixture.swift"), "-o", str(directory / "fixture")], check=True)
+        subprocess.run([str(directory / "fixture")], check=True, timeout=10)
 
 require("passwordless sudo" not in SMOKE, "obsolete passwordless-sudo contract remains")
 require(
