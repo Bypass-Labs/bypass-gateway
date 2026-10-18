@@ -297,13 +297,34 @@ The latest read-only window checks failed, so they do not establish a newer
 desktop or setup state. No further guest input was attempted.
 Do not treat a visible desktop or a staged package as completed acceptance.
 
-The isolated macOS release VM is running macOS 26.3.1. At the last verified
-checkpoint (22:13:51 UTC), Parallels Tools was not installed and no guest IP was
-reported. No runner account or credential note has been created by this task.
-The organization runner group is correctly restricted to this repository and
-its three release/smoke workflows, but has zero registered runners. Guest tools,
-account setup, toolchain installation and an actual tagged candidate are still
-required; #179/#174/#172/#141 remain open.
+The user-approved macOS layout now uses the physical Mac Studio for builds and
+`macOS 15.2 Research` for client QA. The unused black-screen release VM is stopped
+with its disk and snapshot preserved. Research's existing account/files are
+preserved, with recovery snapshot `30675de9-44f9-4594-9e85-3eac5289ebb3` taken
+before provisioning. Its disks remain on the external drive; host build state
+stays on the internal ownership-enforced filesystem.
+
+Each OS has its own dedicated `webcook-runner` account: non-admin UID504 on the
+host, UID502 with installation sudo inside QA. Credentials are recorded only in
+private local notes outside Git. Host preflight and an actual universal ad-hoc
+package build/signature/expansion check pass; the package was not installed or
+published. Build runner ID87 and QA runner ID88 are registered in their separate
+restricted organization groups and remain offline. Their private runner PATHs
+include the installed tools; host resolution is verified.
+
+QA has compatible Apple CLT16.2, Go, Chrome, AWS CLI, Homebrew, GitHub CLI,
+ripgrep, jq, Node24 and Python3.14 installed. Its separate account successfully
+logged in. Parallels Tools27.0.3 installed successfully and its requested normal
+restart entered a new VM process at 18:35 PDT. Finished desktop readiness and full
+QA preflight remain pending; the host desktop is currently locked. Do not restart an active package installer or duplicate a registration
+whose host transport timed out; inspect the existing guest/GitHub identity first.
+
+[PR #279](https://github.com/webcook-ai/walter/pull/279) separates host builds from
+system-changing QA; all four exact-head checks pass for `b18e061`. It remains a
+draft pending activation prerequisites. Main is still unprotected and signed
+release environment controls are absent; the pending owner decision is unchanged.
+Trusted main-only preflights, package handoff and actual installed-client acceptance
+are not yet established. #179/#174/#172/#141 remain open.
 
 Provider account sign-ins and credit-dependent AI drafting verification are
 user-deferred. DNS changes are also deferred; the branding and localization
