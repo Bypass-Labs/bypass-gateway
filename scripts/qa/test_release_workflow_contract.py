@@ -141,7 +141,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn('/usr/bin/sudo -n /usr/bin/true', browser)
         self.assertTrue(browser.rstrip().endswith('fi'))
 
-    def _run_build_preflight_fixture(self, failure="", mode="build", runner_name="webcook-macos-release-01"):
+    def _run_build_preflight_fixture(self, failure="", mode="build", runner_name="webcook-macos-release-01", groups="staff"):
         # Only fixture executables run; the actual helper programs are never run.
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
@@ -154,7 +154,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
                      "xcode-select xcrun uname id df vtool notarytool stapler").split()
             bodies = {
                 "uname": 'if [ "$1" = "-s" ]; then echo Darwin; else echo arm64; fi',
-                "id": 'if [ "$1" = "-u" ]; then echo 501; else echo webcook-runner; fi',
+                "id": 'case "$1" in -u) echo 501;; -Gn) echo "$FIXTURE_GROUPS";; *) echo webcook-runner;; esac',
                 "xcode-select": 'echo "$FIXTURE_DEVELOPER"',
                 "brew": 'echo Homebrew-test',
                 "dscl": 'echo "NFSHomeDirectory: $HOME"',
@@ -197,14 +197,35 @@ else echo 'x86_64 arm64'; fi''',
                        RUNNER_OS="macOS", RUNNER_ARCH="ARM64", RUNNER_TEMP=str(root),
                        RUNNER_WORKSPACE=str(root / "actions-runner/_work/repo"),
                        GITHUB_WORKSPACE=str(REPO_ROOT), RUNNER_NAME=runner_name,
-                       FIXTURE_FAILURE=failure, FIXTURE_DEVELOPER=str(developer),
+                       FIXTURE_FAILURE=failure, FIXTURE_GROUPS=groups, FIXTURE_DEVELOPER=str(developer),
                        FIXTURE_BIN=str(fake_bin), FIXTURE_COMPILE_LOG=str(root / "compile.log"))
-            result = subprocess.run(["/bin/bash", str(MACOS_PREFLIGHT_PATH), mode],
+            command = ["/bin/bash", str(MACOS_PREFLIGHT_PATH), mode]
+            if mode == "qualification":
+                # Stop at the real GUI boundary before any host browser/sudo probe.
+                command = ["/bin/bash", "-c",
+                           'function /usr/bin/stat() { echo fixture-GUI-boundary >&2; return 97; }\n'
+                           'source "$1" "$2"', "fixture", str(MACOS_PREFLIGHT_PATH), mode]
+            result = subprocess.run(command,
                                     env=env, text=True, capture_output=True)
             log = root / "compile.log"
             commands = log.read_text().splitlines() if log.exists() else []
             self.assertEqual(list(root.glob("macos-toolchain.*")), [], "probe must clean up on every exit")
             return result, commands
+
+    def test_qualification_preflight_requires_admin_process_membership(self) -> None:
+        for groups in ("staff", "staff administrator", ""):
+            with self.subTest(groups=groups):
+                result, commands = self._run_build_preflight_fixture(
+                    mode="qualification", runner_name="webcook-macos-qa-01", groups=groups)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("QA runner process must have macOS admin group membership", result.stderr)
+                self.assertNotIn("fixture-GUI-boundary", result.stderr)
+                self.assertEqual(commands, [])
+        result, commands = self._run_build_preflight_fixture(
+            mode="qualification", runner_name="webcook-macos-qa-01", groups="staff admin everyone")
+        self.assertEqual(result.returncode, 97, result.stderr)
+        self.assertIn("fixture-GUI-boundary", result.stderr)
+        self.assertEqual(commands, [])
 
     def test_build_preflight_runs_without_gui_browser_or_sudo(self) -> None:
         result, commands = self._run_build_preflight_fixture()
