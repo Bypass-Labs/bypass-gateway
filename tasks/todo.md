@@ -1421,3 +1421,25 @@ Files: `scripts/qa/macos-runner-preflight.sh`, `scripts/qa/test_release_workflow
 ## Results: selected Apple toolchain capability preflight
 
 Prepared uncommitted on `1fbcdf8`: supported Command Line Tools or full Xcode is accepted by actual SDK/tool capability, with the original role/user/GUI/browser/sudo/home/workspace/free-space and all workflow authority guards byte-preserved. Baseline 49/49 Python contracts passed; new regressions failed on the original gate, then all 51 passed. The exact compile-only capability block passed on the host's existing CLT16.4 / SDK15.5 / Apple clang17.0.0: both real package helpers have x86_64 and arm64 slices targeting macOS12.0; binaries were never run and temporary outputs were removed. This is not full runner or installed-client acceptance. Go release contracts, shell syntax and diff checks passed. Evidence: `walter-qa-evidence/2026-10-17/macos-build-qa-separation/clt-capability/`. No commit, push, VM, install, privilege or activation action.
+
+
+# Task: Preserve onboarding drawer return focus (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/onboarding.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, `tasks/todo.md`.
+
+- [v] Establish full Go/frontend/browser baseline on main `ad8e513`:35 Go packages,202 frontend tests,276 browser tests passed;6 existing opt-in skips.
+- [v] Reproduce lost focus after manual save and AI refill/Escape with ordinary UI regression at EN/RU1440/390: all12 focus assertions failed before product changes.
+- [v] Keep original drawer opener across content refill and restore the current opening control after policy-list replacement. Preserve validation/draft semantics. Focused regression passes all12 new assertions and existing editor checks.
+- [v] Run focused red/green, full Go/frontend/browser verification and report exact outcomes:12 focus assertions RED before the fix, focused GREEN; both full runs35 Go packages/202 frontend/276 browser passed,6 unchanged opt-in skips.
+
+Scope is New Draft manual save / AI refill-Escape / AI save focus. Existing nonfocusable policy-card edit controls are a separate accessibility boundary. Scope excludes provider/fallback disclosure, Russian mapping, server policy persistence, publication and native enforcement.
+
+## Results — New Draft return focus
+
+The drawer preserves its original opener while AI refills its content. Saving renders
+the replacement policy list before closing and resolves a detached opener by stable
+ID. Only New Draft save/refill focus is qualified; existing nonfocusable policy-card
+editing remains a separate boundary. No policy validation/persistence/enforcement
+semantics changed. Full baseline and after checks pass; no snapshots updated.
+Evidence: private `2026-10-18/remaining-issues/onboarding-focus/`.
