@@ -329,7 +329,8 @@ timeout; inspect existing guest processes and GitHub identity first.
 
 [PR #279](https://github.com/webcook-ai/walter/pull/279) separates host builds from
 system-changing QA; all four code-head checks passed for `b18e061`. The later
-documentation-only `bbb7c2b` corrects service activation order; its CI is running.
+documentation-only `bbb7c2b` corrects service activation order; all four exact-head
+CI39088017147 jobs and PR checks passed.
 The PR remains a draft pending activation prerequisites. Main is still unprotected and signed
 release environment controls are absent; the pending owner decision is unchanged.
 Trusted main-only preflights, package handoff and actual installed-client acceptance
