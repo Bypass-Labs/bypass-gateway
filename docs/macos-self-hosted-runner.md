@@ -42,7 +42,11 @@ and groups do not attest operating-system separation: provisioning review must
 record the host build account and the separate QA VM identity, disk and account.
 
 Protect `main` with required pull-request reviews, required status checks and
-administrator enforcement. Retain the active `macos-release-tags` ruleset for
+administrator enforcement. This protected-main requirement and the restricted
+groups above apply to every mode, including non-secret manual smoke.
+
+Before Developer ID signing or notarized production qualification, retain the
+active `macos-release-tags` ruleset for
 `refs/tags/v*`, restricting creation, update and deletion. Protect the
 `macos-production-qualification` environment with the nonempty
 `webcook-ai/release-maintainers` team as required reviewers, administrator bypass
@@ -168,14 +172,32 @@ This develop mode does **not** claim installed-client acceptance or publication.
    exact-head CI to pass before merging. Verify the merged main revision and
    its CI while keeping both runners offline. Merging configuration does not
    authorize runner activation or establish native acceptance.
-8. Before installing or starting either runner service, obtain the required
-   owner decisions and verify all trust controls above. This activation gate
-   applies to every macOS job, including manual preflight and develop smoke.
-   Cancel any queued jobs from the earlier combined-role workflow, then install
-   and start the prepared services. Run both manual preflight roles from main
-   and inspect the exact runner identities. No throwaway release tag is needed
-   for readiness. Use the next planned candidate for actual native acceptance,
-   signing, notarization and publication qualification.
+8. Before installing or starting either runner service, verify protected main
+   with the required reviews, checks and administrator enforcement; both exact
+   restricted runner groups, names, labels and separate OS roles; and the
+   reviewed current-main revision with passing CI. Confirm both local role
+   preflights pass and QA has its dedicated account's active GUI session.
+   Cancel stale or unrequested queued macOS jobs, including any from the earlier
+   combined-role workflow, before installing and starting the prepared services.
+   These common activation requirements apply to every macOS job.
+   Keep `APPLE_SIGNING_ENABLED=false` and `MACOS_RELEASE_ENABLED=false` during
+   readiness checks. Run both manual preflight roles from main and inspect the
+   exact runner identities. Manual preflight and the non-publishing develop
+   candidate do not require the production reviewer team, tag ruleset,
+   protected production environment, owner-authority token or Apple credentials.
+   No throwaway release tag is needed for readiness. A planned ad-hoc alpha
+   candidate may enable `MACOS_RELEASE_ENABLED` after readiness passes; it must
+   retain exact current-main/tag authority, artifact handoff, native acceptance
+   and truthful alpha publication evidence. Its reusable authority job still
+   names `macos-production-qualification` and must honor any protections already
+   configured on that environment.
+9. Before enabling Developer ID signing or notarized production qualification,
+   verify the signed-production tag/environment/group controls above, the
+   approved reviewer team and least-privilege authority credential, and the
+   approved Apple signing/notarization identities and secrets. Keep the full
+   production authority validator fail-closed. Use the next planned candidate
+   for actual signing, notarization, native qualification and exact-artifact
+   publication; successful smoke or ad-hoc alpha does not establish those claims.
 
 ## Operation and recovery
 
