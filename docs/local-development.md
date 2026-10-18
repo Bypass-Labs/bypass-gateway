@@ -317,7 +317,13 @@ ripgrep, jq, Node24 and Python3.14 installed. Its separate account successfully
 logged in. Parallels Tools27.0.3 installed successfully; its normal restart completed
 at 18:35 PDT and the QA account owns the console. Direct Parallels capture shows
 Finder, including while the host screen is locked. External-disk small-I/O latency
-is slowing startup; full QA preflight and tool checks remain pending. Preserve
+is slowing startup. Local qualification preflight passed at 18:55 PDT: both actual
+helpers compiled for arm64/x86_64 with macOS12.0 targets, and all account, browser,
+SDK, workspace, sudo and free-space checks passed. Node24.22.0, Python3.14.8,
+Go1.26.9, gh2.102.0, jq1.8.2, ripgrep15.2.0 and AWS CLI2.38.1 all execute under
+UID502. A second Node launch took3.14s after the slow first launch. An unrelated
+stock-widget permission prompt remains unopened; mouse dismissal and installed
+browser/client interaction remain pending. This is not installed-client acceptance. Preserve
 running work rather than repeating installers or registrations after a transport
 timeout; inspect existing guest processes and GitHub identity first.
 
