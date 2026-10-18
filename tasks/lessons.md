@@ -137,3 +137,7 @@ platform identity boundary, check out validator code from protected
 bind candidate source separately to `github.sha`. This also stays compatible
 with the repository's pinned actionlint schema, which does not yet recognize
 newer `job.workflow_*` context properties.
+
+## Keep macOS build and client-QA roles separate
+
+The user requires one macOS VM solely for builds and a distinct VM for installed-client testing. Do not run package install/uninstall, trust, routing, browser, or service qualification in the build VM merely because an existing workflow combines them. Preserve unrelated Research VM workloads; use explicit VM identity and verify the resolved PID/window before UI input. AppleScript process-name references can collapse two same-name VM processes: use an indexed process reference and verify its UNIX PID and window title.

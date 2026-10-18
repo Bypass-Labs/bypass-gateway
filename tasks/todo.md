@@ -1570,3 +1570,17 @@ Post-merge production qualification for PR #277 completed: exact main CI,
 deployment, authenticated admin smoke and public downloads passed; four real
 EN/RU desktop/mobile caption checks passed with exact served source bytes.
 Narrow evidence is posted to #129 without closing its outstanding umbrella.
+
+## Task: Separate macOS build and client QA VMs (2026-10-17)
+Files: tasks/todo.md, tasks/lessons.md; external VM/evidence configuration and a separately reviewed workflow change as identified by the role audit.
+
+- [v] Record user authorization for AppleScript/System Events limited to the exact release VM.
+- [v] Verify exact process/window targeting before input; preserve the unrelated Research VM.
+- [v] Confirm the release guest itself remains black: user visual confirmation agrees with the exact-PID capture after one snapshot-preserved cold restart.
+- [ ] Coordinate with the storage migration owner, then perform one supported Recovery boot; inspect visible Recovery before choosing any repair.
+- [ ] Recover the release VM display and finish official Parallels Tools; verify guest commands.
+- [ ] Inspect/preserve the dedicated build account or create it if absent, retaining any new credential only in the protected local note.
+- [ ] Provision a distinct client-QA macOS VM; preserve Research and account for the two-running-macOS-guest limit.
+- [v] Implement and independently review build/QA workflow separation as unpushed local commit `d3b6c7b`: 49 affected Python contracts, 20 Go release contracts, 79 unchanged evidence tests, actionlint and syntax checks pass. Native activation and protected CI remain pending.
+- [v] Create and read back separate QA group `webcook-macos-qa` (ID 7): only `webcook-ai/walter`, public repositories excluded, exactly the three existing main-pinned release/smoke workflows, zero runners. UI verification is not production API authority evidence.
+- [ ] Configure isolated runners and verify non-publishing smoke plus exact-package client acceptance before release use.
