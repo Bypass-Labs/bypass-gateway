@@ -1,4 +1,4 @@
-# Local WebCook / Walter gateway development
+# Local Bypass Gateway development
 
 The gateway repository is `webcook-ai/walter`. The local `webcook/` directory
 is a separate frontend project. The product architecture reference is
@@ -307,14 +307,24 @@ Release/signing flags remain disabled. These controls supersede the historical
 unprotected/offline observations below; signed production authority remains a
 separate requirement.
 
-At the 2026-10-18 local-test checkpoint, the build service has been restored
-after a successful isolated build from exact source
-`ad8e5130f565fcf03b15002808de495e88b92fd2`. It produced a universal client,
-ad-hoc package and extension with retained checksums. The QA service is stopped
-intentionally while native fixture tests execute under UID502. Do not start a
-runner over that work. The package has not been installed or published; local
-version1.0.268 is not an immutable GitHub release. Main advanced during testing,
-so this build does not qualify newer main3844f0b.
+At the 2026-10-18 23:44 UTC checkpoint, both services have been restored after
+local qualification of exact candidate
+`08cdf537e92f70203dbb37ad959d464768268d12`. Its universal ad-hoc package build,
+native Go race and all 13 native fixture groups pass. Installed enrollment,
+application launch and operator PAC evaluation pass, but the independent routing
+watchdog does not reach readiness. The retained initial signed fixture includes
+`excluded-ai.test` in addition to four operator host families; the harness expects
+only those four. A phase-bound harness correction remains in progress.
+
+The failed run retained recovery assets during delayed service shutdown. Once
+the service stopped, the exact packaged uninstaller succeeded. Test-only logs
+and the private pre-cleanup profile are preserved in the candidate job directory.
+An independent baseline at 23:44:17 UTC verifies the package, receipt, services,
+certificates, proxies, hosts entries and fixture listeners are absent, with the
+original trust authorization restored. QA LaunchAgent startup then passed.
+Evidence is in `macos-gate-audit/candidate-08cdf537` below. Local version1.0.268
+is not a published release; complete installed qualification remains outstanding.
+Main remains `3844f0b`; green CI prerequisite PR #296 needs independent review.
 
 Account credentials are available to the host owner only in the private notes
 `/Users/stepan/.config/bypass-gateway-qa/macos-runner-account.json` and
