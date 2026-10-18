@@ -1440,4 +1440,4 @@ Same three-file scope. Independent browser QA found that offline/scripted sugges
 - [v] Record the current candidate's full Go baseline before edits: `make all` passes.
 - [v] Extend EN/RU regression coverage to absent runtime, absent upstream, scripted mode and successful/failed upstream responses: 16 missing-disclosure failures before the fix, all 24 cases pass afterward.
 - [v] Reuse the existing localized fallback notice in both early returns; focused onboarding tests, full `make all` before/after and `git diff --check` pass.
-- [ ] Verify actual EN/RU browser presentation of the fallback disclosure.
+- [v] Check the real browser flow on `0925e6c`: English disclosure and mapping visibly pass; Russian response200 and DOM contain localized assumptions. The final Russian screenshot remains unqualified because the test helper closed an already-open disclosure; failures are retained and no product failure was inferred. Earlier independent Russian mapping checks pass at1440/390.
