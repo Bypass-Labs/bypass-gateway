@@ -145,3 +145,8 @@ The user requires one macOS VM solely for builds and a distinct VM for installed
 ## Follow the approved host/VM fallback
 
 When the user approves a physical Mac Studio build node and reuse of a working research VM for client QA, stop treating two fresh VMs as a prerequisite. Keep build and system-changing QA roles separate, preserve research files with a recovery snapshot, use a dedicated account per role, and use authorized external storage for bulky assets. Host administrator authentication is separate from VM authorization; never reuse the Linux password or run the host worker under the personal account.
+
+
+## Keep blockers scoped to the acceptance they prevent
+
+When the user asks to continue closing issues, re-read current issues and PRs before concluding the entire queue is blocked. DNS, production signing authority, provider logins and native UI access are separate dependencies. Continue independently executable bug fixes, literal issue acceptance and newly opened PR review. Do not weaken issue acceptance, but do not add unrelated production prerequisites to a local or ad-hoc verification path.

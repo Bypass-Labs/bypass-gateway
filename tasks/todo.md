@@ -1690,3 +1690,12 @@ Both runners remain stopped and their startup services absent. The corrected
 main-protection proposal includes required PR reviews and remains unapplied.
 Two draft PRs and15 issues remain open; native/provider/AI/owner acceptance has
 not been substituted with local preflight or CI evidence.
+
+
+## Task: Resume issue closure and new PR integration (2026-10-18)
+Files: local `tasks/todo.md`, `tasks/lessons.md`; external evidence under `2026-10-18/remaining-issues`; isolated PR worktrees for specifically identified fixes/dependency changes.
+
+- [ ] Reconcile each open issue's exact acceptance and current released/deployed evidence; distinguish intrinsic dependencies from broader rollout conditions.
+- [ ] Recheck native Linux enrollment access for #184 and execute the normal installed-client acceptance when available. Independently audit #183 capture acceptance and Mac runner gate scope.
+- [ ] Review the 12 newly opened dependency PRs using complete diff and upstream release evidence; validate compatible changes and integrate only reviewed, exact-head-green candidates.
+- [ ] Verify merged main and any actual issue closure with the matching acceptance evidence; preserve genuine deferred tasks separately.
