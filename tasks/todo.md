@@ -1800,3 +1800,23 @@ This bounded wait does not guarantee every pathological sequential recovery oper
 
 ## Results
 Both executable regressions failed before the product fix and pass afterward. The bounded stop observes one listener allowance plus one routing-operation budget; expiry preserves recovery assets. Native shutdown latency remains unmeasured. The original installed smoke failure is preserved separately. Six reviewed files only; no NO_PROXY or VM changes.
+
+
+# Task: Remove installer-owned temporary outputs on refusal and completion (2026-10-18)
+
+Files: `deployments/macos/preinstall`, `deployments/macos/postinstall`, `deployments/macos/test-install-transaction.sh`, `tasks/todo.md`. Base: `2d4b4ff40dc77d5c334417a2585ff5b7d1f41f2d`; isolated worktree only.
+
+- [v] Trace confirmed live-lock refusal work/metadata leak and final-health output omission; preserve all ownership, serialization and recovery contracts.
+- [v] Establish unchanged full transaction, postinstall lifecycle and postinstall policy fixture baseline on host with exact cached Go1.26.9 — all three PASS (50.708s / 17.585s / 0.460s); retained transaction work/metadata and final-health leaks, no VM/protected path use.
+- [v] Add full-fixture temporary-output assertions before product edits — actual RED exit1 in44.151s identifies both leaks after all prior lifecycle/Go assertions pass; foreign lock bytes/mode and refusal exit1 retained.
+- [v] Arm existing early cleanup before transaction-directory validation and lock acquisition; add only client-final-health to cleanup. Existing cleanup body, foreign-lock ownership and error-status preservation remain unchanged.
+- [v] Run focused GREEN and the same complete fixture set — transaction52.177s, lifecycle17.370s, policy0.358s, all exit0; syntax/diff checks pass, private temporary outputs empty. Source hashes unchanged during each run.
+- [v] Freeze and submit the four-file patch, source hashes, baseline/RED/GREEN logs and cleanup proof for root review. Root reviewed the complete patch, runner, source hashes and baseline/RED/GREEN evidence before committing. No VM or production action; installed qualification remains separate.
+
+## Contract and limits
+
+Only script-owned temporary work/output is removed. Existing root-owned lock identity checks, one-owner serialization, transaction retention, recovery behavior and installed profile/payload state remain unchanged. The regression observes installer temporary paths before the outer fixture cleanup; it must not erase leaked outputs to manufacture a pass. The adjacent client-restore-health output is a separate potential omission until behavior evidence justifies any additional scope.
+
+## Results: Installer temporary-output cleanup
+
+The actual transaction fixture reproduced both leaks before the fix (exit1) while all prior lifecycle and Go reconciliation checks passed. The same fixture now passes and retains the original live-lock refusal exit1, foreign-lock bytes/ownership/mode, nondefault health endpoint and transaction assertions. All three full host fixtures pass before/after; shell syntax and diff checks pass. Existing early cleanup is armed before directory validation/lock acquisition, and postinstall removes its exact final-health output. The adjacent restore-health omission was not exercised by the current fixtures and remains outside this patch. Evidence: `2026-10-18/remaining-issues/macos-installer-temp-cleanup/`. Native package acceptance is not claimed.

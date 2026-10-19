@@ -1011,6 +1011,7 @@ cleanup() {
   rm -f "$state_file" "$state_file.broker" "$state_file.broker-cleanup" \
     "$state_file.broker-restore" \
     "$state_file.broker-final" "$state_file.client-cleanup" "$state_file.client-final" \
+    "$state_file.client-final-health" \
     "$state_file.client-stop" "$state_file.client-restore" \
     "$user_list" "$health_file" "$cookie_file" \
     "$shutdown_file" "$owner_backup"

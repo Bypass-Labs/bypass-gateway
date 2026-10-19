@@ -48,6 +48,8 @@ client_loaded="$work/client.loaded"
 client_lock="$fixture_home/.wcf/.client-instance.lock"
 client_calls="$work/client.calls"
 dead_pid_file="$work/dead.pid"
+fixture_tmp="$work/tmp"
+temporary_output_leaks=0
 
 cleanup() {
   if [[ -s "$broker_pid_file" ]]; then
@@ -57,7 +59,7 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-mkdir -m 0700 -p "$fake_bin" "$private_db" "$fixture_home"
+mkdir -m 0700 -p "$fake_bin" "$private_db" "$fixture_home" "$fixture_tmp"
 mkdir -m 0755 -p "$launch_daemons"
 mkdir -m 0775 -p "$applications"
 chmod 0775 "$applications"
@@ -211,6 +213,7 @@ make_fake launchctl \
   'exit 64'
 
 fixture_env=(
+  TMPDIR="$fixture_tmp"
   WCF_TEST_USER="$fixture_user"
   WCF_TEST_UID="$fixture_uid"
   WCF_TEST_GUID="$fixture_guid"
@@ -432,10 +435,22 @@ render_scripts "$candidate_one" 1.0.0
 # An old timestamp never makes a live process-identity lock reclaimable.
 write_lifecycle_lock install 999 123
 touch -t 200001010000 "$lifecycle_lock_dir/active.lock" "$lifecycle_lock_dir"
+live_lock_hash="$(candidate_hash "$lifecycle_lock_dir/active.lock")"
 run_preinstall
 [[ $PREINSTALL_STATUS -ne 0 ]] || { echo "preinstall reclaimed a live lifecycle lock" >&2; exit 1; }
 grep -Fq 'another live install or uninstall lifecycle operation holds the exclusive lock' \
   "$work/preinstall.out"
+[[ $PREINSTALL_STATUS -eq 1 && \
+   "$(candidate_hash "$lifecycle_lock_dir/active.lock")" = "$live_lock_hash" && \
+   "$(stat -f '%u:%Lp' "$lifecycle_lock_dir/active.lock")" = "$fixture_uid:600" ]]
+# Observe before the outer fixture cleanup; retain leaks until the final verdict
+# so both cleanup boundaries and all existing lifecycle assertions still run.
+preinstall_leak="$(find "$fixture_tmp" -mindepth 1 -maxdepth 1 -name 'wcf-preinstall.*' -print -quit)"
+if [[ -n "$preinstall_leak" ]]; then
+  echo "preinstall leaked temporary work after live-lock refusal: $preinstall_leak" >&2
+  find "$preinstall_leak" -mindepth 1 -maxdepth 1 -print >&2
+  temporary_output_leaks=1
+fi
 rm -rf "$lifecycle_lock_dir"
 
 # The public wrapper's root request is the authoritative owner during Fast
@@ -687,6 +702,12 @@ grep -Fq -- '-iTCP:18401 ' "$work/listener.calls"
 grep -Fq -- '-iTCP:18400 ' "$work/listener.calls"
 grep -Fq 'http://127.0.0.1:18401/api/health' "$work/curl.calls"
 ! grep -Eq -- '-iTCP:840[01] |http://127\.0\.0\.1:8401/' "$work/listener.calls" "$work/curl.calls"
+grep -Fq '.client-final-health ' "$work/curl.calls"
+final_health_leak="$(find "$fixture_tmp" -mindepth 1 -maxdepth 1 -name 'wcf-postinstall-launchd.*.client-final-health' -print -quit)"
+if [[ -n "$final_health_leak" ]]; then
+  echo "postinstall leaked loaded-client final-health output: $final_health_leak" >&2
+  temporary_output_leaks=1
+fi
 
 # A second install cannot consume an awaiting marker until the exact new
 # receipt commits; this preserves the broker's sole finalization authority.
@@ -703,4 +724,5 @@ rmdir "$transaction_active"
 # same-ID and different-ID tests run after all shell lifecycle permutations.
 go test ./cmd/wcf-client -run 'TestDarwinInstallTransactionReconciler|TestParseDarwinInstallTransaction' -count=1
 
+[[ $temporary_output_leaks -eq 0 ]] || exit 1
 echo "test-install-transaction: PASS"
