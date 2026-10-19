@@ -1156,15 +1156,6 @@ safe_root_directory /private/var/db
 
 validate_candidate_identity
 work="$(mktemp -d "${TMPDIR:-/tmp}/wcf-preinstall.XXXXXX")"
-if ! exists "$transaction_dir"; then
-  if mkdir -m 0700 "$transaction_dir" 2>/dev/null; then
-    chown 0:0 "$transaction_dir"
-  fi
-fi
-[ -d "$transaction_dir" ] && [ ! -L "$transaction_dir" ] && \
-  [ "$(stat -f '%u:%Lp' "$transaction_dir" 2>/dev/null || true)" = "0:700" ] || \
-  die "install transaction directory is unsafe"
-acquire_lifecycle_lock
 transaction_active_created=0
 early_transaction_cleanup() {
   early_status=$?
@@ -1182,6 +1173,15 @@ early_transaction_cleanup() {
 }
 trap early_transaction_cleanup EXIT
 trap 'exit 130' HUP INT TERM
+if ! exists "$transaction_dir"; then
+  if mkdir -m 0700 "$transaction_dir" 2>/dev/null; then
+    chown 0:0 "$transaction_dir"
+  fi
+fi
+[ -d "$transaction_dir" ] && [ ! -L "$transaction_dir" ] && \
+  [ "$(stat -f '%u:%Lp' "$transaction_dir" 2>/dev/null || true)" = "0:700" ] || \
+  die "install transaction directory is unsafe"
+acquire_lifecycle_lock
 transaction_present=0
 transaction_preexisted=0
 transaction_finalize_pending=0
