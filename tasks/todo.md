@@ -1800,3 +1800,36 @@ This bounded wait does not guarantee every pathological sequential recovery oper
 
 ## Results
 Both executable regressions failed before the product fix and pass afterward. The bounded stop observes one listener allowance plus one routing-operation budget; expiry preserves recovery assets. Native shutdown latency remains unmeasured. The original installed smoke failure is preserved separately. Six reviewed files only; no NO_PROXY or VM changes.
+
+
+## Task: Enforce both configured-listener negative fixture assertions (2026-10-18)
+Files: deployments/macos/test-postinstall-lifecycle.sh,
+deployments/macos/test-install-transaction.sh, tasks/todo.md.
+Base: isolated child of frozen2d4b4ff; depends on the unmerged PR293 successor.
+Scope: exactly two standalone negated grep assertions; no production or cleanup edits.
+
+- [v] Bind the existing complete unchanged fixture baselines to exact source hashes:
+  transaction PASS50.708s and lifecycle PASS17.585s; byte identity verified against
+  the independently retained before/after source manifest, reused with root authorization.
+- [v] Execute each original guard fragment against harmless private call logs;
+  prove forbidden default listeners/health URL are falsely accepted and configured
+  18400/18401 calls remain accepted. RED: six forbidden cases falsely continued;
+  both allowed controls passed.
+- [v] Replace only those two assertions with explicit diagnostic failure guards.
+- [v] Repeat the behavioral cases: eight of eight PASS; all six forbidden cases
+  now fail with a diagnostic and both configured-port controls still pass.
+- [v] Run both complete revised host fake fixtures: lifecycle PASS17.447s and
+  transaction PASS41.314s, including its existing Go reconciler/parser sub-suite.
+  The known transaction temporary-output gaps remain preserved and are handled
+  in the separate cleanup lane; lifecycle left no temporary residue.
+- [v] Prove every other fixture byte unchanged by exact single-span substitution.
+- [v] Report diff, hashes and limitations under
+  remaining-issues/macos-configured-port-assertions for root review. No VM
+  operations or product changes. Root reviewed the complete patch, source
+  equivalence and baseline/RED/GREEN evidence before the local commit.
+
+## Results
+Both originally ineffective negative port checks now stop on a forbidden match.
+Eight executable guard cases and both complete revised fixtures pass. Baseline
+provenance is bound to identical source; every other fixture byte is unchanged.
+Native qualification of a future integrated candidate remains separate.
