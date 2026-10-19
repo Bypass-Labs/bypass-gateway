@@ -490,7 +490,9 @@ run_fixture "$work/root-failure.out"
 [[ "$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')" = "$config_hash" ]]
 grep -Fq -- '-iTCP:18401 ' "$work/listener.calls"
 grep -Fq -- '-iTCP:18400 ' "$work/listener.calls"
-! grep -Eq -- '-iTCP:840[01] ' "$work/listener.calls"
+if grep -Eq -- '-iTCP:840[01] ' "$work/listener.calls"; then
+  echo 'uninstall used default listener ports despite configured addresses' >&2; exit 1
+fi
 assert_full_entry
 [[ -f "$recovery_file" && ! -e "$broker_service" && ! -e "$broker_socket" && \
   ! -e "$broker_journal" ]] || {
@@ -606,10 +608,18 @@ if /usr/bin/sudo -n /usr/bin/true >/dev/null 2>&1; then
     "$permission_root/journal" "$permission_root/mutator"
   /usr/bin/sudo -n /bin/chmod 0700 "$permission_root" "$permission_root/mutator"
   /usr/bin/sudo -n /bin/chmod 0600 "$permission_owner" "$permission_marker" "$permission_root/journal"
-  ! /usr/bin/head -c 1 "$permission_owner" >/dev/null 2>&1
-  ! /usr/bin/head -c 1 "$permission_marker" >/dev/null 2>&1
-  ! /bin/test -e "$permission_root/journal"
-  ! /bin/test -x "$permission_root/mutator"
+  if /usr/bin/head -c 1 "$permission_owner" >/dev/null 2>&1; then
+    echo 'real permission fixture owner record is readable without privilege' >&2; exit 1
+  fi
+  if /usr/bin/head -c 1 "$permission_marker" >/dev/null 2>&1; then
+    echo 'real permission fixture marker is readable without privilege' >&2; exit 1
+  fi
+  if /bin/test -e "$permission_root/journal"; then
+    echo 'real permission fixture journal is visible without privilege' >&2; exit 1
+  fi
+  if /bin/test -x "$permission_root/mutator"; then
+    echo 'real permission fixture mutator is executable without privilege' >&2; exit 1
+  fi
   /usr/bin/sudo -n /usr/bin/head -c 1 "$permission_owner" >/dev/null
   /usr/bin/sudo -n /usr/bin/head -c 1 "$permission_marker" >/dev/null
   /usr/bin/sudo -n /bin/test -e "$permission_root/journal"
@@ -633,7 +643,9 @@ if /usr/bin/sudo -n /usr/bin/true >/dev/null 2>&1; then
       awk '/^  safe_root_file "\$broker_mutator"$/ { copying=1 } copying { print } copying && /die "routing broker mutator signature is invalid"/ { exit }' "$source_uninstaller"
     } >"$work/check-mutator.sh"
     grep -Fq 'die "routing broker mutator signature is invalid"' "$work/check-mutator.sh"
-    ! /usr/bin/codesign --verify --strict "$signed_mutator" >/dev/null 2>&1
+    if /usr/bin/codesign --verify --strict "$signed_mutator" >/dev/null 2>&1; then
+      echo 'protected mutator signature is readable without privilege' >&2; exit 1
+    fi
     /bin/sh "$work/check-mutator.sh" "$signed_mutator"
     /usr/bin/python3 - "$work/mutator" "$work/corrupt-mutator" <<'PY'
 import pathlib, sys

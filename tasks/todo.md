@@ -1800,3 +1800,54 @@ This bounded wait does not guarantee every pathological sequential recovery oper
 
 ## Results
 Both executable regressions failed before the product fix and pass afterward. The bounded stop observes one listener allowance plus one routing-operation budget; expiry preserves recovery assets. Native shutdown latency remains unmeasured. The original installed smoke failure is preserved separately. Six reviewed files only; no NO_PROXY or VM changes.
+
+
+## Task: Enforce six uninstall-fixture negative assertions (2026-10-18)
+Files: deployments/macos/test-uninstall-retry.sh, tasks/todo.md.
+Dependency: isolated child of frozen `2d4b4ff40dc77d5c334417a2585ff5b7d1f41f2d`,
+the unmerged PR 293 successor. This is not an independent main-based change;
+main `3844f0b` lacks the later address/auth/signature fixture coverage.
+No production scripts, VM state, native controllers, or retained evidence change.
+
+- [v] Read operating rules and verify the isolated child fixture is byte-identical
+  to frozen 2d4 (`74aaea9cbae81f6ea79321b8c693322163c1faf4ad9f639f86447097416fde4c`).
+- [v] Review the narrow guard/test-first proposal before executable edits.
+- [v] Execute the exact six source guard fragments with harmless private inputs:
+  unexpectedly successful checks must reject; ordinary unsuccessful checks must
+  continue. Original RED: seven unexpected-success cases incorrectly exited 0;
+  all six denial controls continued. Evidence: `macos-uninstall-assertion-guards/before.json`.
+- [v] Replace only the six standalone negations with explicit if/diagnostic/exit
+  guards; retain all 23 uninstall invocations and every positive assertion.
+- [v] Repeat the same behavioral cases to GREEN; verify shell syntax, diff,
+  source identity outside the six guard spans, and relevant existing contracts.
+- [v] Report exact source/proof hashes and dependency for root review.
+- [v] Run the full revised fixture once in the isolated macOS QA VM and verify
+  all native assertions and complete cleanup before committing.
+
+Separate observations (not bundled): preinstall creates its temporary work at
+line 1158 before lifecycle-lock acquisition at 1167 and cleanup-trap installation
+at 1183, leaving a directory on early lock refusal. Postinstall writes the final
+health response at lines 401-408 but omits `.client-final-health` from cleanup at
+1011-1017. These are bounded temporary-output cleanup gaps; this task does not
+change preinstall/postinstall or claim the earlier unexplained native RED fixed.
+
+## Results: Six uninstall-fixture negative assertions
+The same private real-file cases went from seven unexpected-success failures
+plus six passing denial controls to 13/13 PASS. Each corrected guard now exits 1
+with a specific diagnostic before the continuation sentinel. No command mocks,
+sudo, VM access or package installation were used in that initial guard test.
+Only the six guard spans differ; all other fixture bytes, including positive
+assertions and the canonical 23 uninstall invocation paths, are unchanged.
+`bash -n` and `git diff --check` pass. The existing
+`TestMacOSPackageLifecycleContractsRunInCI` passes with installed Go 1.26.9;
+the initial PATH Go 1.26.5 refusal is retained as environment evidence.
+Fixture SHA256: `55bee6d2e0f9161acba87c4104fd05c46430eade6ca0572f923f97f8de32083b`.
+Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/macos-uninstall-assertion-guards/`.
+Root then ran the complete revised fixture on native macOS under QA UID502:
+23 exact uninstall results, all six corrected negative assertions, 16 retained
+entry checks and three signed-helper checks passed, with no permission skip.
+The run finished in 32.555s; both controller/fixture process groups, private TMP
+and global wu.* paths were empty, and the pristine product/network/trust baseline
+was unchanged. Original failed/diagnostic/recheck/installed evidence stayed intact.
+Trace SHA256: `2c67e94d3629fa5aab9df0bba1abee8830c8a7c66521894d9456e533a10a853f`.
+This qualifies the revised fixture, not the separate installed-package run.
