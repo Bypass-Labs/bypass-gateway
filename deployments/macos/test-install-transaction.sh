@@ -686,7 +686,10 @@ grep -Fxq 'landed_binary_version=2.0.0' "$marker"
 grep -Fq -- '-iTCP:18401 ' "$work/listener.calls"
 grep -Fq -- '-iTCP:18400 ' "$work/listener.calls"
 grep -Fq 'http://127.0.0.1:18401/api/health' "$work/curl.calls"
-! grep -Eq -- '-iTCP:840[01] |http://127\.0\.0\.1:8401/' "$work/listener.calls" "$work/curl.calls"
+if grep -Eq -- '-iTCP:840[01] |http://127\.0\.0\.1:8401/' "$work/listener.calls" "$work/curl.calls"; then
+  echo "install transaction used default listeners instead of the configured addresses" >&2
+  exit 1
+fi
 
 # A second install cannot consume an awaiting marker until the exact new
 # receipt commits; this preserves the broker's sole finalization authority.
