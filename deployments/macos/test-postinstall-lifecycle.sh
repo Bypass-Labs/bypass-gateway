@@ -393,7 +393,10 @@ run_postinstall
 grep -Fq -- '-iTCP:18401 ' "$work/listener.calls"
 grep -Fq -- '-iTCP:18400 ' "$work/listener.calls"
 grep -Fq 'http://127.0.0.1:18401/api/health' "$work/curl.calls"
-! grep -Eq -- '-iTCP:840[01] |http://127\.0\.0\.1:8401/' "$work/listener.calls" "$work/curl.calls"
+if grep -Eq -- '-iTCP:840[01] |http://127\.0\.0\.1:8401/' "$work/listener.calls" "$work/curl.calls"; then
+  echo "postinstall used default listeners instead of the configured addresses" >&2
+  exit 1
+fi
 dashboard_port=8401
 rm -f "$work/runtime.state" "$work/restart.calls"
 
