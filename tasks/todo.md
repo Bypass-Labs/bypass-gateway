@@ -1673,3 +1673,79 @@ Files: cmd/wcf-client/auth.go, cmd/wcf-client/dashboard_security_test.go, tasks/
 - [v] Replace the OS command fixture with a restored in-process launcher; the exact callback state test passes on native macOS, Ubuntu ARM64 and Windows ARM64 (Windows now runs instead of skipping).
 - [v] Full `make all` passes all 35 Go test packages, formatting, vet and builds; full client race tests pass; independent 4/4-file review has no findings and diff-check is clean.
 - [ ] Merge only after exact-head CI succeeds and verify resulting main.
+
+
+## Task: Separate trusted macOS build and client-QA VMs (2026-10-17)
+
+Scope authorized by the user's explicit separate-VM requirement. Base: `6c63c740f949a9ebb17c7af773a6b0b0410e7c54`. No runner registration, VM operations, release dispatch, publication, or production changes in this implementation.
+
+Files: `.github/actionlint.yaml`, `.github/workflows/macos-release-privileged.yml`, `.github/workflows/macos-runner-smoke.yml`, `.github/workflows/release.yml`, `scripts/qa/macos-runner-preflight.sh`, `scripts/qa/scrub-persistent-macos-runner.sh`, `scripts/qa/validate-macos-runner-authority.py`, `scripts/qa/test_validate_macos_runner_authority.py`, `scripts/qa/validate-macos-artifact-handoff.py`, `scripts/qa/test_validate_macos_artifact_handoff.py`, `scripts/qa/test_release_workflow_contract.py`, `cmd/aifw-demo/release_workflow_test.go`, `docs/macos-self-hosted-runner.md`, `tasks/todo.md`.
+
+- [v] Establish complete relevant release/authority contract baseline and add failing role/handoff regressions.
+- [v] Keep universal compilation, signing, notarization and immutable package upload on the build role; move native/package/browser fixtures and installed-client acceptance to the separate QA role.
+- [v] Bind handoff to exact artifact IDs/digests, source, run and attempt; retain existing native, production authority, Apple identity and publication gates. Build retains only `macos-candidate-stage`; QA promotes the same bytes to canonical `macos-artifacts` only after verified handoff and native fixture prerequisites, so early QA failure still omits optional macOS instead of blocking Windows/Linux. Signed promotion additionally requires successful qualification; unsigned native-smoke failure retains its truthful existing summary.
+- [v] Enforce fixed build/QA roles in preflight, cleanup, manual smoke and both production authority collectors; restrict both groups to the existing exact trusted workflows.
+- [v] Document distinct VM provisioning and serialized host-controlled handoff without touching Research or exposing host control to guests.
+- [v] Run full relevant Python/Go contracts, shell/YAML validation and review every changed file; hand back locally for independent review without push.
+
+
+## Results: macOS role separation implementation
+
+Prepared locally on `fix/macos-build-qa-separation-20261017` from main `6c63c740`. Native smoke step bodies and the final publication job are unchanged; canonical macOS inclusion now follows verified QA handoff, preserving optional-alpha early-failure behavior. Pre-edit baseline: 25 workflow contracts, 12 authority tests and focused Go release tests passed. Final checks: 49 workflow/authority/handoff tests, all 20 Go release-file tests, and 79 unchanged portable provenance/qualification tests passed; actionlint 1.7.7, YAML/91 inline bash scripts, shell syntax, secret scan and diff check passed. A retrospective broader-baseline attempt used an incomplete private archive and is explicitly not counted as passing.
+
+No VM, runner-group, production, release, push or PR action performed. Actual two-VM preflight, signed/native acceptance and infrastructure authority remain rollout prerequisites. Private evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-17/macos-build-qa-separation/`.
+
+## Task: Document approved host-build and VM-QA layout (2026-10-17)
+
+Files: `docs/macos-self-hosted-runner.md`, `tasks/todo.md`.
+
+The user approved the physical Mac Studio as the build-only node and reuse of
+the Research macOS VM for client QA under a separate account, preserving its
+existing files and taking a snapshot first. This supersedes the earlier
+two-fresh-VM provisioning and manual alternation plan. Host/VM provisioning is
+owned separately; this task changes documentation only.
+
+- [v] Establish the relevant release/authority/handoff contract baseline: 49 tests pass.
+- [v] Document the non-admin host build account, snapshot-preserving Research
+  VM QA account, internal private runner storage, and external public-asset-only
+  storage until ownership is enforced. Remove the obsolete host prohibition and
+  build/QA VM alternation; retain full Xcode and all existing release gates.
+- [v] Repeat the relevant contracts, inspect the two-file diff, and hand back
+  without committing, pushing, registering runners, or changing host/VM state.
+
+## Results: host-build and VM-QA documentation
+
+The approved topology is documented without changing runner identities, workflow
+restrictions, artifact integrity, full-Xcode preflight, or host privileges.
+All 49 Python release/authority/handoff contracts pass before and after the edit;
+all 20 Go release-file tests pass afterward. The two-file diff passes whitespace
+checks. Provisioning and real preflight remain pending operator work; these
+contract checks do not establish runner readiness. No commit or push performed.
+
+
+## Task: Verify macOS toolchain capabilities instead of full IDE location (2026-10-17)
+
+Base: `1fbcdf8`. User-approved topology is the dedicated physical Mac Studio build account and preserved Research QA VM. The original requirement is supported Apple command-line tools; the package does not invoke `xcodebuild`. This scope does not install or execute a client, alter authority, register a runner, change privileges, commit, push or activate CI.
+
+Files: `scripts/qa/macos-runner-preflight.sh`, `scripts/qa/test_release_workflow_contract.py`, `docs/macos-self-hosted-runner.md`, `tasks/todo.md`.
+
+- [v] Record current focused baseline; add failing CLT success and missing compiler/SDK/framework/notary capability regressions.
+- [v] Replace the full-IDE path/version gate with selected developer-directory/SDK checks, required Apple tools, and compile-only checks of both actual package helpers with current universal/macOS 12.0/framework flags, verifying both slices and deployment targets; clean private temporary outputs on success and failure.
+- [v] Preserve role, user, workspace, free-space, GUI/browser/sudo and production authority guards; document compatible CLT or full Xcode capability requirements.
+- [v] Verify focused contracts, shell syntax and diff; execute only the isolated exact toolchain diagnostic on the host's current CLT, clearly distinguishing it from runner readiness; hand back without committing or pushing.
+
+
+## Results: selected Apple toolchain capability preflight
+
+Prepared uncommitted on `1fbcdf8`: supported Command Line Tools or full Xcode is accepted by actual SDK/tool capability, with the original role/user/GUI/browser/sudo/home/workspace/free-space and all workflow authority guards byte-preserved. Baseline 49/49 Python contracts passed; new regressions failed on the original gate, then all 51 passed. The exact compile-only capability block passed on the host's existing CLT16.4 / SDK15.5 / Apple clang17.0.0: both real package helpers have x86_64 and arm64 slices targeting macOS12.0; binaries were never run and temporary outputs were removed. This is not full runner or installed-client acceptance. Go release contracts, shell syntax and diff checks passed. Evidence: `walter-qa-evidence/2026-10-17/macos-build-qa-separation/clt-capability/`. No commit, push, VM, install, privilege or activation action.
+
+
+## Task: Refresh held feature drafts with qualified main (2026-10-18)
+
+Merge inputs: qualified `3844f0bd` main into held Bypass draft `af4f0db6`, then the reviewed Bypass merge into localization `d50acb7d`. Automatically inherited changes are the already-qualified main runner-role/toolchain and dependency updates. Handwritten resolution files: `docs/macos-self-hosted-runner.md`, `tasks/todo.md`; other feature source remains unchanged by conflict resolution.
+
+- [v] Verify exact remote main/draft heads, OPEN/DRAFT holds and clean original worktrees; create separate integration worktrees, preserving original branches.
+- [v] Resolve the runner runbook to exact current-main authority/provisioning/role/activation/cleanup content with only its heading naming Bypass Gateway; retain both task histories.
+- [ ] Obtain independent review of complete staged diffs, conflict inputs/resolution and source/tree proof before normal merge commits.
+- [ ] Refresh the localization stack normally and verify that no unmerged stability/native work, feature behavior or rollout controls are introduced.
+- [ ] Run authorized refreshed-source acceptance and publish only after independent review; preserve both draft states and user-deferred DNS/auth/domain activation.

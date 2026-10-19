@@ -1,3 +1,4 @@
+import copy
 import importlib.util
 import pathlib
 import unittest
@@ -11,8 +12,8 @@ SPEC.loader.exec_module(authority)
 
 
 def valid_evidence():
-    return {
-        "schema": 1,
+    evidence = {
+        "schema": 2,
         "source_commit": "a" * 40,
         "tag_commit": "a" * 40,
         "main_commit": "a" * 40,
@@ -44,6 +45,8 @@ def valid_evidence():
         },
         "runner_group": {
             "name": "webcook-macos-release",
+            "id": 3,
+            "allows_public_repositories": False,
             "visibility": "selected",
             "restricted_to_workflows": True,
         },
@@ -54,6 +57,11 @@ def valid_evidence():
             "webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main",
         ],
     }
+
+    for key in ("runner_group", "runner_group_repositories", "runner_group_workflows"):
+        evidence["qa_" + key] = copy.deepcopy(evidence[key])
+    evidence["qa_runner_group"].update(id=4, name="webcook-macos-qa")
+    return evidence
 
 
 class AuthorityTests(unittest.TestCase):
@@ -131,5 +139,25 @@ class AuthorityTests(unittest.TestCase):
         ):
             evidence = valid_evidence()
             evidence[key].append(extra)
+            with self.subTest(key=key), self.assertRaises(authority.AuthorityError):
+                authority.validate(evidence)
+
+    def test_rejects_missing_separate_qa_authority(self):
+        evidence = valid_evidence()
+        del evidence["qa_runner_group"]
+        with self.assertRaises(authority.AuthorityError):
+            authority.validate(evidence)
+
+    def test_rejects_swapped_shared_or_public_qa_group(self):
+        for key, value in (("name", "webcook-macos-release"), ("id", 3), ("allows_public_repositories", True), ("restricted_to_workflows", False)):
+            evidence = valid_evidence()
+            evidence["qa_runner_group"][key] = value
+            with self.subTest(key=key), self.assertRaises(authority.AuthorityError):
+                authority.validate(evidence)
+
+    def test_rejects_qa_general_ci_or_extra_repository(self):
+        for key, value in (("qa_runner_group_workflows", "webcook-ai/walter/.github/workflows/ci.yml@refs/heads/main"), ("qa_runner_group_repositories", {"full_name": "webcook-ai/other"})):
+            evidence = valid_evidence()
+            evidence[key].append(value)
             with self.subTest(key=key), self.assertRaises(authority.AuthorityError):
                 authority.validate(evidence)
