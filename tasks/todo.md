@@ -1972,3 +1972,17 @@ Approved scope: cmd/aifw-demo/webdemo/app.html; cmd/aifw-demo/webdemo/locales/ap
 
 ## Results
 Baseline: 341 frontend units passed. Final new regression against unchanged base: 29 executed, 24 failed and 5 raw-evidence controls passed. After: 29 focused and 370 full units passed, including catalogue parity. Eight routed synthetic real-page cases passed (four locales at 1440/390), with exact original evidence accessible through Inspect, Close/Escape, no document/drawer overflow or page/console errors. Raw audit/CSV/snapshot bytes stay unchanged. No live API or customer acceptance is claimed; paid-AI/native acceptance remains separate. Private evidence: walter-qa-evidence/2026-10-18/remaining-issues/localized-policy-history. Initial harness failures are retained separately.
+
+
+## Task: Stop the owned real-server browser fixture completely (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`, `tasks/todo.md`. Isolated base: reviewed/refreshed `f9f2e755`; no product, policy, domain, workflow, native or other test changes.
+
+- [v] Retain current-source baseline RED: d50/f9 browser cases pass but the go-run server grandchild survives teardown with task database connections; source is identical on main3844.
+- [v] Reuse only the exact previously reviewed dce2f02 lifecycle helper/imports/optional afterAll: async private build, directly owned server child, bounded shutdown awaiting actual close, then private binary cleanup. Preserve every current test name/body/assertion.
+- [v] Run the unchanged two real-server cases on the new candidate; require naturally zero task database connections, no private fixture binary process/listener/directory before any rescue. Any rescue fails validation.
+- [v] Independent root review verified every source/evidence hash and accepted the explicit metadata/postcondition supplements; commit this approved checkpoint locally. Root owns integration with history localization and the single final combined browser run.
+
+## Results — Direct-child browser fixture lifecycle
+
+The unchanged two real-server cases pass (18.8s) on the exact proposed lifecycle helper. After ordinary teardown, the owned database has zero connections, the directly spawned fixture PID is gone, its private directory is absent, and managed/observed listeners are closed; no rescue signal was needed. The early observer recorded the auxiliary listener before the primary HTTP port was published; a separately timed check of the captured argv HTTP port also confirms it closed. The original metadata probe ran `go version` outside the candidate and reported the launcher1.26.5; a retained supplement records candidate-cwd resolution to Go1.26.9 under `GOTOOLCHAIN=auto`, matching go.mod. Original evidence is preserved without relabeling. Source bytes stayed frozen, the owned DB was dropped and dependency symlink removed. Root independently reviewed and approved the exact two-file checkpoint, including these explicit metadata/postcondition supplements. No broad rerun, added/skipped/renamed case, provider/production/native/VM action or push; root owns final combined browser acceptance.
