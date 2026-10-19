@@ -1800,3 +1800,30 @@ This bounded wait does not guarantee every pathological sequential recovery oper
 
 ## Results
 Both executable regressions failed before the product fix and pass afterward. The bounded stop observes one listener allowance plus one routing-operation budget; expiry preserves recovery assets. Native shutdown latency remains unmeasured. The original installed smoke failure is preserved separately. Six reviewed files only; no NO_PROXY or VM changes.
+
+
+## Task: Seed native smoke mutation CSRF through the health endpoint (2026-10-18)
+Files: scripts/qa/macos-client-smoke.sh, deployments/macos/test-smoke-safety-contract.py, tasks/todo.md.
+Base: isolated child of frozen2d4b4ff; depends on the unmerged PR293 successor.
+The original native curl failure discarded its reason and remains unproven.
+This fixes the independently confirmed unnecessary native-status inspection
+dependency when only a CSRF cookie is needed.
+
+- [v] Run the existing complete smoke-safety contract baseline (PASS,25.544s).
+- [v] Add real loopback HTTP behavioral coverage: expensive status unavailable,
+  healthy CSRF seed and correct double-submit POST; health error/missing cookie
+  refuse; existing exact409 retry and nonretryable failure remain enforced.
+- [v] Preserve RED against the unchanged harness before editing it: all six
+  scenarios requested /api/status and issued zero POSTs, including healthy CSRF.
+- [v] Change only dashboard_post CSRF seeding to existing /api/health; retain
+  numeric curl/HTTP failures without response/header/cookie values. Preserve
+  native routing status checks, POST budgets and narrow409 retry rules.
+- [v] Run the full revised smoke-safety contract (PASS,29.930s, including all
+  18 browser-ownership cases and six new HTTP cases) and five existing Go
+  dashboard-security tests (PASS). Syntax and diff checks PASS. Exact source
+  comparison proves all harness bytes outside the seven-line replacement unchanged.
+- [v] Report frozen hashes/evidence under remaining-issues/macos-dashboard-csrf-health.
+  Root reviewed all three files, byte equivalence and retained results. An additional
+  42 release-workflow tests and the actual package-lifecycle Go contract pass.
+  No VM or native install was used for this patch; actual installed qualification
+  of a future integrated candidate remains separate.
