@@ -2,11 +2,15 @@
 """Static fail-closed assertions for destructive native-harness boundaries."""
 
 import ast
+import http.server
+import json
+import os
 import pathlib
 import re
 import subprocess
 import sys
 import tempfile
+import threading
 from unittest import mock
 
 
@@ -576,6 +580,115 @@ require('local preserve_client_recovery="$dashboard_mutation_inflight"' in SMOKE
         "destructive product cleanup is disabled" in SMOKE and
         "retaining installed recovery assets" in SMOKE,
         "unproven dashboard mutation can race destructive EXIT cleanup")
+# Execute the real shell functions against a loopback HTTP server. Status is
+# deliberately unavailable; CSRF seeding must not depend on native inspections.
+def exercise_dashboard_csrf_seed(mode):
+    gets, posts = [], []
+
+    class Dashboard(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def respond(self, code, payload, cookie=None):
+            body = json.dumps(payload).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            if cookie is not None:
+                self.send_header("Set-Cookie", f"wcf_csrf={cookie}; Path=/; SameSite=Strict")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            gets.append(self.path)
+            if self.path != "/api/health":
+                self.respond(503, {"error": "native status inspection unavailable"})
+            elif mode == "health-error":
+                self.respond(503, {"error": "fixture-response-secret"})
+            elif mode == "health-transport":
+                self.close_connection = True
+            else:
+                cookie = None if mode == "no-cookie" else f"fixture-csrf-{len(gets)}"
+                self.respond(200, {"status": "ok"}, cookie)
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            token = f"fixture-csrf-{len(gets)}"
+            valid = (self.path == "/api/proxy-env" and json.loads(body) == {"enable": False}
+                     and self.headers.get("X-WCF-CSRF") == token
+                     and f"wcf_csrf={token}" in self.headers.get("Cookie", ""))
+            posts.append(valid)
+            if not valid:
+                self.respond(403, {"code": "invalid_csrf"})
+            elif mode == "routing-busy" and len(posts) == 1:
+                self.respond(409, {"code": "routing_operation_in_progress"})
+            elif mode == "wrong-conflict":
+                self.respond(409, {"code": "different_conflict", "error": "fixture-response-secret"})
+            else:
+                self.respond(200, {"ok": True})
+
+    status_function = SMOKE[SMOKE.index("dashboard_status() {"):
+                            SMOKE.index("dashboard_unavailable() {")]
+    mutation_functions = SMOKE[SMOKE.index("dashboard_response_code_is() {"):
+                               SMOKE.index("reset_managed_preferences_client_phase() {")]
+    with tempfile.TemporaryDirectory(prefix="wcf-csrf-health-") as temporary:
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Dashboard) as server:
+            thread = threading.Thread(target=server.serve_forever,
+                                      kwargs={"poll_interval": 0.05}, daemon=True)
+            thread.start()
+            script = """set -Eeuo pipefail
+work_dir=$1
+evidence_dir=$1
+cookie_jar=$1/cookies
+dashboard_url=$2
+dashboard_mutation_inflight=0
+die() { printf '%s\\n' "$*" >&2; exit 1; }
+""" + status_function + mutation_functions + """
+dashboard_post '/api/proxy-env' '{"enable":false}'
+printf 'POST_COMPLETED\\n'
+"""
+            try:
+                result = subprocess.run(
+                    ["/bin/bash", "-s", "--", temporary,
+                     f"http://127.0.0.1:{server.server_port}"], input=script,
+                    text=True, capture_output=True, timeout=15,
+                    env={"PATH": os.pathsep.join([str(pathlib.Path(sys.executable).parent),
+                                                 "/usr/bin", "/bin"]),
+                         "HOME": temporary, "LANG": "C", "LC_ALL": "C"})
+            finally:
+                server.shutdown()
+                thread.join(timeout=2)
+            require(not thread.is_alive(), "CSRF fixture server did not stop")
+        failure_path = pathlib.Path(temporary) / "dashboard-mutation-failure.json"
+        retained = json.loads(failure_path.read_text()) if failure_path.exists() else None
+    expected_posts = 2 if mode == "routing-busy" else 1 if mode in ("healthy", "wrong-conflict") else 0
+    success = mode in ("healthy", "routing-busy")
+    passed = (gets == ["/api/health"] * max(1, expected_posts)
+              and posts == [True] * expected_posts
+              and (result.returncode == 0) == success
+              and ("POST_COMPLETED" in result.stdout) == success)
+    if mode == "health-error":
+        passed = passed and "curl status 22" in result.stderr and "HTTP 503" in result.stderr
+    if mode == "health-transport":
+        passed = passed and re.search(r"curl status [1-9][0-9]*", result.stderr) is not None and "HTTP 000" in result.stderr
+    if mode == "no-cookie":
+        passed = passed and "dashboard did not issue a CSRF cookie" in result.stderr
+    if mode == "wrong-conflict":
+        passed = passed and retained is not None and retained["attempts"] == 1 and retained["response"]["code"] == "different_conflict"
+    else:
+        passed = passed and retained is None
+    passed = passed and all(secret not in result.stdout + result.stderr + json.dumps(retained)
+                            for secret in ("fixture-response-secret", "fixture-csrf-"))
+    print(f"dashboard CSRF health {mode}: {'PASS' if passed else 'FAIL'} "
+          f"exit={result.returncode} GET={gets} POST_count={len(posts)}")
+    return passed
+
+
+csrf_cases = [exercise_dashboard_csrf_seed(mode) for mode in (
+    "healthy", "health-error", "health-transport", "no-cookie", "routing-busy", "wrong-conflict")]
+require(all(csrf_cases), "dashboard CSRF health behavior failed")
+
+
 for managed_gate in (
     "Qualifying the fixed root-managed preferences domain through the installed LaunchAgent",
     "create_managed_preferences_fixture 0644 full",

@@ -2607,7 +2607,13 @@ dashboard_post() {
   # code. Retry only that documented transient conflict; every other response
   # remains fail-closed and is retained without error/detail or tenant values.
   while true; do
-    dashboard_status || die 'dashboard was unavailable while seeding CSRF state'
+    # Health seeds the same CSRF cookie without inspecting native routing/trust.
+    # The phase-specific status checks still verify those native postconditions.
+    code="$(curl --noproxy '*' -fsS --max-time 3 -o /dev/null -w '%{http_code}' \
+      -b "$cookie_jar" -c "$cookie_jar" "$dashboard_url/api/health" 2>/dev/null)" || {
+      curl_status=$?
+      die "dashboard health request failed while seeding CSRF state (curl status $curl_status, HTTP $code)"
+    }
     local csrf
     csrf="$(awk '$6 == "wcf_csrf" {value=$7} END {print value}' "$cookie_jar")"
     [[ -n "$csrf" ]] || die 'dashboard did not issue a CSRF cookie'
