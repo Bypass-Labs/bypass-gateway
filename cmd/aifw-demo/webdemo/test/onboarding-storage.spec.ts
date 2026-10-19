@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
@@ -17,53 +20,78 @@ type DemoServerHandle = {
 async function startRealDemoServer(): Promise<DemoServerHandle> {
   const port = 49100 + Math.floor(Math.random() * 500);
   const origin = `http://127.0.0.1:${port}`;
-  const child = spawn(goBinary, ['run', './cmd/aifw-demo', '-addr', `127.0.0.1:${port}`, '-configs', 'configs/demo'], {
-    cwd: process.cwd(),
-    env: {
-      ...process.env,
-      AIFW_DEMO_IGNORE_ENV_FILE: '1',
-      AIFW_DEMO_SCRIPTED_ONLY: '1',
-      AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP: '1',
-      DEMO_ADMIN_EMAIL: '',
-      DEMO_ADMIN_PASSWORD: '',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const buildDir = mkdtempSync(join(tmpdir(), 'walter-onboarding-'));
+  const binary = join(buildDir, process.platform === 'win32' ? 'aifw-demo.exe' : 'aifw-demo');
+  try {
+    await promisify(execFile)(goBinary, ['build', '-o', binary, './cmd/aifw-demo'], {
+      cwd: process.cwd(),
+      timeout: 240_000,
+    });
+  } catch (error) {
+    rmSync(buildDir, { recursive: true, force: true });
+    throw error;
+  }
+
+  let child: ReturnType<typeof spawn>;
+  try {
+    child = spawn(binary, ['-addr', `127.0.0.1:${port}`, '-configs', 'configs/demo'], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        AIFW_DEMO_IGNORE_ENV_FILE: '1',
+        AIFW_DEMO_SCRIPTED_ONLY: '1',
+        AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP: '1',
+        DEMO_ADMIN_EMAIL: '',
+        DEMO_ADMIN_PASSWORD: '',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    rmSync(buildDir, { recursive: true, force: true });
+    throw error;
+  }
   const logs: string[] = [];
   child.stdout?.on('data', chunk => logs.push(String(chunk)));
   child.stderr?.on('data', chunk => logs.push(String(chunk)));
-
-  const deadline = Date.now() + 240_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) {
-      throw new Error(`demo server exited early (${child.exitCode}): ${logs.join('')}`);
-    }
+  let spawnError: Error | undefined;
+  child.once('error', error => { spawnError = error; });
+  const closed = new Promise<void>(resolve => child.once('close', () => resolve()));
+  const close = async () => {
+    if (child.pid && child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+    const killTimer = setTimeout(() => child.kill('SIGKILL'), 10_000);
+    let stopTimer: ReturnType<typeof setTimeout>;
     try {
-      const response = await fetch(`${origin}/readyz`);
-      if (response.ok) {
-        return {
-          origin,
-          close: async () => {
-            if (child.exitCode !== null) return;
-            child.kill('SIGTERM');
-            await new Promise<void>(resolve => {
-              const timer = setTimeout(() => {
-                child.kill('SIGKILL');
-                resolve();
-              }, 10_000);
-              child.once('exit', () => {
-                clearTimeout(timer);
-                resolve();
-              });
-            });
-          },
-        };
+      await Promise.race([
+        closed,
+        new Promise<never>((_, reject) => {
+          stopTimer = setTimeout(() => reject(new Error(`demo server ${child.pid} did not stop; retained ${buildDir}`)), 20_000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(killTimer);
+      clearTimeout(stopTimer!);
+    }
+    rmSync(buildDir, { recursive: true, force: true });
+  };
+
+  try {
+    const deadline = Date.now() + 240_000;
+    while (Date.now() < deadline) {
+      if (spawnError) throw spawnError;
+      if (child.exitCode !== null || child.signalCode !== null) {
+        throw new Error(`demo server exited early (${child.exitCode ?? child.signalCode}): ${logs.join('')}`);
       }
-    } catch {}
-    await new Promise(resolve => setTimeout(resolve, 500));
+      try {
+        const response = await fetch(`${origin}/readyz`);
+        if (response.ok) return { origin, close };
+      } catch {}
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    throw new Error(`demo server did not become ready: ${logs.join('')}`);
+  } catch (error) {
+    await close();
+    throw error;
   }
-  child.kill('SIGKILL');
-  throw new Error(`demo server did not become ready: ${logs.join('')}`);
 }
 
 async function signUpAccount(page: Page, origin: string, email: string, password: string, organizationName: string) {
@@ -462,7 +490,7 @@ test.describe.serial('real server signup collision recovery', () => {
   });
 
   test.afterAll(async () => {
-    await demo.close();
+    await demo?.close();
   });
 
   test('two independent accounts using the same organization name receive distinct tenant IDs and remain isolated', async ({ browser, request }) => {
