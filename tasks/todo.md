@@ -1956,3 +1956,19 @@ Merge inputs: qualified `3844f0bd` main into held Bypass draft `af4f0db6`, then 
 - [ ] Obtain independent review of complete staged diffs, conflict inputs/resolution and source/tree proof before normal merge commits.
 - [ ] Refresh the localization stack normally and verify that no unmerged stability/native work, feature behavior or rollout controls are introduced.
 - [ ] Run authorized refreshed-source acceptance and publish only after independent review; preserve both draft states and user-deferred DNS/auth/domain activation.
+
+
+# Task: Localize retained policy history presentation (2026-10-18)
+
+Base: f9f2e75565e84d4246e5e22af22a377f51b09501, fresh isolated worktree.
+Approved scope: cmd/aifw-demo/webdemo/app.html; cmd/aifw-demo/webdemo/locales/app.js; cmd/aifw-demo/webdemo/test/policy-history-localization.spec.js; tasks/todo.md.
+
+- [v] Establish full frontend-unit baseline and an actual-source failing regression before product edits.
+- [v] Localize exact known history actions and only rule_create descriptions with matching retained rule_id/target and valid status/action. Do not parse summary or read present-day rule names.
+- [v] Preserve original Change evidence, raw snapshots and exports; unknown/incomplete metadata and freeform summaries remain unchanged.
+- [v] Verify all three row renderers and version headline, escaping/bidi, immutable events, exact original evidence; full units/catalog checks.
+- [v] Inspect actual-page fixture EN/RU/ES/AR at 1440/390, Inspect/Close/RTL; freeze evidence.
+- [ ] Commit the reviewed checkpoint locally; no remote push or issue closure.
+
+## Results
+Baseline: 341 frontend units passed. Final new regression against unchanged base: 29 executed, 24 failed and 5 raw-evidence controls passed. After: 29 focused and 370 full units passed, including catalogue parity. Eight routed synthetic real-page cases passed (four locales at 1440/390), with exact original evidence accessible through Inspect, Close/Escape, no document/drawer overflow or page/console errors. Raw audit/CSV/snapshot bytes stay unchanged. No live API or customer acceptance is claimed; paid-AI/native acceptance remains separate. Private evidence: walter-qa-evidence/2026-10-18/remaining-issues/localized-policy-history. Initial harness failures are retained separately.

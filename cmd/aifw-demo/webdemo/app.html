@@ -6340,6 +6340,33 @@ window.commitPendingApplicationPolicy = async () => {
   }
 };
 
+function policyHistoryActionLabel(action) {
+  const labels = {
+    'policy.initialize':'initialize', 'policy.application_change':'applications', 'policy.application_mode':'mode',
+    'policy.rollback':'restore', 'policy.rule_override':'override', 'policy.role_scope':'scope',
+    'policy.ai_propose':'ai_propose', 'policy.ai_instruction_retention':'retention',
+    'policy.rule_create':'create', 'policy.rule_edit':'edit', 'policy.rule_priority':'priority',
+    'policy.rule_validate':'validate', 'policy.rule_activate':'activate', 'policy.rule_submit':'submit',
+    'policy.rule_approve':'approve', 'policy.rule_disable':'disable', 'policy.rule_archive':'archive',
+    'policy.rule_bulk_activate':'bulk_activate', 'policy.rule_bulk_disable':'bulk_disable',
+    'policy.rule_bulk_archive':'bulk_archive', 'policy.rule_bulk_publish':'bulk_publish',
+  };
+  return Object.hasOwn(labels, action) ? t('d.ph.action.'+labels[action]) : action ? isolateDisplayValue(action) : t('d.ph.policy_change');
+}
+
+function policyHistorySummary(event, fallback = '') {
+  const details = event?.details;
+  // History omits the historical rule document. Use only retained metadata;
+  // the original summary (including its historical name) stays in Change evidence.
+  if (event?.action === 'policy.rule_create' && typeof details?.rule_id === 'string' && details.rule_id.trim() &&
+      event.target === 'rule:'+details.rule_id && ['draft','active'].includes(details.status) &&
+      ['monitor','block'].includes(details.configured_action)) {
+    return dynamicMessage('d.ph.created_summary', {id:isolateDisplayValue(details.rule_id),
+      status:ruleStatusLabel(details.status), action:ruleActionLabel(details.configured_action)});
+  }
+  return event?.summary || fallback;
+}
+
 window.openPolicyHistory = async (scope = 'all', trigger) => {
   const title = document.getElementById('drawerTitle');
   const subtitle = document.getElementById('drawerSubtitle');
@@ -6357,8 +6384,8 @@ window.openPolicyHistory = async (scope = 'all', trigger) => {
     else if (scope === 'rules') events = events.filter(event => String(event.action||'').startsWith('policy.rule') || event.action === 'policy.ai_propose' || event.action === 'policy.ai_instruction_retention' || event.action === 'policy.rollback');
     body.innerHTML = events.length ? `<div class="policy-history">${events.map(event => `<div class="policy-history-row">
       <strong>r${Number(event.revision)||0}</strong>
-      <div><div class="policy-primary">${esc(String(event.action||t('d.ph.policy_change')).replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code><div class="policy-note">${esc(event.source_screen||t('d.kpi.unavailable'))} · ${esc((event.details&&event.details.actor_email)||event.actor_id||t('d.kpi.unavailable'))}</div></div>
-      <div>${esc(event.summary||t('d.ph.no_summary'))}</div>
+      <div><div class="policy-primary">${esc(policyHistoryActionLabel(event.action))}</div><code>${esc(event.version||'')}</code><div class="policy-note">${esc(event.source_screen||t('d.kpi.unavailable'))} · ${esc((event.details&&event.details.actor_email)||event.actor_id||t('d.kpi.unavailable'))}</div></div>
+      <div>${esc(policyHistorySummary(event,t('d.ph.no_summary')))}</div>
       <span>${esc(fmtTime(event.created_at))}</span>
       <div class="policy-cell-actions"><button type="button" class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">${esc(t('d.ph.inspect'))}</button>${currentPolicyHead?.can_manage&&Number(event.revision)!==Number(currentPolicyHead.revision)?`<button type="button" class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">${esc(t('d.pol.mr.restore'))}</button>`:''}</div>
     </div>`).join('')}</div>` : `<div class="policy-empty">${esc(t('d.ph.no_matching_publications'))}</div>`;
@@ -6476,7 +6503,7 @@ window.openPolicyVersion = async (revision, trigger) => {
     const isCurrent = Number(policy.revision ?? revision) === Number(currentPolicyHead?.revision);
     const rawPolicyJSON = esc(JSON.stringify(policy,null,2));
     body.innerHTML = `
-      <div class="policy-band"><h3>${esc(policy.version||t('d.ph.historical_policy'))}</h3><p>${esc(event.summary||t('d.ph.no_summary'))}</p></div>
+      <div class="policy-band"><h3>${esc(policy.version||t('d.ph.historical_policy'))}</h3><p>${esc(policyHistorySummary(event,t('d.ph.no_summary')))}</p></div>
       <div class="drawer-kv">
         <div class="drawer-k">${t('d.ph.status')}</div><div class="drawer-v">${localizedStateMarkup('active')} ${isCurrent ? `<span class="policy-note">${esc(t('d.ph.current_published_revision'))}</span>` : `<span class="policy-note">${esc(t('d.ph.historical_published_revision'))}</span>`}</div>
         <div class="drawer-k">${t('d.ph.current_published_version')}</div><div class="drawer-v"><code data-policy-version-current>${esc(currentPolicyHead?.version || policy.version || t('d.kpi.unavailable'))}</code></div>
@@ -8168,7 +8195,7 @@ window.openPolicyRuleVersionHistory=async(id,trigger)=>{
     const payload=await getTenantPolicyHistory({limit:100,target:'rule:'+id});
     if(!drawer.classList.contains('open')||body.firstElementChild!==loading)return;
     const events=Array.isArray(payload.events)?payload.events:[];
-    body.innerHTML=`<div class="policy-band warning"><h3>${esc(t('d.rk.history.scope'))}</h3><p>${esc(t('d.rk.history.scope_body'))}</p></div>${events.length?`<div class="policy-history">${events.map(event=>`<div class="policy-history-row"><strong>r${Number(event.revision)||0}</strong><div><div class="policy-primary">${esc(String(event.action||t('d.rk.history.change')).replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code></div><div>${esc(event.summary||'')}</div><span>${esc(fmtTime(event.created_at))}</span><div class="policy-cell-actions"><button class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">${esc(t('d.ph.inspect'))}</button>${currentPolicyHead?.can_manage&&Number(event.revision)!==Number(currentPolicyHead.revision)?`<button class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">${esc(t('d.pol.mr.restore'))}</button>`:''}</div></div>`).join('')}</div>`:`<div class="policy-empty">${esc(t('d.rk.history.empty'))}</div>`}`;
+    body.innerHTML=`<div class="policy-band warning"><h3>${esc(t('d.rk.history.scope'))}</h3><p>${esc(t('d.rk.history.scope_body'))}</p></div>${events.length?`<div class="policy-history">${events.map(event=>`<div class="policy-history-row"><strong>r${Number(event.revision)||0}</strong><div><div class="policy-primary">${esc(policyHistoryActionLabel(event.action))}</div><code>${esc(event.version||'')}</code></div><div>${esc(policyHistorySummary(event))}</div><span>${esc(fmtTime(event.created_at))}</span><div class="policy-cell-actions"><button class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">${esc(t('d.ph.inspect'))}</button>${currentPolicyHead?.can_manage&&Number(event.revision)!==Number(currentPolicyHead.revision)?`<button class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">${esc(t('d.pol.mr.restore'))}</button>`:''}</div></div>`).join('')}</div>`:`<div class="policy-empty">${esc(t('d.rk.history.empty'))}</div>`}`;
   }catch(error){
     if(!drawer.classList.contains('open')||body.firstElementChild!==loading)return;
     body.innerHTML=`<div class="policy-error" role="alert">${esc(policyErrorMessage(error))}</div>`;
@@ -10684,14 +10711,14 @@ function countPolicyRules(rules, field, value) {
   return rules.reduce((count, rule) => count + (rule?.[field] === value ? 1 : 0), 0);
 }
 
-function policyHistoryMarkup(events, canManage, emptyMessage = 'No policy publications have been recorded.') {
+function policyHistoryMarkup(events, canManage, emptyMessage = t('d.ph.no_matching_publications')) {
   if (!events.length) return `<div class="policy-empty">${esc(emptyMessage)}</div>`;
   return `<div class="policy-history">${events.map(event => `<div class="policy-history-row">
     <strong>r${Number(event.revision)||0}</strong>
-    <div><div class="policy-primary">${esc(String(event.action||'policy change').replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code><div class="policy-note">${esc(event.source_screen||'unknown source')} · ${esc((event.details&&event.details.actor_email)||event.actor_id||'unknown actor')}</div></div>
-    <div>${esc(event.summary||'No summary recorded.')}</div>
+    <div><div class="policy-primary">${esc(policyHistoryActionLabel(event.action))}</div><code>${esc(event.version||'')}</code><div class="policy-note">${esc(event.source_screen||t('d.kpi.unavailable'))} · ${esc((event.details&&event.details.actor_email)||event.actor_id||t('d.kpi.unavailable'))}</div></div>
+    <div>${esc(policyHistorySummary(event,t('d.ph.no_summary')))}</div>
     <span>${esc(fmtTime(event.created_at))}</span>
-    <div class="policy-cell-actions"><button type="button" class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">Inspect</button>${canManage&&Number(event.revision)!==Number(currentPolicyHead?.revision)?`<button type="button" class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">${esc(tr('d.audit.action.restore'))}</button>`:''}</div>
+    <div class="policy-cell-actions"><button type="button" class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">${esc(t('d.ph.inspect'))}</button>${canManage&&Number(event.revision)!==Number(currentPolicyHead?.revision)?`<button type="button" class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">${esc(tr('d.audit.action.restore'))}</button>`:''}</div>
   </div>`).join('')}</div>`;
 }
 
@@ -13053,7 +13080,7 @@ function wcAuditPaint(){
         <span class="name" style="font-size:13.5px">${esc(wcAuditActionLabel(e.action))}</span>${modeBadge}
         ${isCur?("<span class=\"badge b-Active\">"+esc(tr('d.common.current'))+"</span>"):''}
         <span class="subtle mono" style="font-size:11px">${esc(fmtTime(e.created_at))}</span></span>
-      ${e.summary?`<div class="desc">${esc(e.summary)}</div>`:''}</button></div>`;
+      ${e.summary?`<div class="desc">${esc(policyHistorySummary(e))}</div>`:''}</button></div>`;
   });
   const recordRows=records.map(record=>{
     const resultClass={allowed:'Allow',blocked:'Block',delivered:'Active',verified:'Active',recorded:'Monitor'}[record.result]||'neutral';
