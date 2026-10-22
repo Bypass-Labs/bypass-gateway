@@ -908,6 +908,7 @@ func TestMacOSQualificationValidatorContractsUseHostAppropriateRunners(t *testin
 		"scripts/qa/test_macos_dashboard_enrollment.py",
 		"scripts/qa/test_macos_hosts_owned_block.py",
 		"scripts/qa/test_macos_safari_webdriver.py",
+		"scripts/qa/test_macos_managed_startup_evidence.py",
 		"scripts/qa/test_macos_routing_watchdog.py",
 	}
 	for _, contract := range nativeContracts {
