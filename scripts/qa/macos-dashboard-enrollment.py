@@ -324,6 +324,8 @@ def main() -> int:
     parser.add_argument("--secret-file", required=True)
     parser.add_argument("--evidence", required=True)
     parser.add_argument("--chrome-stderr", required=True)
+    parser.add_argument("--visible-browser", action="store_true",
+                        help="use the dedicated QA desktop for browser rendering")
     args = parser.parse_args()
 
     chrome = Path(args.chrome)
@@ -369,7 +371,7 @@ def main() -> int:
     )
     arguments = [
         str(chrome),
-        "--headless=new",
+        *([] if args.visible_browser else ["--headless=new"]),
         "--disable-gpu",
         "--disable-quic",
         "--disable-background-networking",

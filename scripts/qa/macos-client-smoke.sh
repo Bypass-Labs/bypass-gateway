@@ -4118,8 +4118,11 @@ with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
     json.dump({"tenant_url": sys.argv[2], "app_id": app_id}, stream, separators=(",", ":"))
     stream.write("\n")
 PY
+# This native gate already requires the dedicated QA desktop. Exercise its
+# visible browser renderer; headless navigation can stall in the macOS VM.
 "$dashboard_enrollment_helper" \
   --chrome "$chrome" \
+  --visible-browser \
   --dashboard "$dashboard_url" \
   --profile-dir "$work_dir/chrome-enrollment-profile" \
   --secret-file "$enrollment_secret" \

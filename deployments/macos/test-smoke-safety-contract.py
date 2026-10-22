@@ -296,6 +296,10 @@ post_enrollment_disable = SMOKE.index(
 )
 enrollment_client_kill = SMOKE.index('kill "$enrollment_pid"', post_enrollment_disable)
 require(
+    "--visible-browser" in SMOKE[enrollment_helper_call:post_enrollment_disable],
+    "installed enrollment does not exercise the dedicated QA desktop browser",
+)
+require(
     enrollment_helper_call < post_enrollment_disable < enrollment_client_kill and
     "post-enrollment routing and trust cleanup" in SMOKE and
     "macos_post_enrollment_routing_cleanup_v1" in SMOKE,

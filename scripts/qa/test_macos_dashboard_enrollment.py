@@ -60,7 +60,8 @@ class StartupTests(unittest.TestCase):
             (self.profile / "DevToolsActivePort").write_text(self.port_contents)
 
     def run_startup(self, discovery):
-        def spawn(*_args, **_kwargs):
+        def spawn(arguments, **_kwargs):
+            self.chrome_arguments = arguments
             self.advance(0)
             return self.process
 
@@ -83,6 +84,20 @@ class StartupTests(unittest.TestCase):
     def test_immediate_readiness_keeps_single_connection_and_no_actions(self):
         with self.assertRaises(StartupReached):
             self.run_startup(lambda *_args, **_kwargs: PAGE_URL)
+        self.assertEqual(self.discover.call_count, 1)
+        self.connect.assert_called_once_with(PAGE_URL)
+        self.assertIn("--headless=new", self.chrome_arguments)
+
+    def test_visible_browser_preserves_private_profile_and_single_connection(self):
+        self.argv.append("--visible-browser")
+        with self.assertRaises(StartupReached):
+            self.run_startup(lambda *_args, **_kwargs: PAGE_URL)
+        self.assertFalse(any(arg.startswith("--headless") for arg in self.chrome_arguments))
+        self.assertIn(f"--user-data-dir={self.profile}", self.chrome_arguments)
+        self.assertIn("--remote-debugging-address=127.0.0.1", self.chrome_arguments)
+        self.assertIn("--remote-debugging-port=0", self.chrome_arguments)
+        self.assertIn("--no-first-run", self.chrome_arguments)
+        self.assertNotIn("private-test-app-id", "\x00".join(self.chrome_arguments))
         self.assertEqual(self.discover.call_count, 1)
         self.connect.assert_called_once_with(PAGE_URL)
 
