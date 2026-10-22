@@ -52,7 +52,7 @@ func main() {
 		return
 	}
 	mode := flag.String("mode", "", "Client mode: 'selfserve', 'org', or 'guest'")
-	gatewayURL := flag.String("gateway-url", "", "Bypass Gateway URL for self-serve login (default https://gateway.bypasslabs.ai)")
+	gatewayURL := flag.String("gateway-url", "", "Bypass Gateway URL for self-serve login (default https://gateway.webcook.app)")
 	tenantURL := flag.String("tenant-url", "", "Organization gateway URL (e.g. https://wcf.company.com)")
 	appID := flag.String("app-id", "", "Organization App ID")
 	authToken := flag.String("auth-token", "", "Pre-provisioned auth token (optional)")

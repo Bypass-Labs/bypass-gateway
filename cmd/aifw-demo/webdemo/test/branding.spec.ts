@@ -19,15 +19,15 @@ for (const width of [390, 1440]) {
         await page.evaluate(() => document.fonts.ready);
         await expect(page).toHaveTitle(/Bypass Gateway/);
         await expect(page.locator('html')).toHaveAttribute('lang', language);
-        await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://gateway.bypasslabs.ai${path}`);
+        await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://gateway.webcook.app${path}`);
         await expect(page.locator('.lang-toggle, .login-lang, .lang-switch')).toHaveCount(0);
         const brand = page.locator('header .brand, nav .brand').first();
         await expect(brand).toHaveAccessibleName(/Bypass Gateway/);
         const mark = await brand.locator('svg, img').first().boundingBox();
         expect(mark?.width, `${path}: wordmark must not shrink into unreadable text`).toBeGreaterThan(150);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true);
-        // Existing macOS installation paths are upgrade contracts, not product copy.
-        const visible = (await page.locator('body').innerText()).replaceAll('/Library/Application Support/WebCook/WCF Client', '');
+        // Installed paths and the active hostname remain compatibility identifiers.
+        const visible = (await page.locator('body').innerText()).replaceAll('/Library/Application Support/WebCook/WCF Client', '').replaceAll('gateway.webcook.app', '');
         expect(visible, path).not.toMatch(/webcook|\bWCF (?:Client|Gateway)\b/i);
         expect(await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily)).toContain(language === 'ar' ? 'Noto Sans Arabic' : 'Space Grotesk');
         expect(await page.locator('img').evaluateAll(images => images.every(img => !img.complete || img.naturalWidth > 0)), path).toBe(true);

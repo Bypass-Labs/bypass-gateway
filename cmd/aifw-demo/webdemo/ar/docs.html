@@ -337,12 +337,12 @@
   }
 </style>
 <link rel="stylesheet" href="/assets/brand.css?v=1">
-<link rel="canonical" href="https://gateway.bypasslabs.ai/ar/docs">
-<link rel="alternate" hreflang="en" href="https://gateway.bypasslabs.ai/docs">
-<link rel="alternate" hreflang="ru" href="https://gateway.bypasslabs.ai/ru/docs">
-<link rel="alternate" hreflang="es" href="https://gateway.bypasslabs.ai/es/docs">
-<link rel="alternate" hreflang="ar" href="https://gateway.bypasslabs.ai/ar/docs">
-<link rel="alternate" hreflang="x-default" href="https://gateway.bypasslabs.ai/docs">
+<link rel="canonical" href="https://gateway.webcook.app/ar/docs">
+<link rel="alternate" hreflang="en" href="https://gateway.webcook.app/docs">
+<link rel="alternate" hreflang="ru" href="https://gateway.webcook.app/ru/docs">
+<link rel="alternate" hreflang="es" href="https://gateway.webcook.app/es/docs">
+<link rel="alternate" hreflang="ar" href="https://gateway.webcook.app/ar/docs">
+<link rel="alternate" hreflang="x-default" href="https://gateway.webcook.app/docs">
 </head>
 <body>
   <header class="topbar">
@@ -494,7 +494,7 @@
           </div>
 
           <h3>1 · إنشاء مؤسستك</h3>
-          <p>سجّل باستخدام البريد الإلكتروني أو مزوّد الهوية، ثم أنشئ مؤسسة. هذه هي <strong>مؤسستك</strong> ؛ وتندرج تحتها كل سياسة ومجموعة وجهاز وسجل تدقيق. وعند إنشائها تحصل على <strong>App ID</strong>: سر التسجيل الذي يقدّمه الجهاز لإثبات انتمائه إلى مؤسستك. تعامل معه ككلمة مرور. أما <strong>عنوان URL للمؤسسة (Tenant URL)</strong> فهو عنوان البوابة الذي يتصل به العملاء (للخدمة المستضافة، <code dir="ltr">https://gateway.bypasslabs.ai</code>؛ وللبوابة المستضافة ذاتيًا، عنوانك الخاص).</p>
+          <p>سجّل باستخدام البريد الإلكتروني أو مزوّد الهوية، ثم أنشئ مؤسسة. هذه هي <strong>مؤسستك</strong> ؛ وتندرج تحتها كل سياسة ومجموعة وجهاز وسجل تدقيق. وعند إنشائها تحصل على <strong>App ID</strong>: سر التسجيل الذي يقدّمه الجهاز لإثبات انتمائه إلى مؤسستك. تعامل معه ككلمة مرور. أما <strong>عنوان URL للمؤسسة (Tenant URL)</strong> فهو عنوان البوابة الذي يتصل به العملاء (للخدمة المستضافة، <code dir="ltr">https://gateway.webcook.app</code>؛ وللبوابة المستضافة ذاتيًا، عنوانك الخاص).</p>
           <figure>
             <img src="/docs/assets/13-onboarding.jpg?v=2" alt="شاشة الإعداد التي ترشد المؤسسة الجديدة خلال خطوات التهيئة." loading="lazy">
             <figcaption><b>إنشاء المؤسسة.</b> ينقل الإعداد الموجّه المؤسسة الجديدة من إنشاء الحساب إلى الحصول على App ID.</figcaption>
@@ -505,7 +505,7 @@
 
           <div class="creds">
             <div class="creds-h">بيانات اعتماد التسجيل · مثال</div>
-            <div class="creds-row"><span class="ck">عنوان URL للمؤسسة (Tenant URL)</span><span class="cv">https://gateway.bypasslabs.ai</span></div>
+            <div class="creds-row"><span class="ck">عنوان URL للمؤسسة (Tenant URL)</span><span class="cv">https://gateway.webcook.app</span></div>
             <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
             <div class="creds-note">تحصل على القيم الفعلية عند إنشاء المؤسسة (الخطوة 1). وزّع App ID عبر قناة معتمدة للأسرار، والصقه فقط في واجهة التسجيل المحلية المخصصة.</div>
           </div>
@@ -592,7 +592,7 @@ grep -E '  wcf-client-linux-amd64\.rpm$' checksums.txt > wcf-package-checksum.tx
             <h4>2 · التسجيل وتثبيت خدمة المستخدم</h4>
             <p>نفّذ التسجيل بصفتك مستخدم سطح المكتب المسجّل دخوله، ولا تستخدم مطلقًا <code dir="ltr">sudo</code>:</p>
             <pre dir="ltr">wcf-client --enroll-only \
-    --tenant-url https://gateway.bypasslabs.ai \
+    --tenant-url https://gateway.webcook.app \
     --app-id    app_meridian_7f3c9a2e5b1d4f60
 wcf-client --install</pre>
 
@@ -611,7 +611,7 @@ wcf-client --install</pre>
             <p>افتح النافذة المنبثقة للإضافة، وامنح صلاحيات حماية تطبيقات HTTP وHTTPS المطلوبة، وأدخل القيمتين نفسيهما <strong>عنوان URL للمؤسسة + App ID (Tenant URL + App ID)</strong> ، وهما القيمتان اللتان يستخدمهما عميل سطح المكتب:</p>
             <div class="creds">
               <div class="creds-h">التسجيل · مثال</div>
-              <div class="creds-row"><span class="ck">عنوان URL للمؤسسة (Tenant URL)</span><span class="cv">https://gateway.bypasslabs.ai</span></div>
+              <div class="creds-row"><span class="ck">عنوان URL للمؤسسة (Tenant URL)</span><span class="cv">https://gateway.webcook.app</span></div>
               <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
             </div>
             <p>انتظر ظهور <strong>متصل (Connected)</strong>. يُسجَّل كل ملف شخصي للمتصفح كجهاز مستقل، ويتلقى هويته ويجلب أول حزمة سياسات، لذا سجّل كل ملف اختبار على حدة. ترصد الإضافة حركة API للذكاء الاصطناعي المدعومة في المتصفح، وتوقف في صفحات إدخال الرسائل المُدارة عمليات الإرسال المطابقة للسياسة قبل أن ترسلها الصفحة؛ وليست وكيلًا شفافًا.</p>

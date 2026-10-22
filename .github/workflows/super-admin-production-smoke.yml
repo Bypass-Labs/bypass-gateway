@@ -25,9 +25,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Add the future hostname only after DNS/TLS/auth activation.
           - target: canonical
-            base_url: https://gateway.bypasslabs.ai
-          - target: legacy
             base_url: https://gateway.webcook.app
     env:
       SUPER_ADMIN_BASE_URL: ${{ matrix.base_url }}

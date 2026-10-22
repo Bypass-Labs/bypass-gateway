@@ -5,7 +5,8 @@ commands, installed paths and service/receipt IDs are retained for upgrades.
 The locally generated trust root remains named **WebCook Firewall CA**; the
 rebrand neither replaces its key nor expands its trust scope. Existing enrolled
 gateway origins remain unchanged. New enrollments default to
-`https://gateway.bypasslabs.ai`, subject to the deployment’s DNS and sign-in readiness.
+`https://gateway.webcook.app`. The future Bypass hostname is activated separately
+only after DNS, TLS, and sign-in checks pass.
 
 
 The Bypass Gateway Client for macOS is delivered as a universal Apple installer

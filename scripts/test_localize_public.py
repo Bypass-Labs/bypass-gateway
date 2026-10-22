@@ -30,10 +30,10 @@ class PublicLocalizationTest(unittest.TestCase):
         self.assertIn('Permitida',result)
 
     def test_generated_metadata_has_all_locales_and_english_default(self):
-        result=module.metadata('<html><head><link rel="canonical" href="https://gateway.bypasslabs.ai/docs"></head></html>','docs','ar')
+        result=module.metadata('<html><head><link rel="canonical" href="https://gateway.webcook.app/docs"></head></html>','docs','ar')
         for language in ('en','ru','es','ar','x-default'):
             self.assertIn('hreflang="'+language+'"',result)
-        self.assertIn('rel="canonical" href="https://gateway.bypasslabs.ai/ar/docs"',result)
-        self.assertIn('hreflang="x-default" href="https://gateway.bypasslabs.ai/docs"',result)
+        self.assertIn('rel="canonical" href="https://gateway.webcook.app/ar/docs"',result)
+        self.assertIn('hreflang="x-default" href="https://gateway.webcook.app/docs"',result)
 
 if __name__=='__main__':unittest.main()

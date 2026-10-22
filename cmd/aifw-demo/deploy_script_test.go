@@ -281,7 +281,6 @@ func TestProductionSuperAdminSmokeWorkflowIsReadOnlyAndFixedOrigin(t *testing.T)
 		"ref: ${{ steps.target.outputs.sha }}",
 		"fetch-depth: 0",
 		`git merge-base --is-ancestor "$DEPLOYED_SHA" refs/remotes/origin/main`,
-		"base_url: https://gateway.bypasslabs.ai",
 		"base_url: https://gateway.webcook.app",
 		"SUPER_ADMIN_BASE_URL: ${{ matrix.base_url }}",
 		"fail-fast: false",
@@ -299,7 +298,7 @@ func TestProductionSuperAdminSmokeWorkflowIsReadOnlyAndFixedOrigin(t *testing.T)
 	if verifyStep < 0 || firstEmailSecret < verifyStep || firstPasswordSecret < verifyStep {
 		t.Fatal("plaintext smoke credentials must be scoped only to the verification step")
 	}
-	for _, forbidden := range []string{"workflow_dispatch:", "pull_request:", "tenants/", "schedule-delete", "restore", "purge"} {
+	for _, forbidden := range []string{"workflow_dispatch:", "pull_request:", "tenants/", "schedule-delete", "restore", "purge", "base_url: https://gateway.bypasslabs.ai"} {
 		if strings.Contains(workflow, forbidden) {
 			t.Errorf("production smoke workflow contains forbidden capability %q", forbidden)
 		}

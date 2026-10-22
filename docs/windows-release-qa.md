@@ -52,7 +52,7 @@ the VM.
 
 Set this Actions repository variable:
 
-- `QA_BASE_URL`: deployed environment to test, for example `https://gateway.bypasslabs.ai`.
+- `QA_BASE_URL`: deployed environment to test, for example `https://gateway.webcook.app`.
 
 The workflow defaults to the production gateway URL when the variable is absent. A manually dispatched run can override it.
 
