@@ -89,6 +89,15 @@
     "go_tests": "cmd/aifw-demo and internal/store/pgstore passed",
     "module_tidy_diff": "PASS",
     "full_ci": "pending fresh push",
-    "design_integration": "Not included; current main keeps the qualified four-language Bypass design."
+    "design_integration": "Not included; current main keeps the qualified four-language Bypass design.",
+    "linux_static_analysis": "PASS with the pinned v0.7.0 analyzer and GOOS=linux GOARCH=amd64",
+    "identity_tests": "PASS; Go 1.26 crypto fixture update carried from reviewed main commit c557e1c",
+    "darwin_package_compile": "PASS; Darwin-only helper remains available on Darwin and is no longer declared unused on Linux",
+    "focused_browser_regressions": "6 passed against a dedicated test database",
+    "browser_repairs": [
+      "Removed unauthenticated live star-counter requests to a private GitHub repository; retained repository links.",
+      "Restored the existing internal setup journey from both archived landing hero CTAs.",
+      "Updated two existing assertions for the preserved landing markup and copy; browser-error checks remain unchanged."
+    ]
   }
 }

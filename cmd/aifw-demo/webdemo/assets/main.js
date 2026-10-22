@@ -179,20 +179,3 @@
   play(0);
   scheduleAuto();
 })();
-
-/* GitHub stars — live count for the repo badges; hidden if the API is unreachable */
-(function () {
-  "use strict";
-  var els = document.querySelectorAll("[data-gh-stars]");
-  if (!els.length || !window.fetch) return;
-  fetch("https://api.github.com/repos/webcook-ai/walter")
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (d) {
-      if (!d || typeof d.stargazers_count !== "number") return;
-      var n = d.stargazers_count;
-      var label = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n);
-      els.forEach(function (el) { el.textContent = label; });
-      document.querySelectorAll("[data-gh-stars-wrap]").forEach(function (w) { w.hidden = false; });
-    })
-    .catch(function () {});
-})();

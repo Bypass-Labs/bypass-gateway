@@ -2877,7 +2877,7 @@ test.describe('presentation-safe controls', () => {
 
   test('landing deployment CTAs use the available internal setup path', async ({ page }) => {
     await page.goto('/');
-    const heroCTA = page.locator('.hero-actions a').filter({ hasText: 'Deployment options' }).first();
+    const heroCTA = page.locator('.bn-hero-actions').getByRole('link', { name: 'Deployment options', exact: true });
     await expect(heroCTA).toHaveAttribute('href', '/get-started');
     await expect(page.getByText(/free (account|trial)/i)).toHaveCount(0);
 

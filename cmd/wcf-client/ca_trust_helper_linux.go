@@ -31,8 +31,8 @@ const (
 )
 
 var (
-	errLinuxCATrustApprovalCanceled = errors.New("Linux administrator approval was canceled")
-	errLinuxCATrustHelperTimeout    = errors.New("Linux did not complete CA trust setup in time")
+	errLinuxCATrustApprovalCanceled = errors.New("linux administrator approval was canceled")
+	errLinuxCATrustHelperTimeout    = errors.New("linux did not complete CA trust setup in time")
 
 	linuxCurrentUID             = os.Getuid
 	linuxEffectiveUID           = os.Geteuid
@@ -70,7 +70,7 @@ func runLinuxCATrustHelperMode(encodedRequest string) error {
 		return err
 	}
 	if linuxEffectiveUID() != 0 {
-		return errors.New("Linux CA trust mutation requires a root helper")
+		return errors.New("linux CA trust mutation requires a root helper")
 	}
 	executable, err := linuxExecutablePath()
 	if err != nil {
@@ -200,10 +200,7 @@ func buildEncodedLinuxCATrustRequest(action, stateDir string, identity caCertifi
 		OwnerUID:      linuxCurrentUID(),
 		StateDir:      stateDir,
 		Backend:       backendID,
-		Identity: linuxCATrustRequestIdentity{
-			SHA1:   identity.SHA1,
-			SHA256: identity.SHA256,
-		},
+		Identity:      linuxCATrustRequestIdentity(identity),
 	}
 	if err := validateLinuxCATrustRequest(request); err != nil {
 		return "", err
@@ -213,7 +210,7 @@ func buildEncodedLinuxCATrustRequest(action, stateDir string, identity caCertifi
 		return "", err
 	}
 	if len(payload) > maxLinuxCATrustRequestBytes {
-		return "", errors.New("Linux CA trust request is too large")
+		return "", errors.New("linux CA trust request is too large")
 	}
 	return base64.RawURLEncoding.EncodeToString(payload), nil
 }
@@ -270,7 +267,7 @@ func validateElevatedLinuxCATrustRequest(request linuxCATrustRequest) error {
 		return err
 	}
 	if invokerUID != request.OwnerUID {
-		return errors.New("Linux CA trust request owner does not match the pkexec caller")
+		return errors.New("linux CA trust request owner does not match the pkexec caller")
 	}
 	if err := validateLinuxStateDirOwner(request.StateDir, request.OwnerUID, request.Action == linuxCATrustOperationInstall); err != nil {
 		return err
@@ -284,7 +281,7 @@ func validateElevatedLinuxCATrustRequest(request linuxCATrustRequest) error {
 		return err
 	}
 	if recordExists && (record.OwnerUID != request.OwnerUID || record.StateDir != request.StateDir || record.Backend != request.Backend) {
-		return errors.New("Linux CA trust belongs to a different WCF owner or backend")
+		return errors.New("linux CA trust belongs to a different WCF owner or backend")
 	}
 
 	identity := request.caIdentity()
@@ -295,11 +292,11 @@ func validateElevatedLinuxCATrustRequest(request linuxCATrustRequest) error {
 			return fmt.Errorf("load owner-validated active Linux CA pair: %w", err)
 		}
 		if caIdentityForCertificate(ca.caCert) != identity {
-			return errors.New("Linux CA trust request does not match the active certificate")
+			return errors.New("linux CA trust request does not match the active certificate")
 		}
 		persisted, err := loadPersistedCATrustIdentity(filepath.Join(request.StateDir, caTrustIdentityFileName))
 		if err != nil || persisted != identity {
-			return errors.Join(err, errors.New("Linux CA trust request lacks matching local cleanup evidence"))
+			return errors.Join(err, errors.New("linux CA trust request lacks matching local cleanup evidence"))
 		}
 	case linuxCATrustOperationRemove:
 		if !recordExists {
@@ -309,7 +306,7 @@ func validateElevatedLinuxCATrustRequest(request linuxCATrustRequest) error {
 			}
 			targetExists, err := linuxBackendCATrustRemovalTarget(backend, identity)
 			if err != nil || !targetExists {
-				return errors.Join(err, errors.New("Linux CA trust recovery does not match exact recoverable WCF trust state"))
+				return errors.Join(err, errors.New("linux CA trust recovery does not match exact recoverable WCF trust state"))
 			}
 			hasExactEvidence := false
 			persisted, persistedErr := loadPersistedCATrustIdentity(filepath.Join(request.StateDir, caTrustIdentityFileName))
@@ -325,7 +322,7 @@ func validateElevatedLinuxCATrustRequest(request linuxCATrustRequest) error {
 				return activeErr
 			}
 			if !hasExactEvidence {
-				return errors.New("Linux CA trust recovery lacks exact local cleanup evidence")
+				return errors.New("linux CA trust recovery lacks exact local cleanup evidence")
 			}
 			break
 		}
@@ -336,11 +333,11 @@ func validateElevatedLinuxCATrustRequest(request linuxCATrustRequest) error {
 			}
 			anchorIdentity, exists, err := linuxAnchorIdentity(backend)
 			if err != nil || !exists || anchorIdentity != identity {
-				return errors.Join(err, errors.New("Linux CA trust removal does not match the owned anchor"))
+				return errors.Join(err, errors.New("linux CA trust removal does not match the owned anchor"))
 			}
 			persisted, err := loadPersistedCATrustIdentity(filepath.Join(request.StateDir, caTrustIdentityFileName))
 			if err != nil || persisted != identity {
-				return errors.Join(err, errors.New("Linux CA trust rotation cleanup lacks exact local evidence"))
+				return errors.Join(err, errors.New("linux CA trust rotation cleanup lacks exact local evidence"))
 			}
 		}
 	}
@@ -357,7 +354,7 @@ func validateLinuxStateDirOwner(stateDir string, ownerUID int, requireCA bool) e
 		return fmt.Errorf("resolve Linux CA trust owner home: %w", err)
 	}
 	if stateDir != filepath.Join(home, ".wcf") {
-		return errors.New("Linux CA trust state directory is outside the owner's canonical home")
+		return errors.New("linux CA trust state directory is outside the owner's canonical home")
 	}
 	if err := validateLinuxOwnedDirectory(home, ownerUID, false); err != nil {
 		return fmt.Errorf("validate Linux owner home: %w", err)
@@ -421,7 +418,7 @@ func validateLinuxOwnedRegularFile(path string, ownerUID int, private bool) erro
 func validateLinuxFileOwner(info os.FileInfo, ownerUID int) error {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
-		return errors.New("Linux file ownership metadata is unavailable")
+		return errors.New("linux file ownership metadata is unavailable")
 	}
 	if int(stat.Uid) != ownerUID {
 		return fmt.Errorf("path is owned by UID %d, not UID %d", stat.Uid, ownerUID)
@@ -435,7 +432,7 @@ func lookupLinuxOwnerHome(uid int) (string, error) {
 		return "", err
 	}
 	if owner.HomeDir == "" {
-		return "", errors.New("Linux owner has no home directory")
+		return "", errors.New("linux owner has no home directory")
 	}
 	return owner.HomeDir, nil
 }

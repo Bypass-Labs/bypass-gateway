@@ -76,7 +76,7 @@ var linuxCATrustBackends = []linuxCATrustBackend{
 // These seams keep native Linux tests entirely inside an unprivileged
 // temporary root while production still uses the real distro trust store.
 var (
-	errLinuxCATrustCommandUnavailable = errors.New("Linux CA trust refresh command is unavailable")
+	errLinuxCATrustCommandUnavailable = errors.New("linux CA trust refresh command is unavailable")
 
 	linuxTrustSystemRoot     = "/"
 	linuxTrustLookPath       = exec.LookPath
@@ -158,7 +158,7 @@ func installCATrust(certPath string) error {
 	}
 	trusted, err := linuxExactCATrustStatus(stateDir, identity)
 	if err != nil || !trusted {
-		verifyErr := errors.Join(err, errors.New("Linux trust refresh completed without trusting the exact WebCook CA"))
+		verifyErr := errors.Join(err, errors.New("linux trust refresh completed without trusting the exact WebCook CA"))
 		verifyErr = errors.Join(verifyErr, errorWithContext("roll back Chromium NSS trust", nssMutation.rollback(stateDir)))
 		_ = persistLinuxCATrustCleanupMarker(identity)
 		return &caTrustOperationError{Code: caTrustCleanupRequiredCode, Err: verifyErr}
@@ -169,7 +169,7 @@ func installCATrust(certPath string) error {
 	}
 	nssTrusted, err := linuxNSSCATrustStatus(stateDir, identity)
 	if err != nil || !nssTrusted {
-		verifyErr := errors.Join(err, errors.New("Chromium NSS stores do not trust the exact WebCook CA"))
+		verifyErr := errors.Join(err, errors.New("chromium NSS stores do not trust the exact WebCook CA"))
 		_ = persistLinuxCATrustCleanupMarker(identity)
 		return &caTrustOperationError{Code: caTrustCleanupRequiredCode, Err: verifyErr}
 	}
@@ -379,7 +379,7 @@ func authorizedLinuxCATrustRemovalIdentity(stateDir, certPath string) (caCertifi
 	}
 	if exists {
 		if record.OwnerUID != linuxCurrentUID() || record.StateDir != stateDir {
-			return caCertificateIdentity{}, false, errors.New("Linux CA trust belongs to a different WCF owner")
+			return caCertificateIdentity{}, false, errors.New("linux CA trust belongs to a different WCF owner")
 		}
 		backend, err := linuxTrustBackendDefinition(record.Backend)
 		if err != nil {
@@ -399,7 +399,7 @@ func authorizedLinuxCATrustRemovalIdentity(stateDir, certPath string) (caCertifi
 		if activeErr == nil && persistedErr == nil && activeIdentity == persistedIdentity && activeIdentity == anchorIdentity {
 			return anchorIdentity, true, nil
 		}
-		return record.caIdentity(), false, errors.Join(activeErr, persistedErr, errors.New("Linux WCF anchor changed outside its protected ownership record"))
+		return record.caIdentity(), false, errors.Join(activeErr, persistedErr, errors.New("linux WCF anchor changed outside its protected ownership record"))
 	}
 	var certIdentity *caCertificateIdentity
 	if identity, err := loadCACertificateIdentity(certPath); err == nil {
@@ -441,7 +441,7 @@ func validateLinuxCACertPath(certPath, stateDir string) error {
 	}
 	expected := filepath.Join(stateDir, "ca", "wfca.crt")
 	if actual != expected || filepath.Clean(certPath) != certPath {
-		return errors.New("Linux CA trust mutation requires the canonical active WCF certificate")
+		return errors.New("linux CA trust mutation requires the canonical active WCF certificate")
 	}
 	return nil
 }
@@ -532,7 +532,7 @@ func linuxTrustBundleContainsIdentity(path string, identity caCertificateIdentit
 		}
 		certificates++
 		if certificates > maxLinuxSystemTrustCertificates {
-			return false, true, fmt.Errorf("Linux trust bundle %s contains too many certificates", path)
+			return false, true, fmt.Errorf("linux trust bundle %s contains too many certificates", path)
 		}
 		certificate, err := x509.ParseCertificate(block.Bytes)
 		if err != nil {
@@ -640,7 +640,7 @@ func linuxResolvedTrustCommand(backend linuxCATrustBackend) (string, error) {
 		return resolved, nil
 	}
 	if len(resolutionErrors) != 0 {
-		return "", fmt.Errorf("Linux CA trust refresh command for %s has no safe candidate: %w", backend.ID, errors.Join(resolutionErrors...))
+		return "", fmt.Errorf("linux CA trust refresh command for %s has no safe candidate: %w", backend.ID, errors.Join(resolutionErrors...))
 	}
 	return "", fmt.Errorf("%w for %s", errLinuxCATrustCommandUnavailable, backend.ID)
 }
@@ -662,7 +662,7 @@ func refreshLinuxSystemTrust(backend linuxCATrustBackend) error {
 	defer cancel()
 	err = linuxTrustRunCommand(ctx, command, backend.Refresh.Args...)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return fmt.Errorf("Linux CA trust refresh timed out: %w", context.DeadlineExceeded)
+		return fmt.Errorf("linux CA trust refresh timed out: %w", context.DeadlineExceeded)
 	}
 	return err
 }
@@ -811,14 +811,14 @@ func removeLinuxBackendCATrustLinks(backend linuxCATrustBackend) error {
 			return err
 		}
 		if info.Mode()&os.ModeSymlink == 0 {
-			return fmt.Errorf("Linux WCF trust link %s changed before removal", link.Path)
+			return fmt.Errorf("linux WCF trust link %s changed before removal", link.Path)
 		}
 		target, err := os.Readlink(link.Path)
 		if err != nil {
 			return err
 		}
 		if target != link.Target {
-			return fmt.Errorf("Linux WCF trust link %s changed target before removal", link.Path)
+			return fmt.Errorf("linux WCF trust link %s changed target before removal", link.Path)
 		}
 		if err := linuxRemoveCATrustLink(link.Path); err != nil {
 			return fmt.Errorf("remove Linux WCF trust link %s: %w", link.Path, err)
@@ -829,7 +829,7 @@ func removeLinuxBackendCATrustLinks(backend linuxCATrustBackend) error {
 		return err
 	}
 	if residue {
-		return errors.New("Linux WCF trust links remain after cleanup")
+		return errors.New("linux WCF trust links remain after cleanup")
 	}
 	return nil
 }
@@ -1006,7 +1006,7 @@ func authorizeLinuxTrustMutation(request linuxCATrustRequest) (linuxCATrustBacke
 	backendID := request.Backend
 	if recordExists {
 		if record.OwnerUID != request.OwnerUID || record.StateDir != request.StateDir {
-			return linuxCATrustBackend{}, linuxCATrustOwnership{}, false, errors.New("Linux CA trust belongs to a different WCF owner")
+			return linuxCATrustBackend{}, linuxCATrustOwnership{}, false, errors.New("linux CA trust belongs to a different WCF owner")
 		}
 		backendID = record.Backend
 	}
@@ -1020,12 +1020,12 @@ func authorizeLinuxTrustMutation(request linuxCATrustRequest) (linuxCATrustBacke
 		return linuxCATrustBackend{}, linuxCATrustOwnership{}, false, err
 	}
 	if request.Backend != "" && request.Backend != backend.ID {
-		return linuxCATrustBackend{}, linuxCATrustOwnership{}, false, errors.New("Linux CA trust backend changed during authorization")
+		return linuxCATrustBackend{}, linuxCATrustOwnership{}, false, errors.New("linux CA trust backend changed during authorization")
 	}
 	if !recordExists && request.Action == linuxCATrustOperationRemove {
 		targetExists, targetErr := linuxBackendCATrustRemovalTarget(backend, request.caIdentity())
 		if targetErr != nil || !targetExists {
-			return linuxCATrustBackend{}, linuxCATrustOwnership{}, false, errors.Join(targetErr, errors.New("Linux CA trust removal lacks ownership or exact recoverable WCF trust state"))
+			return linuxCATrustBackend{}, linuxCATrustOwnership{}, false, errors.Join(targetErr, errors.New("linux CA trust removal lacks ownership or exact recoverable WCF trust state"))
 		}
 	}
 	return backend, record, recordExists, nil
@@ -1100,7 +1100,7 @@ func writeLinuxCATrustOwnership(record linuxCATrustOwnership) error {
 	}
 	payload = append(payload, '\n')
 	if len(payload) > maxLinuxCATrustOwnershipBytes {
-		return errors.New("Linux CA trust ownership record is too large")
+		return errors.New("linux CA trust ownership record is too large")
 	}
 	return atomicWriteLinuxSystemFile(path, payload, 0o644)
 }
@@ -1111,7 +1111,7 @@ func deleteLinuxCATrustOwnership(expected linuxCATrustOwnership) error {
 		return err
 	}
 	if !exists || current != expected {
-		return errors.New("Linux CA trust ownership changed before deletion")
+		return errors.New("linux CA trust ownership changed before deletion")
 	}
 	path := linuxTrustPath(linuxCATrustOwnershipFile)
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -1157,12 +1157,12 @@ func validateLinuxSystemDirectory(path string) error {
 		return err
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return fmt.Errorf("Linux trust path is not a real directory: %s", path)
+		return fmt.Errorf("linux trust path is not a real directory: %s", path)
 	}
 	if linuxTrustSystemRoot == "/" {
 		stat, ok := info.Sys().(*syscall.Stat_t)
 		if !ok || stat.Uid != 0 || info.Mode().Perm()&0o022 != 0 {
-			return fmt.Errorf("Linux trust directory is not protected by root ownership: %s", path)
+			return fmt.Errorf("linux trust directory is not protected by root ownership: %s", path)
 		}
 	}
 	return nil
@@ -1177,12 +1177,12 @@ func validateLinuxProtectedRegularFileIfPresent(path string) error {
 		return err
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
-		return fmt.Errorf("Linux trust file is not regular: %s", path)
+		return fmt.Errorf("linux trust file is not regular: %s", path)
 	}
 	if linuxTrustSystemRoot == "/" {
 		stat, ok := info.Sys().(*syscall.Stat_t)
 		if !ok || stat.Uid != 0 || info.Mode().Perm()&0o022 != 0 {
-			return fmt.Errorf("Linux trust file is not protected by root ownership: %s", path)
+			return fmt.Errorf("linux trust file is not protected by root ownership: %s", path)
 		}
 	}
 	return nil

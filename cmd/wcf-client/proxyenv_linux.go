@@ -237,15 +237,11 @@ func clearSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 	}
 
 	environmentPath, pathErr := linuxEnvironmentFilePath()
-	fileBefore := linuxEnvironmentFileSnapshot{}
-	fileValues := map[string]string{}
 	fileExact := false
 	if pathErr != nil {
 		cleanupErrs = append(cleanupErrs, routingOperationError("resolving the XDG environment file", pathErr))
 	} else {
-		var fileOwned bool
-		var readErr error
-		fileBefore, fileValues, fileOwned, readErr = readLinuxEnvironmentFile(environmentPath)
+		fileBefore, fileValues, fileOwned, readErr := readLinuxEnvironmentFile(environmentPath)
 		if readErr != nil {
 			cleanupErrs = append(cleanupErrs, routingOperationError("reading the XDG environment file", readErr))
 		} else {

@@ -30,7 +30,7 @@ test.describe('demo workspace', () => {
 
   test('/ serves the marketing site', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('h1')).toContainText('Deploy and scale AI');
+    await expect(page.locator('h1')).toContainText('Pentest every release. Guard every request.');
     await expect(page.locator('a[href="/demo"]:visible').first()).toBeVisible();
     await expect(page.locator('.ws-topbar')).toHaveCount(0);
   });

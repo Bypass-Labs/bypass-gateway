@@ -348,10 +348,7 @@ func TestLinuxCATrustOwnershipParentIgnoresRestrictiveUmask(t *testing.T) {
 	record := linuxOwnershipForRequest(linuxCATrustRequest{
 		OwnerUID: os.Getuid(),
 		StateDir: testEnv.stateDir,
-		Identity: linuxCATrustRequestIdentity{
-			SHA1:   identity.SHA1,
-			SHA256: identity.SHA256,
-		},
+		Identity: linuxCATrustRequestIdentity(identity),
 	}, testEnv.backend)
 	ownershipPath := linuxTrustPath(linuxCATrustOwnershipFile)
 	ownershipParent := filepath.Dir(ownershipPath)
@@ -422,10 +419,7 @@ func TestDeleteLinuxCATrustOwnershipRecoversPrivateParent(t *testing.T) {
 	record := linuxOwnershipForRequest(linuxCATrustRequest{
 		OwnerUID: os.Getuid(),
 		StateDir: testEnv.stateDir,
-		Identity: linuxCATrustRequestIdentity{
-			SHA1:   identity.SHA1,
-			SHA256: identity.SHA256,
-		},
+		Identity: linuxCATrustRequestIdentity(identity),
 	}, testEnv.backend)
 	ownershipParent := filepath.Dir(linuxTrustPath(linuxCATrustOwnershipFile))
 	if err := writeLinuxCATrustOwnership(record); err != nil {
@@ -459,10 +453,7 @@ func TestDeleteLinuxCATrustOwnershipPreservesForeignSibling(t *testing.T) {
 	record := linuxOwnershipForRequest(linuxCATrustRequest{
 		OwnerUID: os.Getuid(),
 		StateDir: testEnv.stateDir,
-		Identity: linuxCATrustRequestIdentity{
-			SHA1:   identity.SHA1,
-			SHA256: identity.SHA256,
-		},
+		Identity: linuxCATrustRequestIdentity(identity),
 	}, testEnv.backend)
 	ownershipParent := filepath.Dir(linuxTrustPath(linuxCATrustOwnershipFile))
 	if err := writeLinuxCATrustOwnership(record); err != nil {

@@ -251,7 +251,7 @@ func linuxNSSValidatedHome() (string, error) {
 func linuxNSSNativeBrowserInstalled() (bool, error) {
 	for _, candidate := range linuxNSSNativeBrowserCandidates {
 		if !filepath.IsAbs(candidate) || filepath.Clean(candidate) != candidate {
-			return false, errors.New("Linux browser candidate is not an absolute canonical path")
+			return false, errors.New("linux browser candidate is not an absolute canonical path")
 		}
 		info, err := os.Lstat(candidate)
 		if errors.Is(err, os.ErrNotExist) {
@@ -324,7 +324,7 @@ func discoverLinuxNSSChromiumSnapStores(home string) ([]linuxNSSStore, error) {
 		return nil, err
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return nil, errors.New("Chromium snap mount root is not a real directory")
+		return nil, errors.New("chromium snap mount root is not a real directory")
 	}
 	currentLink := filepath.Join(mountDir, linuxNSSCurrentLink)
 	currentRevision, err := linuxNSSSnapCurrentRevision(currentLink, mountDir)
@@ -397,7 +397,7 @@ func discoverLinuxNSSChromiumSnapStores(home string) ([]linuxNSSStore, error) {
 			return nil, statErr
 		}
 		if rootInfo.Mode()&os.ModeSymlink != 0 || !rootInfo.IsDir() {
-			return nil, fmt.Errorf("Chromium snap user revision %s is not a real directory", revision)
+			return nil, fmt.Errorf("chromium snap user revision %s is not a real directory", revision)
 		}
 		if err := validateLinuxNSSOwnedDirectory(root, linuxNSSCurrentUID(), true); err != nil {
 			return nil, fmt.Errorf("validate Chromium snap user revision %s: %w", revision, err)
@@ -405,7 +405,7 @@ func discoverLinuxNSSChromiumSnapStores(home string) ([]linuxNSSStore, error) {
 		databaseDir := filepath.Join(root, ".pki", "nssdb")
 		if classicInfo, classicErr := os.Lstat(databaseDir); classicErr == nil {
 			if classicInfo.Mode()&os.ModeSymlink != 0 || !classicInfo.IsDir() {
-				return nil, fmt.Errorf("Chromium snap classic NSS path for revision %s is not a real directory", revision)
+				return nil, fmt.Errorf("chromium snap classic NSS path for revision %s is not a real directory", revision)
 			}
 		} else if !errors.Is(classicErr, os.ErrNotExist) {
 			return nil, classicErr
@@ -413,7 +413,7 @@ func discoverLinuxNSSChromiumSnapStores(home string) ([]linuxNSSStore, error) {
 			xdg := filepath.Join(root, ".local", "share", "pki", "nssdb")
 			if xdgInfo, xdgErr := os.Lstat(xdg); xdgErr == nil {
 				if xdgInfo.Mode()&os.ModeSymlink != 0 || !xdgInfo.IsDir() {
-					return nil, fmt.Errorf("Chromium snap XDG NSS path for revision %s is not a real directory", revision)
+					return nil, fmt.Errorf("chromium snap XDG NSS path for revision %s is not a real directory", revision)
 				}
 				databaseDir = xdg
 			} else if !errors.Is(xdgErr, os.ErrNotExist) {
@@ -480,7 +480,7 @@ func linuxNSSSnapCurrentRevision(currentLink, mountDir string) (string, error) {
 func linuxNSSSnapRevisionIsStrict(revisionRoot string) (bool, error) {
 	data, exists, err := readBoundedRegularFile(filepath.Join(revisionRoot, "meta", "snap.yaml"), 1024*1024)
 	if err != nil || !exists {
-		return false, errors.Join(err, errors.New("Chromium snap metadata is unavailable"))
+		return false, errors.Join(err, errors.New("chromium snap metadata is unavailable"))
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		if strings.TrimSpace(line) == "confinement: strict" {
@@ -623,7 +623,7 @@ func planLinuxNSSStoreInitialization(store linuxNSSStore) ([]linuxNSSCreatedPath
 		return nil, errors.New("native Chromium NSS store is outside the current-user home")
 	}
 	if !linuxNSSPathWithin(home, store.DatabaseDir) {
-		return nil, errors.New("Chromium NSS database is outside the current-user home")
+		return nil, errors.New("chromium NSS database is outside the current-user home")
 	}
 
 	created := make([]linuxNSSCreatedPath, 0, 8)
@@ -777,10 +777,10 @@ func ensureLinuxNSSDatabaseTransactional(stateDir string, transaction *linuxNSST
 func updateLinuxNSSTransaction(stateDir string, next linuxNSSTransaction) error {
 	current, exists, err := loadLinuxNSSTransaction(stateDir)
 	if err != nil || !exists {
-		return errors.Join(err, errors.New("Linux NSS transaction disappeared while recording filesystem provenance"))
+		return errors.Join(err, errors.New("linux NSS transaction disappeared while recording filesystem provenance"))
 	}
 	if len(current.CreatedPaths) != len(next.CreatedPaths) {
-		return errors.New("Linux NSS creation plan changed while recording filesystem provenance")
+		return errors.New("linux NSS creation plan changed while recording filesystem provenance")
 	}
 	for index := range current.CreatedPaths {
 		before := current.CreatedPaths[index]
@@ -794,14 +794,14 @@ func updateLinuxNSSTransaction(stateDir string, next linuxNSSTransaction) error 
 		beforeCapture.LinkTarget, afterCapture.LinkTarget = "", ""
 		beforeCapture.InitialSHA, afterCapture.InitialSHA = "", ""
 		if beforeCapture != afterCapture || before.Captured && before != after || !before.Captured && !after.Captured && before != after {
-			return errors.New("Linux NSS filesystem provenance changed unexpectedly")
+			return errors.New("linux NSS filesystem provenance changed unexpectedly")
 		}
 	}
 	current.CreatedPaths = nil
 	nextWithoutCreated := next
 	nextWithoutCreated.CreatedPaths = nil
 	if !equalLinuxNSSTransaction(current, nextWithoutCreated) {
-		return errors.New("Linux NSS transaction changed while recording filesystem provenance")
+		return errors.New("linux NSS transaction changed while recording filesystem provenance")
 	}
 	return writeLinuxNSSTransaction(stateDir, next)
 }
@@ -896,7 +896,7 @@ func linuxNSSDatabaseInitialized(databaseDir string) (bool, error) {
 		return false, err
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return false, errors.New("Chromium NSS database path is not a real directory")
+		return false, errors.New("chromium NSS database path is not a real directory")
 	}
 	found := 0
 	for _, name := range linuxNSSDatabaseFileNames() {
@@ -910,10 +910,10 @@ func linuxNSSDatabaseInitialized(databaseDir string) (bool, error) {
 		}
 		found++
 		if fileInfo.Mode()&os.ModeSymlink != 0 || !fileInfo.Mode().IsRegular() {
-			return false, fmt.Errorf("Chromium NSS database file %s is not regular", name)
+			return false, fmt.Errorf("chromium NSS database file %s is not regular", name)
 		}
 		if err := validateLinuxNSSFileOwner(fileInfo, linuxNSSCurrentUID()); err != nil || fileInfo.Mode().Perm()&0o022 != 0 {
-			return false, errors.Join(err, fmt.Errorf("Chromium NSS database file %s is not privately controlled", name))
+			return false, errors.Join(err, fmt.Errorf("chromium NSS database file %s is not privately controlled", name))
 		}
 	}
 	if found == 0 {
@@ -927,7 +927,7 @@ func linuxNSSDatabaseInitialized(databaseDir string) (bool, error) {
 		return false, nil
 	}
 	if found != 3 {
-		return false, errors.New("Chromium NSS SQL database is incomplete")
+		return false, errors.New("chromium NSS SQL database is incomplete")
 	}
 	return true, nil
 }
@@ -1011,7 +1011,7 @@ func inspectLinuxNSSDatabase(store linuxNSSStore) ([]linuxNSSCertificate, error)
 	}
 	initialized, err := linuxNSSDatabaseInitialized(store.DatabaseDir)
 	if err != nil || !initialized {
-		return nil, errors.Join(err, errors.New("Chromium NSS database is not initialized"))
+		return nil, errors.Join(err, errors.New("chromium NSS database is not initialized"))
 	}
 	output, err := invokeLinuxNSSCertutil("-L", "-d", "sql:"+store.DatabaseDir)
 	if err != nil {
@@ -1401,7 +1401,7 @@ func parseLinuxNSSCertificateList(output []byte) ([]linuxNSSListedCertificate, e
 		seen[nickname] = true
 		certificates = append(certificates, linuxNSSListedCertificate{Nickname: nickname, Trust: trust})
 		if len(certificates) > maxLinuxNSSCertificates {
-			return nil, errors.New("Chromium NSS database contains too many certificates")
+			return nil, errors.New("chromium NSS database contains too many certificates")
 		}
 	}
 	return certificates, nil
@@ -1461,7 +1461,7 @@ func writeLinuxNSSOwnership(stateDir string, record linuxNSSOwnership) error {
 	}
 	payload = append(payload, '\n')
 	if len(payload) > maxLinuxNSSOwnershipBytes {
-		return errors.New("Linux NSS trust ownership is too large")
+		return errors.New("linux NSS trust ownership is too large")
 	}
 	return atomicWriteLinuxNSSPrivateFile(linuxNSSOwnershipPath(stateDir), payload)
 }
@@ -1510,7 +1510,7 @@ func writeLinuxNSSTransaction(stateDir string, transaction linuxNSSTransaction) 
 	}
 	payload = append(payload, '\n')
 	if len(payload) > maxLinuxNSSTransactionBytes {
-		return errors.New("Linux NSS trust transaction is too large")
+		return errors.New("linux NSS trust transaction is too large")
 	}
 	return atomicWriteLinuxNSSPrivateFile(linuxNSSTransactionPath(stateDir), payload)
 }
@@ -1537,7 +1537,7 @@ func readLinuxNSSPrivateFile(path string, maximum int64) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
-		return nil, true, errors.New("Linux NSS trust state is not a private regular file")
+		return nil, true, errors.New("linux NSS trust state is not a private regular file")
 	}
 	if err := validateLinuxNSSFileOwner(info, linuxNSSCurrentUID()); err != nil {
 		return nil, true, err
@@ -1596,13 +1596,13 @@ func validateLinuxNSSOwnership(record linuxNSSOwnership, stateDir string) error 
 	seenStores := make(map[string]bool)
 	for _, certificate := range record.Certificates {
 		if certificate.caIdentity() != record.caIdentity() {
-			return errors.New("Linux NSS ownership contains a different CA identity")
+			return errors.New("linux NSS ownership contains a different CA identity")
 		}
 		if err := validateLinuxNSSOwnedCertificate(certificate, home); err != nil {
 			return err
 		}
 		if seenStores[certificate.StoreID] {
-			return errors.New("Linux NSS ownership contains duplicate stores")
+			return errors.New("linux NSS ownership contains duplicate stores")
 		}
 		seenStores[certificate.StoreID] = true
 	}
@@ -1612,7 +1612,7 @@ func validateLinuxNSSOwnership(record linuxNSSOwnership, stateDir string) error 
 			return err
 		}
 		if seenPaths[created.Path] {
-			return errors.New("Linux NSS ownership contains duplicate created paths")
+			return errors.New("linux NSS ownership contains duplicate created paths")
 		}
 		seenPaths[created.Path] = true
 	}
@@ -1642,7 +1642,7 @@ func validateLinuxNSSTransaction(transaction linuxNSSTransaction, stateDir strin
 			return err
 		}
 		if transaction.Next.caIdentity() != target {
-			return errors.New("Linux NSS transaction target does not match its next ownership")
+			return errors.New("linux NSS transaction target does not match its next ownership")
 		}
 	}
 	if transaction.Finalizing && (!transaction.CleanupPrepared || transaction.Previous == nil || transaction.Next != nil || len(transaction.Added) != 0 || len(transaction.CreatedPaths) != 0) {
@@ -1655,14 +1655,14 @@ func validateLinuxNSSTransaction(transaction linuxNSSTransaction, stateDir strin
 	seen := make(map[string]bool)
 	for _, added := range transaction.Added {
 		if added.caIdentity() != target {
-			return errors.New("Linux NSS transaction addition has the wrong identity")
+			return errors.New("linux NSS transaction addition has the wrong identity")
 		}
 		if err := validateLinuxNSSOwnedCertificate(added, home); err != nil {
 			return err
 		}
 		key := added.StoreID + "\x00" + added.Nickname
 		if seen[key] {
-			return errors.New("Linux NSS transaction contains duplicate mutations")
+			return errors.New("linux NSS transaction contains duplicate mutations")
 		}
 		seen[key] = true
 	}
@@ -1671,15 +1671,15 @@ func validateLinuxNSSTransaction(transaction linuxNSSTransaction, stateDir strin
 			return err
 		}
 		if removed.Trust != linuxNSSPreferredTrust || len(removed.PEM) == 0 || len(removed.PEM) > maxCACertificatePEMBytes {
-			return errors.New("Linux NSS transaction has an invalid removal snapshot")
+			return errors.New("linux NSS transaction has an invalid removal snapshot")
 		}
 		certificate, err := parseCACertificatePEM(removed.PEM)
 		if err != nil || caIdentityForCertificate(certificate) != removed.Record.caIdentity() {
-			return errors.Join(err, errors.New("Linux NSS removal snapshot does not match its ownership"))
+			return errors.Join(err, errors.New("linux NSS removal snapshot does not match its ownership"))
 		}
 		key := removed.Record.StoreID + "\x00" + removed.Record.Nickname
 		if seen[key] {
-			return errors.New("Linux NSS transaction contains duplicate mutations")
+			return errors.New("linux NSS transaction contains duplicate mutations")
 		}
 		seen[key] = true
 	}
@@ -1689,7 +1689,7 @@ func validateLinuxNSSTransaction(transaction linuxNSSTransaction, stateDir strin
 			return err
 		}
 		if seenPaths[created.Path] {
-			return errors.New("Linux NSS transaction contains duplicate created paths")
+			return errors.New("linux NSS transaction contains duplicate created paths")
 		}
 		seenPaths[created.Path] = true
 	}
@@ -2013,7 +2013,7 @@ func verifyLinuxNSSOwnedCertificates(ownership linuxNSSOwnership) error {
 
 func verifyLinuxNSSCreatedPath(record linuxNSSCreatedPath) error {
 	if !record.Captured {
-		return errors.New("Chromium NSS filesystem ownership was not captured")
+		return errors.New("chromium NSS filesystem ownership was not captured")
 	}
 	info, err := os.Lstat(record.Path)
 	if err != nil {
@@ -2089,7 +2089,7 @@ func prepareLinuxNSSCATrustInstall(stateDir, certPath string, identity caCertifi
 		return nil, &caTrustOperationError{Code: caTrustInstallFailedCode, Err: err}
 	}
 	if len(discovered) > 0 && (linuxNSSCurrentUID() == 0 || linuxNSSCurrentEUID() == 0) {
-		return nil, &caTrustOperationError{Code: caTrustInstallFailedCode, Err: errors.New("Chromium NSS trust must be installed from the owning non-root desktop session")}
+		return nil, &caTrustOperationError{Code: caTrustInstallFailedCode, Err: errors.New("chromium NSS trust must be installed from the owning non-root desktop session")}
 	}
 	storesByID := make(map[string]linuxNSSStore)
 	for _, store := range discovered {
@@ -2159,11 +2159,11 @@ func prepareLinuxNSSCATrustInstall(stateDir, certPath string, identity caCertifi
 	} else {
 		for _, store := range discovered {
 			if store.MissingRoot || store.MissingAlias {
-				return nil, &caTrustOperationError{Code: caTrustInstallFailedCode, Err: errors.New("Chromium NSS creation plan did not cover a missing store path")}
+				return nil, &caTrustOperationError{Code: caTrustInstallFailedCode, Err: errors.New("chromium NSS creation plan did not cover a missing store path")}
 			}
 			initialized, initErr := linuxNSSDatabaseInitialized(store.DatabaseDir)
 			if initErr != nil || !initialized {
-				return nil, &caTrustOperationError{Code: caTrustInstallFailedCode, Err: errors.Join(initErr, errors.New("Chromium NSS database is not initialized"))}
+				return nil, &caTrustOperationError{Code: caTrustInstallFailedCode, Err: errors.Join(initErr, errors.New("chromium NSS database is not initialized"))}
 			}
 		}
 	}
@@ -2233,7 +2233,7 @@ func prepareLinuxNSSCATrustInstall(stateDir, certPath string, identity caCertifi
 		})
 	}
 	nextCertificates := append(append([]linuxNSSOwnedCertificate(nil), retained...), added...)
-	nextCreatedPaths := append([]linuxNSSCreatedPath(nil), createdPaths...)
+	var nextCreatedPaths []linuxNSSCreatedPath
 	if previousExists {
 		nextCreatedPaths = append(append([]linuxNSSCreatedPath(nil), previous.CreatedPaths...), transaction.CreatedPaths...)
 	} else {
@@ -2278,7 +2278,7 @@ func prepareLinuxNSSCATrustRemoval(stateDir string, identity caCertificateIdenti
 		return &linuxNSSPreparedMutation{}, nil
 	}
 	if previous.caIdentity() != identity {
-		return nil, &caTrustOperationError{Code: caTrustCleanupRequiredCode, Err: errors.New("Linux NSS trust ownership does not match the requested cleanup identity")}
+		return nil, &caTrustOperationError{Code: caTrustCleanupRequiredCode, Err: errors.New("linux NSS trust ownership does not match the requested cleanup identity")}
 	}
 	if err := verifyLinuxNSSOwnedCertificates(previous); err != nil {
 		return nil, &caTrustOperationError{Code: caTrustCleanupRequiredCode, Err: err}
@@ -2426,7 +2426,7 @@ func preflightLinuxNSSCreatedPaths(created []linuxNSSCreatedPath) error {
 			return statErr
 		}
 		if !record.Captured {
-			return fmt.Errorf("Chromium NSS path appeared before ownership was captured: %s", record.Path)
+			return fmt.Errorf("chromium NSS path appeared before ownership was captured: %s", record.Path)
 		}
 		if err := verifyLinuxNSSCreatedPath(record); err != nil {
 			return err
@@ -2529,7 +2529,7 @@ func removeLinuxNSSCreatedPaths(created []linuxNSSCreatedPath) error {
 			return err
 		}
 		if !record.Captured {
-			return fmt.Errorf("Chromium NSS path appeared before ownership was captured: %s", record.Path)
+			return fmt.Errorf("chromium NSS path appeared before ownership was captured: %s", record.Path)
 		}
 		if err := verifyLinuxNSSCreatedPath(record); err != nil {
 			return err
@@ -2567,11 +2567,11 @@ func (mutation *linuxNSSPreparedMutation) commit(stateDir string) error {
 	}
 	current, exists, err := loadLinuxNSSTransaction(stateDir)
 	if err != nil || !exists || !equalLinuxNSSTransaction(current, mutation.transaction) {
-		return errors.Join(err, errors.New("Linux NSS trust transaction changed before commit"))
+		return errors.Join(err, errors.New("linux NSS trust transaction changed before commit"))
 	}
 	if mutation.transaction.Next == nil {
 		if mutation.transaction.Previous == nil {
-			return errors.New("Linux NSS removal transaction lacks previous ownership")
+			return errors.New("linux NSS removal transaction lacks previous ownership")
 		}
 		if err := preflightLinuxNSSCreatedPaths(current.Previous.CreatedPaths); err != nil {
 			return err
@@ -2631,7 +2631,7 @@ func recoverLinuxNSSTransaction(stateDir string) error {
 func finalizeLinuxNSSTransaction(stateDir string, expected linuxNSSTransaction) error {
 	current, exists, err := loadLinuxNSSTransaction(stateDir)
 	if err != nil || !exists || !equalLinuxNSSTransaction(current, expected) || !current.Finalizing || !current.CleanupPrepared || current.Previous == nil {
-		return errors.Join(err, errors.New("Linux NSS trust finalization changed before recovery"))
+		return errors.Join(err, errors.New("linux NSS trust finalization changed before recovery"))
 	}
 	if err := removeLinuxNSSCreatedPaths(current.Previous.CreatedPaths); err != nil {
 		return err
@@ -2645,7 +2645,7 @@ func finalizeLinuxNSSTransaction(stateDir string, expected linuxNSSTransaction) 
 func rollbackLinuxNSSTransaction(stateDir string, expected linuxNSSTransaction) error {
 	current, exists, err := loadLinuxNSSTransaction(stateDir)
 	if err != nil || !exists || !equalLinuxNSSTransaction(current, expected) {
-		return errors.Join(err, errors.New("Linux NSS trust transaction changed before rollback"))
+		return errors.Join(err, errors.New("linux NSS trust transaction changed before rollback"))
 	}
 	if !current.CleanupPrepared {
 		for _, snapshot := range current.Removed {
