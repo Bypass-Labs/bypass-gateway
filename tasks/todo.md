@@ -2039,3 +2039,10 @@ Files: `.github/workflows/ci-engine.yml`, `tasks/todo.md`.
 
 ## Results
 Added only the existing pinned Node 24 setup step with automatic package caching disabled. No permissions, triggers, runner selection, assertions, or runtime product source changed. Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/ci-node-prerequisite/`. Original run `39174909453` remains failed evidence; local checks do not establish remote or native acceptance.
+
+
+## 2026-10-22 — Go certificate-validation security patch
+
+- Updated the module/current native evidence toolchain pin from Go 1.26.9 to 1.26.10 and both pinned Docker builders from Go 1.27.2 to 1.27.3 for GO-2026-6809 (crypto/x509). The official Docker multiarch digest was verified with `docker buildx imagetools inspect`.
+- Updated exact-version evidence validators and their fixtures together; historical qualification reports remain unchanged. Existing evidence does not qualify the new compiler. Native release flags remain disabled pending fresh successful qualification.
+- Validation: Go 1.26.10 vulnerability scan reports no reachable vulnerabilities; module tidy diff, release secret scan, 75 native evidence/qualification unit tests, static native safety contract, shell syntax, and diff checks pass. Corrected the stale Installer logo assertion to require the existing inline Bypass mark while retaining the offline/no-script checks.

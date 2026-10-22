@@ -277,7 +277,7 @@ for committed_source_boundary in (
     "'GOENV=off'",
     "'GOWORK=off'",
     "'GOFLAGS=-mod=readonly'",
-    "source_go_version\" == '1.26.9'",
+    "source_go_version\" == '1.26.10'",
     'cd "$root_source_dir"',
     'build -buildvcs=false -trimpath',
     'enrollment-smoke-gateway 0555',
@@ -686,10 +686,11 @@ for installer_page_name, installer_page in (
     ("conclusion", INSTALLER_CONCLUSION),
 ):
     require(
-        installer_page.count('<svg class="shield" viewBox="0 0 40 44"') == 1
-        and "#12E993" in installer_page
-        and "#FF4D63" in installer_page,
-        f"{installer_page_name} Installer page does not contain the inline WebCook shield",
+        installer_page.count('<svg class="shield" viewBox="-8 -8 116 116"') == 1
+        and 'aria-label="Bypass Gateway"' in installer_page
+        and 'fill="#E8391F"' in installer_page
+        and 'fill="#161311"' in installer_page,
+        f"{installer_page_name} Installer page does not contain the inline Bypass mark",
     )
     require(
         re.search(r'<script|(?:src|href)="https?://', installer_page, re.IGNORECASE) is None,
