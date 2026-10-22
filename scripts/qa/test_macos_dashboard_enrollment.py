@@ -273,6 +273,33 @@ class WebSocketTests(unittest.TestCase):
 
 
 class DevToolsTests(unittest.TestCase):
+    def test_navigation_keeps_one_ten_second_budget_across_unrelated_events(self):
+        websocket = mock.Mock()
+        now = 0.0
+
+        def receive():
+            nonlocal now
+            if now == 0:
+                now = 6.0
+                return {"method": "Page.frameStartedLoading"}
+            now += websocket.sock.settimeout.call_args.args[0]
+            raise socket.timeout()
+
+        websocket.receive_json.side_effect = receive
+        with mock.patch.object(ENROLLMENT, "WebSocket", return_value=websocket), \
+                mock.patch.object(ENROLLMENT.time, "monotonic", side_effect=lambda: now):
+            devtools = ENROLLMENT.DevTools(PAGE_URL)
+            with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError,
+                                        "command timed out: Page.navigate$"):
+                devtools.call("Page.navigate", {"url": "http://127.0.0.1:49125"})
+        self.assertEqual(now, 10.0)
+        self.assertEqual(websocket.sock.settimeout.call_args_list,
+                         [mock.call(10.0), mock.call(4.0)])
+        websocket.send_json.assert_called_once_with({
+            "id": 1, "method": "Page.navigate", "params": {"url": "http://127.0.0.1:49125"},
+        })
+        self.assertEqual(websocket.receive_json.call_count, 2)
+
     def test_transport_timeout_names_method_without_secret_or_command_retry(self):
         secret = "private-test-app-id-must-not-appear"
         for stage in ("send", "receive"):
