@@ -3096,6 +3096,115 @@ with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
 PY
 }
 
+retain_managed_startup_failure() {
+  python3 - "$1" "$2" "$work_dir/status.json" \
+    "$wcf_dir/logs/wcf-client.err" "$evidence_dir/managed-explicit-$1-startup-failure.json" <<'PY'
+import datetime
+import json
+import os
+import re
+import stat
+import sys
+
+mode, baseline, status_path, log_path, output = sys.argv[1:]
+if mode not in {"guest", "selfserve"} or not baseline.isdecimal():
+    raise SystemExit("managed startup diagnostic arguments are invalid")
+
+def bounded_read(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        view = os.fstat(descriptor)
+        if not stat.S_ISREG(view.st_mode) or view.st_uid != os.geteuid() or view.st_size > 1024 * 1024:
+            raise ValueError("unsafe diagnostic input")
+        payload = os.read(descriptor, 1024 * 1024 + 1)
+        if len(payload) > 1024 * 1024:
+            raise ValueError("diagnostic input grew")
+        return payload.decode("utf-8")
+    finally:
+        os.close(descriptor)
+
+payload = {
+    "qualification_contract": "macos_managed_startup_failure_v1",
+    "ok": False,
+    "mode": mode,
+    "expected_event": "update_check_disabled",
+    "disabled_count_before": int(baseline),
+    "captured_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    "status_source": "last_successful_dashboard_read",
+    "status": {},
+    "events": [],
+}
+try:
+    status = json.loads(bounded_read(status_path))
+    if not isinstance(status, dict):
+        raise ValueError("invalid status")
+    for name in ("authenticated", "enrolled", "routing_busy", "routing_partial",
+                 "system_proxy_set", "tls_trusted", "tls_trust_cleanup_required",
+                 "enforcement_ready"):
+        if isinstance(status.get(name), bool):
+            payload["status"][name] = status[name]
+    for name, allowed in {
+        "mode": {"guest", "selfserve", "org"},
+        "routing_state": {"inactive", "ready", "partial", "error", "deployment_blocked", "unsupported"},
+        "routing_operation": {"", "activating_startup_routing", "reconciling_policy_routing"},
+    }.items():
+        value = status.get(name)
+        if isinstance(value, str) and value in allowed:
+            payload["status"][name] = value
+    payload["status_available"] = True
+except (OSError, ValueError, UnicodeError):
+    payload["status_available"] = False
+
+allowed_events = {
+    "wcf_client_starting", "ca_trust_check_failed", "ca_trust_cleanup_marker_invalid",
+    "ca_trust_ownership_invalid", "ca_trust_certificate_invalid",
+    "managed_preferences_ignored", "update_check_disabled", "update_check_enabled",
+    "proxy_listening", "dashboard_listening", "auto_proxy_setup_failed",
+    "auto_proxy_enabled", "auto_proxy_skipped", "wcf_client_up", "shutting_down",
+}
+try:
+    for line in bounded_read(log_path).splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            # The native client currently uses slog's text handler. Parse only
+            # its leading timestamp/level/message; never copy arbitrary fields.
+            match = re.match(r'^time=(\S+) level=\S+ msg=(?:"([^"]*)"|(\S+))(?: |$)', line)
+            if match is None:
+                continue
+            event = {"time": match[1], "msg": match[2] or match[3]}
+        if not isinstance(event, dict) or not isinstance(event.get("msg"), str) or event["msg"] not in allowed_events:
+            continue
+        entry = {"event": event["msg"]}
+        timestamp = event.get("time")
+        if isinstance(timestamp, str) and re.fullmatch(r"[0-9T:.+Z-]{10,40}", timestamp):
+            entry["time"] = timestamp
+        payload["events"].append(entry)
+    payload["events"] = payload["events"][-64:]
+    payload["runtime_log_available"] = True
+except (OSError, ValueError, UnicodeError, TypeError):
+    payload["runtime_log_available"] = False
+
+descriptor = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+    json.dump(payload, stream, indent=2, sort_keys=True)
+    stream.write("\n")
+PY
+}
+
+wait_for_managed_explicit_mode_opt_out() {
+  local mode="$1"
+  local baseline="$2"
+  local deadline=$((SECONDS + 15))
+  until managed_log_event_count_greater_than update_check_disabled "$baseline"; do
+    if ((SECONDS >= deadline)); then
+      retain_managed_startup_failure "$mode" "$baseline" || true
+      die "timed out waiting for managed explicit-mode $mode UpdateCheck opt-out"
+    fi
+    sleep 1
+  done
+}
+
 qualify_managed_preferences_explicit_mode_phase() {
   local mode="$1"
   local label="explicit-$mode"
@@ -3110,8 +3219,7 @@ qualify_managed_preferences_explicit_mode_phase() {
   disabled_before="$(managed_log_event_count update_check_disabled)"
   start_managed_preferences_launchagent "$label" "$phase_stdout" "$phase_stderr"
   wait_until "managed explicit-mode $mode dashboard" 30 dashboard_status
-  wait_until "managed explicit-mode $mode UpdateCheck opt-out" 15 \
-    managed_log_event_count_greater_than update_check_disabled "$disabled_before"
+  wait_for_managed_explicit_mode_opt_out "$mode" "$disabled_before"
   managed_log_event_count_delta_is update_check_disabled "$disabled_before" 1 || \
     die "managed explicit-mode $mode opt-out count is not exact"
   [[ -f "$client_config" && ! -L "$client_config" && \
