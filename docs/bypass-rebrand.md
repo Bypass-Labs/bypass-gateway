@@ -1,10 +1,35 @@
 # Bypass Gateway branding and hostname rollout
 
-Bypass Gateway uses the Bypass Labs identity and the canonical public origin
-`https://gateway.bypasslabs.ai`. The existing origin,
-`https://gateway.webcook.app`, remains available for enrolled clients during the
-transition. Adding the new hostname does not move customer data or create a
-second control plane: both names must reach the same gateway deployment.
+This branch prepares the Bypass Labs identity and the future canonical public
+origin `https://gateway.bypasslabs.ai`. As of October 22, 2026, the configured
+live site is `https://gateway.webcook.app`; the branding is not yet deployed and
+the new hostname has no DNS answer. DNS activation remains deferred to the user.
+Adding the new hostname does not move customer data or create a second control
+plane: both names must reach the same gateway deployment. The existing origin
+must remain available for enrolled clients during the transition.
+
+## Source and publication status
+
+The public site is embedded in this repository's `cmd/aifw-demo` application.
+Its English landing page is `cmd/aifw-demo/webdemo/index.html`; localized pages
+live under `ru/`, `es/`, and `ar/`. Public documentation uses `docs.html` in each
+of those directories. Unprefixed routes use English. Signed-in users select
+their dashboard default in Account settings; public pages have no language
+switcher.
+
+The packaged marks in `cmd/aifw-demo/webdemo` are `logo.svg`, `logo-shield.svg`,
+`logo-shield-dark.svg`, and the two `logo-wordmark-*.svg` variants.
+The `Deploy demo` workflow in `.github/workflows/deploy.yml`
+deploys qualified main through `scripts/deploy-demo.sh` from the server checkout
+`/home/walter/walter/ai-firewall-deploy`, restarting the `aifw-demo` user service.
+Its local readiness endpoint is `http://127.0.0.1:48081/readyz`.
+
+PR #272 contains the prepared branding and four-language UI. Publication to a
+feature branch is not deployment. Its current enrollment defaults, canonical
+links, and production qualification include the future hostname, so it must
+remain a draft until the activation prerequisites below pass or a separately
+reviewed change decouples branding from hostname activation. No DNS, OAuth,
+production settings, or customer data changes are implied by publishing it.
 
 ## Identity sources
 

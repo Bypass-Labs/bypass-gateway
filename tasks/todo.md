@@ -1958,6 +1958,16 @@ Merge inputs: qualified `3844f0bd` main into held Bypass draft `af4f0db6`, then 
 - [ ] Run authorized refreshed-source acceptance and publish only after independent review; preserve both draft states and user-deferred DNS/auth/domain activation.
 
 
+## Task: Publish a bounded Gateway checkpoint (2026-10-22)
+
+Files: `docs/bypass-rebrand.md`, `tasks/lessons.md`, `tasks/todo.md`.
+
+- [v] Verify live/configured hostname, prepared PR heads, saved installed-client failure, and user-deferred DNS activation.
+- [v] Review both green prerequisite PRs without additional agents; preserve their exact successful CI evidence.
+- [v] Attempt the explicitly authorized admin merge for #296; GitHub rejects it because administrator enforcement still requires one approving review. Leave protections intact; #297 has the same rule.
+- [v] Clarify prepared versus live branding and the source/deployment map; record bounded-work and publication lessons.
+- [v] Verify the three-file documentation-only diff with `git diff --check`; retain exact `4c46860` product qualification without unrelated reruns. Record subsequent publication SHAs and deployment status in the bounded checkpoint.
+
 # Task: Localize retained policy history presentation (2026-10-18)
 
 Base: f9f2e75565e84d4246e5e22af22a377f51b09501, fresh isolated worktree.
