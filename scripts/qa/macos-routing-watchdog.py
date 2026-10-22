@@ -25,6 +25,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -801,7 +802,41 @@ class RoutingWatchdog:
             require(values[name] == "", f"launchd retained foreign proxy environment {name}")
         return values
 
+    def capture_proxy_probe_stage(self, stream) -> None:
+        if stream is None:
+            return
+        self.proxy_environment_probe_stage = {"probe_phase_available": False,
+                                              "probe_phase_valid": False}
+        phases = {"started", "environment_validated", "opener_start", "opener_ready",
+                  "http_start", "dns_start", "dns_done", "dns_failed", "http_headers",
+                  "http_done", "complete"}
+        try:
+            stream.seek(0)
+            payload = stream.read(4097)
+            if len(payload) > 4096 or payload and not payload.endswith(b"\n"):
+                return
+            rows = [json.loads(line) for line in payload.splitlines()]
+            if len(rows) > 32:
+                return
+            for row in rows:
+                if not isinstance(row, dict) or set(row) not in ({"phase"}, {"phase", "index"}):
+                    return
+                if not isinstance(row["phase"], str) or row["phase"] not in phases:
+                    return
+                if "index" in row and (type(row["index"]) is not int or not 0 <= row["index"] < 4):
+                    return
+            self.proxy_environment_probe_stage = {"probe_phase_available": bool(rows),
+                                                  "probe_phase_valid": True,
+                                                  "probe_phase_records": len(rows)}
+            if rows:
+                self.proxy_environment_probe_stage["probe_phase"] = rows[-1]["phase"]
+                if "index" in rows[-1]:
+                    self.proxy_environment_probe_stage["probe_phase_index"] = rows[-1]["index"]
+        except (OSError, ValueError, UnicodeError):
+            return
+
     def verify_proxy_environment(self) -> None:
+        self.proxy_environment_probe_stage = {}
         values = self.exact_proxy_environment_values()
 
         before_ids = {
@@ -825,18 +860,32 @@ class RoutingWatchdog:
             command[1:1] = ["--mode", "production"]
         for url in self.args.proxy_env_probe_url:
             command.extend(("--url", url))
+        diagnostic = tempfile.TemporaryFile(mode="w+b") if self.args.mode == "fixture" else None
         try:
-            completed = subprocess.run(
-                command,
-                check=False,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                env=environment,
-                timeout=10,
-            )
-        except subprocess.TimeoutExpired:
-            raise WatchdogError("proxy_environment_probe timed out after 10 seconds") from None
+            extra = {}
+            if diagnostic is not None:
+                descriptor = diagnostic.fileno()
+                command.extend(("--diagnostic-fd", str(descriptor)))
+                extra["pass_fds"] = (descriptor,)
+            try:
+                completed = subprocess.run(
+                    command,
+                    check=False,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    env=environment,
+                    timeout=10,
+                    **extra,
+                )
+            except subprocess.TimeoutExpired:
+                self.capture_proxy_probe_stage(diagnostic)
+                raise WatchdogError("proxy_environment_probe timed out after 10 seconds") from None
+            if completed.returncode != 0:
+                self.capture_proxy_probe_stage(diagnostic)
+        finally:
+            if diagnostic is not None:
+                diagnostic.close()
         require(completed.returncode == 0,
                 f"proxy-environment probe exited with status {completed.returncode}")
         require(len(completed.stdout) <= 4096,
@@ -1318,6 +1367,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                             error_type=type(error).__name__,
                             detail=str(error) if isinstance(error, WatchdogError)
                             else type(error).__name__,
+                            **getattr(self, "proxy_environment_probe_stage", {}),
                         )
                         return 70 if self.trip("unsafe_proxy_environment") else 71
                 if self.args.mode == "production":
