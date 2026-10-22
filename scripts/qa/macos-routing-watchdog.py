@@ -761,7 +761,10 @@ class RoutingWatchdog:
         return payload.decode("utf-8")
 
     def launchd_environment(self, name: str) -> str:
-        completed = self.command(self.args.launchctl, "getenv", name)
+        try:
+            completed = self.command(self.args.launchctl, "getenv", name, timeout=3.0)
+        except subprocess.TimeoutExpired:
+            raise WatchdogError("launchd_environment_read timed out after 3 seconds") from None
         if completed.returncode != 0:
             return ""
         value = completed.stdout.rstrip("\n")
@@ -822,15 +825,18 @@ class RoutingWatchdog:
             command[1:1] = ["--mode", "production"]
         for url in self.args.proxy_env_probe_url:
             command.extend(("--url", url))
-        completed = subprocess.run(
-            command,
-            check=False,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            env=environment,
-            timeout=10,
-        )
+        try:
+            completed = subprocess.run(
+                command,
+                check=False,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env=environment,
+                timeout=10,
+            )
+        except subprocess.TimeoutExpired:
+            raise WatchdogError("proxy_environment_probe timed out after 10 seconds") from None
         require(completed.returncode == 0,
                 f"proxy-environment probe exited with status {completed.returncode}")
         require(len(completed.stdout) <= 4096,
