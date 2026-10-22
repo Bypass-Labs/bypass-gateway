@@ -11,8 +11,12 @@ correctly by a newly launched process.
 
 import argparse
 import concurrent.futures
+import contextlib
+import fcntl
 import json
 import os
+import socket
+import stat
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,6 +59,68 @@ ENVIRONMENT_NAMES = (
 def require(condition, message):
     if not condition:
         raise SystemExit("macOS proxy environment probe: " + message)
+
+
+class StageDiagnostic:
+    """Fixed fixture-only stages on an inherited private, anonymous file."""
+
+    PHASES = {"started", "environment_validated", "opener_start", "opener_ready",
+              "http_start", "dns_start", "dns_done", "dns_failed", "http_headers",
+              "http_done", "complete"}
+
+    def __init__(self, descriptor=None):
+        self.descriptor = descriptor
+        self.records = 0
+        if descriptor is None:
+            return
+        require(descriptor >= 3, "diagnostic descriptor is invalid")
+        view = os.fstat(descriptor)
+        require(stat.S_ISREG(view.st_mode) and view.st_uid == os.geteuid()
+                and stat.S_IMODE(view.st_mode) == 0o600 and view.st_nlink == 0
+                and view.st_size == 0, "diagnostic descriptor is not private and anonymous")
+        require(fcntl.fcntl(descriptor, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDWR,
+                "diagnostic descriptor is not read-write")
+
+    def emit(self, phase, index=None):
+        if self.descriptor is None:
+            return
+        require(phase in self.PHASES and (index is None or type(index) is int and 0 <= index < 4),
+                "diagnostic stage is invalid")
+        self.records += 1
+        require(self.records <= 32, "diagnostic stage count exceeded its bound")
+        record = {"phase": phase}
+        if index is not None:
+            record["index"] = index
+        payload = (json.dumps(record, separators=(",", ":")) + "\n").encode("ascii")
+        require(os.fstat(self.descriptor).st_size + len(payload) <= 4096,
+                "diagnostic stages exceeded their byte bound")
+        while payload:
+            written = os.write(self.descriptor, payload)
+            require(written > 0, "diagnostic stage write made no progress")
+            payload = payload[written:]
+
+    @contextlib.contextmanager
+    def trace_dns(self, index):
+        if self.descriptor is None:
+            yield
+            return
+        original = socket.getaddrinfo
+
+        def traced(*args, **kwargs):
+            self.emit("dns_start", index)
+            try:
+                value = original(*args, **kwargs)
+            except Exception:
+                self.emit("dns_failed", index)
+                raise
+            self.emit("dns_done", index)
+            return value
+
+        socket.getaddrinfo = traced
+        try:
+            yield
+        finally:
+            socket.getaddrinfo = original
 
 
 def family_for_host(host):
@@ -141,12 +207,19 @@ def main():
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--expected-proxy", default="")
     parser.add_argument("--url", action="append", default=[])
+    parser.add_argument("--diagnostic-fd", type=int)
     args = parser.parse_args()
+    require(args.diagnostic_fd is None or args.mode == "fixture",
+            "stage diagnostics are fixture-only")
     if args.self_test:
-        require(args.mode == "fixture" and not args.expected_proxy and not args.url,
+        require(args.mode == "fixture" and not args.expected_proxy and not args.url
+                and args.diagnostic_fd is None,
                 "--self-test accepts no live probe arguments")
         run_self_test()
         return
+
+    diagnostic = StageDiagnostic(args.diagnostic_fd)
+    diagnostic.emit("started")
 
     parsed_proxy = urllib.parse.urlsplit(args.expected_proxy)
     require(
@@ -175,7 +248,10 @@ def main():
     for host in BOUNDARY_HOSTS:
         require(not urllib.request.proxy_bypass_environment(host, proxies),
                 f"new process bypassed protected-family boundary control {host}")
+    diagnostic.emit("environment_validated")
+    diagnostic.emit("opener_start")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler(proxies), NoRedirect())
+    diagnostic.emit("opener_ready")
     live_statuses = {}
     if args.mode == "production":
         live_urls = [parsed for parsed in parsed_urls if parsed.hostname in LIVE_HTTPS_PROBE_HOSTS]
@@ -190,12 +266,17 @@ def main():
         require(urllib.request.proxy_bypass_environment(host, proxies),
                 f"new process did not bypass protected family {family}")
         if args.mode == "fixture":
-            with opener.open(parsed.geturl(), timeout=5) as response:
-                body = response.read(65537)
-                require(response.status == 200 and len(body) <= 65536,
-                        f"direct fixture response failed for {family}")
+            index = len(families)
+            diagnostic.emit("http_start", index)
+            with diagnostic.trace_dns(index):
+                with opener.open(parsed.geturl(), timeout=5) as response:
+                    diagnostic.emit("http_headers", index)
+                    body = response.read(65537)
+                    require(response.status == 200 and len(body) <= 65536,
+                            f"direct fixture response failed for {family}")
             require(b"WCF Linux browser upstream OK" in body,
                     f"direct fixture marker was absent for {family}")
+            diagnostic.emit("http_done", index)
         else:
             if host in LIVE_HTTPS_PROBE_HOSTS:
                 status = live_statuses.get(host)
@@ -217,6 +298,7 @@ def main():
             "live_https_response_count": len(LIVE_HTTPS_PROBE_HOSTS),
             "unauthenticated_https_probe_verified": True,
         })
+    diagnostic.emit("complete")
     print(json.dumps(result, separators=(",", ":"), sort_keys=True))
 
 

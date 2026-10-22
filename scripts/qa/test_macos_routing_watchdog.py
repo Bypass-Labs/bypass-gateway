@@ -202,16 +202,55 @@ class ProxyEnvironmentTimeoutTests(unittest.TestCase):
         watchdog.dashboard_requests = mock.Mock(return_value=[])
         failure = subprocess.TimeoutExpired(["private-command", "private-argument"], 10,
                                             output=b"private-output", stderr=b"private-stderr")
-        with mock.patch.object(self.module.subprocess, "run", side_effect=failure) as run, \
+
+        def expire_with_stage(*args, **kwargs):
+            descriptor, = kwargs["pass_fds"]
+            self.assertEqual(args[0][-2:], ["--diagnostic-fd", str(descriptor)])
+            os.write(descriptor, b'{"phase":"dns_start","index":0}\n')
+            raise failure
+
+        with mock.patch.object(self.module.subprocess, "run", side_effect=expire_with_stage) as run, \
                 self.assertRaises(self.module.WatchdogError) as raised:
             watchdog.verify_proxy_environment()
         self.assertEqual(str(raised.exception),
                          "proxy_environment_probe timed out after 10 seconds")
         self.assertEqual(run.call_count, 1)
         self.assertEqual(run.call_args.kwargs["timeout"], 10)
+        self.assertEqual(watchdog.proxy_environment_probe_stage, {
+            "probe_phase_available": True, "probe_phase_valid": True,
+            "probe_phase_records": 1, "probe_phase": "dns_start", "probe_phase_index": 0,
+        })
         self.assertNotIn("private-", "".join(traceback.format_exception(
             type(raised.exception), raised.exception, raised.exception.__traceback__,
         )))
+
+        watchdog.args.mode = "production"
+        with mock.patch.object(self.module.subprocess, "run", side_effect=failure) as run, \
+                mock.patch.object(self.module.tempfile, "TemporaryFile") as temporary_file, \
+                self.assertRaises(self.module.WatchdogError):
+            watchdog.verify_proxy_environment()
+        temporary_file.assert_not_called()
+        self.assertNotIn("pass_fds", run.call_args.kwargs)
+        self.assertNotIn("--diagnostic-fd", run.call_args.args[0])
+        self.assertEqual(watchdog.proxy_environment_probe_stage, {})
+
+    def test_probe_stage_rejects_incomplete_oversized_or_untrusted_records(self) -> None:
+        watchdog = object.__new__(self.module.RoutingWatchdog)
+        valid = b'{"phase":"dns_start","index":0}\n'
+        invalid = [
+            valid.rstrip(b"\n"), b" " * 4097,
+            b'{"phase":"private-child-output"}\n',
+            b'{"phase":"dns_start","index":true}\n',
+            b'{"phase":"dns_start","index":4}\n',
+            b'{"phase":"dns_start","url":"private-child-output"}\n',
+            b'[]\n', b'\xff\n', valid * 33,
+        ]
+        for payload in invalid:
+            with self.subTest(payload=payload[:80]):
+                watchdog.capture_proxy_probe_stage(io.BytesIO(payload))
+                self.assertEqual(watchdog.proxy_environment_probe_stage, {
+                    "probe_phase_available": False, "probe_phase_valid": False,
+                })
 
 
 class ProxyEnvironmentProbeTests(unittest.TestCase):
@@ -222,6 +261,55 @@ class ProxyEnvironmentProbeTests(unittest.TestCase):
             raise RuntimeError("could not load macOS proxy environment probe")
         cls.probe = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.probe)
+
+    def test_stage_diagnostic_traces_actual_dns_once_and_restores_on_failure(self) -> None:
+        for failure in (False, True):
+            with self.subTest(failure=failure), tempfile.TemporaryFile(mode="w+b") as stream:
+                diagnostic = self.probe.StageDiagnostic(stream.fileno())
+                original = mock.Mock(return_value=["private-dns-result"])
+                if failure:
+                    original.side_effect = OSError("private-dns-error")
+                with mock.patch.object(self.probe.socket, "getaddrinfo", original):
+                    try:
+                        with diagnostic.trace_dns(2):
+                            result = self.probe.socket.getaddrinfo("private-host", 80)
+                    except OSError:
+                        self.assertTrue(failure)
+                    else:
+                        self.assertEqual(result, ["private-dns-result"])
+                    self.assertIs(self.probe.socket.getaddrinfo, original)
+                original.assert_called_once_with("private-host", 80)
+                stream.seek(0)
+                records = [json.loads(line) for line in stream]
+                self.assertEqual(records, [
+                    {"phase": "dns_start", "index": 2},
+                    {"phase": "dns_failed" if failure else "dns_done", "index": 2},
+                ])
+
+    def test_stage_diagnostic_requires_anonymous_private_file_and_bounded_records(self) -> None:
+        with tempfile.NamedTemporaryFile() as named:
+            with self.assertRaisesRegex(SystemExit, "not private and anonymous"):
+                self.probe.StageDiagnostic(named.fileno())
+        with tempfile.TemporaryFile(mode="w+b") as stream:
+            os.fchmod(stream.fileno(), 0o644)
+            with self.assertRaisesRegex(SystemExit, "not private and anonymous"):
+                self.probe.StageDiagnostic(stream.fileno())
+            os.fchmod(stream.fileno(), 0o600)
+            diagnostic = self.probe.StageDiagnostic(stream.fileno())
+            for _ in range(32):
+                diagnostic.emit("started")
+            before = os.fstat(stream.fileno()).st_size
+            with self.assertRaisesRegex(SystemExit, "count exceeded"):
+                diagnostic.emit("started")
+            self.assertEqual(os.fstat(stream.fileno()).st_size, before)
+
+    def test_production_rejects_diagnostic_descriptor_before_network(self) -> None:
+        with mock.patch.object(sys, "argv", [str(PROXY_PROBE), "--mode", "production",
+                                            "--diagnostic-fd", "3"]), \
+                mock.patch.object(self.probe.urllib.request, "build_opener") as build, \
+                self.assertRaisesRegex(SystemExit, "fixture-only"):
+            self.probe.main()
+        build.assert_not_called()
 
     def test_production_probe_uses_eight_logical_and_six_live_endpoints_without_network(self) -> None:
         environment = {
@@ -264,6 +352,7 @@ class ProxyEnvironmentProbeTests(unittest.TestCase):
         response.status = 200
         response.read.return_value = b"WCF Linux browser upstream OK"
         with (
+            tempfile.TemporaryFile(mode="w+b") as diagnostic,
             mock.patch.object(sys, "argv", arguments),
             mock.patch.dict(os.environ, {
                 "HTTP_PROXY": "http://127.0.0.1:8400",
@@ -273,12 +362,20 @@ class ProxyEnvironmentProbeTests(unittest.TestCase):
             mock.patch.object(self.probe.urllib.request, "build_opener") as build,
             contextlib.redirect_stdout(output),
         ):
+            arguments.extend(("--diagnostic-fd", str(diagnostic.fileno())))
             build.return_value.open.return_value = response
             self.probe.main()
+            diagnostic.seek(0)
+            stages = [json.loads(line) for line in diagnostic]
         value = json.loads(output.getvalue())
         self.assertEqual(value["direct_probe_count"], 4)
         self.assertEqual([call.args[0] for call in build.return_value.open.call_args_list], urls)
         self.assertEqual(build.call_args.args[0].proxies["no"], FIXTURE_INITIAL_NO_PROXY)
+        self.assertEqual(stages[0], {"phase": "started"})
+        self.assertEqual(stages[-1], {"phase": "complete"})
+        self.assertEqual([stage["index"] for stage in stages if stage["phase"] == "http_done"],
+                         [0, 1, 2, 3])
+        self.assertNotIn("phase", value)
 
     def test_probe_rejects_wrong_phase_and_foreign_no_proxy_before_requests(self) -> None:
         fixture_urls = [f"http://{host}/wcf-operator-no-proxy/test" for host in
