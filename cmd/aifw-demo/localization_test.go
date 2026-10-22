@@ -127,7 +127,7 @@ func TestLocalizedDownloadsCanonicalUsesExplicitPath(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, prefix+"/get-started?campaign=qa", nil)
 		req.Host = "untrusted.example"
 		s.http.Handler.ServeHTTP(res, req)
-		want := `<link rel="canonical" href="https://gateway.bypasslabs.ai` + prefix + `/get-started">`
+		want := `<link rel="canonical" href="https://gateway.webcook.app` + prefix + `/get-started">`
 		if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), want) || strings.Count(res.Body.String(), `rel="canonical"`) != 1 {
 			t.Fatalf("%s lacks canonical %s", lang, want)
 		}

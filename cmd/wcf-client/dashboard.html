@@ -705,7 +705,7 @@ node app.mjs</pre>
       <summary style="font-size:11px;color:var(--text-3);cursor:pointer;">Advanced: custom server URL</summary>
       <div class="field" style="margin-top:8px;">
         <label for="connectOrgTenantUrl">Server URL</label>
-        <input type="url" id="connectOrgTenantUrl" placeholder="https://gateway.bypasslabs.ai" autocomplete="url" autocapitalize="none" spellcheck="false" aria-describedby="orgEnrollMsg" aria-invalid="false">
+        <input type="url" id="connectOrgTenantUrl" placeholder="https://gateway.webcook.app" autocomplete="url" autocapitalize="none" spellcheck="false" aria-describedby="orgEnrollMsg" aria-invalid="false">
       </div>
     </details>
     <button class="btn btn-primary" id="connectOrgEnrollBtn" onclick="doOrgEnroll()">Connect to gateway</button>
@@ -2044,7 +2044,7 @@ async function doOrgEnroll() {
     return;
   }
   // Default to the shared gateway when no custom URL is provided.
-  if (!url) url = currentState.gateway_url || 'https://gateway.bypasslabs.ai';
+  if (!url) url = currentState.gateway_url || 'https://gateway.webcook.app';
   btn.disabled = true; btn.textContent = 'Connecting...';
   btn.setAttribute('aria-busy', 'true');
   try {

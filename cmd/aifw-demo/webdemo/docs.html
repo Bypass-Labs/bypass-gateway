@@ -337,12 +337,12 @@
   }
 </style>
 <link rel="stylesheet" href="/assets/brand.css?v=1">
-<link rel="canonical" href="https://gateway.bypasslabs.ai/docs">
-<link rel="alternate" hreflang="en" href="https://gateway.bypasslabs.ai/docs">
-<link rel="alternate" hreflang="ru" href="https://gateway.bypasslabs.ai/ru/docs">
-<link rel="alternate" hreflang="es" href="https://gateway.bypasslabs.ai/es/docs">
-<link rel="alternate" hreflang="ar" href="https://gateway.bypasslabs.ai/ar/docs">
-<link rel="alternate" hreflang="x-default" href="https://gateway.bypasslabs.ai/docs">
+<link rel="canonical" href="https://gateway.webcook.app/docs">
+<link rel="alternate" hreflang="en" href="https://gateway.webcook.app/docs">
+<link rel="alternate" hreflang="ru" href="https://gateway.webcook.app/ru/docs">
+<link rel="alternate" hreflang="es" href="https://gateway.webcook.app/es/docs">
+<link rel="alternate" hreflang="ar" href="https://gateway.webcook.app/ar/docs">
+<link rel="alternate" hreflang="x-default" href="https://gateway.webcook.app/docs">
 </head>
 <body>
   <header class="topbar">
@@ -494,7 +494,7 @@
           </div>
 
           <h3>1 · Provision your organization</h3>
-          <p>Sign up with email or your identity provider, then provision an organization. This is your <strong>tenant</strong> — every policy, group, device, and audit record lives under it. Provisioning yields your <strong>App ID</strong>: the enrollment secret a device presents to prove it belongs to your org. Treat it like a password. Your <strong>Tenant URL</strong> is the gateway address clients talk to (for the hosted service, <code>https://gateway.bypasslabs.ai</code>; for a self-hosted gateway, your own).</p>
+          <p>Sign up with email or your identity provider, then provision an organization. This is your <strong>tenant</strong> — every policy, group, device, and audit record lives under it. Provisioning yields your <strong>App ID</strong>: the enrollment secret a device presents to prove it belongs to your org. Treat it like a password. Your <strong>Tenant URL</strong> is the gateway address clients talk to (for the hosted service, <code>https://gateway.webcook.app</code>; for a self-hosted gateway, your own).</p>
           <figure>
             <img src="/docs/assets/13-onboarding.jpg?v=2" alt="The onboarding screen guiding a new organization through setup." loading="lazy">
             <figcaption><b>Provisioning.</b> The guided setup takes a new organization from account to App ID.</figcaption>
@@ -505,7 +505,7 @@
 
           <div class="creds">
             <div class="creds-h">Enrollment credentials · example</div>
-            <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.bypasslabs.ai</span></div>
+            <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.webcook.app</span></div>
             <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
             <div class="creds-note">Your real values come from provisioning (step 1). Distribute the App ID through an approved secret channel and paste it only into the intended local enrollment UI.</div>
           </div>
@@ -592,7 +592,7 @@ grep -E '  wcf-client-linux-amd64\.rpm$' checksums.txt &gt; wcf-package-checksum
             <h4>2 · Enroll and install the user service</h4>
             <p>Run enrollment as the signed-in desktop user, never with <code>sudo</code>:</p>
             <pre>wcf-client --enroll-only \
-    --tenant-url https://gateway.bypasslabs.ai \
+    --tenant-url https://gateway.webcook.app \
     --app-id    app_meridian_7f3c9a2e5b1d4f60
 wcf-client --install</pre>
 
@@ -611,7 +611,7 @@ wcf-client --install</pre>
             <p>Open the extension popup, grant the requested HTTP and HTTPS application-protection access, and enter the same <strong>Tenant URL + App ID</strong> — the identical pair the desktop agent uses:</p>
             <div class="creds">
               <div class="creds-h">Enrollment · example</div>
-              <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.bypasslabs.ai</span></div>
+              <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.webcook.app</span></div>
               <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
             </div>
             <p>Wait for <strong>Connected</strong>. Each browser profile registers as a separate device, receives its identity, and pulls its first policy bundle, so enroll every test profile independently. The extension observes supported browser AI API traffic and, on managed composer pages, stops policy-matched submissions before the page sends them; it is not a transparent proxy.</p>

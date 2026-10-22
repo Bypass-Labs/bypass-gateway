@@ -337,12 +337,12 @@
   }
 </style>
 <link rel="stylesheet" href="/assets/brand.css?v=1">
-<link rel="canonical" href="https://gateway.bypasslabs.ai/es/docs">
-<link rel="alternate" hreflang="en" href="https://gateway.bypasslabs.ai/docs">
-<link rel="alternate" hreflang="ru" href="https://gateway.bypasslabs.ai/ru/docs">
-<link rel="alternate" hreflang="es" href="https://gateway.bypasslabs.ai/es/docs">
-<link rel="alternate" hreflang="ar" href="https://gateway.bypasslabs.ai/ar/docs">
-<link rel="alternate" hreflang="x-default" href="https://gateway.bypasslabs.ai/docs">
+<link rel="canonical" href="https://gateway.webcook.app/es/docs">
+<link rel="alternate" hreflang="en" href="https://gateway.webcook.app/docs">
+<link rel="alternate" hreflang="ru" href="https://gateway.webcook.app/ru/docs">
+<link rel="alternate" hreflang="es" href="https://gateway.webcook.app/es/docs">
+<link rel="alternate" hreflang="ar" href="https://gateway.webcook.app/ar/docs">
+<link rel="alternate" hreflang="x-default" href="https://gateway.webcook.app/docs">
 </head>
 <body>
   <header class="topbar">
@@ -494,7 +494,7 @@
           </div>
 
           <h3>1 · Crear su organización</h3>
-          <p>Regístrese con su correo electrónico o proveedor de identidad y cree una organización. Esta es su <strong>organización</strong> : todas las políticas, grupos, dispositivos y registros de auditoría pertenecen a ella. Al crearla, obtiene su <strong>App ID</strong>: el secreto de inscripción que presenta un dispositivo para demostrar que pertenece a su organización. Trátelo como una contraseña. La <strong>URL de la organización (Tenant URL)</strong> es la dirección de la puerta de enlace con la que se comunican los clientes (para el servicio alojado, <code>https://gateway.bypasslabs.ai</code>; para una puerta de enlace autoalojada, su propia dirección).</p>
+          <p>Regístrese con su correo electrónico o proveedor de identidad y cree una organización. Esta es su <strong>organización</strong> : todas las políticas, grupos, dispositivos y registros de auditoría pertenecen a ella. Al crearla, obtiene su <strong>App ID</strong>: el secreto de inscripción que presenta un dispositivo para demostrar que pertenece a su organización. Trátelo como una contraseña. La <strong>URL de la organización (Tenant URL)</strong> es la dirección de la puerta de enlace con la que se comunican los clientes (para el servicio alojado, <code>https://gateway.webcook.app</code>; para una puerta de enlace autoalojada, su propia dirección).</p>
           <figure>
             <img src="/docs/assets/13-onboarding.jpg?v=2" alt="La pantalla de incorporación guía a una organización nueva por la configuración." loading="lazy">
             <figcaption><b>Creación de la organización.</b> La configuración guiada lleva a una organización nueva desde la creación de la cuenta hasta la obtención del App ID.</figcaption>
@@ -505,7 +505,7 @@
 
           <div class="creds">
             <div class="creds-h">Credenciales de inscripción · ejemplo</div>
-            <div class="creds-row"><span class="ck">URL de la organización (Tenant URL)</span><span class="cv">https://gateway.bypasslabs.ai</span></div>
+            <div class="creds-row"><span class="ck">URL de la organización (Tenant URL)</span><span class="cv">https://gateway.webcook.app</span></div>
             <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
             <div class="creds-note">Los valores reales se obtienen al crear la organización (paso 1). Distribuya el App ID mediante un canal aprobado para secretos y péguelo únicamente en la interfaz local de inscripción prevista.</div>
           </div>
@@ -592,7 +592,7 @@ grep -E '  wcf-client-linux-amd64\.rpm$' checksums.txt > wcf-package-checksum.tx
             <h4>2 · Inscribir e instalar el servicio de usuario</h4>
             <p>Ejecute la inscripción como usuario de escritorio con sesión iniciada, nunca con <code>sudo</code>:</p>
             <pre>wcf-client --enroll-only \
-    --tenant-url https://gateway.bypasslabs.ai \
+    --tenant-url https://gateway.webcook.app \
     --app-id    app_meridian_7f3c9a2e5b1d4f60
 wcf-client --install</pre>
 
@@ -611,7 +611,7 @@ wcf-client --install</pre>
             <p>Abra la ventana emergente de la extensión, conceda el acceso solicitado de protección de aplicaciones HTTP y HTTPS, e introduzca el mismo par de valores <strong>URL de la organización + App ID (Tenant URL + App ID)</strong> , el mismo par que utiliza el agente de escritorio:</p>
             <div class="creds">
               <div class="creds-h">Inscripción · ejemplo</div>
-              <div class="creds-row"><span class="ck">URL de la organización (Tenant URL)</span><span class="cv">https://gateway.bypasslabs.ai</span></div>
+              <div class="creds-row"><span class="ck">URL de la organización (Tenant URL)</span><span class="cv">https://gateway.webcook.app</span></div>
               <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
             </div>
             <p>Espere a que aparezca <strong>Conectado (Connected)</strong>. Cada perfil del navegador se registra como un dispositivo independiente, recibe su identidad y descarga su primer paquete de políticas; inscriba cada perfil de prueba por separado. La extensión observa el tráfico de API de IA compatible del navegador y, en las páginas de redacción gestionadas, detiene los envíos que coinciden con las políticas antes de que la página los transmita; no es un proxy transparente.</p>

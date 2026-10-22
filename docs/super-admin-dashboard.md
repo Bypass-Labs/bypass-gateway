@@ -81,18 +81,17 @@ rewriting `.env.demo`, requires the trio again during the atomic merge, and
 stops before restart if either check fails.
 
 The `Super-admin production smoke` workflow receives the email and plaintext
-password only on its verification step. Its two required matrix entries target
-exactly `https://gateway.bypasslabs.ai` (canonical) and
-`https://gateway.webcook.app` (existing-client compatibility). Each independently
-performs login, session, overview, logout, and post-logout revocation checks.
-Failures on either origin fail qualification; one does not cancel the other.
+password only on its verification step. Its required matrix entry targets the
+active canonical origin, exactly `https://gateway.webcook.app`, and performs
+login, session, overview, logout, and post-logout revocation checks.
 
-The smoke client rejects every other target, including HTTP, extra paths,
-ports, user information, queries, fragments, and lookalike hostnames, before
-handling credentials. It never follows redirects. It does not call tenant
-lifecycle endpoints or upload response bodies. The new hostname must finish
-its [DNS, TLS, and authentication rollout](bypass-rebrand.md) before these
-production checks can pass; local contract tests do not prove live readiness.
+The smoke client's explicit allowlist also accepts `https://gateway.bypasslabs.ai`
+for the later activation, but automated production qualification does not target
+it before its [DNS, TLS, and authentication rollout](bypass-rebrand.md) passes.
+Every other target, including HTTP, extra paths, ports, user information, queries,
+fragments, and lookalike hostnames, is rejected before handling credentials. The
+client never follows redirects, calls tenant lifecycle endpoints, or uploads
+response bodies. Local contract tests do not prove live readiness.
 
 The smoke runs only after a successful `Deploy demo` workflow for `main`; it has
 no manual or pull-request trigger. The default-branch workflow validates the

@@ -54,7 +54,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Qualify canonical and legacy UI and every enabled download
+      - name: Qualify active-origin UI and every enabled download
         env:
           AIFW_PUBLIC_DOWNLOAD_E2E: '1'
         run: npm run test:e2e:release -- --grep 'live public download promotion' --reporter=line

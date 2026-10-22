@@ -7,6 +7,14 @@ import { extname, join } from 'node:path';
 const webdemoDir = join(process.cwd(), 'cmd/aifw-demo/webdemo');
 const sourcePath = join(webdemoDir, 'get-started.html');
 const sum = (body: Buffer) => createHash('sha256').update(body).digest('hex');
+// Localized Downloads uses the same embedded source, with only these two
+// server-rendered fields changed. Keep full-byte verification for each route.
+function downloadsSource(source: Buffer, language: string) {
+  if (language === 'en') return source;
+  return Buffer.from(source.toString()
+    .replace('<html lang="en">', `<html lang="${language}">`)
+    .replace('href="https://gateway.webcook.app/get-started"', `href="https://gateway.webcook.app/${language}/get-started"`));
+}
 // Published object types, including the release workflow's explicit macOS type.
 const contentTypes: Record<string, string> = {
   '.msi': 'application/x-cfb', '.zip': 'application/zip',
@@ -33,7 +41,7 @@ async function verifyDownloads(browser: Browser, origin: string, info: TestInfo)
     page.on('download', download => downloads.push(download));
   });
   const page = await context.newPage();
-  const sourceHash = sum(await readFile(sourcePath));
+  const source = await readFile(sourcePath);
   let artifacts: Artifact[] = [];
   const enabled = '[data-download-artifact][data-release-bound="true"], [data-linux-recommended-download][data-release-bound="true"]';
 
@@ -42,10 +50,14 @@ async function verifyDownloads(browser: Browser, origin: string, info: TestInfo)
       await page.setViewportSize({ width, height: 900 });
       for (const lang of ['en', 'ru']) {
         const metadataReady = page.waitForResponse(response => new URL(response.url()).pathname === '/api/downloads/metadata');
-        const document = await page.goto(`${origin}/get-started?lang=${lang}`, { waitUntil: 'networkidle' });
+        const route = lang === 'en' ? '/get-started' : `/${lang}/get-started`;
+        const document = await page.goto(`${origin}${route}`, { waitUntil: 'networkidle' });
         expect(document?.status()).toBe(200);
         expect(new URL(document!.url()).origin, 'public page must stay on the qualified origin').toBe(origin);
+        expect(new URL(document!.url()).pathname).toBe(route);
+        const sourceHash = sum(downloadsSource(source, lang));
         expect(sum(await document!.body()), 'live HTML must match the verified checkout').toBe(sourceHash);
+        await expect(page.locator('html')).toHaveAttribute('lang', lang);
         const metadataResponse = await metadataReady;
         expect(metadataResponse.status()).toBe(200);
         expect(new URL(metadataResponse.url()).origin, 'metadata must come from the qualified origin').toBe(origin);
@@ -141,8 +153,8 @@ async function verifyDownloads(browser: Browser, origin: string, info: TestInfo)
 }
 
 test.describe('public download gate contract', () => {
-  for (const fault of ['none', 'bytes', 'content-type']) {
-    const name = fault === 'bytes' ? 'rejects corrupted attachment bytes' : fault === 'content-type' ? 'rejects incorrect attachment content type' : 'qualifies every published CTA and leaves unpublished macOS disabled';
+  for (const fault of ['none', 'bytes', 'content-type', 'localized-html']) {
+    const name = fault === 'bytes' ? 'rejects corrupted attachment bytes' : fault === 'content-type' ? 'rejects incorrect attachment content type' : fault === 'localized-html' ? 'rejects mismatched localized page bytes' : 'qualifies every published CTA and leaves unpublished macOS disabled';
     test(name, async ({ browser }, info) => {
       test.setTimeout(90_000);
       const source = await readFile(sourcePath);
@@ -157,8 +169,10 @@ test.describe('public download gate contract', () => {
         const url = new URL(request.url!, 'http://fixture');
         if (localeScripts.has(url.pathname)) {
           response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' }).end(localeScripts.get(url.pathname));
-        } else if (url.pathname === '/get-started') {
-          response.writeHead(200, { 'content-type': 'text/html' }).end(source);
+        } else if (url.pathname === '/get-started' || url.pathname === '/ru/get-started') {
+          const language = url.pathname.startsWith('/ru/') ? 'ru' : 'en';
+          const body = downloadsSource(source, language);
+          response.writeHead(200, { 'content-type': 'text/html' }).end(fault === 'localized-html' && language === 'ru' ? Buffer.concat([body, Buffer.from('<!-- stale page -->')]) : body);
         } else if (/^\/(?:ru\/|es\/|ar\/)?join$/.test(url.pathname)) {
           response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Fixture join</title><main>Join organization</main>');
         } else if (url.pathname === '/api/downloads/metadata') {
@@ -181,6 +195,7 @@ test.describe('public download gate contract', () => {
         const result = verifyDownloads(browser, `http://127.0.0.1:${address.port}`, info);
         if (fault === 'bytes') await expect(result).rejects.toThrow(/download checksum mismatch/);
         else if (fault === 'content-type') await expect(result).rejects.toThrow(/download content type mismatch/);
+        else if (fault === 'localized-html') await expect(result).rejects.toThrow(/live HTML must match the verified checkout/);
         else await result;
       } finally {
         await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
@@ -189,9 +204,9 @@ test.describe('public download gate contract', () => {
   }
 });
 
-// Keep both origins literal: qualification must not silently replace legacy
-// compatibility coverage with a redirect to the canonical hostname.
-for (const origin of ['https://gateway.bypasslabs.ai', 'https://gateway.webcook.app']) {
+// Qualify the active origin; add the future hostname only after DNS/TLS/auth
+// activation. Redirecting away from the qualified origin still fails above.
+for (const origin of ['https://gateway.webcook.app']) {
   test(`live public download promotion (${origin})`, async ({ browser }, info) => {
     test.skip(process.env.AIFW_PUBLIC_DOWNLOAD_E2E !== '1', 'Requires explicit live public qualification.');
     test.setTimeout(10 * 60_000);

@@ -1996,3 +1996,17 @@ Files: `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`, `tasks/todo.md`.
 ## Results — Direct-child browser fixture lifecycle
 
 The unchanged two real-server cases pass (18.8s) on the exact proposed lifecycle helper. After ordinary teardown, the owned database has zero connections, the directly spawned fixture PID is gone, its private directory is absent, and managed/observed listeners are closed; no rescue signal was needed. The early observer recorded the auxiliary listener before the primary HTTP port was published; a separately timed check of the captured argv HTTP port also confirms it closed. The original metadata probe ran `go version` outside the candidate and reported the launcher1.26.5; a retained supplement records candidate-cwd resolution to Go1.26.9 under `GOTOOLCHAIN=auto`, matching go.mod. Original evidence is preserved without relabeling. Source bytes stayed frozen, the owned DB was dropped and dependency symlink removed. Root independently reviewed and approved the exact two-file checkpoint, including these explicit metadata/postcondition supplements. No broad rerun, added/skipped/renamed case, provider/production/native/VM action or push; root owns final combined browser acceptance.
+
+
+## Task: Publish Bypass branding independently of DNS (2026-10-22)
+
+Scope: public HTML and localization catalogs under `cmd/aifw-demo/webdemo`, public metadata generator/tests, localized-route and deployment contracts, native-client gateway defaults/help/forms and config test, extension popup default/form, production smoke target lists, nginx server-name ordering, current client/architecture/smoke/rollout docs, and this task note. Preserve all product branding, four languages, existing registered identities, customer-configured origins, and both hostnames in compatibility allowlists.
+
+- [v] Reproduce premature-origin defaults with current config/metadata tests expecting the existing production hostname.
+- [v] Keep canonical links and new-enrollment defaults on gateway.webcook.app; qualify only the active origin until a reviewed hostname activation.
+- [v] Correct live Downloads qualification for language-prefixed HTML without weakening artifact/source checks.
+- [v] Run changed-surface Go/Python, frontend units, browser branding/download checks, and extension checks; record the exact publication head and remote gates in the PR/checkpoint.
+
+## Results: Branding on the active origin
+
+Before the fix, both the native default-origin regression and metadata-origin regression failed against the proposed future hostname. After: 370 frontend units, 157 extension tests, extension typecheck/build, four Python localization tests, 32 workflow contracts, focused Go route/deploy/default tests, actionlint, and diff checks pass. Four Downloads browser contracts pass, including corrupted localized HTML, artifact bytes, and content-type refusal. Nine public branding/assets browser cases pass through actual Go HTTP handlers (64 page/locale/width visits plus fonts/marks); the temporary test server closed normally. Forty source/catalog/page files differ solely by the intended hostname, and regenerating all 14 ES/AR pages is reproducible. A Python test first launched from the extension directory failed to locate its module; the correctly located invocation passed. No live-provider, production deploy, signed-release, or installed-native acceptance is claimed. Unchanged styling, account preference, auth, and native enforcement qualification is retained. Existing original-worktree changes are untouched.

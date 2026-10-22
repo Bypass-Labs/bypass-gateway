@@ -78,7 +78,7 @@ def source(path):
     return re.sub(r'<div\b[^>]*class="lang-toggle"[^>]*>.*?</div>', '', text, flags=re.S)
 
 def metadata(text, page, locale):
-    origin = 'https://gateway.bypasslabs.ai'
+    origin = 'https://gateway.webcook.app'
     route = '/' if page == 'index' else '/' + page
     def address(language):
         return origin + (route if language == 'en' else '/' + language + route)

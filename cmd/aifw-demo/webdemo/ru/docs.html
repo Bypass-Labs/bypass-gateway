@@ -337,12 +337,12 @@
   }
 </style>
 <link rel="stylesheet" href="/assets/brand.css?v=1">
-<link rel="canonical" href="https://gateway.bypasslabs.ai/ru/docs">
-<link rel="alternate" hreflang="en" href="https://gateway.bypasslabs.ai/docs">
-<link rel="alternate" hreflang="ru" href="https://gateway.bypasslabs.ai/ru/docs">
-<link rel="alternate" hreflang="es" href="https://gateway.bypasslabs.ai/es/docs">
-<link rel="alternate" hreflang="ar" href="https://gateway.bypasslabs.ai/ar/docs">
-<link rel="alternate" hreflang="x-default" href="https://gateway.bypasslabs.ai/docs">
+<link rel="canonical" href="https://gateway.webcook.app/ru/docs">
+<link rel="alternate" hreflang="en" href="https://gateway.webcook.app/docs">
+<link rel="alternate" hreflang="ru" href="https://gateway.webcook.app/ru/docs">
+<link rel="alternate" hreflang="es" href="https://gateway.webcook.app/es/docs">
+<link rel="alternate" hreflang="ar" href="https://gateway.webcook.app/ar/docs">
+<link rel="alternate" hreflang="x-default" href="https://gateway.webcook.app/docs">
 </head>
 <body>
   <header class="topbar">
@@ -494,7 +494,7 @@
           </div>
 
           <h3>1 · Создайте организацию</h3>
-          <p>Зарегистрируйтесь по e-mail или через провайдера идентификации, затем создайте организацию. Это ваш <strong>тенант</strong> — под ним живут все политики, группы, устройства и записи аудита. При создании вы получаете <strong>App ID</strong>: секрет подключения, который устройство предъявляет, чтобы доказать принадлежность к вашей организации. Обращайтесь с ним как с паролем. Ваш <strong>Tenant URL</strong> — это адрес шлюза, с которым общаются клиенты (для облачного сервиса — <code>https://gateway.bypasslabs.ai</code>; для собственного развёртывания — ваш адрес).</p>
+          <p>Зарегистрируйтесь по e-mail или через провайдера идентификации, затем создайте организацию. Это ваш <strong>тенант</strong> — под ним живут все политики, группы, устройства и записи аудита. При создании вы получаете <strong>App ID</strong>: секрет подключения, который устройство предъявляет, чтобы доказать принадлежность к вашей организации. Обращайтесь с ним как с паролем. Ваш <strong>Tenant URL</strong> — это адрес шлюза, с которым общаются клиенты (для облачного сервиса — <code>https://gateway.webcook.app</code>; для собственного развёртывания — ваш адрес).</p>
           <figure>
             <img src="/docs/assets/13-onboarding.jpg?v=2" alt="Экран подключения, проводящий новую организацию через настройку." loading="lazy">
             <figcaption><b>Создание.</b> Пошаговая настройка проводит новую организацию от аккаунта до App ID.</figcaption>
@@ -505,7 +505,7 @@
 
           <div class="creds">
             <div class="creds-h">Учётные данные подключения · пример</div>
-            <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.bypasslabs.ai</span></div>
+            <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.webcook.app</span></div>
             <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
             <div class="creds-note">Ваши реальные значения выдаются при создании организации (шаг 1). App ID — это секрет; раздавайте его через MDM, а не по открытым каналам.</div>
           </div>
@@ -536,7 +536,7 @@ msiexec /i .\wcf-client.msi /qn /norestart</pre>
             <p>Откройте <strong>WCF Dashboard</strong> из меню «Пуск» и вставьте Tenant URL + App ID, либо подключитесь из PowerShell с заполненными значениями (обратная кавычка <code>`</code> — перенос строки, поэтому можно вставить блок целиком):</p>
             <pre><span class="c"># Режим организации — подключение к вашему тенанту</span>
 &amp; <span class="s">"$env:ProgramFiles\WCF\wcf-client.exe"</span> `
-    --tenant-url https://gateway.bypasslabs.ai `
+    --tenant-url https://gateway.webcook.app `
     --app-id    app_meridian_7f3c9a2e5b1d4f60</pre>
 
             <h4>4 · Убедитесь, что он работает</h4>
@@ -545,7 +545,7 @@ msiexec /i .\wcf-client.msi /qn /norestart</pre>
             <table class="ptable">
               <thead><tr><th>Флаг</th><th>Назначение</th></tr></thead>
               <tbody>
-                <tr><td><code>--tenant-url</code></td><td>Адрес вашего шлюза — <code>https://gateway.bypasslabs.ai</code> (облако) или ваш собственный URL.</td></tr>
+                <tr><td><code>--tenant-url</code></td><td>Адрес вашего шлюза — <code>https://gateway.webcook.app</code> (облако) или ваш собственный URL.</td></tr>
                 <tr><td><code>--app-id</code></td><td>Секрет подключения вашей организации, выданный при создании.</td></tr>
                 <tr><td><code>--mode selfserve</code></td><td>Индивидуальный режим — локальная панель без организации и App ID.</td></tr>
               </tbody>
@@ -605,7 +605,7 @@ grep -E '  wcf-client-linux-amd64\.rpm$' checksums.txt &gt; wcf-package-checksum
             <h4>2 · Подключитесь и установите пользовательскую службу</h4>
             <p>Выполняйте подключение от имени вошедшего пользователя рабочего стола, никогда не через <code>sudo</code>:</p>
             <pre>wcf-client --enroll-only \
-    --tenant-url https://gateway.bypasslabs.ai \
+    --tenant-url https://gateway.webcook.app \
     --app-id    app_meridian_7f3c9a2e5b1d4f60
 wcf-client --install</pre>
 
@@ -624,7 +624,7 @@ wcf-client --install</pre>
             <p>Откройте popup расширения, предоставьте запрошенный доступ к HTTP- и HTTPS-приложениям и введите ту же пару <strong>Tenant URL + App ID</strong> — идентичную той, что использует десктопный агент:</p>
             <div class="creds">
               <div class="creds-h">Подключение · пример</div>
-              <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.bypasslabs.ai</span></div>
+              <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.webcook.app</span></div>
               <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
             </div>
             <p>Дождитесь статуса <strong>Connected</strong>. Каждый профиль браузера регистрируется как отдельное устройство, получает свою идентичность и загружает первый пакет политики, поэтому подключайте каждый тестовый профиль отдельно. Расширение наблюдает за поддерживаемым AI API-трафиком браузера, а на управляемых страницах с композерами останавливает совпавшие с политикой отправки до того, как их отправит страница; расширение не является прозрачным прокси.</p>

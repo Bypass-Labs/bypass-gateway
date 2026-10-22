@@ -1,12 +1,15 @@
 # Bypass Gateway branding and hostname rollout
 
-This branch prepares the Bypass Labs identity and the future canonical public
-origin `https://gateway.bypasslabs.ai`. As of October 22, 2026, the configured
-live site is `https://gateway.webcook.app`; the branding is not yet deployed and
-the new hostname has no DNS answer. DNS activation remains deferred to the user.
-Adding the new hostname does not move customer data or create a second control
-plane: both names must reach the same gateway deployment. The existing origin
-must remain available for enrolled clients during the transition.
+Bypass Gateway uses the Bypass Labs identity while keeping the active canonical
+origin `https://gateway.webcook.app`. Branding can ship without a DNS change.
+As of October 22, 2026, `https://gateway.bypasslabs.ai` is a future hostname with
+no DNS answer; activation remains deferred to the user. Canonical metadata,
+new-enrollment defaults, examples, and mandatory production qualification stay
+on the working origin until a separate activation change is reviewed.
+
+Adding the future hostname must not move customer data or create a second
+control plane. Both names must reach the same deployment, and existing enrolled
+clients must keep working at their configured origin.
 
 ## Source and publication status
 
@@ -25,11 +28,11 @@ deploys qualified main through `scripts/deploy-demo.sh` from the server checkout
 Its local readiness endpoint is `http://127.0.0.1:48081/readyz`.
 
 PR #272 contains the prepared branding and four-language UI. Publication to a
-feature branch is not deployment. Its current enrollment defaults, canonical
-links, and production qualification include the future hostname, so it must
-remain a draft until the activation prerequisites below pass or a separately
-reviewed change decouples branding from hostname activation. No DNS, OAuth,
-production settings, or customer data changes are implied by publishing it.
+feature branch is not deployment. This change keeps the existing hostname
+canonical and does not require DNS, OAuth registration, production settings, or
+customer data changes. The owned nginx site accepts the future alias without
+redirecting existing traffic. Compatibility allowlists preserve both exact
+hostnames; accepting an explicit configured URL does not activate that domain.
 
 ## Identity sources
 
@@ -91,7 +94,7 @@ externally registered identities. These identifiers remain intentional:
 | Existing certificate publisher and legal-holder identities | A product rebrand is not evidence of a changed signing authority or legal entity. |
 | Historical reports, accepted artifact hashes, issue evidence, and old release records | Their original identities describe what was actually tested or published. |
 
-New enrollment defaults use the canonical hostname. Existing configured origins
+New enrollment defaults use the active `https://gateway.webcook.app` hostname. Existing configured origins
 are preserved. Legacy API requests must not be redirected to the new origin:
 cross-origin redirects can lose authentication and do not prove compatibility.
 Browser storage and host-scoped cookies remain separate, so users sign in again
@@ -100,7 +103,8 @@ on the new hostname. No tokens are copied between browser origins.
 ## Activation prerequisites
 
 The following were observed during preparation on October 16, 2026. They are
-rollout blockers, not completed production acceptance:
+future-hostname activation blockers, not blockers for branding on the current
+origin and not completed production acceptance:
 
 | Area | Observed state | Required next step |
 |---|---|---|
@@ -113,16 +117,15 @@ Use existing authorized administration sessions. Keep passwords and tokens out
 of source control, issue comments, terminal output, and chat. No broad token is
 needed merely to add one hostname.
 
-## Rollout sequence
+## Future hostname activation sequence
 
 1. Record the existing gateway DNS record, relevant hostname-specific origin
    rules, SSL mode, and certificate coverage. Public Cloudflare edge IPs are
    not the underlying origin and must not be copied as a new origin target.
-2. Stage the reviewed nginx configuration with both server names through a
-   preparatory deployment using the existing tested `Deploy demo` workflow.
-   Keep canonical enrollment defaults and mandatory new-origin checks gated
+2. Verify the deployed nginx configuration accepts both server names. Keep
+   canonical enrollment defaults and mandatory checks on the existing origin
    until DNS and authentication activation are complete. Keep the same backend
-   and existing authentication, policy, database, and enrollment settings.
+   and authentication, policy, database, and enrollment settings.
 3. Add only the new proxied DNS record, using the established origin or tunnel
    target. Verify a valid edge certificate for `gateway.bypasslabs.ai` and the
    required origin TLS configuration. Do not weaken zone-wide TLS to compensate
@@ -134,9 +137,11 @@ needed merely to add one hostname.
 5. In [Microsoft Entra](https://entra.microsoft.com/), add the new SPA redirect
    URI to the existing application, retaining old URIs. Inspect the application
    display name for public branding. Do not create a replacement application.
-6. Run the acceptance checks below against the exact deployed revision. Do not
-   call the hostname active or the external sign-in rebrand complete until the
-   corresponding checks pass.
+6. Qualify both origins against the exact deployed revision. In a separate
+   reviewed change, switch canonical metadata and new-enrollment defaults,
+   update generated localized pages/examples, and add the new hostname to both
+   mandatory production smoke target lists. Keep existing-origin checks. Do not
+   call activation complete until DNS, TLS, sign-in, and both-origin checks pass.
 
 A fully branded Firebase auth-helper hostname is separate from authorizing the
 new application origin. It needs hosting or a correctly configured reverse
@@ -150,24 +155,27 @@ describe the external registration requirements.
 
 ## Acceptance and rollback
 
-- Resolve the new hostname through authoritative and recursive DNS; require
-  normal certificate validation without bypasses.
-- On both origins, require `/healthz` HTTP 200 and all five `/readyz` components
-  ready. Verify Bypass branding on the public pages, login, and authenticated UI.
-- Use a dedicated QA account through the normal UI to prove native password
-  login, session identity, and logout on the canonical origin. Separately prove
-  Google and Microsoft sign-in after their external configuration changes.
-- Check that new enrollment displays `https://gateway.bypasslabs.ai` and that
-  an existing enrolled client still authenticates and receives policy at its
-  original origin, without re-enrollment or copying credentials.
-- The super-admin production smoke has two mandatory matrix entries with an
-  exact HTTPS origin allowlist. Each checks login, session, overview, logout,
-  and revocation without following redirects or changing customer data.
-- Public download qualification runs against both literal origins. Each must
-  serve the verified HTML and its own metadata, render English/Russian desktop
-  and mobile views, and deliver every enabled artifact with the expected media
-  type, filename, and SHA-256. An unavailable new hostname fails qualification;
-  it is not silently skipped or replaced by legacy coverage.
+For branding on the existing origin:
+
+- Require `/healthz` HTTP 200 and all five `/readyz` components ready on
+  `https://gateway.webcook.app`; verify Bypass names and assets on landing,
+  documentation, login, and authenticated pages.
+- Verify English on unprefixed URLs and explicit `/ru`, `/es`, `/ar` journeys,
+  including Arabic RTL and the saved dashboard language preference.
+- New clients and extension enrollment must default to the existing origin;
+  saved customer origins and existing accounts must remain unchanged.
+- Mandatory super-admin smoke targets the existing origin and checks login,
+  session, overview, logout, and revocation without redirects or customer writes.
+- Mandatory public-download qualification targets the existing origin, verifies
+  exact English/Russian localized HTML and metadata, renders desktop/mobile
+  views, and checks every enabled artifact's media type, filename, and SHA-256.
+
+For the later hostname activation, additionally resolve the new hostname through
+normal DNS, require valid certificates, and run the same qualification on both
+origins. Verify native password login, Google sign-in, Microsoft sign-in,
+session identity, and logout using dedicated QA accounts. Prove existing clients
+still sync at their original URL without re-enrollment or copying credentials.
+Do not drop existing-origin coverage when adding the new target.
 
 If activation fails, remove only the new DNS record and restore any changed
 hostname-specific rules from the recorded before-state. Keep legacy DNS and

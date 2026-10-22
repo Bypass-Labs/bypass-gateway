@@ -99,7 +99,7 @@ func (s *demoServer) handleLocalizedPage(w http.ResponseWriter, r *http.Request)
 		tag += ">"
 		page = bytes.Replace(page, []byte(`<html lang="en">`), []byte(tag), 1)
 		if path == "/get-started" {
-			page = bytes.Replace(page, []byte(`href="https://gateway.bypasslabs.ai/get-started"`), []byte(`href="https://gateway.bypasslabs.ai/`+language+`/get-started"`), 1)
+			page = bytes.Replace(page, []byte(`href="https://gateway.webcook.app/get-started"`), []byte(`href="https://gateway.webcook.app/`+language+`/get-started"`), 1)
 		}
 	} else {
 		name, ok := localizedMarketingPages[path]
