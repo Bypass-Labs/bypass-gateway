@@ -1,0 +1,44 @@
+/* Fonts published by bypasslabs.ai; kept local for private deployments. */
+@font-face { font-family: "Space Grotesk"; src: url("/assets/fonts/space-grotesk-latin.woff2") format("woff2"); font-style: normal; font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/assets/fonts/jetbrains-mono-latin.woff2") format("woff2"); font-style: normal; font-weight: 100 800; font-display: swap; }
+/* Noto Sans Arabic, SIL OFL 1.1; see docs/localization.md for pinned provenance. */
+@font-face { font-family: "Noto Sans Arabic"; src: url("/assets/fonts/noto-sans-arabic.ttf") format("truetype"); font-style: normal; font-weight: 100 900; font-display: swap; }
+html[lang="ar"] { --font-sans:"Noto Sans Arabic",sans-serif; --font-display:"Noto Sans Arabic",sans-serif; --font-body:"Noto Sans Arabic",sans-serif; --sans:"Noto Sans Arabic",sans-serif; --display:"Noto Sans Arabic",sans-serif; }
+html[lang="ar"] body, html[lang="ar"] button, html[lang="ar"] input, html[lang="ar"] select, html[lang="ar"] textarea { font-family:"Noto Sans Arabic",sans-serif; letter-spacing:normal; }
+html[lang="ar"] :is(h1,h2,h3,h4,p,label,.side-link,.nav-links,.btn) { letter-spacing:normal; }
+html[lang="ar"] :is(p,li,.subtitle,.ph-main p) { line-height:1.8; }
+:where(pre,code,kbd,samp,[data-ltr]) { direction:ltr; unicode-bidi:isolate; }
+:where([dir="auto"],bdi) { unicode-bidi:isolate; }
+.language-settings { max-width:720px; margin-block:24px; padding:24px; background:var(--surface); border:1px solid var(--border); border-radius:12px; }
+.language-settings h2 { font-size:20px; margin-block:0 12px; }
+.language-settings p { color:var(--text-2); line-height:1.7; margin-block:12px; }
+.language-settings label { display:block; font-weight:500; margin-block:20px 8px; }
+.language-settings select { display:block; width:100%; max-width:360px; min-height:44px; border:1px solid var(--border-2); border-radius:8px; padding:8px 12px; font:inherit; color:var(--text); background:var(--surface); }
+.language-settings-actions { display:flex; flex-wrap:wrap; gap:12px; margin-block-start:16px; }
+.language-settings-actions .btn { min-height:44px; }
+.language-notice { margin:0; padding:12px 24px; background:var(--warning-bg); color:var(--warning-fg); }
+html[dir="rtl"] :is(.drawer,.cop-panel,.wc-sheet,.user-menu) { right:auto; left:0; }
+html[dir="rtl"] :is(.drawer-resize,.drawer-resize::before,.wc-sheet-resize,.wc-sheet-resize::before) { left:auto; right:0; }
+html[dir="rtl"] :is(.drawer-resize::before,.wc-sheet-resize::before) { right:3px; }
+html[dir="rtl"] .notifs { right:auto; left:24px; }
+html[dir="rtl"] .sg-toast { right:auto; left:24px; }
+html[dir="rtl"] .nav-collapse-ic { transform:scaleX(-1); }
+html[dir="rtl"] .stage-controls { right:auto; left:28px; }
+html[dir="rtl"] .dev-card-times, html[dir="rtl"] .user-menu-email { overflow-wrap:anywhere; }
+@media(max-width:900px) {
+  html[dir="rtl"] .side { left:auto; right:0; transform:translateX(100%); }
+  html[dir="rtl"] .side.mobile-open { transform:translateX(0); }
+  html[dir="rtl"] .notifs { left:12px; }
+}
+@media(max-width:600px) { .language-settings { padding:18px; } }
+html[dir="rtl"] .steps > li::before { left:auto; right:0; }
+html[dir="rtl"] .steps > li::after { left:auto; right:16px; }
+@media(max-width:940px) {
+  html[dir="rtl"] .sidebar { left:auto; right:0; transform:translateX(100%); }
+  html[dir="rtl"] .sidebar.open { transform:translateX(0); }
+}
+@media(min-width:621px) { html[dir="rtl"] .flow-arrow { transform:scaleX(-1); } }
+@media(min-width:900px) {
+  html[dir="rtl"] .wc-sheet:not(.open) { transform:translateX(-103%); }
+  html[dir="rtl"] :is(.wc .pendbar,.rsk-pendbar) { left:0; right:240px; }
+}

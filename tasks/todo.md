@@ -1334,6 +1334,437 @@ Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentatio
 - [ ] Merge and verify exact-main deployment.
 - [ ] Repeat independent live EN/RU desktop/mobile acceptance before closing #130.
 
+## Task: Rebrand the complete gateway product to Bypass Gateway
+
+User authorization: replace WebCook branding with Bypass Gateway, use the current
+identity from https://bypasslabs.ai, and use gateway.bypasslabs.ai. This explicitly
+authorizes the cross-surface changes below. Preserve existing installation, trust,
+signing, repository and runner identities until their migration is proven; list
+any retained compatibility identifier separately rather than break an upgrade.
+
+Design: official split red/ink mark; brand red #E8391F, dark accent #FF4A2C,
+ink #161311, paper #F5F4F0, warm background #EEE9E0, muted #827873. Space
+Grotesk for display/body, JetBrains Mono for utility. Use the supplied identity
+within the current gateway layout; retain green/amber/red enforcement semantics.
+Product wordmark says Bypass Gateway; company attribution says Bypass Labs.
+
+Root file scope (plus exact additions recorded below):
+- `README.md`
+- `cmd/aifw-demo/admin.go`
+- `cmd/aifw-demo/help_chat.go`
+- `cmd/aifw-demo/onboarding_policy_suggest.go`
+- `cmd/aifw-demo/server.go`
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/assets/logo.svg`
+- `cmd/aifw-demo/webdemo/assets/main.js`
+- `cmd/aifw-demo/webdemo/assets/styles.css`
+- `cmd/aifw-demo/webdemo/auth-session.js`
+- `cmd/aifw-demo/webdemo/contact.html`
+- `cmd/aifw-demo/webdemo/cost-savings.html`
+- `cmd/aifw-demo/webdemo/docs.html`
+- `cmd/aifw-demo/webdemo/get-started.html`
+- `cmd/aifw-demo/webdemo/index.html`
+- `cmd/aifw-demo/webdemo/join.html`
+- `cmd/aifw-demo/webdemo/login.html`
+- `cmd/aifw-demo/webdemo/onboarding.html`
+- `cmd/aifw-demo/webdemo/platform.html`
+- `cmd/aifw-demo/webdemo/productivity.html`
+- `cmd/aifw-demo/webdemo/ru/contact.html`
+- `cmd/aifw-demo/webdemo/ru/cost-savings.html`
+- `cmd/aifw-demo/webdemo/ru/docs.html`
+- `cmd/aifw-demo/webdemo/ru/get-started.html`
+- `cmd/aifw-demo/webdemo/ru/index.html`
+- `cmd/aifw-demo/webdemo/ru/platform.html`
+- `cmd/aifw-demo/webdemo/ru/productivity.html`
+- `cmd/aifw-demo/webdemo/ru/security.html`
+- `cmd/aifw-demo/webdemo/security.html`
+- `cmd/aifw-demo/webdemo/super-admin.html`
+- `cmd/aifw-demo/webdemo/test/api-auth.spec.js`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`
+- `cmd/aifw-demo/webdemo/workspace.css`
+- `cmd/aifw-demo/webdemo/workspace.html`
+- `deployments/nginx/gateway-demo.conf`
+- `docs/TECHNICAL-ARCHITECTURE.md`
+- `docs/desktop-enforcement-runtime.md`
+- `docs/linux-client-admin-portal-qa.md`
+- `docs/linux-client.md`
+- `docs/linux-self-hosted-runner.md`
+- `docs/macos-client-qa-handoff.md`
+- `docs/macos-client.md`
+- `docs/macos-self-hosted-runner.md`
+- `docs/main-health-20261015.md`
+- `docs/production-stability.md`
+- `docs/super-admin-dashboard.md`
+- `docs/windows-release-qa.md`
+- `docs/windows-self-hosted-runner.md`
+- `scripts/install.sh`
+
+Asset tooling: isolated private Python venv `walter-qa-vm/bypass-brand-tools`
+with fontTools/Brotli and Pillow for deterministic SVG outline/icon conversion;
+no product dependencies or lockfiles change.
+
+New assets/tests/docs: `cmd/aifw-demo/webdemo/assets/brand.css`,
+`cmd/aifw-demo/webdemo/assets/fonts/space-grotesk-latin.woff2`,
+`cmd/aifw-demo/webdemo/assets/fonts/jetbrains-mono-latin.woff2`,
+`cmd/aifw-demo/webdemo/test/branding.spec.ts`, `docs/bypass-rebrand.md`;
+existing favicon/apple-touch assets and logo SVGs also change.
+Native/extension/package exact file plan will be recorded before that lane edits.
+Domain rollout files and workflow test targets will be recorded after tracing callers.
+
+### Native, extension, CLI and package rebrand lane
+
+Approved display names: **Bypass Gateway Client** and **Bypass Gateway Sensor**.
+Use `gateway.bypasslabs.ai` for new/empty enrollment defaults only; retain existing
+enrolled origins and the old gateway bypass. Shipping depends on the parent
+domain/auth readiness gate. No VM changes or native publication in this lane.
+Do not add previously absent OS application icons. Preserve CA subjects, actual
+publisher/legal identities, installed paths, receipts, authority/runner identities,
+state keys, permissions and historical evidence. Support contact: info@bypasslabs.ai.
+
+Exact source/asset scope:
+- `cmd/wcf-client/dashboard.html`, `cmd/wcf-client/setup.html`, `cmd/wcf-client/dashboard.go`
+- `cmd/wcf-client/webcook-shield.svg`, `cmd/wcf-client/webcook-shield-white.svg`
+- `cmd/wcf-client/main.go`, `cmd/wcf-client/auth.go`, `cmd/wcf-client/instance_lock.go`
+- `cmd/wcf-client/msi_context.go`, `cmd/wcf-client/error_windows.go`, `cmd/wcf-client/service_windows.go`
+- `cmd/wcf-client/service_linux.go`, `cmd/wcf-client/config.go`, `cmd/wcf-client/proxy.go`
+- `cmd/wcf-client/truststore_linux.go`, `cmd/wcf-client/truststore_linux_nss.go`, `cmd/wcf-client/proxyenv_linux.go`
+- `cmd/wcf-client/darwin_install_transaction.go`, `cmd/wcf-client/winres/winres.json`
+- `cmd/wcf/main.go`, `cmd/wcf/setup.go`, `cmd/wcf/service_linux.go`
+- `extension/manifest.json`, `extension/src/popup/popup.html`, `extension/src/popup/popup.ts`
+- `extension/src/blocked/blocked.html`, `extension/src/content/overlay.ts`
+- `extension/icons/webcook-shield.svg`, `extension/icons/icon-16.png`, `extension/icons/icon-32.png`, `extension/icons/icon-48.png`, `extension/icons/icon-128.png`
+- `deployments/macos/WebCook Firewall-Info.plist`, `deployments/macos/build-package.sh`, `deployments/macos/wcf-app-launcher.m`, `deployments/macos/uninstall.sh`
+- `deployments/macos/installer-ui/welcome.html`, `deployments/macos/installer-ui/conclusion.html`
+- `deployments/msi/wcf-client.wxs`, `deployments/msi/build-msi.sh`, `deployments/msi/license.rtf`
+- `deployments/linux/wcf-client.desktop`, `deployments/linux/wcf-client.service`, `deployments/linux/wcf-client.spec`, `deployments/linux/debian/control.in`, `deployments/linux/README.Linux`
+- `scripts/install.sh`, `scripts/qa/scrub-persistent-windows-runner.ps1`
+
+Exact regression/qualification scope:
+- `cmd/wcf-client/dashboard_brand_test.go`, `cmd/wcf-client/native_ui_accessibility_test.go`, `cmd/wcf-client/dashboard_routing_transaction_test.go`
+- `cmd/wcf-client/darwin_install_transaction_test.go`, `cmd/wcf-client/msi_context_test.go`, `cmd/wcf-client/service_linux_test.go`
+- `cmd/wcf-client/pac_test.go`, `cmd/wcf-client/policy_cache_test.go`, `cmd/wcf-client/config_test.go`
+- `extension/test/manifest-permissions.test.mjs`
+- `deployments/macos/test-app-launcher.sh`, `deployments/macos/test-uninstall-retry.sh`
+- `deployments/macos/aggregate-qualification.py`, `deployments/macos/validate-qualification.py`, `deployments/macos/test_aggregate_qualification.py`, `deployments/macos/test_validate_qualification.py`, `deployments/macos/test-smoke-pristine-refusal.sh`
+- `scripts/qa/macos-client-smoke.sh`, `scripts/qa/macos-chrome-extension-install.py`, `scripts/qa/test_macos_chrome_extension_install.py`
+- `scripts/qa/linux-client-smoke.sh`, `scripts/qa/linux-client-fedora-smoke.sh`, `scripts/qa/linux-installed-product-journey.sh`
+- `scripts/qa/linux-extension-native-smoke.sh`, `scripts/qa/linux-extension-cdp.py`, `scripts/qa/linux-extension-product-journey.py`
+
+Platform documentation scope transferred from root:
+- `deployments/macos/README.md` (MSI/extension README files do not exist; no new files are needed)
+- `docs/desktop-enforcement-runtime.md`, `docs/linux-client-admin-portal-qa.md`, `docs/linux-client.md`, `docs/linux-self-hosted-runner.md`
+- `docs/macos-client-qa-handoff.md`, `docs/macos-client.md`, `docs/macos-self-hosted-runner.md`
+- `docs/windows-release-qa.md`, `docs/windows-self-hosted-runner.md`
+
+- [v] Audit presentation, exact installer metadata, service ownership, extension qualification and trust identities before source changes.
+- [v] Apply supplied identity to current UI/icon surfaces and product copy; preserve semantic status colors.
+- [v] Add narrow Linux old/new service-template compatibility and Windows shortcut-component migration.
+- [v] Update new-enrollment defaults and retain both control-plane bypass hosts.
+- [v] Update qualification expectations and platform docs without rewriting historical evidence or actual paths.
+- [v] Run native contracts, extension type/build/tests, and inspect rendered native/extension UI; report exact limitations to root.
+- [v] Review and hand off the uncommitted lane diff to root for coordinated full validation and publication gates. Root owns the final independent review and exact-candidate full suites.
+
+- [v] Create isolated branch/worktree at exact main ae34932 and inventory visible
+  branding, site assets, generated copy and operational identity references.
+- [v] Read official live branding, inspect rendered screenshot/computed tokens,
+  and retain original SVG/PNG assets. User selected gateway.bypasslabs.ai.
+- [v] Independently run complete baseline tests on unmodified exact main (35 Go packages, 202 frontend, 156 extension, 276 browser passed; 6 opt-in skipped).
+- [v] Replace gateway copy, metadata, marks, typography and brand colors across
+  English/Russian marketing, auth, onboarding, dashboard and support flows.
+- [v] Rebrand client, extension and package presentation with reviewed compatibility
+  handling; verify that existing enrollment/trust and upgrade state remain usable.
+- [x] Activate and verify the new hostname/TLS and external sign-in: blocked on
+  Cloudflare DNS/SSL permission and Firebase/Entra console sign-in. Candidate
+  URLs and dual-host nginx configuration are prepared; old enrollment origins
+  remain intact. No unavailable endpoint is called ready.
+- [v] Verify brand inventory and rendered desktop/mobile/light/dark flows, plus
+  full Go/web/extension suites and applicable native source/package contracts.
+- [v] Independently review all 174 changed files and verify final file hashes;
+  no skipped files or open findings.
+- [v] Commit the reviewed rebrand and open draft PR #271.
+- [ ] Verify exact-head CI; record the final commit and run outcome in PR #271
+  and the retained validation record before handing off.
+- [x] Merge and verify exact-main deployment/new-domain production journeys:
+  blocked until domain/auth activation passes. Native publication also remains
+  gated on the established release workflow and native qualification.
+
+Native font additions (approved, self-hosted; existing extension icons packaging retained):
+- `cmd/wcf-client/brand-fonts/space-grotesk-latin.woff2`, `cmd/wcf-client/brand-fonts/jetbrains-mono-latin.woff2`
+- `extension/icons/fonts/space-grotesk-latin.woff2`, `extension/icons/fonts/jetbrains-mono-latin.woff2`
+Font-serving and packaged-font contracts extend the already listed native/extension brand tests.
+
+Root follow-up exact scope: webdemo/test/auth-flow.spec.ts, presentation-controls.spec.ts, download-production.spec.ts; assets/fonts/{space-grotesk,jetbrains-mono}-OFL.txt, docs-assets current product screenshots, README.md. Tests update product assertions and examples only; retain legacy enrollment fixture coverage.
+
+Font license additions: `cmd/wcf-client/brand-fonts/space-grotesk-OFL.txt`, `cmd/wcf-client/brand-fonts/jetbrains-mono-OFL.txt`, `extension/icons/fonts/space-grotesk-OFL.txt`, `extension/icons/fonts/jetbrains-mono-OFL.txt`; embed and serve native licenses beside the fonts.
+
+### Delegated documentation screenshot refresh (independent QA)
+
+Authorized scope: regenerate only the following existing JPG assets through the local candidate UI at127.0.0.1:48082; no pixel editing, production or authenticated-admin mutations.
+
+- `cmd/aifw-demo/webdemo/docs-assets/01-overview.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/02-policies.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/03-policy-detail.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/04-policy-code.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/05-rules.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/06-users-groups.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/08-device-config.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/09-compliance.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/10-audit-chain.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/11-activity.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/13-onboarding.jpg`
+- `cmd/aifw-demo/webdemo/docs-assets/15-block-overlay.jpg`
+
+- [v] Match each image to its current caption/context and capture the corresponding candidate UI.
+- [v] Inspect replacement screenshots and desktop/mobile light/dark rendering; report unavailable states explicitly.
+- [v] Preserve independent evidence and hand assets back before the coordinated full suite.
+
+Root visual follow-up exact file: `cmd/aifw-demo/webdemo/assets/hero-bg.svg` (warm official palette). Font notices are embedded/served with unchanged font binaries.
+
+### Delegated canonical and legacy production qualification
+
+Files: `.github/workflows/super-admin-production-smoke.yml`, `scripts/qa/super-admin-production-smoke.sh`, `cmd/aifw-demo/deploy_script_test.go`, `cmd/aifw-demo/webdemo/test/download-production.spec.ts`, `.github/workflows/public-downloads-production-smoke.yml`, `docs/super-admin-dashboard.md`, `docs/TECHNICAL-ARCHITECTURE.md`, `README.md`, `docs/bypass-rebrand.md`. Root retains nginx and coordinated publication ownership.
+
+- [v] Extend production-origin regressions to require the canonical and compatibility hosts and reject every unapproved credential target.
+- [v] Configure mandatory qualification for both exact HTTPS origins; retain no credential redirects and explicit live-test opt-in outside the production workflow.
+- [v] Update current product documentation and document official identity sources, compatibility contracts, external hostname/auth blockers, rollout and rollback.
+- [v] Run the focused no-database contract suites, inspect the bounded diff, and hand off without committing or changing production.
+
+Visual verification corrections: first brand suite exposed missing canonical metadata on the bespoke EN Downloads/docs pages, unreadable mobile documentation mark sizing, and Russian cost-stat overflow after typography changes. These are corrected in the already scoped pages/styles; tests retain explicit no-overflow and readable-mark checks. First source-unit failure was the obsolete gradient assertion, updated to the required solid brand action.
+
+Additional installer wording regression file: `deployments/macos/test-install-team-pinning.sh` (match neutral signing-team wording while retaining the exact rejection cases).
+
+Root exact follow-up: `cmd/aifw-demo/superadmin_test.go`, `configs/demo/roles.yaml`. Super-admin brand stylesheet uses its existing per-response nonce; only same-origin fonts are allowed, with script restrictions unchanged and test assertions added.
+
+Final browser-suite replan: the stalled-auth test server stalls every unhandled
+request, including the new local brand stylesheet. Extend the existing
+`auth-flow.spec.ts` fixture with exact real stylesheet/font routes while keeping
+all stalled API behavior and timeout assertions. Preserve the initial failed run
+and rerun focused cases, then the full suite. Also finish display-name consistency
+in the already scoped `login.html`, `onboarding.html`, `app.html`,
+`get-started.html`, and the onboarding heading assertion in
+`presentation-controls.spec.ts`: use Bypass Gateway Client in prose, preserving
+the literal installed `/Library/Application Support/WebCook/WCF Client` paths.
+
+Visual-baseline follow-up after the complete browser run: preserve its seven
+failures as evidence. Update the intentional font expectations in the existing
+`presentation-controls.spec.ts` and the two explicit light-theme paper-color
+expectations in `cmd/aifw-demo/webdemo/test/presentation.spec.ts`. Keep the
+functional, layout, theme, and screenshot assertions unchanged. Independently
+inspect and regenerate these exact rendered snapshots on their actual platforms:
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-overview-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-security-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-compliance-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-engineering-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-business-darwin.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-overview-linux.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-security-linux.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-compliance-linux.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-engineering-linux.png`
+- `cmd/aifw-demo/webdemo/test/workspace.spec.ts-snapshots/landing-business-linux.png`
+
+Category-specific lens accents and masked live-counter regions remain as before;
+the changed global palette, typography, and product mark require new baselines.
+
+Canonical/legacy lane results: the new origin/allowlist regressions failed against the original script, then the focused `TestProductionSuperAdminSmoke*` Go tests passed. Shell syntax and the assigned-file diff check passed. All three local public-download gate browser fixtures passed (15.2 s), including corrupt-byte and media-type negatives. Live canonical/legacy tests were not run; DNS, TLS, Firebase, and Entra activation still require the recorded administrator access. Source remains uncommitted for coordinated root review.
+
+Native lane final evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-16/bypass-rebrand/native/native-validation.json`
+and `visual-check.json` (12 light/dark desktop/mobile native and actual temporary
+unpacked-extension views). `go test ./cmd/wcf-client ./cmd/wcf` passed; extension
+157 tests, typecheck and build passed; 55 macOS qualification and seven Chrome
+installer-helper tests passed. Linux service ownership/migration/default/PAC/asset
+contracts passed in an ephemeral networkless Ubuntu container. Windows amd64
+client test binary cross-compiled successfully after Go cache access approval.
+macOS app-launcher and uninstall-retry fixtures passed; the latter explicitly
+skipped its real root-permission subcase (`sudo -n` unavailable). The signing-team
+fixture stopped before payload checks at `active macOS console identity is
+unavailable`; do not count it as passed. No VM mutations, package installation,
+publication or enrollment. Root corrected the overlay SVG backplate size after
+handoff and owns its final screenshot and exact-candidate regression run.
+
+Native evidence recovery: the original `.qa-artifacts` parent was relocated to
+an external-volume symlink; the native evidence subdirectory was absent from
+that archive. The lane did not delete or move it. All 12 visual views were
+re-captured read-only from retained preview inputs to the stable native evidence
+directory above; input/artifact SHA-256 manifests and the capture harness are
+retained there. `native-validation.json` distinguishes recovered earlier tool
+results from the new captures and links byte-for-byte copies of root’s real
+final Go/extension logs. Recovery performed no installers or VM operations.
+
+### Local rebrand validation results
+
+The final managed browser suite passed 283 tests with zero failures/flaky tests;
+seven explicit opt-in checks remain skipped (real Activity, four installed Linux
+journeys, and the two live public origins). The baseline passed 276 tests with six
+opt-in skips. No failing assertion was removed: the stalled-auth fixture now
+serves the real local brand dependencies, and reviewed typography/paper/screenshot
+expectations match the intentional new identity.
+
+`make all` passed (35 tested Go packages, seven without tests, vet and builds),
+202 frontend tests passed, and 157 extension tests plus typecheck/build passed.
+The final embedded web assets also passed the focused demo-package Go suite.
+All ten workspace screenshots were independently inspected and passed unchanged
+comparisons on their actual Darwin and Linux arm64 platforms. The Linux container
+used a local loopback relay to provide the secure browser context required by the
+existing app; failed amd64 emulation was not counted as qualification. Native
+Linux amd64 remains an exact-head CI gate. Twenty-five release-workflow contracts,
+secret scanning and whitespace checks passed. Platform/signing limitations above
+remain explicit; these local results do not activate the new domain or publish
+native packages.
+
+Review covers 174/174 final changed paths: 74 web, 90 native/extension, nine
+canonical/legacy rollout files and this task record. OCR selected 83 paths;
+excluded binary/document/test files and its unenumerated apple-touch icon were
+reviewed directly. Evidence is retained under
+`/Users/stepan/dev/walter-qa-evidence/2026-10-16/bypass-rebrand/`.
+
+Exact-head CI follow-up: run38989075909 reproduced staticcheck ST1005 on the two
+new proper-name error strings in `cmd/wcf-client/msi_context.go` (lines40/57).
+Prefix each with lowercase `the`, preserving the Bypass Gateway Client name and
+all ownership/routing conditions. Re-run staticcheck and the native package tests;
+independently review the two-line source delta before the next CI commit.
+
+The two-line CI correction passed the complete local staticcheck command and
+fresh native package tests (client14.570s, CLI0.072s). Independent review found no
+issues, and all other89 native file hashes remain unchanged. The first CI run is
+retained as a failure, not counted as acceptance. Draft PR #271 remains blocked
+from merge on the DNS/TLS/Firebase/Entra prerequisites described above.
+
+The first CI run also found an onboarding download-card height regression and
+five Linux screenshot differences. Native Linux reproduced the unchanged layout
+assertion with fonts fully loaded: the wrapped macOS subtitle made its row
+73.1875px high. In the already scoped `onboarding.html`, set the download title's
+line height to1.3 so the existing desktop72px limit remains satisfied without
+truncation or altered copy. Retain the failing CI/local evidence and verify EN/RU
+desktop/mobile, existing focused tests and the affected web suites. Inspect the
+actual AMD64 screenshot differences before deciding whether their platform
+baselines or source typography need adjustment; do not relax image tolerances.
+
+Screenshot diagnosis: the CI runner is Ubuntu Resolute AMD64 (FreeType2.14.2,
+fontconfig2.17.1), while the local ARM64 browser container is Ubuntu Noble
+(FreeType2.13.2, fontconfig2.15.0). All fifteen actual/expected/diff images were
+reviewed. Bundled Latin typography matches; existing checkmark/play symbols and
+inline-code browser fallbacks have different metrics, shifting subsequent chips
+and the Engineering rail. No new clipping, missing assets or global layout defect
+was found. Use the five inspected actual images from exact-head CI38989075909 as
+the canonical Linux runner baselines; retain Noble captures as separate platform
+evidence. Darwin baselines and all masks/tolerances remain unchanged. The next
+exact-head CI run must prove the canonical comparisons. No platform fonts are
+added or source behavior changed to manufacture matching screenshots.
+
+
+## Task: Four-language Gateway localization
+
+Base c371ebdb62e747c6a05896bcc9da69b8b0f37650; branch feat/gateway-localization-20261016 stacked on the reviewed Bypass rebrand. Existing production and rebrand preview stay unchanged.
+
+Contract: English is the unprefixed public default regardless of browser headers or legacy browser-global storage. Explicit ru/es/ar paths select complete public journeys; legacy explicit lang links remain compatible without saving a preference. Dashboard default is a durable, authenticated, provider-separated per-user preference (English if unset). Explicit localized links override the current view, not the saved default. Language setting is available to every signed-in user and does not change tenant policy. No language switcher on public landing pages. Neutral international Spanish; Modern Standard Arabic, including RTL, Arabic font, bidi isolation and locale/plural formatting. No changes to security verdicts, product/legal identifiers, installed clients, OAuth redirect identities or policy authority.
+
+## Files and ownership
+- Root: tasks/todo.md; docs/localization.md; new cmd/aifw-demo/webdemo/assets/locale.js and tests; assets/brand.css, styles.css, main.js; self-hosted Arabic font+OFL; app.html runtime/settings/formatting/dynamic text; bootstrap.js, i18n.js, workspace.html/css and formatting consumers as identified; all public EN/RU HTML headers/nav/links; new es/ar index/platform/security/productivity/cost-savings/contact/docs HTML; localized documentation interactions; browser and unit regression assertions affected by intentional control changes; no unrelated snapshot updates.
+- Backend agent: cmd/aifw-demo/server.go, wiring.go, routes_test.go; new localization.go/localization_test.go and user_preferences.go/user_preferences_test.go/user_preferences_integration_test.go; internal/store/migrate/sql/0044_user_preferences.sql and versionpin.go. Strict path and API contracts, PG/memory stores, migration and auth isolation tests first.
+- Translation agent: new webdemo/locales/app.js and workspace.js; full catalog/variable/markup parity, glossary review; private extracted source remains evidence only.
+- QA/auth lane after baseline: login.html, onboarding.html, get-started.html, ru/get-started.html; new locales/login.js,onboarding.js,get-started.js; auth-callback.js, join-flow.js/auth-session.js only where localized safe return paths require it; matching unit/browser tests. Scope finalized before implementation.
+
+## Checklist
+- [v] Freeze fresh full c371 baseline in isolated walter_localization_test, port48083: Go/build, frontend202, extension157/type/build, browser283pass7opt-in-skips; prior ENOSPC interruption retained.
+- [v] Add authenticated language preference persistence and migration44: strict browser identity, provider separation, CORS/lifecycle tests, memory concurrency, PG restart/upsert/constraints and protected downgrade verified.
+- [v] Add bounded locale routing, legacy query compatibility and embedded asset handlers; all four dynamic page shells plus aliases/query precedence verified.
+- [v] Finish the complete static public page and locale asset route matrix after frontend-owned ES/AR pages and all catalogs are present; all four languages and six modules passed focused Go route checks.
+- [v] Add shared locale resolution/link helpers, preserving query/hash and auth trust boundaries; pure-function tests and complete auth handoff checks pass.
+- [v] Translate complete catalogs and public content; verify key, placeholder, markup and intentional technical-literal parity.
+- [v] Add dashboard default-language setting with save/error/session behavior; remove landing switches. Eighteen focused Settings cases and independent cross-account/two-tab probes pass.
+- [v] Apply Arabic RTL, readable self-hosted Arabic typography, logical layout and technical-value isolation.
+- [v] Verify public EN always default, direct/deep locale links, auth/onboarding continuity, per-account preference reload and separation, invalid locale rejection, all four desktop/mobile layouts and visible errors.
+- [v] Run full local post-change suites and Go integration, inspect screenshots, independently review source/language quality, and submit the candidate to trusted Linux CI. Final CI status is tracked by PR#272 checks.
+- [v] Commit verified checkpoints, publish dependent draft PR#272, and leave the database-backed local preview running at127.0.0.1:48083. Preserve canonical-host activation blockers; no deployment while DNS/auth is blocked.
+
+## Backend scope addendum (root approved; baseline GO received)
+- Extend explicit language acceptance and deterministic localized demo content in `cmd/aifw-demo/scenarios.go`, new `scenario_locales.go`, `fakellm.go`, new `demo_response_locales.go`, `server.go`, `upstream_real.go`, `onboarding_policy_suggest.go`, `scenario_contract_test.go`, `join_api_test.go`, and new `onboarding_policy_locale_test.go`; add directly related pure-function tests in new `demo_response_locales_test.go` and `scenario_locales_test.go`.
+- Extend `cmd/aifw-demo/help_chat.go` and `help_chat_test.go` for supported es/ar requests and localized unavailable messages; change only `handleAdminAISuggest`'s AI-unavailable display fallback in `cmd/aifw-demo/admin.go`.
+- Use the existing exact scripted-prompt canonicalization to preserve tools/verdicts for all four catalog languages. Keep raw spaced-letter and Cyrillic-homoglyph payloads inside translated framing; preserve opaque identifiers, fixture names, configured policy names, verdict/reason codes and live tool/model content.
+- Localize deterministic scenario titles/descriptions/prompts, known scripted display prose and onboarding draft fallback prose. Real upstream responses remain upstream-generated; add fixed supported-language system instructions, never arbitrary request interpolation or post-hoc machine translation.
+- New asset routes include `/assets/fonts/noto-sans-arabic.ttf` (`font/ttf`) and `/assets/fonts/noto-sans-arabic-OFL.txt` along with `/assets/locale.js` and all six `/locales/*.js` modules (including join). Actual translated modules and official font are supplied by their owners before embedding/green verification.
+- Implement and verify the authenticated GET/PUT `/api/user/preferences` contract early; JSON is exactly `{ "language": "en|ru|es|ar" }`, provider-separated verified identity, no tenant/admin role requirement, GET does not create rows, URL overrides do not save preferences, and database failures do not masquerade as a successful save.
+- Fresh browser baseline passed after ENOSPC/reboot; backend edits started only after root GO. Initial RED evidence is retained separately from focused green checkpoints.
+
+## Reboot recovery and implementation detail
+- Original browser baseline was interrupted by ENOSPC and PostgreSQL SQLSTATE53100; keep it as incomplete under baseline/interrupted-enospc. Five non-browser scopes passed. Only the missing full browser scope is rerun from unchanged c371, with a 20GiB disk guard and 1800s deadline.
+- Original three workers resumed; no duplicate workers. PostgreSQL restored by system; no production or VM changes.
+- Additional root files: webdemo/api.js (uncached authenticated preference GET/PUT), test/locale.spec.js, test/localization.spec.ts, scripts/localize-public.py, webdemo/locales/public.json. Public pages are generated at development time from reviewed catalogs; no runtime translation service or new runtime dependency.
+- Existing app EN/RU catalog and translation lookup move to module scope so member/individual workspaces can share the same language setting; app.js supplies the new ES/AR catalog. Keep view-specific rendering inside its existing authenticated initializer. Personal Settings is available in the account menu and limited-workspace settings. Save writes only the verified user's preference; failures remain visible and do not pretend success. Public demo may preview a language, but never writes an account preference.
+- The backend lane additionally localizes deterministic help-chat copy, AI-unavailable feedback and existing demo scenarios. Exact files are recorded in its staging plan. It must preserve canonical attacks, tools, policy decisions and live model outputs.
+
+- Language validation remains a narrow script check: Arabic mirrors existing Cyrillic validation; English and Spanish share Latin-script acceptance. No Spanish function-word heuristic or provider prose rewriting. Requested generation language comes from a fixed supported-language system instruction.
+
+
+## Backend localization checkpoint
+- [v] Translate all 90 scenario titles/descriptions and 24 distinct prompts into neutral Spanish and Modern Standard Arabic. Verify four-language catalog completeness and all 360 tool/verdict/reason contracts through the scripted API; preserve exact attack payloads and fixture identifiers.
+- [v] Localize deterministic draft/help/error/scripted response copy and request fixed upstream languages. Keep existing policy authority, actual tool data and live model output intact; a local provider fixture proves its English response is not rewritten.
+- [v] Pass focused backend Go checks, preference race checks and migration unit checks. PostgreSQL preference integration passed against isolated `walter_localization_test`; migration44 remains, test rows were cleaned up, and the DB was handed back to root.
+- [v] Complete the shared frontend route/asset matrix, full local post-change suites and independent review with the remaining localization lanes. No production rollout or canonical-host activation is claimed.
+Evidence: `walter-qa-evidence/2026-10-16/localization/backend-checks/` retains initial RED, focused GREEN, PG integration and migration logs. A source checkpoint is not full-feature acceptance.
+
+Localization scope clarification: `webdemo/join.html`, new `webdemo/locales/join.js`, and focused join/auth browser fixtures belong to the auth/onboarding owner. Joining is part of the complete localized public and invitation journey. Backend serves the sixth `/locales/*.js` module through the same exact asset allowlist. Preserve provider callback registration and opaque invitation fields.
+
+Public generation validation adds `scripts/test_localize_public.py`, `webdemo/locales/public-context.json`, and `webdemo/locales/public-interactive.json`. Context overrides preserve complete grammatical paragraphs with their original semantic tags and destinations; interactive mappings change display explanations without changing policy enums, tools, models, or compiled configuration.
+
+## Governed AI rule output localization (root-approved bounded scope)
+Files: `cmd/aifw-demo/policy_management_api.go`, `policy_ai_authoring.go`, new `policy_ai_locales.go`, new `policy_ai_locale_test.go`.
+- [v] First reproduce rejected language payloads, missing fixed output-language instructions, untranslated deterministic feedback, and replay language isolation with focused tests.
+- [v] Add optional exact-enum `lang`; omitted/explicit English share the legacy request fingerprint, while distinct non-English output languages remain distinct idempotent requests.
+- [v] Localize new proposal display text and gateway-authored clarifications/errors; use fixed language instructions for both model paths. Preserve provider text, IDs, actions, conditions, exceptions, approval/provenance and human-review gates.
+- [v] Preserve English-only action/negation/grounding authority. An ungrounded instruction returns a localized explanation that governed AI rule instructions currently require English, with the localized manual editor available. This feature does not claim multilingual policy interpretation.
+- [v] Run existing policy authoring tests plus focused locale/replay/security regressions before a separate checkpoint commit. Root owns frontend limitation copy and payload integration.
+
+Focused policy/authoring and complete locale page/asset matrix checks passed (0.133s). Initial failure and final green logs: `walter-qa-evidence/2026-10-16/localization/backend-checks/policy-ai-locale-red.log` and `policy-ai-routes-final.log`. No language grammar, scope authority, existing audit prose or upstream response rewriting was introduced. Full feature acceptance remains with the coordinated frontend/CI pass.
+
+## Localized Downloads canonical and setup greeting follow-up
+Files: `cmd/aifw-demo/localization.go`, `localization_test.go`; `internal/setup/handler.go`, `conversation.go`, new `locale_test.go`.
+- [v] Preserve the exact public canonical origin and inject the locale into only the shared Downloads canonical path; route regression must reject host-header/query influence.
+- [v] Accept optional exact `lang` on setup start, retain only an in-memory display language, and append a fixed supported-language instruction for greeting and subsequent responses. Preserve tenant authorization, tool schemas, technical values, config builder and apply authority; no provider-content rewriting.
+- [v] Verify default-English compatibility, invalid-language rejection before LLM/state creation, localized failure text and unchanged tool/config behavior; run existing setup and related route/auth tests before checkpoint.
+
+Locale continuity follow-up includes `webdemo/drawer.js` and `test/drawer.spec.js`: localize the compliance iframe and standalone fallback through the shared explicit-link helper; preserve embed parameters. Setup start API caller coverage stays in `api.js` and `test/api-auth.spec.js`. RED reproduced both missing languages; focused GREEN passed29 tests. App sign-out and storage-event redirects preserve the view language without modifying provider callback registration.
+
+Setup package passed with race detection (1.027s); focused complete locale/routes and control-plane auth checks passed (0.224s). Localized Downloads canonical RED then GREEN retained. Selected conversation language stays in memory only; no persisted account preference or configuration identifier is changed.
+
+## Account-isolation review corrections
+Files: app.html, api.js, test/localization.spec.ts, test/api-auth.spec.js; auth owner login/join/onboarding and related tests.
+- [v] Reproduce and fix saved-language leakage on logout: keep only an explicit visit override; an unprefixed account visit returns to English public sign-in. All three workspace roles verified.
+- [v] Bind preference loading/saving to the current credential. Reject stale session/preference responses, never overwrite a newer sign-in token, and reload before a stale Settings form can write. Browser races and A→B replacement verified.
+- [v] Prevent an expired preference response for account A from signing out replacement account B. API regression reproduced RED, then GREEN while normal401 behavior remains covered.
+- [v] Preserve explicit English through all authenticated login/join/onboarding destinations without marking ordinary public English links or changing registered OAuth callbacks.
+- [v] Complete display-only dashboard copy integration with AST occurrence restrictions; preserve semantic state strings, demo category fields, security enums and historic/user evidence. Final targeted checks preserve16 protected functions,159 API calls/arguments,172 guard predicates and150 selectors;336 interpolation/escaping cases pass. Full frontend234 tests pass on the frozen copy.
+
+Public generation checkpoint902f16e passed four generator tests and independent ES/AR review of28 page/viewport cases. Five reported defects were fixed and rechecked at390/1280/1366/1440. The current full feature still awaits final integration/full suites.
+
+Final auth scope includes `test/auth-redirect-wiring.spec.js` for its exact shared-helper import contract. Auth checkpoint9189dc6 passed86 browser cases and47 focused units. Root full frontend suite234/234 passed after display-source expectations moved to their precise catalog bindings; authority/selection/idempotency assertions remain intact.
+
+The independent review reproduced schedule-dependent renewal loops between two tabs. Async session/preference credential mismatches now stop at a localized Retry state, while a stale Settings submit reloads before any write. Independent exact-source probes close all findings: five race cases (zero automatic reloads), six explicit-only logout cases, six complete language handoff chains and four callback/public exclusions. Eighteen Settings/browser cases pass, including public-demo preview without any preference request.
+
+Final populated-dashboard review covers56 ES/AR desktop/mobile states. Complete remaining active Overview/Applications/Policies labels, accessible names, singular Spanish rule badges and automatic direction on raw provider/user prose before source freeze. Preserve all raw evidence and machine values. An additional pending-workspace handoff regression reproduces explicit English being lost between app and join; use the shared authenticated-target helper and retain the Arabic path-precedence control. Browser evidence retains the initial invalid pending fixture separately from the valid RED reproduction.
+
+CI publication detail: the protected CI caller and engine accept only PR bases `main` or `develop`, with no manual dispatch. Publish the localization branch as a dependent draft against `main`, clearly identifying prerequisite draft#271 and its included branding commits, so the unchanged trusted workflow can validate the complete candidate. Do not merge either draft or activate the host while the existing DNS/TLS/identity-provider holds remain. No workflow trust rules are widened for this task.
+
+The pending-workspace explicit-English regression now passes with the Arabic path-precedence control (2/2). The same authenticated-target helper is used by personal Settings' Join organization action; its additional browser regression passes without preference writes. The final catalog adds82 bound four-language keys, including active Overview and policy presentation. Raw Activity and managed-rule prose use `dir=auto`; technical values remain literal. Independent visual closure and complete frozen-source acceptance are the remaining gates.
+
+Frozen4445d1f acceptance: make all, frontend234, extension157/type/build, generator4, PostgreSQL preferences and preference race checks pass. Full browser run completed321 passed/26 failed/7 pre-existing opt-in skips. Preserve its report before corrections: actual defects include double-escaped review caption, an accidental Retry catalog override and the sync-message helper's lexical scope. Correct these and restore original English heading contracts; retain localized policy display labels. Independent follow-up verifies four layout fixes on18 states. Russian caret failure is a test precondition: Home does not move the caret on this platform; use ArrowLeft and assert the selection before and after refresh.
+
+Additional acceptance files in scope: `test/download-production.spec.ts` bounded fixture locale-script routes; `test/activity-extension-real.spec.ts` replaces its removed language toggle with an explicit localized link (live qualification remains opt-in); five Darwin workspace snapshots after inspecting the intentional removed language controls. Update existing presentation fixtures for localized paths, new first Settings menu item, fresh-visit staged-state setup and translated display copy while preserving authority, count, focus, checksum and publication assertions. No screenshot tolerance or mask changes. Complete a clean full rerun and exact-head trusted CI after these verified corrections.
+
+Acceptance correction checkpoint: all26 previously failing browser cases now pass against the managed database-backed server; allfive Darwin screenshots pass after reviewed header-only updates. Frontend234 tests also pass. Independent review confirms the sync helper shares the escaping function scope and test updates preserve publication, checksum, counts and focus contracts. Align the remaining negative mode-display assertion with its localized label; full final acceptance remains pending.
+
+Final active-path audit also identified four remaining English bindings in Audit revision inspection/restore. Bind the export caption and no-message failures to existing translated helpers, preserving escaped provider errors, correlation references, 409 handling and all rollback payloads. This bounded four-line correction remains inside app.html localization scope.
+
+CI integration follow-up scope: `internal/store/migrate/sql/0044_user_preferences.sql` and `internal/store/pgstore/pgstore_integration_test.go`. The pgstore harness uses independent Goose ledgers but shared fixed-demo tables. Match existing migrations with idempotent table creation and add a regression proving replay preserves saved preferences and the nonempty downgrade refusal. Private RED/GREEN and complete pgstore/preferences/migrate checks are retained in `localization/migration44-ci-fix/`. Do not bypass schema checksums; use a fresh isolated final acceptance database after the prior browser run.
+
+Frozen5636711 complete local acceptance passes: Go/build,234 frontend,157 extension/type/build,4 generator,preference integration/race,347 browser passed with7 unchanged opt-in skips. CI caught the migration-replay issue above; full acceptance and exact-headCI continue on the corrected candidate.
+
+Linux snapshot follow-up scope: the five `test/workspace.spec.ts-snapshots/landing-*-linux.png` baselines. Original CI39000771840 completed342 browser passes,7 unchanged opt-in skips and exactly5 intentional header screenshot failures;234 frontend tests,Go/security and extension passed. Compare all expected/actual/diff artifacts before accepting generated Linux baselines; do not edit image content or change tolerances/masks.
+
+## Localization acceptance results
+
+Corrected84237eb passes fresh-database Go/build, complete pgstore/migrate integration, durable-preference integration, and347 browser tests with7 existing opt-in skips. The unchanged frontend/extension trees retain234 frontend and157 extension tests/type/build passes;4 public-generator and preference race checks passed. The live preview additionally proves a Settings save persists across independent browser contexts, explicit Arabic URLs leave the saved Spanish preference intact, and the original test-account default is restored. Public English remains default under a Spanish browser locale; allfour landing languages have correct direction and no language switcher or overflow. Final trustedCI results are maintained on [PR#272](https://github.com/webcook-ai/walter/pull/272), which depends on draft#271. DNS/TLS and Firebase/Entra activation remain deployment holds.
+
 # Task: Make native Windows client unit fixtures independent of host state (2026-10-17)
 
 Files: `cmd/wcf-client/quota_test.go`, `cmd/wcf-client/truststore_identity_test.go`, `cmd/wcf-client/uninstall_state.go`, `cmd/wcf-client/uninstall_state_test.go`, `tasks/todo.md`.
@@ -1356,6 +1787,99 @@ Files: cmd/wcf-client/auth.go, cmd/wcf-client/dashboard_security_test.go, tasks/
 - [v] Replace the OS command fixture with a restored in-process launcher; the exact callback state test passes on native macOS, Ubuntu ARM64 and Windows ARM64 (Windows now runs instead of skipping).
 - [v] Full `make all` passes all 35 Go test packages, formatting, vet and builds; full client race tests pass; independent 4/4-file review has no findings and diff-check is clean.
 - [ ] Merge only after exact-head CI succeeds and verify resulting main.
+
+
+## Task: Localize pending download details and Spanish enforcement readiness (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/get-started.html`, `cmd/aifw-demo/webdemo/locales/get-started.js`, `cmd/aifw-demo/webdemo/test/download-onboarding.spec.ts`, `tasks/todo.md`.
+
+- [v] Preserve unchanged exact-9b50 frontend unit and managed browser baselines: 234/234 unit tests; 347 browser passes, seven existing skips, zero failures/flaky. The known old real-server fixture orphan required ownership-proven SIGTERM cleanup; task DB reached zero connections and was dropped, and the managed listener stopped.
+- [v] Add eight actual-page held-metadata regressions: old product source passed both English cases and failed all six RU/ES/AR cases on English pending copy. No skips/flaky cases; task database and listener cleaned naturally.
+- [v] Localize all 54 pending metadata values/assurances with signing/distribution distinction, and correct only the Spanish policy-enforcement readiness clause; exact product diff reviewed privately before application.
+- [v] Verify eight new browser cases and all 22 existing Downloads cases, plus 234/234 frontend unit/catalog tests; no failures, skips, or flaky focused cases. Arabic mobile and all four pending-state screenshots were reviewed. Root will run one full after-browser suite after normally combining this fix with the separately owned relative-time fix from the same exact baseline.
+- [v] Obtain independent source review and freeze the locally committed checkpoint; root reviewed all four files, exact composition, unchanged prior tests, and ES/Arabic screenshots (`root-review.json`). No push, merge, domain, provider, or VM changes.
+
+Scope excludes dashboard relative-time grammar, glossary preferences, inherited documentation copy, feature-branch refresh, and all deployment changes. Original draft checkout and branches remain untouched.
+
+
+## Results: Pending download localization checkpoint (2026-10-18)
+
+All 54 pending artifact labels now use the selected locale, preserving signing versus distribution wording and English defaults. The Spanish macOS instructions explicitly wait for policy enforcement readiness. Metadata loader/validation code, download URLs, enabled-state rules, credentials, domains, and backend routes are byte-unchanged. Existing browser test bytes are preserved; eight real-page cases were appended.
+
+Exact parent 9b50a377: unchanged baseline 234 unit passes and 347 browser passes with seven existing opt-in skips, zero failures/flaky. New regression RED: two English passes and six RU/ES/AR failures on old-source English pending text. After: eight new cases plus 22 existing Downloads cases passed, and all 234 unit/catalog tests passed. Focused runs naturally ended with zero task-DB connections, dropped databases, and stopped listeners. Baseline alone needed the documented ownership-proven cleanup of the inherited real-server fixture child; that separately repaired helper is not changed here. Full after-browser acceptance is reserved for root's combined Downloads/relative-time candidate.
+
+Private evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/localization-download-pending/`. Static marketing-page regeneration is unnecessary because all four get-started routes serve the shared runtime HTML/catalog. No PR, branch refresh, DNS/auth configuration, production, or VM mutation was performed.
+
+
+# Task: Correct ES/MSA relative-time grammar (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/relative-time.spec.js`, `tasks/todo.md`.
+
+- [v] Preserve exact9b50 provenance and root-owned full browser baseline (347 passed,7 opt-in skips); run existing frontend unit baseline and the new actual-source regression file RED before product changes.
+- [v] Add one count/unit formatter for the three source consumers, using native ES/AR grammar while preserving EN/RU templates, caller rounding/thresholds, invalid/future/now behavior, numeric14 chart input, existing direction/layout and fmtTimeAgo.
+- [v] Run focused RED/GREEN, full units/catalogs on host default and Node24; collect focused EN/ES/AR real-page synthetic-fixture rendering without shared services.
+- [v] Review exact three-file diff, preserve final hashes/results and commit the verified checkpoint without push; root owns combined full browser validation/integration.
+
+## Results
+
+Existing frontend baseline234/234 passed. The new actual-source regression file failed17 of38 cases before the formatter change and passed38/38 afterward. Full frontend/catalog suites pass272/272 on Node26.8.2 and Node24.21.0 (both ICU78.3), with no skips. Six synthetic local-page rendering cases pass for EN/ES/AR at1440/390; current Activity rows/details and the Overview numeric14-day caption fit without overflow or browser errors. The legacy Overview event expression is covered by unit tests, not claimed as a current routed UI journey. Exact EN/RU abbreviations, caller rounding/thresholds, timestamp guards, fmtTimeAgo and chart direction/layout remain unchanged. Root-owned exact9b50 browser baseline347 passed/7 existing opt-in skips is reused by explicit instruction; root owns the combined final full browser suite and integration. Private evidence: localization-relative-time-implementation/{REPORT.md,SUMMARY.json}. No push, shared service, provider or VM work.
+
+# Task: Correct ES/MSA Guided policy counts (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/locales/app.js`, `cmd/aifw-demo/webdemo/test/policy-counts.spec.js`, `tasks/todo.md`.
+
+- [v] Record exact c2c142e base and full272-unit baseline; add actual-source focused regression and retain RED before product changes.
+- [v] Extend existing ES/AR metric forms for policy tools/models/data scopes/topics, with a narrow optional Arabic oblique-dual argument; preserve existing defaults and original EN/RU consumer branches. Correct only the ES/AR neutral conflict captions.
+- [v] Verify summary, health and accordion phrases for0/1/2/3/11, construct-state scope dual, unchanged default metrics/EN/RU markup, full units/catalogs and scoped ES/AR desktop/mobile rendered evidence. Members/matches remain separate.
+- [v] Correct the reviewed guard-caption boundary: its verb prefix requires Arabic oblique dual, while access captions remain standalone. Add full-caption actual-source RED/GREEN and rendered full-caption assertions, preserving initial candidate evidence.
+- [v] Root reviewed the corrected exact four-file patch, verified the frozen evidence hashes and inspected ES/AR mobile rendering before this checkpoint. Root owns full browser integration acceptance; no push or shared-service changes.
+
+## Results
+
+Full frontend baseline272/272 passed. The original actual-source regression reproduced9 failures with7 preservation controls passing. Initial candidate16/16 focused and288/288 full results remain preserved separately. Root review then found the Arabic verb-prefixed guard dual; the new complete-caption test reproduced exactly1 failure in24 cases before its correction. Final focused24/24 and full frontend/catalog296/296 pass on Node26.8.2 and24.21.0 (ICU78.3), with no skips. Two test-harness mistakes are retained separately and are not counted as product RED. Four local synthetic ES/AR1440/390 rendering contexts pass16 count states, including full guard-caption assertions, normal selector navigation and no overflow/page errors/network mutations. Existing mobile accordion ellipsis, policy data and original EN/RU expression branches remain unchanged. Final private evidence: localization-policy-counts/final-candidate/{REPORT.md,SUMMARY.json,candidate.patch}; initial evidence is preserved in its parent directory. Root verified the final frozen manifest and source before committing; the combined full browser suite remains pending.
+
+
+## Task: Correct ES/MSA member and rule-match row counts (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/policy-row-counts.spec.js`, `tasks/todo.md`.
+
+- [v] Create isolated child of reviewed `0db403fb` and verify fresh full frontend baseline: 296 tests pass. Reuse the prior exact-c2 full browser baseline (355 pass, seven opt-in skips) as coordinated.
+- [v] Execute the actual policy/rule renderers in new regressions; preserve meaningful old-source RED for ES singular and Arabic count/label forms, with EN/RU compatibility controls.
+- [v] Correct only the two row consumers using existing metric forms/helpers, preserving numeric emphasis, zero class/truthiness, escaped localized copy, live data sources, and complete EN/RU expressions.
+- [v] Verify focused and full frontend units; 27 focused / 323 full pass, and all four real-page ES/AR 1440/390 runs pass counts, zero/bold behavior, escaping, refresh, and RTL fit. Root owns the final combined full browser run.
+- [v] Obtain independent final source review and commit this isolated checkpoint locally; root reviewed all three files, exact hashes/logs, and Arabic mobile/Spanish desktop screenshots with no findings. No push, PR, domain, provider, or VM changes.
+
+## Results — ES/MSA member and rule-match row counts
+
+Fresh parent baseline: 296 frontend tests pass. The 27 new whole-renderer regressions reproduce nine old-source failures with 18 compatibility/control passes, then all 27 pass; full final frontend suite: 323 pass. Four isolated actual-page browser runs cover ES/AR at 1440/390 with synthetic GET-only API data, counts 0/1/2/3/11/1000, unchanged zero/bold semantics, escaped raw names, numeric coercion, ordinary reload refresh, and no page/console errors, outbound requests, mutations, or document overflow. All eight screenshots inspected. The observed Spanish desktop `1000 coincidencias` cell can overlap the neighboring control; its text and CSS are unchanged by this grammar fix, so this separate existing layout observation is not claimed fixed. Root owns the final combined full browser run; no standalone full-after-browser claim or deployment/provider/native acceptance.
+
+# Task: Correct remaining Guided count captions in ES/MSA (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/locales/app.js`, `cmd/aifw-demo/webdemo/test/policy-counts.spec.js`, `tasks/todo.md`.
+
+- [v] Establish fresh296-unit baseline on exact0db403f and add whole-caption source regressions RED before product edits.
+- [v] Correct only ES/AR Guided rules/advanced/scope-picker label:value captions and the bounded catalogue agreement templates; preserve full EN/RU expressions, numeric values, ratios, health gates, escaping and policy behavior.
+- [v] Run focused RED/GREEN and full units/catalogs; collect ES/AR1440/390 real-page synthetic rendering for singular, mixed1of3, zero omission and scope picker.
+- [v] Freeze exact four-file patch/results for root review before commit. No push, shared service, production or VM actions; root owns the combined full browser suite.
+
+## Results: Remaining Guided count captions
+
+Fresh exact0db403f frontend baseline296/296 passed. The expanded actual-source regression retained32 passing controls and reproduced10 caption failures before product changes (42total). After, focused42/42 and full frontend/catalog314/314 pass on Node26.8.2 and24.21.0 (ICU78.3), with zero failures/skips. The patch changes only three Guided-renderer expressions and ten ES/AR catalogue values; original EN/RU expressions, counts/ratios, health gates, scope option IDs/escaping and all other member consumers remain unchanged. Four synthetic real-page ES/AR1440/390 contexts pass20 count states plus the existing scope-picker options, with no overflow/browser errors/outbound or mutation requests. Complete accordion text is asserted in DOM; existing mobile ellipsis remains. Scope-picker singular/dual cases are unit-covered; the unchanged built-in browser directory options have counts3–4820. Private evidence: localization-guided-caption-fix/{REPORT.md,SUMMARY.json,candidate.patch}. Root reviewed the exact four-file patch, source proof,42 tests, manifest and screenshots, then authorized this local checkpoint; root owns combined full browser validation. No source outside the four named files, shared service, provider, production or VM changes.
+
+
+## Task: Contain localized rule match text in its desktop cell (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, `tasks/todo.md`.
+
+- [v] Create isolated child of reviewed `63736ae` and verify fresh full frontend baseline: 323 tests pass. Preserve root's prior complete browser baseline (355 pass, seven opt-in skips).
+- [v] Add actual-page count-cell bounds regressions for EN/RU/ES/AR at desktop/mobile, including numeric emphasis, zero, and desktop selection mode; capture unchanged-CSS RED. Initial RED also exposed an overly strict vertical inline-box check; root-approved correction checks horizontal cell bounds, owning-row vertical bounds, and all neighboring controls without widening tolerances.
+- [v] Change only the existing desktop `.rlr .m` whitespace value from nowrap to normal, retaining grid widths, mobile styling, count copy, and actions.
+- [v] Verify focused browser GREEN and full frontend units; inspect all relevant locale/viewport captures. Root owns final combined full-browser acceptance.
+- [v] Obtain independent final review and commit this three-file checkpoint locally; root verified the final source/evidence/patch hashes and task diff with no findings; no push, shared integration, domain, provider, or VM changes.
+
+## Results — Rule match count layout
+
+Fresh parent baseline and final full frontend suites each pass all 323 tests. The final actual-page regression reproduces four desktop failures with four mobile controls passing on unchanged CSS; after the single desktop `white-space` change, all eight EN/RU/ES/AR 1440/390 cases pass, including ordinary desktop selection mode. Exact count text, numeric-only emphasis, unbolded zero/class, horizontal text containment, owning-row vertical bounds, neighboring controls and document fit are checked. All 12 final captures were inspected. The initial five-failure/three-pass measurement run remains preserved separately: its extra Arabic mobile inline-line-box failure was corrected to actual row/neighbor geometry after review, without relaxing the one-pixel allowance or changing mobile CSS. Both RED runs and final GREEN naturally leave zero database connections, drop their owned databases and stop their listeners. Source hashes are unchanged during final checks. Root reviewed the one-value CSS and 71-line browser test addition plus ES/AR screenshots; root also verified the final manifest/task diff and approved this local checkpoint. Root owns combined full-browser acceptance; no production, provider, domain, shared integration or VM changes.
 
 
 ## Task: Separate trusted macOS build and client-QA VMs (2026-10-17)
@@ -1423,6 +1947,87 @@ Files: `scripts/qa/macos-runner-preflight.sh`, `scripts/qa/test_release_workflow
 Prepared uncommitted on `1fbcdf8`: supported Command Line Tools or full Xcode is accepted by actual SDK/tool capability, with the original role/user/GUI/browser/sudo/home/workspace/free-space and all workflow authority guards byte-preserved. Baseline 49/49 Python contracts passed; new regressions failed on the original gate, then all 51 passed. The exact compile-only capability block passed on the host's existing CLT16.4 / SDK15.5 / Apple clang17.0.0: both real package helpers have x86_64 and arm64 slices targeting macOS12.0; binaries were never run and temporary outputs were removed. This is not full runner or installed-client acceptance. Go release contracts, shell syntax and diff checks passed. Evidence: `walter-qa-evidence/2026-10-17/macos-build-qa-separation/clt-capability/`. No commit, push, VM, install, privilege or activation action.
 
 
+## Task: Refresh held feature drafts with qualified main (2026-10-18)
+
+Merge inputs: qualified `3844f0bd` main into held Bypass draft `af4f0db6`, then the reviewed Bypass merge into localization `d50acb7d`. Automatically inherited changes are the already-qualified main runner-role/toolchain and dependency updates. Handwritten resolution files: `docs/macos-self-hosted-runner.md`, `tasks/todo.md`; other feature source remains unchanged by conflict resolution.
+
+- [v] Verify exact remote main/draft heads, OPEN/DRAFT holds and clean original worktrees; create separate integration worktrees, preserving original branches.
+- [v] Resolve the runner runbook to exact current-main authority/provisioning/role/activation/cleanup content with only its heading naming Bypass Gateway; retain both task histories.
+- [ ] Obtain independent review of complete staged diffs, conflict inputs/resolution and source/tree proof before normal merge commits.
+- [ ] Refresh the localization stack normally and verify that no unmerged stability/native work, feature behavior or rollout controls are introduced.
+- [ ] Run authorized refreshed-source acceptance and publish only after independent review; preserve both draft states and user-deferred DNS/auth/domain activation.
+
+
+## Task: Publish a bounded Gateway checkpoint (2026-10-22)
+
+Files: `docs/bypass-rebrand.md`, `tasks/lessons.md`, `tasks/todo.md`.
+
+- [v] Verify live/configured hostname, prepared PR heads, saved installed-client failure, and user-deferred DNS activation.
+- [v] Review both green prerequisite PRs without additional agents; preserve their exact successful CI evidence.
+- [v] Attempt the explicitly authorized admin merge for #296; GitHub rejects it because administrator enforcement still requires one approving review. Leave protections intact; #297 has the same rule.
+- [v] Clarify prepared versus live branding and the source/deployment map; record bounded-work and publication lessons.
+- [v] Verify the three-file documentation-only diff with `git diff --check`; retain exact `4c46860` product qualification without unrelated reruns. Record subsequent publication SHAs and deployment status in the bounded checkpoint.
+
+# Task: Localize retained policy history presentation (2026-10-18)
+
+Base: f9f2e75565e84d4246e5e22af22a377f51b09501, fresh isolated worktree.
+Approved scope: cmd/aifw-demo/webdemo/app.html; cmd/aifw-demo/webdemo/locales/app.js; cmd/aifw-demo/webdemo/test/policy-history-localization.spec.js; tasks/todo.md.
+
+- [v] Establish full frontend-unit baseline and an actual-source failing regression before product edits.
+- [v] Localize exact known history actions and only rule_create descriptions with matching retained rule_id/target and valid status/action. Do not parse summary or read present-day rule names.
+- [v] Preserve original Change evidence, raw snapshots and exports; unknown/incomplete metadata and freeform summaries remain unchanged.
+- [v] Verify all three row renderers and version headline, escaping/bidi, immutable events, exact original evidence; full units/catalog checks.
+- [v] Inspect actual-page fixture EN/RU/ES/AR at 1440/390, Inspect/Close/RTL; freeze evidence.
+- [ ] Commit the reviewed checkpoint locally; no remote push or issue closure.
+
+## Results
+Baseline: 341 frontend units passed. Final new regression against unchanged base: 29 executed, 24 failed and 5 raw-evidence controls passed. After: 29 focused and 370 full units passed, including catalogue parity. Eight routed synthetic real-page cases passed (four locales at 1440/390), with exact original evidence accessible through Inspect, Close/Escape, no document/drawer overflow or page/console errors. Raw audit/CSV/snapshot bytes stay unchanged. No live API or customer acceptance is claimed; paid-AI/native acceptance remains separate. Private evidence: walter-qa-evidence/2026-10-18/remaining-issues/localized-policy-history. Initial harness failures are retained separately.
+
+
+## Task: Stop the owned real-server browser fixture completely (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`, `tasks/todo.md`. Isolated base: reviewed/refreshed `f9f2e755`; no product, policy, domain, workflow, native or other test changes.
+
+- [v] Retain current-source baseline RED: d50/f9 browser cases pass but the go-run server grandchild survives teardown with task database connections; source is identical on main3844.
+- [v] Reuse only the exact previously reviewed dce2f02 lifecycle helper/imports/optional afterAll: async private build, directly owned server child, bounded shutdown awaiting actual close, then private binary cleanup. Preserve every current test name/body/assertion.
+- [v] Run the unchanged two real-server cases on the new candidate; require naturally zero task database connections, no private fixture binary process/listener/directory before any rescue. Any rescue fails validation.
+- [v] Independent root review verified every source/evidence hash and accepted the explicit metadata/postcondition supplements; commit this approved checkpoint locally. Root owns integration with history localization and the single final combined browser run.
+
+## Results — Direct-child browser fixture lifecycle
+
+The unchanged two real-server cases pass (18.8s) on the exact proposed lifecycle helper. After ordinary teardown, the owned database has zero connections, the directly spawned fixture PID is gone, its private directory is absent, and managed/observed listeners are closed; no rescue signal was needed. The early observer recorded the auxiliary listener before the primary HTTP port was published; a separately timed check of the captured argv HTTP port also confirms it closed. The original metadata probe ran `go version` outside the candidate and reported the launcher1.26.5; a retained supplement records candidate-cwd resolution to Go1.26.9 under `GOTOOLCHAIN=auto`, matching go.mod. Original evidence is preserved without relabeling. Source bytes stayed frozen, the owned DB was dropped and dependency symlink removed. Root independently reviewed and approved the exact two-file checkpoint, including these explicit metadata/postcondition supplements. No broad rerun, added/skipped/renamed case, provider/production/native/VM action or push; root owns final combined browser acceptance.
+
+
+## Task: Publish Bypass branding independently of DNS (2026-10-22)
+
+Scope: public HTML and localization catalogs under `cmd/aifw-demo/webdemo`, public metadata generator/tests, localized-route and deployment contracts, native-client gateway defaults/help/forms and config test, extension popup default/form, production smoke target lists, nginx server-name ordering, current client/architecture/smoke/rollout docs, and this task note. Preserve all product branding, four languages, existing registered identities, customer-configured origins, and both hostnames in compatibility allowlists.
+
+- [v] Reproduce premature-origin defaults with current config/metadata tests expecting the existing production hostname.
+- [v] Keep canonical links and new-enrollment defaults on gateway.webcook.app; qualify only the active origin until a reviewed hostname activation.
+- [v] Correct live Downloads qualification for language-prefixed HTML without weakening artifact/source checks.
+- [v] Run changed-surface Go/Python, frontend units, browser branding/download checks, and extension checks; record the exact publication head and remote gates in the PR/checkpoint.
+
+## Results: Branding on the active origin
+
+Before the fix, both the native default-origin regression and metadata-origin regression failed against the proposed future hostname. After: 370 frontend units, 157 extension tests, extension typecheck/build, four Python localization tests, 32 workflow contracts, focused Go route/deploy/default tests, actionlint, and diff checks pass. Four Downloads browser contracts pass, including corrupted localized HTML, artifact bytes, and content-type refusal. Nine public branding/assets browser cases pass through actual Go HTTP handlers (64 page/locale/width visits plus fonts/marks); the temporary test server closed normally. Forty source/catalog/page files differ solely by the intended hostname, and regenerating all 14 ES/AR pages is reproducible. A Python test first launched from the extension directory failed to locate its module; the correctly located invocation passed. No live-provider, production deploy, signed-release, or installed-native acceptance is claimed. Unchanged styling, account preference, auth, and native enforcement qualification is retained. Existing original-worktree changes are untouched.
+
+
+
+## Task: Stop the main browser fixture server completely (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`, `tasks/todo.md`. Isolated main base: `3844f0bd`; reuse the reviewed lifecycle-only repair from `1e8c4227` independently of branding, DNS, localization and native changes. Every existing test name, body and assertion stays unchanged.
+
+- [v] Verify main fixture bytes equal the f9 baseline with its documented go-run child leak; prepare the exact reviewed helper/import/optional-afterAll patch and scoped controllers.
+- [v] Root independently reviewed the exact patch, original controller and separate after-controller baseline-supplement gate; original controller and baseline evidence remain immutable.
+- [v] Main baseline passed all 202 frontend units and 276 browser cases with six existing opt-in skips and all 282 identities unchanged. Natural cleanup failed with three DB connections: Go used its cache for the orphan executable, outside the frozen observer matcher. Root reverified exact PID/cwd/argv/UID/start time and DB sockets, sent one TERM, proved all ports/DB connections closed, and dropped the private DB. Original cleanup RED and controller exit 1 remain preserved.
+- [v] Applied only the exact reviewed fixture repair. Full after acceptance passed 202 frontend units and 276 browser cases with the same six opt-in skips, zero failures/flaky cases and all 282 identities/outcomes unchanged. Natural cleanup passed: zero DB sessions, owned PID gone, no private fixture directory, primary/auxiliary and managed listeners closed; no rescue. The private DB was dropped and dependency symlink removed.
+- [v] Root independently reviewed the full two-file patch, all 107 during-run source pins, unchanged case identities, logs, baseline recovery distinction and strict after natural cleanup; approved this exact local checkpoint. No push or product/domain/native/service changes.
+
+## Results — Main browser fixture lifecycle
+
+Main and f9 baseline fixture bytes are identical. Before and after each pass all 202 frontend units plus 276 browser cases and six unchanged opt-in skips. The baseline leaked its cached go-run child and three database connections; the frozen observer refused cleanup because its temporary-path matcher did not cover Go cached executables. Root separately verified exact PID/cwd/argv/UID/start time and DB sockets, then performed scoped recovery. That original cleanup RED/controller exit 1 remains intact. The fixed after run passed natural cleanup without rescue, preserves all 282 test identities/outcomes, and kept all source/config hashes frozen during testing. Browser durations: baseline 249.037s; after 245.248s. Go/extension/native source and dependencies remain unchanged; their qualified-main results are retained without unrelated reruns. Final independent root review passed and authorized the local checkpoint; no push.
+
+
 ## Task: Declare Node for trusted CI PAC runtime tests (2026-10-18)
 Files: `.github/workflows/ci-engine.yml`, `tasks/todo.md`.
 
@@ -1434,3 +2039,10 @@ Files: `.github/workflows/ci-engine.yml`, `tasks/todo.md`.
 
 ## Results
 Added only the existing pinned Node 24 setup step with automatic package caching disabled. No permissions, triggers, runner selection, assertions, or runtime product source changed. Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/ci-node-prerequisite/`. Original run `39174909453` remains failed evidence; local checks do not establish remote or native acceptance.
+
+
+## 2026-10-22 — Go certificate-validation security patch
+
+- Updated the module/current native evidence toolchain pin from Go 1.26.9 to 1.26.10 and both pinned Docker builders from Go 1.27.2 to 1.27.3 for GO-2026-6809 (crypto/x509). The official Docker multiarch digest was verified with `docker buildx imagetools inspect`.
+- Updated exact-version evidence validators and their fixtures together; historical qualification reports remain unchanged. Existing evidence does not qualify the new compiler. Native release flags remain disabled pending fresh successful qualification.
+- Validation: Go 1.26.10 vulnerability scan reports no reachable vulnerabilities; module tidy diff, release secret scan, 75 native evidence/qualification unit tests, static native safety contract, shell syntax, and diff checks pass. Corrected the stale Installer logo assertion to require the existing inline Bypass mark while retaining the offline/no-script checks.

@@ -36,7 +36,7 @@ class QualificationValidatorTests(unittest.TestCase):
             "manifest.json": json.dumps(
                 {
                     "manifest_version": 3,
-                    "name": "webcook Sensor",
+                    "name": "Bypass Gateway Sensor",
                     "version": "0.2.0",
                 },
                 sort_keys=True,
@@ -96,7 +96,7 @@ class QualificationValidatorTests(unittest.TestCase):
                     "archive_sha256": extension_digest,
                     "entries": len(extension_entries),
                     "expanded_bytes": sum(map(len, extension_entries.values())),
-                    "name": "webcook Sensor",
+                    "name": "Bypass Gateway Sensor",
                     "version": "0.2.0",
                 }
             ),

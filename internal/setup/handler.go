@@ -37,26 +37,31 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 func (h *Handler) handleStart(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Tenant string `json:"tenant"`
+		Tenant   string `json:"tenant"`
+		Language string `json:"lang"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": setupDisplayText(req.Language, "invalid request body")})
+		return
+	}
+	if !supportedSetupLanguage(req.Language) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "lang must be en, ru, es, or ar"})
 		return
 	}
 	req.Tenant = strings.TrimSpace(req.Tenant)
 	if req.Tenant == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "tenant is required"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": setupDisplayText(req.Language, "tenant is required")})
 		return
 	}
 	if !controlplane.AuthorizeTenant(r.Context(), req.Tenant) {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "tenant forbidden"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": setupDisplayText(req.Language, "tenant forbidden")})
 		return
 	}
 
-	convID, greeting, err := h.mgr.Start(r.Context(), req.Tenant)
+	convID, greeting, err := h.mgr.Start(r.Context(), req.Tenant, req.Language)
 	if err != nil {
 		h.logger.Error("start conversation", "error", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to start conversation"})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": setupDisplayText(req.Language, "failed to start conversation")})
 		return
 	}
 

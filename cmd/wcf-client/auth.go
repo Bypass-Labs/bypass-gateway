@@ -102,7 +102,7 @@ func requestEnrollment(cfg *Config, tenantURL, appID string) (enrollResponse, er
 	deviceID, err := cfg.EnsureDeviceID()
 	if err != nil {
 		return enrollResponse{}, newEnrollmentFailure("local_identity_failure",
-			"could not create a stable device identity; check access to the WebCook configuration folder and retry", "", 0, true)
+			"could not create a stable device identity; check access to the client configuration folder and retry", "", 0, true)
 	}
 	// Persist the identity before the first network attempt. A process exit or a
 	// transient gateway failure can then be retried idempotently with the same
@@ -110,7 +110,7 @@ func requestEnrollment(cfg *Config, tenantURL, appID string) (enrollResponse, er
 	if !hadDeviceIdentity {
 		if err := cfg.Save(); err != nil {
 			return enrollResponse{}, newEnrollmentFailure("local_storage_failure",
-				"could not save the stable device identity; check access to the WebCook configuration folder and retry", "", 0, true)
+				"could not save the stable device identity; check access to the client configuration folder and retry", "", 0, true)
 		}
 	}
 	snapshot := cfg.Snapshot()

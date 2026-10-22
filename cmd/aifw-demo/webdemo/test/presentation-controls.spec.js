@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 
+const appCopy = readFileSync(new URL('../locales/app.js', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
 const onboarding = readFileSync(new URL('../onboarding.html', import.meta.url), 'utf8');
 const join = readFileSync(new URL('../join.html', import.meta.url), 'utf8');
@@ -43,7 +44,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain('window.doLogout = limitedWorkspaceLogout;');
     expect(app).toContain('href="/join?source=settings"');
 		expect(join).toContain("await reviewOrganization('invitation_resume', '', { focus: false });");
-		expect(join).toContain("location.replace('/login?return_to=%2Fjoin');");
+		expect(join).toContain("location.replace(localizeAuthenticatedTarget('/login?return_to=' + encodeURIComponent(localizeAuthenticatedTarget('/join', lang)), lang));");
 		expect(join).not.toContain("encodeURIComponent('/join' + location.search + location.hash)");
 		expect(join).toContain("method: 'POST', credentials: 'same-origin'");
 		expect(join).not.toContain("sessionStorage.setItem('wcf-pending-invitation'");
@@ -101,8 +102,8 @@ describe('presentation control contracts', () => {
   test('unsupported dashboard controls are absent or explicitly read-only', () => {
     expect(app).not.toMatch(/class="sg-switch[^"\n]*"[^\n]*onclick=/);
     expect(app).not.toContain('>+ New policy</button>');
-    expect(app).toContain('Event disposition and false-positive workflows are not available');
-    expect(app).toContain('Your role can inspect effective policy and immutable history but cannot publish changes.');
+    expect(appCopy).toContain('Event disposition and false-positive workflows are not available');
+    expect(appCopy).toContain('Your role can inspect effective policy and immutable history but cannot publish changes.');
     expect(app).toContain("policy.can_manage?'':'disabled'");
     expect(app).toContain('aria-label="Open notifications"');
   });
@@ -156,7 +157,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain('await previewTenantApplicationPolicy(body)');
     expect(app).toContain('preview_hash:preview.preview_hash');
     expect(app).toContain('createPolicyRequestKey()');
-    expect(app).toContain('Retry uses the identical request identifier');
+    expect(appCopy).toContain('Retry uses the identical request identifier');
     expect(app).toContain('policyMutationCanRetry(error)');
     expect(api).toContain("'Idempotency-Key': key");
     expect(api).toContain("policyJSON('/application-mode', { method: 'PUT', body, requestKey })");
@@ -165,7 +166,7 @@ describe('presentation control contracts', () => {
 
   test('application inventory keeps metadata editing separate from policy enforcement', () => {
     expect(app).toContain('getAdminTools, createAdminTool, updateAdminTool, deleteAdminTool');
-    expect(app).toContain('Classification is catalog metadata, not an enforcement command.');
+    expect(appCopy).toContain('Classification is catalog metadata, not an enforcement command.');
     expect(app).toContain("if (domain !== form.dataset.originalDomain) payload.domain = domain;");
     expect(app).toContain("error?.code === 'application_referenced_by_policy'");
     expect(app).toContain('add a new service identity for the new domain');
@@ -190,7 +191,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain("policy.can_manage?`<div class=\"rule-modebar dev-seg dev-policy-options retention\"");
     expect(app).toContain("kind:'ai_instruction_retention'");
     expect(app).toContain('preview_hash:preview.preview_hash,confirmed:true');
-    expect(app).toContain('Retry identical publication');
+    expect(appCopy).toContain('Retry identical publication');
     expect(app).toContain("event.action === 'policy.ai_instruction_retention'");
     expect(app).toContain("<div class=\"drawer-k\">${t('d.ph.ai_instruction_retention')}</div>");
   });
@@ -273,7 +274,7 @@ describe('presentation control contracts', () => {
 
   test('activity exposes versioned Monitor and Block rule outcomes', () => {
     expect(app).toContain('data-activity-filter="rule_outcome"');
-    expect(app).toContain('aria-label="Filter activity by rule outcome"');
+    expect(app).toContain('aria-label="${esc(tr(\'d.accessibility.activity_outcome\'))}"');
     expect(app).toContain("actFilters.rule_outcome || actFilters.search");
     expect(app).toContain('ev.rule_outcomes?.length');
     expect(app).toContain('activityRuleOutcomesMarkup(ev)');
@@ -333,8 +334,8 @@ describe('presentation control contracts', () => {
 
   test('interaction evidence cannot start or manufacture model training', () => {
     expect(app).toContain('<h1>Interaction evidence</h1>');
-    expect(app).toContain('does not provide a training dataset, and does not train or deploy models');
-    expect(app).toContain('Export audit metadata (JSONL)');
+    expect(appCopy).toContain('does not provide a training dataset, and does not train or deploy models');
+    expect(appCopy).toContain('Export audit metadata (JSONL)');
     expect(app).toContain('wcf-audit-metadata-${safeRole}.jsonl');
     for (const unsupportedClaim of [
       'Distill & deploy',
@@ -409,7 +410,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain("fetch('/api/org/lookup?email=' + encodeURIComponent(email)");
     expect(app).toContain("data?.found !== true || String(data.tenant_id || '').trim() !== TENANT");
     expect(app).toContain('await migrateTenantHandoffOwner();');
-    expect(app).toContain('<strong>Organization provisioned.</strong>');
+    expect(app).toContain('<strong><span data-i18n="d.shell.provisioned">Organization provisioned.</span></strong>');
     expect(app).toContain('Protection begins after a device enrolls and reports healthy traffic.');
     expect(app).not.toContain('Your firewall is live.');
   });
@@ -419,9 +420,9 @@ describe('presentation control contracts', () => {
       expect(app).toContain(`data-collection="${key}"`);
       expect(app).toContain(`data-collection-item="${key}"`);
     }
-    expect(app).toContain('role="group" aria-label="Application enforcement mode"');
+    expect(app).toContain('role="group" aria-label="${esc(tr(\'d.policy.application.mode\'))}"');
     expect(app).toContain('aria-pressed="${value===mode}"');
-    expect(app).toContain('aria-label="Select every visible rule"');
+    expect(app).toContain('aria-label="${esc(tr(\'d.accessibility.rules_all\'))}"');
     expect(app).toContain('data-policy-rule-check="${esc(rule.id)}"');
     expect(app).toContain("application:'', owner:'', updated_after:'', updated_before:''");
     // Reskin exposes all rule filters in an accessible Filters dialog (role="dialog" + titled),
@@ -430,8 +431,8 @@ describe('presentation control contracts', () => {
     expect(app).toContain("setPolicyRuleDateFilter('updated_after',this.value)");
     expect(app).toContain("setPolicyRuleDateFilter('updated_before',this.value)");
     expect(app).toContain("refreshCurrentView('rules');");
-    expect(app).toContain('role="group" aria-label="Recent event category"');
-    expect(app).toContain('title="WebCook Gateway live demo"');
+    expect(app).toContain('role="group" aria-label="${esc(tr(\'d.accessibility.recent_category\'))}"');
+    expect(app).toContain('title="${esc(tr(\'d.demo.live_title\'))}"');
     expect(app).toContain("'d.collection.previous': 'Назад'");
     expect(app).toContain("'d.collection.matches': '{first}-{last} из {total} совпадений'");
     expect(app).toContain("collectionToolbarMarkup('employees',t('d.collection.employees.label'),t('d.collection.employees.placeholder'))");
@@ -443,21 +444,21 @@ describe('presentation control contracts', () => {
   });
 
   test('policy bulk controls, recovery, and evidence navigation fail safely', () => {
-    expect(app).toContain('data-policy-app-select-all aria-label="Select every application" ${policy.can_manage?\'\':\'disabled\'}');
+    expect(app).toContain('data-policy-app-select-all aria-label="${esc(tr(\'d.accessibility.app_select_all\'))}" ${policy.can_manage?\'\':\'disabled\'}');
     expect(app).toContain('function syncPolicyApplicationSelectionControls()');
     expect(app).toContain("if (!currentPolicyHead?.can_manage) return;");
     // Reskin toolbar drives the select-all disabled state from syncPolicyRuleSelectionControls (JS), not an inline ternary.
-    expect(app).toContain('data-policy-rule-select-all aria-label="Select every visible rule"');
+    expect(app).toContain('data-policy-rule-select-all aria-label="${esc(tr(\'d.accessibility.rules_all\'))}"');
     expect(app).toContain('function ruleSupportsBulkOperation(rule, operation)');
     expect(app).toContain("return rule.source !== 'ai' && !rule.approval_required && !rule.ai;");
     expect(app).toContain('data-policy-rule-bulk="activate" aria-describedby="policyRuleSelectionCount" disabled');
-    expect(app).toContain('A bulk publication can include at most 100 rules.');
+    expect(appCopy).toContain('A bulk publication can include at most 100 rules.');
     expect(app).toContain('Selection unavailable with view-only access');
     expect(app).toContain('data-admin-retry');
     expect(app).toContain('window.retryCurrentAdminView = button =>');
-    expect(app).toContain('Retry preview');
+    expect(appCopy).toContain('Retry preview');
     expect(app).toContain("document.getElementById('policyConfirmRuleBulk')?.focus();");
-    expect(app).toContain('Retry managed details');
+    expect(appCopy).toContain('Retry managed details');
     expect(app).toContain('View related activity');
     expect(app).toContain('actFilters = { ...EMPTY_ACTIVITY_FILTERS, search:ruleID, evidence_rule_id:ruleID };');
   });
@@ -605,9 +606,9 @@ describe('presentation control contracts', () => {
     expect(onboarding).toContain("'help.privacy':'Свободные вопросы отправляются настроенному ИИ-провайдеру этого шлюза. Не вставляйте секреты и персональные данные.',");
   });
 
-  test('the install diagram draws the WebCook shield bare, without the boxed node', () => {
-    // Both variants (demo + real) use the same bare-shield transform and label.
-    expect(onboarding.split('translate(330 85) scale(1.05) translate(-20 -21.5)').length - 1).toBe(2);
+  test('the install diagram uses the product mark without changing routing paths', () => {
+    // Both variants (demo + real) use the same product asset and routing label.
+    expect(onboarding.split('class="gateway-flow-mark" href="/logo-shield.svg"').length - 1).toBe(2);
     expect(onboarding.split('<text x="330" y="120" text-anchor="middle" font-size="12" fill="var(--text)" font-weight="500">').length - 1).toBe(2);
     expect(onboarding).toContain("${t('s2.flow.gw')}");
     expect(onboarding).toContain("${t('s2r.flow.tenant')}");
@@ -624,7 +625,7 @@ describe('presentation control contracts', () => {
     expect(onboarding).toContain('--bg-2: #f1f4f3');
     expect(onboarding).toContain('class="ob-pill-tip" role="tooltip"');
     expect(onboarding).toContain("'comp.soc2.hint':");
-    expect(onboarding).toContain("'s2.flow.gw':'WebCook Gateway'");
+    expect(onboarding).toContain("'s2.flow.gw':'Bypass Gateway'");
     expect(onboarding).toContain("'us_ssn:  \\\\d{3}[- ]\\\\d{2}[- ]\\\\d{4}'");
     expect(onboarding).not.toContain("fetch('/api/admin/roles/");
   });
@@ -641,7 +642,7 @@ describe('presentation control contracts', () => {
     expect(login).toContain("location.replace(tenantDashboardTarget(tenantID));");
     expect(login).toContain("'/api/onboarding/status'");
     expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : pendingWorkspaceTarget())");
-    expect(login).toContain("return '/app?tenant=' + encodeURIComponent(tenantID)");
+    expect(login).toContain("return localizedAuthPath('/app?tenant=' + encodeURIComponent(tenantID))");
   });
 
   test('workspace chrome renders translations as text and makes no live-model claim', () => {
@@ -681,7 +682,8 @@ describe('presentation control contracts', () => {
     expect(app).toContain("id:'demo-shadow-apps'");
     expect(app).toContain("id:'demo-high-risk-identities'");
     expect(app).toContain("id:'demo-break-glass'");
-    expect(app).toContain('30-day Meridian dataset');
+    expect(app).toContain("sub:tr('d.remaining.alerts.demo_dataset')");
+    expect(appCopy).toContain('30-day Meridian dataset');
   });
 
   test('workspace checks scenario responses and the compliance rail uses backend status only', () => {
@@ -695,7 +697,7 @@ describe('presentation control contracts', () => {
     expect(rail).not.toContain('last_verified_at');
     expect(templates).toContain('data-cta="lens:compliance"');
     expect(templates).toContain('data-cta="navigate:compliance-dashboard"');
-	expect(workspaceBootstrap).toContain("window.location.assign('/app?tenant=meridian&demo=1&view=compliance')");
+	expect(workspaceBootstrap).toContain("window.location.assign(BypassLocale.localize('/app?tenant=meridian&demo=1&view=compliance', getLang()))");
 	});
 
   test('workspace recovery and rail states are bounded and evidence-based', () => {
@@ -712,9 +714,10 @@ describe('presentation control contracts', () => {
   });
 
   test('event search targets only metadata retained by the audit record', () => {
-    expect(app).toContain('Search reason, role, model, rule…');
+    expect(appCopy).toContain('Search reason, role, model, rule…');
     expect(app).toContain('search:evFilter.search');
-    expect(app).toContain('<span>Reason / source</span>');
+    expect(app).toContain("<span>${esc(tr('d.event.reason_source'))}</span>");
+    expect(appCopy).toContain('"d.event.reason_source": "Reason / source"');
     expect(app).not.toContain('Search prompts, users…');
     expect(api).toContain("if (search)  params.set('search', search)");
   });
@@ -724,7 +727,8 @@ describe('presentation control contracts', () => {
     expect(workspaceBootstrap).toContain('JSON.stringify({ session_id: demoSessionId })');
     expect(workspaceBootstrap).toContain('if (!response.ok) throw new Error');
     expect(workspaceBootstrap).not.toContain('.finally(() => window.location.reload())');
-    expect(app).toContain('Reset demo session');
+    expect(app).toContain("confirm(tr('d.demo.reset.confirm'))");
+    expect(appCopy).toContain('Reset demo session');
     expect(app).not.toContain('Reset all demo data?');
   });
 
@@ -828,7 +832,7 @@ describe('page header / side panel / button consistency contracts', () => {
   test('the 4-level button system (primary / secondary / tertiary / danger) uses 40px height and 9px radius', () => {
     expect(app).toContain('.btn{font-size:13px;font-weight:500;min-height:40px;padding:0 14px;border-radius:9px;');
     expect(app).toContain('.btn.sm{min-height:34px;');
-    expect(app).toMatch(/\.btn\.primary,\.btn\.accent\{background:linear-gradient/);
+    expect(app).toMatch(/\.btn\.primary,\.btn\.accent\{background:#e8391f/);
     expect(app).toMatch(/\.btn\.tertiary\{[^}]*background:transparent/);
     expect(app).toMatch(/\.btn\.danger\{color:var\(--danger-fg\)/);
     // Focus-visible outline for keyboard users.
@@ -892,9 +896,9 @@ describe('page header / side panel / button consistency contracts', () => {
     expect(app).not.toContain('Compliance evidence needs the demo database');
   });
 
-  test('WebCook sheets use a green primary (not dark ink) and reserve the dark treatment for read-only Done', () => {
-    // The primary inside .wc/.wc-sheet is the accent green, not the near-black ink.
-    expect(app).toContain('.wc .btn.primary,.wc-sheet .btn.primary,.wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:#fff;border-color:var(--accent);}');
+  test('Bypass sheets use a brand primary (not dark ink) and reserve the dark treatment for read-only Done', () => {
+    // The primary inside .wc/.wc-sheet is the brand accent, not the near-black ink.
+    expect(app).toContain('.wc .btn.primary,.wc-sheet .btn.primary,.wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:var(--accent-on);border-color:var(--accent);}');
     // The dark full-width treatment is reserved for the read-only close (.btn.done).
     expect(app).toContain('.btn.done,.wc .btn.done,.wc-sheet .btn.done{background:var(--ink);color:var(--surface);border-color:var(--ink);');
     // The Applications detail sheet closes with the dark Done button.

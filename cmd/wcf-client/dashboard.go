@@ -31,6 +31,18 @@ var webcookShieldSVG []byte
 //go:embed webcook-shield-white.svg
 var webcookShieldWhiteSVG []byte
 
+//go:embed brand-fonts/space-grotesk-latin.woff2
+var brandSansFont []byte
+
+//go:embed brand-fonts/jetbrains-mono-latin.woff2
+var brandMonoFont []byte
+
+//go:embed brand-fonts/space-grotesk-OFL.txt
+var brandSansLicense []byte
+
+//go:embed brand-fonts/jetbrains-mono-OFL.txt
+var brandMonoLicense []byte
+
 // Dashboard serves the client's local web UI on cfg.DashboardAddr.
 type Dashboard struct {
 	cfg            *Config
@@ -186,8 +198,15 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", d.handleIndex)
 	mux.HandleFunc("/setup", d.handleSetup)
+	mux.HandleFunc("/bypass-mark.svg", d.handleBrandShield)
+	mux.HandleFunc("/bypass-favicon.svg", d.handleBrandShieldWhite)
+	// Preserve asset URLs used by cached pre-rebrand pages.
 	mux.HandleFunc("/webcook-shield.svg", d.handleBrandShield)
 	mux.HandleFunc("/webcook-shield-white.svg", d.handleBrandShieldWhite)
+	mux.HandleFunc("/fonts/space-grotesk-latin.woff2", d.handleBrandSansFont)
+	mux.HandleFunc("/fonts/jetbrains-mono-latin.woff2", d.handleBrandMonoFont)
+	mux.HandleFunc("/fonts/space-grotesk-OFL.txt", d.handleBrandSansLicense)
+	mux.HandleFunc("/fonts/jetbrains-mono-OFL.txt", d.handleBrandMonoLicense)
 	mux.HandleFunc("/proxy.pac", d.handlePAC)
 	mux.HandleFunc("/api/health", d.handleHealth)
 	mux.HandleFunc("/api/shutdown", d.handleShutdown)
@@ -386,6 +405,36 @@ func (d *Dashboard) handleBrandShieldWhite(w http.ResponseWriter, r *http.Reques
 
 func writeBrandShield(w http.ResponseWriter, asset []byte) {
 	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(asset)
+}
+
+func (d *Dashboard) handleBrandSansFont(w http.ResponseWriter, r *http.Request) {
+	writeBrandFont(w, brandSansFont)
+}
+
+func (d *Dashboard) handleBrandMonoFont(w http.ResponseWriter, r *http.Request) {
+	writeBrandFont(w, brandMonoFont)
+}
+
+func (d *Dashboard) handleBrandSansLicense(w http.ResponseWriter, r *http.Request) {
+	writeBrandLicense(w, brandSansLicense)
+}
+
+func (d *Dashboard) handleBrandMonoLicense(w http.ResponseWriter, r *http.Request) {
+	writeBrandLicense(w, brandMonoLicense)
+}
+
+func writeBrandLicense(w http.ResponseWriter, asset []byte) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(asset)
+}
+
+func writeBrandFont(w http.ResponseWriter, asset []byte) {
+	w.Header().Set("Content-Type", "font/woff2")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(asset)
@@ -920,7 +969,7 @@ func trustOperationFailure(err error, action string, trusted, cleanupObserved bo
 		}
 		if cleanupRequired {
 			return http.StatusConflict, code,
-				approval + " was canceled. Routing is off, but WebCook CA trust still requires cleanup.", true
+				approval + " was canceled. Routing is off, but client CA trust still requires cleanup.", true
 		}
 		return http.StatusConflict, code,
 			approval + " was canceled. Routing remains off and no CA trust was installed.", false
@@ -931,7 +980,7 @@ func trustOperationFailure(err error, action string, trusted, cleanupObserved bo
 			cleanup = "Keychain cleanup or administrator confirmation is required."
 		}
 		return http.StatusConflict, caTrustCleanupRequiredCode,
-			"Routing is off, but the operating system could not finish removing WebCook CA trust. " + cleanup, true
+			"Routing is off, but the operating system could not finish removing client CA trust. " + cleanup, true
 	}
 	if code == caTrustHelperTimeoutCode {
 		return http.StatusGatewayTimeout, code,
@@ -939,13 +988,13 @@ func trustOperationFailure(err error, action string, trusted, cleanupObserved bo
 	}
 	if action == "remove" {
 		return http.StatusInternalServerError, "ca_trust_remove_failed",
-			"The operating system could not remove WebCook CA trust. Routing remains off.", false
+			"The operating system could not remove client CA trust. Routing remains off.", false
 	}
 	if code == "" {
 		code = caTrustInstallFailedCode
 	}
 	return http.StatusInternalServerError, code,
-		"The operating system could not install WebCook CA trust. Routing remains off.", false
+		"The operating system could not install client CA trust. Routing remains off.", false
 }
 
 func dashboardTrustCleanupRequiredMessage(prefix string) string {
@@ -954,9 +1003,9 @@ func dashboardTrustCleanupRequiredMessage(prefix string) string {
 
 func dashboardTrustCleanupRequiredMessageForPlatform(prefix, platform string) string {
 	if platform == "darwin" {
-		return prefix + ", but WebCook CA trust in the Keychain recorded by WCF still requires cleanup. Keychain or administrator confirmation may be required."
+		return prefix + ", but client CA trust in the Keychain recorded by WCF still requires cleanup. Keychain or administrator confirmation may be required."
 	}
-	return prefix + ", but WebCook CA trust still requires administrator cleanup."
+	return prefix + ", but client CA trust still requires administrator cleanup."
 }
 
 func dashboardRoutingAndTrustCleanupRequiredMessage() string {
@@ -1035,7 +1084,7 @@ func (d *Dashboard) removeDashboardCATrust(caCertPath string, hooks dashboardRou
 		}
 	}
 	if trusted || cleanupObserved {
-		err = fmt.Errorf("the exact WebCook CA or its cleanup marker remains after removal")
+		err = fmt.Errorf("the exact client CA or its cleanup marker remains after removal")
 		return dashboardTrustRemovalOutcome{
 			Trusted: trusted, CleanupRequired: true,
 			Status: http.StatusConflict, Code: caTrustCleanupRequiredCode,
@@ -1130,7 +1179,7 @@ func (d *Dashboard) handleRoutingEnable(w http.ResponseWriter, snap ConfigSnapsh
 	trustedBefore := !d.proxy.TLSEnabled() || hooks.isTrusted(caCertPath)
 	if d.routingStatusSnapshot().TrustCleanupRequired || hooks.cleanupTrust() {
 		writeDashboardMutationError(w, http.StatusConflict, caTrustCleanupRequiredCode,
-			"Finish WebCook CA trust cleanup before enabling routing again.", routing,
+			"Finish client CA trust cleanup before enabling routing again.", routing,
 			trustedBefore && d.proxy.TLSEnabled(), true)
 		return
 	}
@@ -1203,7 +1252,7 @@ func (d *Dashboard) handleRoutingEnable(w http.ResponseWriter, snap ConfigSnapsh
 		}
 		cleanupRequired := cleanupOutcome.CleanupRequired
 		code := caTrustInstallFailedCode
-		message := "The operating system completed CA setup without trusting the exact WebCook certificate. Routing remains off."
+		message := "The operating system completed CA setup without trusting the exact client certificate. Routing remains off."
 		if cleanupRequired {
 			code = caTrustCleanupRequiredCode
 			message = dashboardTrustCleanupRequiredMessage("Routing remains off")
@@ -1438,7 +1487,7 @@ func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !hooks.isTrusted(caCertPath) {
-			message := "The operating system completed CA setup without trusting the exact WebCook certificate."
+			message := "The operating system completed CA setup without trusting the exact client certificate."
 			d.recordTrustResult(caTrustInstallFailedCode, message, false)
 			writeDashboardMutationError(w, http.StatusInternalServerError, caTrustInstallFailedCode,
 				message, routing, false, false)
@@ -1584,10 +1633,13 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(`<!DOCTYPE html>
 <html><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Authenticated — WebCook Client</title>
+<title>Authenticated — Bypass Gateway Client</title>
 <style>
-  :root { --bg: #faf9f5; --surface: #fff; --text: #1a1a1a; --text-2: #5F5E5A; --text-3: #888780; --border: rgba(0,0,0,0.06); --accent: #1a1a1a; --success: #1D9E75; --radius: 12px; --font: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-  @media (prefers-color-scheme:dark) { :root { --bg:#161614; --surface:#1f1f1c; --text:#f5f4ef; --text-2:#b4b2a9; --text-3:#888780; --border:rgba(255,255,255,0.06); --accent:#f5f4ef; } }
+  @font-face { font-family: "Space Grotesk"; src: url("/fonts/space-grotesk-latin.woff2") format("woff2"); font-style: normal; font-weight: 300 700; font-display: swap; }
+  @font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2"); font-style: normal; font-weight: 100 800; font-display: swap; }
+
+  :root { --bg: #f5f4f0; --surface: #fff; --text: #161311; --text-2: #5F5E5A; --text-3: #888780; --border: rgba(0,0,0,0.06); --accent: #b92b17; --success: #1D9E75; --radius: 12px; --font: "Space Grotesk",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  @media (prefers-color-scheme:dark) { :root { --bg:#161311; --surface:#211c19; --text:#f5f4ef; --text-2:#b4b2a9; --text-3:#888780; --border:rgba(255,255,255,0.06); --accent:#b92b17; } }
   * { box-sizing:border-box; margin:0; }
   body { font-family:var(--font); background:var(--bg); color:var(--text); display:flex; align-items:center; justify-content:center; min-height:100vh; padding:24px; }
   .card { background:var(--surface); border:0.5px solid var(--border); border-radius:var(--radius); padding:40px; max-width:420px; width:100%; text-align:center; box-shadow:0 4px 12px rgba(0,0,0,0.06); }
@@ -1596,7 +1648,7 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
   h1 { font-size:20px; font-weight:600; margin-bottom:6px; }
   .sub { font-size:14px; color:var(--text-2); margin-bottom:24px; line-height:1.5; }
   .email { display:inline-block; font-size:13px; color:var(--text-3); background:var(--bg); border:0.5px solid var(--border); border-radius:6px; padding:4px 12px; margin-bottom:20px; }
-  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:44px; padding:0 24px; background:var(--accent); color:var(--bg); border:none; border-radius:8px; font-size:14px; font-weight:500; font-family:var(--font); cursor:pointer; text-decoration:none; transition:opacity .15s; width:100%; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:44px; padding:0 24px; background:var(--accent); color:#fff; border:none; border-radius:8px; font-size:14px; font-weight:500; font-family:var(--font); cursor:pointer; text-decoration:none; transition:opacity .15s; width:100%; }
   .btn:hover { opacity:0.85; }
   .hint { font-size:12px; color:var(--text-3); margin-top:16px; line-height:1.5; }
 </style>
@@ -1608,7 +1660,7 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
   <div class="sub">Sign-in is complete. Open the dashboard to verify policy, routing, and inspection readiness.</div>
   <div class="email">` + template.HTMLEscapeString(email) + `</div>
   <a class="btn" href="` + dashURL + `">Open Dashboard</a>
-  <div class="hint">This window will close automatically. If it doesn't, click the button above or return to WebCook Client.</div>
+  <div class="hint">This window will close automatically. If it doesn't, click the button above or return to Bypass Gateway Client.</div>
 </div>
 <script>
   // Try to close after a short delay to let the user see the success state.
@@ -1625,10 +1677,13 @@ func writeCallbackError(w http.ResponseWriter, title, detail, dashAddr string) {
 	w.Write([]byte(`<!DOCTYPE html>
 <html><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Error — WebCook Client</title>
+<title>Error — Bypass Gateway Client</title>
 <style>
-  :root { --bg:#faf9f5; --surface:#fff; --text:#1a1a1a; --text-2:#5F5E5A; --text-3:#888780; --border:rgba(0,0,0,0.06); --accent:#1a1a1a; --danger:#C9372C; --radius:12px; --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-  @media (prefers-color-scheme:dark) { :root { --bg:#161614; --surface:#1f1f1c; --text:#f5f4ef; --text-2:#b4b2a9; --text-3:#888780; --border:rgba(255,255,255,0.06); --accent:#f5f4ef; } }
+  @font-face { font-family: "Space Grotesk"; src: url("/fonts/space-grotesk-latin.woff2") format("woff2"); font-style: normal; font-weight: 300 700; font-display: swap; }
+  @font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2"); font-style: normal; font-weight: 100 800; font-display: swap; }
+
+  :root { --bg:#f5f4f0; --surface:#fff; --text:#161311; --text-2:#5F5E5A; --text-3:#888780; --border:rgba(0,0,0,0.06); --accent:#b92b17; --danger:#C9372C; --radius:12px; --font:"Space Grotesk",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  @media (prefers-color-scheme:dark) { :root { --bg:#161311; --surface:#211c19; --text:#f5f4ef; --text-2:#b4b2a9; --text-3:#888780; --border:rgba(255,255,255,0.06); --accent:#b92b17; } }
   * { box-sizing:border-box; margin:0; }
   body { font-family:var(--font); background:var(--bg); color:var(--text); display:flex; align-items:center; justify-content:center; min-height:100vh; padding:24px; }
   .card { background:var(--surface); border:0.5px solid var(--border); border-radius:var(--radius); padding:40px; max-width:420px; width:100%; text-align:center; box-shadow:0 4px 12px rgba(0,0,0,0.06); }
@@ -1637,7 +1692,7 @@ func writeCallbackError(w http.ResponseWriter, title, detail, dashAddr string) {
   h1 { font-size:20px; font-weight:600; margin-bottom:6px; }
   .sub { font-size:14px; color:var(--text-2); margin-bottom:24px; line-height:1.5; }
   .detail { font-size:12px; color:var(--text-3); background:var(--bg); border:0.5px solid var(--border); border-radius:6px; padding:8px 12px; margin-bottom:20px; word-break:break-word; }
-  .btn { display:inline-flex; align-items:center; justify-content:center; height:44px; padding:0 24px; background:var(--accent); color:var(--bg); border:none; border-radius:8px; font-size:14px; font-weight:500; font-family:var(--font); cursor:pointer; text-decoration:none; transition:opacity .15s; width:100%; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; height:44px; padding:0 24px; background:var(--accent); color:#fff; border:none; border-radius:8px; font-size:14px; font-weight:500; font-family:var(--font); cursor:pointer; text-decoration:none; transition:opacity .15s; width:100%; }
   .btn:hover { opacity:0.85; }
 </style>
 </head>

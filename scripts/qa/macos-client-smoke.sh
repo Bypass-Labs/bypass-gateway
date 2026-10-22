@@ -134,7 +134,7 @@ with zipfile.ZipFile(archive) as bundle:
             or not any(name.startswith("icons/") for name in names):
         raise SystemExit("extension ZIP is not release-shaped")
     manifest = json.loads(bundle.read("manifest.json"))
-if manifest.get("manifest_version") != 3 or manifest.get("name") != "webcook Sensor" \
+if manifest.get("manifest_version") != 3 or manifest.get("name") != "Bypass Gateway Sensor" \
         or manifest.get("version") != expected_version:
     raise SystemExit("extension manifest identity/version is wrong")
 PY
@@ -1210,8 +1210,8 @@ if len(matches) != 1:
 print(matches[0])
 PY
 )"
-  [[ "$source_go_version" == '1.26.9' ]] || \
-    die "committed gateway toolchain pin is not the qualified Go 1.26.9: $source_go_version"
+  [[ "$source_go_version" == '1.26.10' ]] || \
+    die "committed gateway toolchain pin is not the required Go 1.26.10: $source_go_version"
   source_go_toolchain="go$source_go_version"
   go_binary="$(canonical_path "$(command -v go)")"
   [[ -x "$go_binary" && -f "$go_binary" && ! -L "$go_binary" ]] || \
@@ -3505,11 +3505,11 @@ with open(sys.argv[1], "rb") as stream:
     payload = plistlib.load(stream)
 expected = {
     "CFBundleDevelopmentRegion": "en",
-    "CFBundleDisplayName": "WebCook Client",
+    "CFBundleDisplayName": "Bypass Gateway Client",
     "CFBundleExecutable": "WebCook Firewall",
     "CFBundleIdentifier": "ai.webcook.wcf-client.launcher",
     "CFBundleInfoDictionaryVersion": "6.0",
-    "CFBundleName": "WebCook Client",
+    "CFBundleName": "Bypass Gateway Client",
     "CFBundlePackageType": "APPL",
     "CFBundleShortVersionString": sys.argv[2],
     "CFBundleVersion": sys.argv[2],
@@ -3624,11 +3624,11 @@ with open(sys.argv[1], "rb") as stream:
     payload = plistlib.load(stream)
 expected = {
     "CFBundleDevelopmentRegion": "en",
-    "CFBundleDisplayName": "WebCook Client",
+    "CFBundleDisplayName": "Bypass Gateway Client",
     "CFBundleExecutable": "WebCook Firewall",
     "CFBundleIdentifier": "ai.webcook.wcf-client.launcher",
     "CFBundleInfoDictionaryVersion": "6.0",
-    "CFBundleName": "WebCook Client",
+    "CFBundleName": "Bypass Gateway Client",
     "CFBundlePackageType": "APPL",
     "CFBundleShortVersionString": sys.argv[2],
     "CFBundleVersion": sys.argv[2],
@@ -4400,7 +4400,7 @@ summary = json.load(open(sys.argv[2], encoding="utf-8"))
 if (
     package.get("ok") is not True
     or package.get("archive_sha256") != sys.argv[3]
-    or package.get("name") != "webcook Sensor"
+    or package.get("name") != "Bypass Gateway Sensor"
     or package.get("version") != sys.argv[4]
     or summary.get("ok") is not True
     or summary.get("qualification_contract") != "extension_full_rule_parity_v2"
@@ -5467,8 +5467,8 @@ if (
     committed_source.get("ok") is not True
     or committed_source.get("qualification_contract") != "macos_committed_source_gateway_v1"
     or committed_source.get("source_commit") != sys.argv[6]
-    or committed_source.get("go_mod_version") != "1.26.9"
-    or committed_source.get("compiler_go_version") != "go1.26.9"
+    or committed_source.get("go_mod_version") != "1.26.10"
+    or committed_source.get("compiler_go_version") != "go1.26.10"
     or committed_source.get("gateway_sha256") != sys.argv[30]
     or str(committed_source.get("source_tree_device", "")) !=
        str(root_stage.get("directory_device", ""))

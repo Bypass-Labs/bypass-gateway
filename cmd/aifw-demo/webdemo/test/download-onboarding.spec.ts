@@ -138,6 +138,11 @@ async function mockLinuxClient(
 }
 
 async function serveDownloadPage(page: Page, metadata: unknown = publishedMetadata()) {
+  for (const path of ['assets/locale.js', 'locales/get-started.js']) {
+    await page.route(`**/${path}`, route => route.fulfill({
+      status: 200, contentType: 'text/javascript', path: join(process.cwd(), 'cmd/aifw-demo/webdemo', path),
+    }));
+  }
   await page.route(/\/get-started(?:\?.*)?$/, route => route.fulfill({
     status: 200,
     contentType: 'text/html',
@@ -824,3 +829,170 @@ test.describe('download-to-organization handoff', () => {
     }
   });
 });
+
+for (const locale of [
+  { lang: 'es', prefix: '/es', heading: 'Descargar para Windows', retry: 'Reintentar', validationCA: 'todo el dispositivo', ca: 'todos los usuarios', routing: 'usuario' },
+  { lang: 'ar', prefix: '/ar', heading: 'تنزيل لنظام Windows', retry: 'إعادة المحاولة', validationCA: 'جميع مستخدمي', ca: 'جميع مستخدمي', routing: 'المستخدم' },
+]) {
+  for (const width of [1440, 390]) {
+    test(`localized Downloads ${locale.lang} at ${width} keeps release trust and handoff contracts`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const metadata = stablePublishedMetadataWithoutMacOS();
+      metadata.artifacts.find(artifact => artifact.filename.endsWith('.msi'))!.native_validation_state = 'upgrade_smoke_passed';
+      await serveDownloadPage(page, metadata);
+      await page.addInitScript(() => localStorage.setItem('wcf-lang', 'ru'));
+      await page.goto(locale.prefix + '/get-started?lang=ru');
+      await expect(page.locator('html')).toHaveAttribute('lang', locale.lang);
+      await expect(page.locator('html')).toHaveAttribute('dir', locale.lang === 'ar' ? 'rtl' : 'ltr');
+      await expect(page.locator('.lang-switch')).toHaveCount(0);
+      const windows = page.locator('[data-download-artifact="wcf-client-windows-amd64.msi"]');
+      await expect(windows).toHaveText(locale.heading);
+      await expect(windows).toHaveAttribute('data-release-bound', 'true');
+      await expect(windows).toHaveAttribute('href', '/downloads/wcf-client.msi?version=1.2.3');
+      await expect(page.locator('[data-i18n="dl.win.permissions"]')).toContainText(locale.ca);
+      await expect(page.locator('[data-i18n="dl.win.permissions"]')).toContainText(locale.routing);
+      const windowsCard = windows.locator('..');
+      await expect(windowsCard.locator('[data-release-validation]')).toContainText(locale.validationCA);
+      await expect(page.locator('[data-i18n="acct.cta"]')).toHaveAttribute('href', locale.prefix + '/login?signup=1');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.route('**/downloads/wcf-client.msi?version=1.2.3', route => route.fulfill({
+        status: 200, contentType: 'application/x-msi', headers: { 'Content-Disposition': 'attachment; filename="fixture.msi"' }, body: 'fixture',
+      }));
+      await windows.click();
+      await expect(page).toHaveURL(new RegExp(locale.prefix + '/join\\?source=download$'));
+      await closeAuxiliaryPages(context, page);
+    });
+  }
+}
+
+for (const locale of [
+  {
+    lang: 'en',
+    prefix: '',
+    checking: 'Checking...',
+    signing: 'Checking signing attestation...',
+    distribution: 'Checking distribution attestation...',
+    validation: 'Checking native validation record...',
+    unavailable: 'Unavailable',
+    retry: 'Retry',
+    signingError: 'Signing: no attestation is published for this artifact.',
+    validationError: 'Native validation: no result is published for this release.',
+    installValidation: 'native package installation',
+  },
+  {
+    lang: 'ru',
+    prefix: '/ru',
+    checking: 'Проверяем...',
+    signing: 'Проверяем подтверждение подписи...',
+    distribution: 'Проверяем подтверждение распространения...',
+    validation: 'Проверяем запись нативной проверки...',
+    unavailable: 'Недоступно',
+    retry: 'Повторить',
+    signingError: 'Подпись: для этого артефакта подтверждение не опубликовано.',
+    validationError: 'Нативная проверка: для этого релиза результат не опубликован.',
+    installValidation: 'нативная установка пакета',
+  },
+  {
+    lang: 'es',
+    prefix: '/es',
+    checking: 'Comprobando…',
+    signing: 'Comprobando la certificación de la firma…',
+    distribution: 'Comprobando la certificación de la distribución…',
+    validation: 'Comprobando el registro de pruebas en el sistema de destino…',
+    unavailable: 'No disponible',
+    retry: 'Reintentar',
+    signingError: 'Firma: no se ha publicado una certificación para este archivo.',
+    validationError: 'Validación nativa: no hay un resultado publicado para esta versión.',
+    installValidation: 'instalación nativa del paquete',
+  },
+  {
+    lang: 'ar',
+    prefix: '/ar',
+    checking: 'جارٍ التحقق…',
+    signing: 'جارٍ التحقق من إثبات التوقيع…',
+    distribution: 'جارٍ التحقق من إثبات التوزيع…',
+    validation: 'جارٍ التحقق من سجل الاختبارات على النظام المستهدف…',
+    unavailable: 'غير متاح',
+    retry: 'إعادة المحاولة',
+    signingError: 'التوقيع: لم تُنشر شهادة تحقق لهذا الملف.',
+    validationError: 'التحقق الأصلي: لم تُنشر نتيجة لهذا الإصدار.',
+    installValidation: 'التثبيت الأصلي للحزمة',
+  },
+]) {
+  for (const outcome of ['success', 'error']) {
+    test(`localized metadata loading ${locale.lang} settles to ${outcome}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: locale.lang === 'ar' ? 390 : 1440, height: 900 });
+      const pageErrors: string[] = [];
+      page.on('pageerror', error => pageErrors.push(error.message));
+      await serveDownloadPage(page, packagedMacOSPublishedMetadata());
+      let releaseMetadata!: () => void;
+      const responseGate = new Promise<void>(resolve => { releaseMetadata = resolve; });
+      let metadataRequested = false;
+      await page.route('**/api/downloads/metadata', async route => {
+        metadataRequested = true;
+        await responseGate;
+        await route.fulfill(outcome === 'success'
+          ? { status: 200, contentType: 'application/json', body: JSON.stringify(packagedMacOSPublishedMetadata()) }
+          : { status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'unavailable' }) });
+      });
+      const metadataResponse = page.waitForResponse('**/api/downloads/metadata');
+      try {
+        await page.goto(locale.prefix + '/get-started');
+        await expect.poll(() => metadataRequested).toBe(true);
+        await expect(page.locator('html')).toHaveAttribute('lang', locale.lang);
+        await expect(page.locator('html')).toHaveAttribute('dir', locale.lang === 'ar' ? 'rtl' : 'ltr');
+        await page.locator('[data-linux-other-toggle]').click();
+        for (const summary of await page.locator('.dl-install-details > summary').all()) await summary.click();
+        const values = page.locator('[data-release-filename], [data-release-version], [data-release-date], [data-release-checksum]');
+        await expect(values).toHaveText(Array(36).fill(locale.checking));
+        const windows = page.locator('[data-download-artifact="wcf-client-windows-amd64.msi"]');
+        const windowsCard = windows.locator('..');
+        const extensionCard = page.locator('[data-download-artifact="wcf-sensor-chrome.zip"]').locator('..');
+        await expect(page.locator('[data-release-signing]')).toHaveText([
+          locale.signing, locale.signing, locale.distribution, ...Array(6).fill(locale.signing),
+        ]);
+        await expect(page.locator('[data-release-validation]')).toHaveText(Array(9).fill(locale.validation));
+        await expect(windowsCard.locator('[data-release-signing]')).toBeVisible();
+        await expect(extensionCard.locator('[data-release-signing]')).toBeVisible();
+        await expect(windows).toHaveAttribute('aria-disabled', 'true');
+        await expect(windows).not.toHaveAttribute('data-release-bound', 'true');
+        for (const button of await page.locator('[data-copy-checksum]').all()) await expect(button).toBeDisabled();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await windowsCard.screenshot({ path: testInfo.outputPath('pending-download-details.png') });
+        if (locale.lang === 'es') {
+          await expect(page.locator('[data-i18n="setup.mac.3.desc"]')).toContainText('la aplicación de la política está lista');
+        }
+        releaseMetadata();
+        if (outcome === 'success') {
+          await expect(windows).toHaveAttribute('data-release-bound', 'true');
+          await expect(windows).toHaveAttribute('href', '/downloads/wcf-client.msi?version=1.2.3');
+          await expect(windows).not.toHaveAttribute('aria-disabled', 'true');
+          await expect(windowsCard.locator('[data-release-signing]')).toContainText('Authenticode');
+          await expect(windowsCard.locator('[data-release-validation]')).toContainText(locale.installValidation);
+          await expect(windowsCard.locator('[data-release-checksum]')).toHaveText('a'.repeat(64));
+          await expect(windowsCard.locator('[data-copy-checksum]')).toBeEnabled();
+          await expect(page.locator('#releaseMetadataRetry')).toBeHidden();
+        } else {
+          await expect(page.locator('#releaseMetadataStatus')).toHaveClass(/error/);
+          await expect(values).toHaveText(Array(36).fill(locale.unavailable));
+          await expect(page.locator('[data-release-signing]')).toHaveText(Array(9).fill(locale.signingError));
+          await expect(page.locator('[data-release-validation]')).toHaveText(Array(9).fill(locale.validationError));
+          await expect(windows).toHaveAttribute('aria-disabled', 'true');
+          await expect(windows).not.toHaveAttribute('data-release-bound', 'true');
+          for (const button of await page.locator('[data-copy-checksum]').all()) await expect(button).toBeDisabled();
+          await expect(page.locator('#releaseMetadataRetry')).toBeVisible();
+          await expect(page.locator('#releaseMetadataRetry')).toHaveText(locale.retry);
+        }
+        await expect(values.filter({ hasText: locale.checking })).toHaveCount(0);
+        await expect(page.locator('[data-release-signing]').filter({ hasText: locale.signing })).toHaveCount(0);
+        await expect(page.locator('[data-release-signing]').filter({ hasText: locale.distribution })).toHaveCount(0);
+        await expect(page.locator('[data-release-validation]').filter({ hasText: locale.validation })).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        expect(pageErrors).toEqual([]);
+      } finally {
+        releaseMetadata();
+        if (metadataRequested) await metadataResponse;
+      }
+    });
+  }
+}

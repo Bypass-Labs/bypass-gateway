@@ -6,7 +6,7 @@
           "name": "WebCook.WCF.Client",
           "version": "0.0.0.0"
         },
-        "description": "WebCook Client",
+        "description": "Bypass Gateway Client",
         "minimum-os": "win7",
         "execution-level": "asInvoker",
         "dpi-awareness": "system",
@@ -24,12 +24,12 @@
         "info": {
           "0409": {
             "CompanyName": "WebCook Technologies",
-            "FileDescription": "WebCook Client - AI Traffic Visibility",
+            "FileDescription": "Bypass Gateway Client - AI Traffic Visibility",
             "FileVersion": "0.0.0",
             "InternalName": "wcf-client",
             "LegalCopyright": "Copyright WebCook Technologies",
             "OriginalFilename": "wcf-client.exe",
-            "ProductName": "WebCook Client",
+            "ProductName": "Bypass Gateway Client",
             "ProductVersion": "0.0.0"
           }
         }

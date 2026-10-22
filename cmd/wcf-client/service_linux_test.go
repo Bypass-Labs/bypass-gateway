@@ -29,7 +29,8 @@ RestartSec=5
 WantedBy=default.target
 `
 
-// Golden package unit installed by the current Debian and RPM packages.
+// Golden package unit installed by the pre-rebrand Debian and RPM packages.
+// Keep these issued bytes independent of the new presentation constants.
 const packagedLinuxServiceUnitGolden = `[Unit]
 Description=WebCook Client — local AI traffic visibility and gateway connection
 Wants=network-online.target
@@ -1010,5 +1011,85 @@ func TestWriteLinuxServiceUnitAtomicRejectsWritableUnitDirectory(t *testing.T) {
 	got, readErr := os.ReadFile(unitPath)
 	if readErr != nil || !bytes.Equal(got, oldUnit) {
 		t.Fatalf("unit changed after unsafe-directory refusal: %q, %v", got, readErr)
+	}
+}
+
+// Exact user-unit template issued immediately before the rebrand. Unlike the
+// package unit, the user-unit generator always quoted the executable argument.
+const preRebrandLinuxUserServiceGolden = `[Unit]
+Description=WebCook Client — local AI traffic visibility and gateway connection
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart="/usr/bin/wcf-client"
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+
+[Install]
+WantedBy=default.target
+`
+
+func TestLinuxServiceRebrandMigratesAndRemovesIssuedUnits(t *testing.T) {
+	for _, presentation := range []string{"old marked", "old unmarked"} {
+		for _, operation := range []string{"install", "remove"} {
+			t.Run(presentation+"/"+operation, func(t *testing.T) {
+				home := linuxServiceTestHome(t)
+				unitPath := filepath.Join(home, ".config", "systemd", "user", systemdUnit)
+				if err := os.MkdirAll(filepath.Dir(unitPath), 0o750); err != nil {
+					t.Fatal(err)
+				}
+				payload := []byte(preRebrandLinuxUserServiceGolden)
+				if presentation == "old marked" {
+					payload = append([]byte(linuxServiceUnitMarker), payload...)
+				}
+				if err := os.WriteFile(unitPath, payload, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				deps := linuxServiceTestDependencies(home, "/usr/bin/wcf-client", &recordedSystemctl{})
+				if operation == "install" {
+					cfg := &Config{path: filepath.Join(home, ".wcf", "client-config.json")}
+					if err := installLinuxService(cfg, deps); err != nil {
+						t.Fatal(err)
+					}
+					got, err := os.ReadFile(unitPath)
+					if err != nil || !bytes.Equal(got, renderLinuxServiceTestUnit(t, "/usr/bin/wcf-client")) {
+						t.Fatalf("issued unit was not upgraded to the current exact template: %q, %v", got, err)
+					}
+				} else {
+					if err := removeLinuxService(deps); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := os.Lstat(unitPath); !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("issued unit remains: %v", err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestLinuxServiceRebrandNonLocalVariantsRemainExact(t *testing.T) {
+	const executable = "/usr/bin/wcf-client"
+	current := renderLinuxServiceTestUnit(t, executable)
+	for _, payload := range [][]byte{
+		[]byte(packagedLinuxServiceUnitGolden),
+		[]byte(preRebrandLinuxUserServiceGolden),
+		append([]byte(linuxServiceUnitMarker), []byte(preRebrandLinuxUserServiceGolden)...),
+		bytes.TrimPrefix(current, []byte(linuxServiceUnitMarker)), current,
+	} {
+		if !isExactKnownNonLocalLinuxServiceUnit(payload, current, executable) {
+			t.Fatalf("issued unit was refused: %s", payload)
+		}
+		for _, foreign := range [][]byte{
+			bytes.ReplaceAll(payload, []byte(executable), []byte("/bin/false")),
+			append(append([]byte(nil), payload...), []byte("Environment=FOREIGN=1\n")...),
+		} {
+			if isExactKnownNonLocalLinuxServiceUnit(foreign, current, executable) {
+				t.Fatalf("foreign unit was accepted: %s", foreign)
+			}
+		}
 	}
 }

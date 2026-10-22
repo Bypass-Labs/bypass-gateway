@@ -18,7 +18,7 @@ import (
 )
 
 const serviceName = "WCFClient"
-const serviceDesc = "WebCook Client — local AI traffic visibility and gateway connection"
+const serviceDesc = "Bypass Gateway Client — local AI traffic visibility and gateway connection"
 
 // wcfService implements svc.Handler.
 type wcfService struct{}

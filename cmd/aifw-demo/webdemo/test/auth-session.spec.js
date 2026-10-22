@@ -191,3 +191,30 @@ test('concurrent unauthorized handlers keep the first provider-aware redirect', 
   expect(cryptoObject.randomUUID).toHaveBeenCalledTimes(1);
   expect(getLogoutRequestSource(new URL(first, 'https://gateway.example').search, intentStorage, 1_000)).toBe('google');
 });
+
+test.each(['ru', 'es', 'ar'])('unauthorized %s navigation preserves locale and the full return destination', language => {
+  const locationObject = { pathname: `/${language}/app`, search: '?tenant=acme', hash: '#activity', replace: vi.fn() };
+  const target = redirectAfterUnauthorized({
+    credentialStorage: memoryStorage({ 'wcf-auth-token': 'expired', 'wcf-auth-source': 'builtin' }),
+    intentStorage: memoryStorage(), locationObject, stateObject: {},
+  });
+  const url = new URL(target, 'https://gateway.example');
+  expect(url.pathname).toBe(`/${language}/login`);
+  expect(url.searchParams.get('return_to')).toBe(`/${language}/app?tenant=acme#activity`);
+  expect(locationObject.replace).toHaveBeenCalledWith(target);
+});
+
+test('unauthorized handling does not loop on a localized login page', () => {
+  const locationObject = { pathname: '/ar/login', search: '', hash: '', replace: vi.fn() };
+  redirectAfterUnauthorized({ credentialStorage: memoryStorage(), intentStorage: memoryStorage(), locationObject, stateObject: {} });
+  expect(locationObject.replace).not.toHaveBeenCalled();
+});
+
+test('unauthorized explicit English keeps its intent through an intermediate auth page', () => {
+  const locationObject = { pathname: '/onboarding', search: '?lang=en', hash: '', replace: vi.fn() };
+  const target = redirectAfterUnauthorized({ credentialStorage: memoryStorage(), intentStorage: memoryStorage(), locationObject, stateObject: {} });
+  const url = new URL(target, 'https://gateway.example');
+  expect(url.pathname).toBe('/login');
+  expect(url.searchParams.get('lang')).toBe('en');
+  expect(url.searchParams.get('return_to')).toBe('/onboarding?lang=en');
+});

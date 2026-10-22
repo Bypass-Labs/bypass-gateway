@@ -53,6 +53,13 @@ describe('embedURL', () => {
 });
 
 describe('drawer routes', () => {
+  test('compliance retains the explicit locale in embedded and standalone links', () => {
+    vi.stubGlobal('BypassLocale', { resolve: () => 'ar', localize: (path, language) => `/${language}${path}` });
+    const route = drawerRoute('compliance');
+    expect(route.url).toBe('/ar/app?view=compliance');
+    expect(embedURL(route.url)).toBe('/ar/app?view=compliance&embed=1');
+  });
+
   test('compliance uses the consolidated app view', () => {
     expect(drawerRoute('compliance')).toMatchObject({ url: '/app?view=compliance' });
   });

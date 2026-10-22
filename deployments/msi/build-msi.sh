@@ -52,8 +52,8 @@ sign_local() {
     -certs "$CERT_DIR/wcf-sign.crt" \
     -key "$CERT_DIR/wcf-sign.key" \
     -h sha256 \
-    -n "WebCook Client" \
-    -i "https://webcook-firewall.com" \
+    -n "Bypass Gateway Client" \
+    -i "https://bypasslabs.ai" \
     -ts http://timestamp.digicert.com \
     -in "$input" \
     -out "$output"

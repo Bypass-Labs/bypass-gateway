@@ -17,11 +17,12 @@ import (
 )
 
 const (
-	systemdUnit                  = "wcf-client.service"
-	linuxServiceUnitMarker       = "# Managed by WebCook Firewall. Do not edit.\n"
-	linuxServiceUnitDescription  = "Description=WebCook Client — local AI traffic visibility and gateway connection\n"
-	linuxServiceInvocationIDSize = 32
-	historicalLinuxServicePrefix = `[Unit]
+	systemdUnit                   = "wcf-client.service"
+	linuxServiceUnitMarker        = "# Managed by WebCook Firewall. Do not edit.\n"
+	linuxServiceUnitDescription   = "Description=Bypass Gateway Client — local AI traffic visibility and gateway connection\n"
+	legacyLinuxServiceDescription = "Description=WebCook Client — local AI traffic visibility and gateway connection\n"
+	linuxServiceInvocationIDSize  = 32
+	historicalLinuxServicePrefix  = `[Unit]
 Description=WebCook Client — local AI traffic visibility and gateway connection
 After=network.target
 
@@ -35,7 +36,7 @@ RestartSec=5
 WantedBy=default.target
 `
 	packagedLinuxServicePrefix = `[Unit]
-Description=WebCook Client — local AI traffic visibility and gateway connection
+Description=Bypass Gateway Client — local AI traffic visibility and gateway connection
 Wants=network-online.target
 After=network-online.target
 
@@ -62,7 +63,7 @@ var historicalLinuxServiceFlags = [...]string{
 }
 
 var clientUnitTmpl = template.Must(template.New("unit").Option("missingkey=error").Parse(linuxServiceUnitMarker + `[Unit]
-Description=WebCook Client — local AI traffic visibility and gateway connection
+Description=Bypass Gateway Client — local AI traffic visibility and gateway connection
 Wants=network-online.target
 After=network-online.target
 
@@ -260,20 +261,31 @@ func restoreLinuxServiceFile(snapshot linuxServiceFileSnapshot) error {
 }
 
 func isManagedLinuxServiceUnit(payload, currentUnit []byte, currentExecutable string) bool {
-	markedPrefix := linuxServiceUnitMarker + "[Unit]\n" + linuxServiceUnitDescription
-	if bytes.HasPrefix(payload, []byte(markedPrefix)) {
-		return true
+	for _, description := range []string{linuxServiceUnitDescription, legacyLinuxServiceDescription} {
+		markedPrefix := linuxServiceUnitMarker + "[Unit]\n" + description
+		if bytes.HasPrefix(payload, []byte(markedPrefix)) {
+			return true
+		}
 	}
 
 	// Recognize the exact unmarked template emitted by the immediately
 	// preceding Linux client. This permits a safe one-time upgrade to the
 	// ownership marker without accepting arbitrary units at the reserved path.
-	legacy := bytes.TrimPrefix(currentUnit, []byte(linuxServiceUnitMarker))
-	if !bytes.Equal(legacy, currentUnit) && bytes.Equal(payload, legacy) {
-		return true
+	for _, known := range linuxServicePresentationVariants(currentUnit) {
+		legacy := bytes.TrimPrefix(known, []byte(linuxServiceUnitMarker))
+		if !bytes.Equal(legacy, known) && bytes.Equal(payload, legacy) {
+			return true
+		}
 	}
 
 	return isHistoricalLinuxServiceUnit(payload, currentExecutable)
+}
+
+// The rebrand changes presentation only. Recognize the exact preceding unit
+// bytes as well as the new template without relaxing executable or unit checks.
+func linuxServicePresentationVariants(unit []byte) [][]byte {
+	legacy := bytes.Replace(unit, []byte(linuxServiceUnitDescription), []byte(legacyLinuxServiceDescription), 1)
+	return [][]byte{unit, legacy}
 }
 
 // isHistoricalLinuxServiceUnit recognizes only the fixed, unmarked unit
@@ -435,15 +447,21 @@ func isTrustedNonLocalLinuxServiceUnitPath(path string) bool {
 }
 
 func isExactKnownNonLocalLinuxServiceUnit(payload, currentUnit []byte, currentExecutable string) bool {
-	if bytes.Equal(payload, currentUnit) {
-		return true
+	for _, known := range linuxServicePresentationVariants(currentUnit) {
+		if bytes.Equal(payload, known) {
+			return true
+		}
+		legacyCurrent := bytes.TrimPrefix(known, []byte(linuxServiceUnitMarker))
+		if !bytes.Equal(legacyCurrent, known) && bytes.Equal(payload, legacyCurrent) {
+			return true
+		}
 	}
-	legacyCurrent := bytes.TrimPrefix(currentUnit, []byte(linuxServiceUnitMarker))
-	if !bytes.Equal(legacyCurrent, currentUnit) && bytes.Equal(payload, legacyCurrent) {
-		return true
-	}
-	if packaged, ok := renderPackagedLinuxServiceUnit(currentExecutable); ok && bytes.Equal(payload, packaged) {
-		return true
+	if packaged, ok := renderPackagedLinuxServiceUnit(currentExecutable); ok {
+		for _, known := range linuxServicePresentationVariants(packaged) {
+			if bytes.Equal(payload, known) {
+				return true
+			}
+		}
 	}
 	return isHistoricalLinuxServiceUnit(payload, currentExecutable)
 }

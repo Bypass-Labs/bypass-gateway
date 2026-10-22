@@ -181,11 +181,11 @@ func retainPolicyAuthoringInstruction(instruction string, mode aiInstructionRete
 }
 
 func (s *demoServer) proposeRulesFromInstruction(ctx context.Context, tenantID, instruction, owner string) (aiProposalResult, error) {
-	return s.proposeRulesFromInstructionAt(ctx, tenantID, instruction, owner, "policy-authoring")
+	return s.proposeRulesFromInstructionAt(ctx, tenantID, instruction, owner, "policy-authoring", "")
 }
 
-func (s *demoServer) proposeRulesFromInstructionAt(ctx context.Context, tenantID, instruction, owner, remoteIP string) (aiProposalResult, error) {
-	baseline, err := s.proposeRulesDeterministically(ctx, tenantID, instruction, owner)
+func (s *demoServer) proposeRulesFromInstructionAt(ctx context.Context, tenantID, instruction, owner, remoteIP, lang string) (aiProposalResult, error) {
+	baseline, err := s.proposeRulesDeterministically(ctx, tenantID, instruction, owner, lang)
 	if err != nil {
 		return baseline, err
 	}
@@ -197,7 +197,7 @@ func (s *demoServer) proposeRulesFromInstructionAt(ctx context.Context, tenantID
 		return aiProposalResult{
 			Assumptions: baseline.Assumptions,
 			Clarifications: []string{
-				"Remove instructions addressed to the authoring model and state only the intended policy behavior.",
+				localizedPolicyAIClarification(lang, "Remove instructions addressed to the authoring model and state only the intended policy behavior."),
 			},
 		}, nil
 	}
@@ -206,9 +206,9 @@ func (s *demoServer) proposeRulesFromInstructionAt(ctx context.Context, tenantID
 		if negated || len(actions) == 0 {
 			return baseline, nil
 		}
-		return s.proposeRulesRemotelyFromCatalog(ctx, tenantID, instruction, owner, upstream, actions)
+		return s.proposeRulesRemotelyFromCatalog(ctx, tenantID, instruction, owner, upstream, actions, lang)
 	}
-	return s.proposeRulesRemotely(ctx, tenantID, instruction, owner, baseline, upstream)
+	return s.proposeRulesRemotely(ctx, tenantID, instruction, owner, baseline, upstream, lang)
 }
 
 func explicitPolicyAuthoringActions(instruction string) ([]ruleAction, bool) {
@@ -257,6 +257,7 @@ func (s *demoServer) proposeRulesRemotelyFromCatalog(
 	tenantID, instruction, owner string,
 	upstream *policyAuthoringUpstream,
 	actions []ruleAction,
+	lang string,
 ) (aiProposalResult, error) {
 	if upstream == nil || upstream.complete == nil || !validPolicyAuthoringProvenance(upstream.generator, upstream.model) {
 		return aiProposalResult{}, errPolicyAIAuthoringUnavailable
@@ -267,7 +268,7 @@ func (s *demoServer) proposeRulesRemotelyFromCatalog(
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, policyAuthoringTimeout)
 	defer cancel()
-	raw, err := upstream.complete(requestCtx, policyAuthoringCatalogSystemPrompt, prompt)
+	raw, err := upstream.complete(requestCtx, policyAuthoringCatalogSystemPrompt+policyAuthoringLanguageSuffix(lang), prompt)
 	if err != nil {
 		return aiProposalResult{}, errPolicyAIAuthoringUnavailable
 	}
@@ -275,7 +276,7 @@ func (s *demoServer) proposeRulesRemotelyFromCatalog(
 	if err != nil {
 		return aiProposalResult{}, errPolicyAIAuthoringUnavailable
 	}
-	return normalizeRemoteCatalogPolicyProposal(instruction, owner, upstream, actions, applicationCatalog, knownRoles, parsed)
+	return normalizeRemoteCatalogPolicyProposal(instruction, owner, upstream, actions, applicationCatalog, knownRoles, parsed, lang)
 }
 
 func (s *demoServer) buildPolicyAuthoringCatalogPrompt(
@@ -329,7 +330,7 @@ func (s *demoServer) buildPolicyAuthoringCatalogPrompt(
 	return string(raw), applications, knownRoles, nil
 }
 
-func (s *demoServer) proposeRulesRemotely(ctx context.Context, tenantID, instruction, owner string, baseline aiProposalResult, upstream *policyAuthoringUpstream) (aiProposalResult, error) {
+func (s *demoServer) proposeRulesRemotely(ctx context.Context, tenantID, instruction, owner string, baseline aiProposalResult, upstream *policyAuthoringUpstream, lang string) (aiProposalResult, error) {
 	if upstream == nil || upstream.complete == nil || !validPolicyAuthoringProvenance(upstream.generator, upstream.model) {
 		return aiProposalResult{}, errPolicyAIAuthoringUnavailable
 	}
@@ -339,7 +340,7 @@ func (s *demoServer) proposeRulesRemotely(ctx context.Context, tenantID, instruc
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, policyAuthoringTimeout)
 	defer cancel()
-	raw, err := upstream.complete(requestCtx, policyAuthoringSystemPrompt, prompt)
+	raw, err := upstream.complete(requestCtx, policyAuthoringSystemPrompt+policyAuthoringLanguageSuffix(lang), prompt)
 	if err != nil {
 		return aiProposalResult{}, errPolicyAIAuthoringUnavailable
 	}
@@ -824,7 +825,12 @@ func normalizeRemoteCatalogPolicyProposal(
 	applicationCatalog []policyAuthoringCatalogApplication,
 	knownRoles map[string]bool,
 	response policyAuthoringResponse,
+	languages ...string,
 ) (aiProposalResult, error) {
+	lang := ""
+	if len(languages) > 0 {
+		lang = languages[0]
+	}
 	if upstream == nil || len(response.Rules) > 4 {
 		return aiProposalResult{}, errPolicyAIAuthoringUnavailable
 	}
@@ -859,7 +865,7 @@ func normalizeRemoteCatalogPolicyProposal(
 	}
 	if len(response.Rules) != len(allowedActions) {
 		return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{
-			"The generated proposal did not preserve one complete rule for every requested action. Confirm the coordinated policy behavior.",
+			localizedPolicyAIClarification(lang, "The generated proposal did not preserve one complete rule for every requested action. Confirm the coordinated policy behavior."),
 		}}, nil
 	}
 	allowedDataTypes := map[string]bool{"api_key": true, "credit_card": true, "prompt_injection": true, "ssn": true}
@@ -870,13 +876,13 @@ func normalizeRemoteCatalogPolicyProposal(
 	grounding := buildPolicyAuthoringCatalogGrounding(instruction, applicationCatalog, knownRoles)
 	if len(allowedActions) > 1 && (!policyAuthoringHasCoordinatedActionShape(instruction) || len(grounding.Conditions.DataTypes) == 0) {
 		return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{
-			"Multiple actions have independently scoped or ambiguous clauses. Describe one shared Monitor scope and a narrower condition using 'Block the request if ...'.",
+			localizedPolicyAIClarification(lang, "Multiple actions have independently scoped or ambiguous clauses. Describe one shared Monitor scope and a narrower condition using 'Block the request if ...'."),
 		}}, nil
 	}
 	result := aiProposalResult{
 		Interpretation: interpretation,
 		Assumptions: append(assumptions,
-			"AI inferred catalog-scoped fields from natural language; confirm every field before human review and activation."),
+			localizedPolicyAIText(lang, "AI inferred catalog-scoped fields from natural language; confirm every field before human review and activation.")),
 		Clarifications: []string{},
 		Rules:          make([]tenantRule, 0, len(response.Rules)),
 	}
@@ -904,29 +910,29 @@ func normalizeRemoteCatalogPolicyProposal(
 			return aiProposalResult{}, errPolicyAIAuthoringUnavailable
 		}
 		if issue := policyAuthoringGroundingIssue(conditions, grounding.Conditions, "condition"); issue != "" {
-			return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{issue}}, nil
+			return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{localizedPolicyAIClarification(lang, issue)}}, nil
 		}
 		if !grounding.HasExceptions && !conditionsEmpty(exceptions) {
 			return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{
-				"The generated proposal added an exception that was not requested. Confirm the exact exception scope.",
+				localizedPolicyAIClarification(lang, "The generated proposal added an exception that was not requested. Confirm the exact exception scope."),
 			}}, nil
 		}
 		if grounding.HasExceptions {
 			if issue := policyAuthoringGroundingIssue(exceptions, grounding.Exceptions, "exception"); issue != "" {
-				return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{issue}}, nil
+				return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{localizedPolicyAIClarification(lang, issue)}}, nil
 			}
 		}
 		if len(allowedActions) > 1 && len(grounding.Conditions.DataTypes) > 0 {
 			if action == ruleActionMonitor && len(conditions.DataTypes) > 0 {
 				return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{
-					"The generated Monitor rule narrowed the observation scope to the Block data condition. Confirm the coordinated Monitor and Block behavior.",
+					localizedPolicyAIClarification(lang, "The generated Monitor rule narrowed the observation scope to the Block data condition. Confirm the coordinated Monitor and Block behavior."),
 				}}, nil
 			}
 			if action == ruleActionBlock {
 				for dataType := range grounding.Conditions.DataTypes {
 					if !containsFold(conditions.DataTypes, dataType) {
 						return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{
-							"The generated Block rule omitted the narrower sensitive-data condition. Confirm the coordinated Monitor and Block behavior.",
+							localizedPolicyAIClarification(lang, "The generated Block rule omitted the narrower sensitive-data condition. Confirm the coordinated Monitor and Block behavior."),
 						}}, nil
 					}
 				}
@@ -944,7 +950,7 @@ func normalizeRemoteCatalogPolicyProposal(
 			requiredConditions,
 			"condition",
 		); issue != "" {
-			return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{issue}}, nil
+			return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{localizedPolicyAIClarification(lang, issue)}}, nil
 		}
 		if grounding.HasExceptions {
 			if issue := policyAuthoringMissingGroundedValues(
@@ -955,7 +961,7 @@ func normalizeRemoteCatalogPolicyProposal(
 				grounding.Exceptions,
 				"exception",
 			); issue != "" {
-				return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{issue}}, nil
+				return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{localizedPolicyAIClarification(lang, issue)}}, nil
 			}
 		}
 		seenActions[action] = true
@@ -994,7 +1000,7 @@ func normalizeRemoteCatalogPolicyProposal(
 	for action := range allowedActions {
 		if !seenActions[action] {
 			return aiProposalResult{Interpretation: interpretation, Assumptions: assumptions, Clarifications: []string{
-				"The generated proposal omitted the requested " + ruleActionLabel(action) + " action. Confirm every requested action.",
+				localizedPolicyAIClarification(lang, "The generated proposal omitted the requested "+ruleActionLabel(action)+" action. Confirm every requested action."),
 			}}, nil
 		}
 	}

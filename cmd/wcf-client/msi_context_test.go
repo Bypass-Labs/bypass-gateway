@@ -206,9 +206,9 @@ func TestMSIPerMachinePackageIsolatesPerUserShortcut(t *testing.T) {
 	if len(shortcutComponent.Shortcuts) == 0 {
 		t.Fatal("StartMenuShortcuts component contains no shortcut")
 	}
-	const shortcutComponentGUID = "4D4FBCA5-EDCC-43F6-B169-AF73BA48D3FB"
+	const shortcutComponentGUID = "6A3C609F-B7F2-46AF-A863-D0EBD7D15B61"
 	if !strings.EqualFold(shortcutComponent.GUID, shortcutComponentGUID) {
-		t.Fatalf("StartMenuShortcuts GUID=%q, want stable WebCook Client identity %s", shortcutComponent.GUID, shortcutComponentGUID)
+		t.Fatalf("StartMenuShortcuts GUID=%q, want stable Bypass Gateway Client identity %s", shortcutComponent.GUID, shortcutComponentGUID)
 	}
 	var keyPaths int
 	for _, registryValue := range shortcutComponent.RegistryValues {
@@ -217,8 +217,8 @@ func TestMSIPerMachinePackageIsolatesPerUserShortcut(t *testing.T) {
 		}
 		if registryValue.KeyPath == "yes" {
 			keyPaths++
-			if registryValue.Key != `Software\WCF` || registryValue.Name != "start_menu_v2_installed" {
-				t.Fatalf("StartMenuShortcuts key path=%s\\%s, want the WebCook Client presentation marker", registryValue.Key, registryValue.Name)
+			if registryValue.Key != `Software\WCF` || registryValue.Name != "start_menu_v3_installed" {
+				t.Fatalf("StartMenuShortcuts key path=%s\\%s, want the Bypass Gateway Client presentation marker", registryValue.Key, registryValue.Name)
 			}
 		}
 	}
