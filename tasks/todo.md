@@ -1436,3 +1436,16 @@ Files: `cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts`, `tasks/todo.md`.
 ## Results — Main browser fixture lifecycle
 
 Main and f9 baseline fixture bytes are identical. Before and after each pass all 202 frontend units plus 276 browser cases and six unchanged opt-in skips. The baseline leaked its cached go-run child and three database connections; the frozen observer refused cleanup because its temporary-path matcher did not cover Go cached executables. Root separately verified exact PID/cwd/argv/UID/start time and DB sockets, then performed scoped recovery. That original cleanup RED/controller exit 1 remains intact. The fixed after run passed natural cleanup without rescue, preserves all 282 test identities/outcomes, and kept all source/config hashes frozen during testing. Browser durations: baseline 249.037s; after 245.248s. Go/extension/native source and dependencies remain unchanged; their qualified-main results are retained without unrelated reruns. Final independent root review passed and authorized the local checkpoint; no push.
+
+
+## Task: Declare Node for trusted CI PAC runtime tests (2026-10-18)
+Files: `.github/workflows/ci-engine.yml`, `tasks/todo.md`.
+
+- [v] Preserve the exact PR #293 CI failure: run `39174909453`, head `08cdf537e92f70203dbb37ad959d464768268d12`; all nine real PAC tests fail because the trusted `ci` job has no Node executable, while the 33 existing workflow contracts pass.
+- [v] Establish the unchanged main `3844f0bdbbd6d0ce8a285963ee899c0d721d2ed6` workflow/security contract baseline: 32 Python workflow tests, 20 Go release tests, all six architecture/security lints, secret scan, and actionlint pass.
+- [v] Add the existing pinned `actions/setup-node` action with Node 24 before architecture/security lints; explicitly disable automatic package-manager caching and retain all permissions, guards, runner selection, and test assertions.
+- [v] Validate the workflow and existing workflow/security contracts: before/after 32 Python tests, 20 Go release tests, all six architecture/security lints, secret scan, and actionlint 1.7.7 pass. All nine unchanged candidate PAC tests pass with Node 24.21.0 and Python 3.9.6 (36.984s); source hashes are unchanged.
+- [v] Prepare the two-file diff and validation evidence for independent review; no push or main-pinned caller change. The prerequisite PR must reach protected main before a fresh PR #293 run can use the repaired trusted engine.
+
+## Results
+Added only the existing pinned Node 24 setup step with automatic package caching disabled. No permissions, triggers, runner selection, assertions, or runtime product source changed. Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/ci-node-prerequisite/`. Original run `39174909453` remains failed evidence; local checks do not establish remote or native acceptance.
