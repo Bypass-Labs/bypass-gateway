@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import unittest
 import urllib.error
 import urllib.parse
@@ -164,6 +165,53 @@ class Handler(BaseHTTPRequestHandler):
                 self.fixture.pac_override = None
         self.send_response(204)
         self.end_headers()
+
+
+class ProxyEnvironmentTimeoutTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        spec = importlib.util.spec_from_file_location("macos_watchdog_timeout_tested", SCRIPT)
+        assert spec is not None and spec.loader is not None
+        cls.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.module)
+
+    def test_launchctl_timeout_names_only_fixed_operation_and_budget(self) -> None:
+        watchdog = object.__new__(self.module.RoutingWatchdog)
+        watchdog.args = mock.Mock(launchctl="private-command")
+        watchdog.command = mock.Mock(side_effect=subprocess.TimeoutExpired(
+            ["private-command", "private-argument"], 3,
+            output="private-output", stderr="private-stderr",
+        ))
+        with self.assertRaises(self.module.WatchdogError) as raised:
+            watchdog.launchd_environment("NO_PROXY")
+        self.assertEqual(str(raised.exception),
+                         "launchd_environment_read timed out after 3 seconds")
+        watchdog.command.assert_called_once_with("private-command", "getenv", "NO_PROXY", timeout=3.0)
+        self.assertNotIn("private-", "".join(traceback.format_exception(
+            type(raised.exception), raised.exception, raised.exception.__traceback__,
+        )))
+
+    def test_probe_timeout_keeps_ten_seconds_and_omits_child_data(self) -> None:
+        watchdog = object.__new__(self.module.RoutingWatchdog)
+        watchdog.args = mock.Mock(mode="fixture", proxy_env_probe="private-command",
+                                 proxy_url="http://127.0.0.1:8400", proxy_env_probe_url=[])
+        watchdog.exact_proxy_environment_values = mock.Mock(return_value={
+            "HTTP_PROXY": "http://127.0.0.1:8400", "HTTPS_PROXY": "http://127.0.0.1:8400",
+            "NO_PROXY": FIXTURE_INITIAL_NO_PROXY,
+        })
+        watchdog.dashboard_requests = mock.Mock(return_value=[])
+        failure = subprocess.TimeoutExpired(["private-command", "private-argument"], 10,
+                                            output=b"private-output", stderr=b"private-stderr")
+        with mock.patch.object(self.module.subprocess, "run", side_effect=failure) as run, \
+                self.assertRaises(self.module.WatchdogError) as raised:
+            watchdog.verify_proxy_environment()
+        self.assertEqual(str(raised.exception),
+                         "proxy_environment_probe timed out after 10 seconds")
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.kwargs["timeout"], 10)
+        self.assertNotIn("private-", "".join(traceback.format_exception(
+            type(raised.exception), raised.exception, raised.exception.__traceback__,
+        )))
 
 
 class ProxyEnvironmentProbeTests(unittest.TestCase):
