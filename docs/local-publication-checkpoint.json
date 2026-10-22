@@ -1,0 +1,23 @@
+{
+  "date": "2026-10-22",
+  "purpose": "Preserve and publish local development launcher/operator documentation; not a runtime deployment",
+  "base": "b05cb3f8a6cb9a448214bd77d7a0cedc1ea0be15",
+  "original_checkout": "/Users/stepan/dev/walter-local",
+  "publication_branch": "wip/local-development-checkpoint-20261022",
+  "existing_unique_files": [
+    "docs/local-development.md",
+    "scripts/dev-local.sh",
+    "tasks/lessons.md",
+    "tasks/todo.md"
+  ],
+  "original_worktree_unchanged": true,
+  "runtime_unchanged": true,
+  "installed_native_qualification": "FAIL: 873c3a0a independent routing watchdog timeout; saved post-baseline 14/15, Safari widget matches remaining flag",
+  "credentials": "Only paths to private notes are documented; their contents are excluded.",
+  "qualification": {
+    "tree_secret_scan": "PASS",
+    "launcher_shell_syntax": "PASS",
+    "diff_check": "PASS",
+    "runtime_changes": "None; retained launcher was previously qualified on the original development branch"
+  }
+}

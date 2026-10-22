@@ -1710,9 +1710,9 @@ Files: local `tasks/todo.md`, `tasks/lessons.md`, `docs/local-development.md`; e
 - [v] Reproduce six Russian onboarding assumption failures, preserve six English controls, correct only locale copy, and pass all 12 cases plus full Go suite. PR #293 (`136b8d0`) is under independent actual-browser acceptance and protected CI/review.
 - [v] Recheck Ubuntu #184: released 1.0.267 package verifies, service remains disabled/inactive before enrollment; desktop session is locked and console input is not delivered. No native acceptance claim.
 - [v] Verify both Mac runner groups live in the owner UI: only private walter, three exact main-pinned workflows, public access off, distinct IDs87/88 and role labels. Dedicated Mac QA desktop now responds; unrelated stock widget prompts declined.
-- [ ] Integrate the remaining dependency PRs as one reviewed dependency-only batch preserving current approved heads and compress1.20.3; validate the combined graph and all four required checks. Combined PR281 head `7441d5e` passes full local checks, including 276 browser cases with six existing opt-in skips, and is now in required CI39144913099.
+- [v] Integrate the remaining dependency PRs as one reviewed dependency-only batch. PR281 merged normally as main3844f0b with the exact reviewed7441d5e tree; all four required checks and subsequent main CI/deploy/admin/download qualification passed. The earlier queued-CI checkpoint is superseded.
 - [v] Start the separated Mac roles after current-main CI/readiness gates and pass actual smoke: build39144901773 attempt2 on runner87/group3; QA39144967266 on runner88/group7. Host UID504 managed user-domain service survives helper exit; QA UID502 uses official GUI LaunchAgent. Tightened private runner file modes and selected working Apple Git through a private host-account symlink after the first smoke exposed a Homebrew library-access failure. No host admin authentication or permission broadening.
-- [ ] Exercise the next immutable candidate after final main is qualified. Native QA harness additionally requires an administrator inside the test VM; reconcile that provisioning separately from the non-admin physical build account.
+- [v] Exercise reviewed immutable local candidates after the qualified3844 base, using separate build/QA roles and ad-hoc controls. QA UID502 admin membership is verified; physical build UID504 remains non-admin. Local native qualification does not require prematurely merging the candidate or substitute for protected review/publication.
 
 Independent onboarding review completed 10m32s conservative active time: Russian mapping copy passes EN/RU at1440/390; real UI-created Monitor drafts survive reload. Confirmed save/AI-refill keyboard-focus defect is being fixed separately. PR293 follow-up `0925e6c` adds the existing localized disclosure when no model is configured; 16 regression failures reproduced before the correction, all24 cases and full Go checks now pass. Actual fallback UI recheck is pending. No genuine AI, native enforcement or production acceptance is inferred.
 
@@ -1725,7 +1725,7 @@ Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/`. N
 - [v] Physical Mac build service stop/start lifecycle passed independently; service returned to UID504 launchd ownership before local test handoff.
 - [v] Fixed and independently reviewed QA preflight's missing admin membership guard; PR292 published75ac3f7, local checkpointa7fb9b9.35 Go packages and full Python suite passed before/after (265/266 passed,4 unchanged platform skips). Initial task-note EOF whitespace was corrected and final diff-check passed.
 - [v] Focus fix PR294 published5be97b3;12 regressions RED/GREEN, full35Go/202frontend/276browser+6unchanged skips passed before/after. PR293e80e722 has localized mappings and all missing local-fallback disclosures with24 passing behavior cases.
-- [ ] Integrate reviewed292/293/294 in carrier293 after dependency281. Preserve commit ancestry, validate final combined tree and request external maintainer review only on concrete final results. Close redundant PRs only after main contains the work.
+- [v] Integrate reviewed292/293/294 in carrier293 after dependency281, preserving ancestry. Redundant292/294 are closed as SUPERSEDED, not merged, with their exact commits retained in293. This closure does not mean main contains the fixes; carrier293 remains draft pending final native evidence and independent review.
 - [ ] Complete Mac local exact-source build and native fixture tests using separate dedicated roles; preserve Research data. Pin required tool versions privately; no release/package-install claim from these tests.
 - [x] Windows release capacity: existing restrictedgroup5 haszero runners. Historicalnode16 machineDESKTOP-FTHG3H8; local Windows VM isARM64 installed-client QA. Owner endpoint-location question pending, independent work continues.
 
@@ -1741,3 +1741,23 @@ Files: main's reviewed dependency/workflow changes through a normal merge,
 - [v] Normally merge3844f0b without conflict and update the documented development base.
 - [v] Rebuild the local embedded application, replace only its verified48081 process, and verify health/readiness plus unchanged private config/launcher: HTTP200/ok and all five readiness components pass; PID15538. Original8181 remains untouched.
 - [v] Prepare the verified local integration checkpoint for commit. Unmerged carrier293 remains separate.
+
+
+## Task: Refresh the local operator qualification checkpoint (2026-10-18)
+
+Files: `docs/local-development.md`, `tasks/todo.md` only. Preserve local application/configuration, private credential-note paths and historical evidence; no runtime or frozen-candidate changes.
+
+- [v] Reconcile main `3844f0b`, 15 open issues/four PRs, #296/#297 four-check PASS with REVIEW_REQUIRED, and closed-unmerged #292/#294 ancestry in draft #293 through fresh read-only GitHub/Git evidence. #271 is also closed as SUPERSEDED by combined branding/localization #272, with ancestry and its DNS/authentication hold retained.
+- [v] Replace stale current `08cdf537` notes: preserve the `2d4b4ff4` installed CSRF failure and successful cleanup, record the fresh `873c3a0a` ad-hoc universal build and seven native groups PASS (528.725s, no skips/temp residue/owned PIDs, 12/12 baseline comparisons unchanged), and distinguish historical race/eight fixture qualifications from fresh execution. The reviewed exact installed run started 01:20:08 UTC; its outcome remains pending. No installed PASS claimed.
+- [v] Record build-role restoration at 01:14:25 UTC (service PID 13572/Listener PID 13575) while QA stays stopped for local qualification. Preserve the user-deferred Ubuntu sign-in and independent #296 review.
+- [ ] Incorporate the root-supplied final873 installed outcome and review the compact two-file diff before committing. No commit while that result or root review is pending.
+
+
+## Task: Publish preserved local development work (2026-10-22)
+
+Files: `docs/local-development.md`, `tasks/todo.md`, `docs/local-publication-checkpoint.json`. The branch retains the pre-existing launcher and local-only lesson/task history.
+
+- [v] Copy the original two dirty files into an isolated branch without changing the original worktree or runtime.
+- [v] Correct the saved installed result to watchdog FAIL and 14/15 later baseline comparisons; preserve historical versus current evidence.
+- [v] Record the published #293 head, merged #296, open #297 and DNS-independent #272 candidate.
+- [v] Run working-tree secret scan, launcher shell syntax, and diff checks. The publication checkpoint records the required unpublished-history scan before push; no new native or VM acceptance is claimed.

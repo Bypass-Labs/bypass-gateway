@@ -288,6 +288,9 @@ or reboot startup. Do not install a second system service. Private account-local
 tools select Go1.26.9, Node24.22.0 and Apple Git2.39.5 without changing the
 personal user's toolchain. The actual [build smoke, attempt2](https://github.com/webcook-ai/walter/actions/runs/39144901773)
 passed after a private Git-path correction; the failed first attempt is retained.
+At 01:14:25 UTC on October 19, the build service was restored (service PID 13572,
+Listener PID 13575). The QA service was stopped for that local installed run;
+these saved PIDs are not current process identities.
 
 Client QA uses the existing `macOS 15.2 Research` VM, UUID
 `2b293105-6497-4399-a4ce-a515ca0bc4ea`, on the external drive. Research's UID501
@@ -307,24 +310,60 @@ Release/signing flags remain disabled. These controls supersede the historical
 unprotected/offline observations below; signed production authority remains a
 separate requirement.
 
-At the 2026-10-18 23:44 UTC checkpoint, both services have been restored after
-local qualification of exact candidate
-`08cdf537e92f70203dbb37ad959d464768268d12`. Its universal ad-hoc package build,
-native Go race and all 13 native fixture groups pass. Installed enrollment,
-application launch and operator PAC evaluation pass, but the independent routing
-watchdog does not reach readiness. The retained initial signed fixture includes
-`excluded-ai.test` in addition to four operator host families; the harness expects
-only those four. A phase-bound harness correction remains in progress.
+The previous installed attempt, `2d4b4ff4`, failed while seeding CSRF
+before a routing-cleanup POST. Enrollment passed, but the curl failure's exact
+cause was not retained; later launcher, PAC and watchdog phases were not reached.
+Automatic cleanup and the independent pristine baseline passed, including trust
+authorization restoration. The earlier `08cdf537` watchdog failure and delayed
+cleanup remain preserved in their original evidence directories.
 
-The failed run retained recovery assets during delayed service shutdown. Once
-the service stopped, the exact packaged uninstaller succeeded. Test-only logs
-and the private pre-cleanup profile are preserved in the candidate job directory.
-An independent baseline at 23:44:17 UTC verifies the package, receipt, services,
-certificates, proxies, hosts entries and fixture listeners are absent, with the
-original trust authorization restored. QA LaunchAgent startup then passed.
-Evidence is in `macos-gate-audit/candidate-08cdf537` below. Local version1.0.268
-is not a published release; complete installed qualification remains outstanding.
-Main remains `3844f0b`; green CI prerequisite PR #296 needs independent review.
+The local successor `873c3a0a` has a fresh successful universal ad-hoc package and
+extension build. All seven selected native fixture groups passed in 528.725s,
+with no skips, temporary residue or remaining owned processes; all 12 baseline
+comparisons were unchanged. The cold-Go transaction fixture took 284.437s.
+After reviewed controls and a fresh pristine baseline, the exact installed run
+started at 01:20:09 UTC on October 19 (supervisor PID 45880) and ended at
+01:29:26 UTC with exit 1: the independent routing watchdog did not reach
+readiness. Installation, managed preferences, Chrome enrollment, post-enrollment
+routing cleanup, LaunchServices and initial TLS routing progressed successfully.
+The harness reported incomplete cleanup; its wrapper restored trust policy.
+The saved 02:43:50 UTC baseline passed 14 of 15 comparisons, including product,
+network and trust state. The sole browser/runner flag matched
+`SafariWidgetExtension`, not evidence of a running browser or runner. Preserve
+the original cleanup warning and failed outcome; the watchdog cause remains
+unresolved. These are saved observations, not a new VM check.
+Local version1.0.268 is internal test material, not a published release.
+The qualification combines fresh executions with
+explicit historical evidence: the 528.331-second client race and seven unchanged
+fixture groups ran at `2d4b4ff4`; the corrected uninstall fixture ran separately
+with source hash `55bee6d2`. Exact input equivalence was independently verified.
+These are not new race or full-fixture runs at `873c3a0a`, and they do not replace
+fresh installed-package acceptance. Evidence is under
+`macos-gate-audit/candidate-873c3a0a/`, including `source-proof/` and the separate
+build/native records.
+
+At the October 22 publication checkpoint, [PR #296](https://github.com/webcook-ai/walter/pull/296)
+is merged as `57216b825a18a75c4e43f71468f015536f5146dd`.
+[PR #297](https://github.com/webcook-ai/walter/pull/297) remains open; its source
+is preserved in the branding candidate through normal ancestry. The user
+explicitly authorized technically ready merges without human review; merge
+coordination and temporary review exceptions belong to the supervising thread.
+Do not independently alter branch protection from this local development branch.
+
+Carrier [PR #293](https://github.com/webcook-ai/walter/pull/293) is published at
+`873c3a0ad963dda565fdbbdcd94b7b6740a2ca10` and remains draft because installed
+qualification failed. PRs #292 and #294 were closed as **superseded**, not merged;
+their commits remain in #293's ancestry. Branding PR #271 is likewise superseded
+by [PR #272](https://github.com/webcook-ai/walter/pull/272), now ready for review
+at `1b07c9aa8a962694a4b63911c3b1238ad4fbb0b5` with CI pending. The rebrand keeps
+`gateway.webcook.app` canonical; deferred DNS/auth activation no longer blocks
+branding. These are publication snapshots, not live-deployment or release claims.
+
+This guide and the existing `scripts/dev-local.sh` launcher are published on
+`wip/local-development-checkpoint-20261022` from the preserved local branch.
+The original development checkout, running service, databases, configuration,
+and credential notes have not been changed by publication. Its integrated
+runtime remains the historical source described at the top of this guide.
 
 Account credentials are available to the host owner only in the private notes
 `/Users/stepan/.config/bypass-gateway-qa/macos-runner-account.json` and
@@ -339,9 +378,12 @@ their own successful evidence before the corresponding issues can close.
 The Windows release group5 currently has no runner. The previous node was
 `webcook-windows-release-01` on `DESKTOP-FTHG3H8`; its location is pending.
 The local ARM64 Windows11 VM remains an installed-client QA machine and is not
-an x64 release node. Ubuntu's guest command channel works; session9 is a signed-in
-Wayland session but remains locked at the current read-only check. No new
-interactive enrollment or persistence acceptance is claimed for #184.
+an x64 release node. Windows UI routing acceptance remains separate. Ubuntu's
+guest command channel works; the original UID1000 session9 remains locked, and
+the dedicated QA UID1003 has no interactive session at the 01:05 UTC read-only
+check. RDP is active, but independent QA login and the actual #184 enrollment
+and persistence journeys remain pending. The user explicitly deferred Ubuntu
+sign-in until later; do not treat the available command channel as that login.
 
 ## Historical VM development readiness (2026-10-17)
 
