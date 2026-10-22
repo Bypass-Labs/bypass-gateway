@@ -210,7 +210,7 @@ For each of two separate Chromium profiles:
 
 1. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**,
    and select the directory containing `manifest.json`.
-2. Open the WebCook extension, grant its requested HTTP and HTTPS application
+2. Open the Bypass Gateway Sensor extension, grant its requested HTTP and HTTPS application
    protection access, and enroll with the same Tenant URL and App ID.
 3. Use a synthetic QA email identity. Wait for **Connected** and enforcement
    ready. The popup exposes the exact bundle version, but not the device ID or

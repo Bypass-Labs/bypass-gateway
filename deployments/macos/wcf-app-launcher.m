@@ -415,7 +415,7 @@ static bool WCFSanitizeEnvironment(void) {
 }
 
 static void WCFPresentFailure(NSString *detail) {
-  fprintf(stderr, "WebCook Client could not open.\n");
+  fprintf(stderr, "Bypass Gateway Client could not open.\n");
 #if defined(WCF_LAUNCHER_TEST_BUILD)
   const char *suppressAlert = getenv("WCF_LAUNCHER_TEST_NO_ALERT");
   if (suppressAlert != NULL && strcmp(suppressAlert, "1") == 0) {
@@ -426,7 +426,7 @@ static void WCFPresentFailure(NSString *detail) {
   [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
   NSAlert *alert = [[NSAlert alloc] init];
   alert.alertStyle = NSAlertStyleCritical;
-  alert.messageText = @"WebCook Client couldn’t open";
+  alert.messageText = @"Bypass Gateway Client couldn’t open";
   alert.informativeText = detail;
   [alert addButtonWithTitle:@"OK"];
 #pragma clang diagnostic push
@@ -443,22 +443,22 @@ int main(int argc, const char *argv[]) {
     WCFValidatedTarget target = {.targetFD = -1, .parentFD = -1};
     if (!WCFOpenValidatedTarget(&target)) {
       WCFPresentFailure(
-          @"The protected WebCook Client installation is missing or unsafe. "
-           "Reinstall WebCook Client and try again.");
+          @"The protected Bypass Gateway Client installation is missing or unsafe. "
+           "Reinstall Bypass Gateway Client and try again.");
       return WCFLauncherValidationFailure;
     }
     if (!WCFSanitizeEnvironment()) {
       WCFCloseValidatedTarget(&target);
       WCFPresentFailure(
-          @"WebCook Client could not prepare a safe client session. "
+          @"Bypass Gateway Client could not prepare a safe client session. "
            "Restart your Mac and try again.");
       return WCFLauncherEnvironmentFailure;
     }
     if (!WCFTargetIdentityUnchanged(&target)) {
       WCFCloseValidatedTarget(&target);
       WCFPresentFailure(
-          @"The protected WebCook Client installation changed while opening. "
-           "Reinstall WebCook Client and try again.");
+          @"The protected Bypass Gateway Client installation changed while opening. "
+           "Reinstall Bypass Gateway Client and try again.");
       return WCFLauncherValidationFailure;
     }
 
@@ -466,7 +466,7 @@ int main(int argc, const char *argv[]) {
     execve(WCFClientPath, clientArguments, environ);
     WCFCloseValidatedTarget(&target);
     WCFPresentFailure(
-        @"macOS could not start WebCook Client. Restart your Mac and try again.");
+        @"macOS could not start Bypass Gateway Client. Restart your Mac and try again.");
     return WCFLauncherExecutionFailure;
   }
 }

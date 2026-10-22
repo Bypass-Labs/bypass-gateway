@@ -49,7 +49,7 @@ export function mountRail(containerEl, currentLens, callbacks, { dashboardAvaila
       const count = (d.top_block_reasons?.find(x => x.code === 'content_blocked')?.count) ?? d.attack_attempts ?? 0;
       const numericCount = Number(count);
       if (!Number.isFinite(numericCount) || numericCount < 0) throw new Error('statistics returned an invalid attack count');
-      el.textContent = numericCount.toLocaleString();
+      el.textContent = numericCount.toLocaleString(document.documentElement.lang);
       el.dataset.state = numericCount > 0 ? 'available' : 'empty';
     } catch (_) {
       el.textContent = t('rail_data_unavailable');

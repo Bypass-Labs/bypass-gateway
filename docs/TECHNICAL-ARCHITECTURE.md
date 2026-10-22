@@ -1,4 +1,4 @@
-# WebCook Gateway — Technical Architecture
+# Bypass Gateway — Technical Architecture
 
 **Identity-aware, rule-based AI-security control plane for LLM traffic.**
 
@@ -6,6 +6,12 @@ This document explains how the product is built and how each client integrates:
 the **gateway daemon**, the **desktop client** (Windows / macOS / Linux), the
 **browser extension**, and the shared **enrollment / policy / telemetry** APIs.
 It is written for engineers integrating a new client or operating the system.
+
+The active canonical public hostname remains `gateway.webcook.app`. The future
+`gateway.bypasslabs.ai` hostname requires DNS, TLS, and external sign-in activation
+before changing canonical links or enrollment defaults, as described in the
+[rebrand rollout](bypass-rebrand.md). Product naming does not rename persisted
+client, trust, package, or repository identities.
 
 ---
 

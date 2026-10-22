@@ -23,7 +23,7 @@ import time
 from typing import Any
 
 
-EXPECTED_NAME = "webcook Sensor"
+EXPECTED_NAME = "Bypass Gateway Sensor"
 PICKER_TIMEOUT_SECONDS = 15
 
 
@@ -228,7 +228,7 @@ def installed_extension(cdp: Any, extension: pathlib.Path, expected_version: str
         item for item in values
         if isinstance(item, dict) and item.get("name") == EXPECTED_NAME
     ] if isinstance(values, list) else []
-    require(len(matches) == 1, "expected exactly one installed webcook Sensor extension")
+    require(len(matches) == 1, "expected exactly one installed Bypass Gateway Sensor extension")
     selected = matches[0]
     require(selected.get("location") == "UNPACKED", "installed extension is not unpacked")
     require(selected.get("state") == "ENABLED", "installed extension is not enabled")
@@ -287,7 +287,7 @@ def main() -> int:
         )
         require(not any(isinstance(item, dict) and item.get("name") == EXPECTED_NAME
                         for item in (existing or [])),
-                "webcook Sensor is already present before UI installation")
+                "Bypass Gateway Sensor is already present before UI installation")
         session.evaluate(
             "(async()=>{await chrome.developerPrivate.updateProfileConfiguration("
             "{inDeveloperMode:true});return true})()",

@@ -1,4 +1,4 @@
-// wcf is the WebCook AI-Firewall management CLI.
+// wcf is the Bypass Gateway management CLI.
 // It handles setup, service management, and first-run installation
 // on macOS (launchd) and Linux (systemd).
 //
@@ -72,7 +72,7 @@ func main() {
 }
 
 func printUsage() {
-	fmt.Println(`WebCook AI-Firewall CLI
+	fmt.Println(`Bypass Gateway CLI
 
 Usage: wcf <command>
 
@@ -91,7 +91,7 @@ Commands:
 }
 
 func cmdInstall() {
-	fmt.Println("WebCook AI-Firewall — Install")
+	fmt.Println("Bypass Gateway — Install")
 	fmt.Println()
 
 	// Run interactive setup

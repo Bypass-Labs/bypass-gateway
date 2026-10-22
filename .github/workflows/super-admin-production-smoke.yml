@@ -21,8 +21,15 @@ jobs:
       github.event.workflow_run.event != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Add the future hostname only after DNS/TLS/auth activation.
+          - target: canonical
+            base_url: https://gateway.webcook.app
     env:
-      SUPER_ADMIN_BASE_URL: https://gateway.webcook.app
+      SUPER_ADMIN_BASE_URL: ${{ matrix.base_url }}
     steps:
       - name: Select deployed revision
         id: target

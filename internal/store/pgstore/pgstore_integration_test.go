@@ -296,3 +296,52 @@ func TestPG_AssertNotNewerThanBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Each freshSchema has its own goose ledger, while schema-qualified demo
+// tables are shared. Replaying migrations must preserve existing preferences.
+func TestPG_MigrationsPreserveSharedUserPreferences(t *testing.T) {
+	first, ctx := freshSchema(t)
+	var identity [32]byte
+	if _, err := rand.Read(identity[:]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.DB().ExecContext(ctx, `INSERT INTO demo.user_preferences
+		(identity_hash, auth_source, language) VALUES ($1, 'native', 'ar')`, identity[:]); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := first.DB().ExecContext(context.Background(),
+			`DELETE FROM demo.user_preferences WHERE identity_hash=$1`, identity[:]); err != nil {
+			t.Errorf("clean shared preference: %v", err)
+		}
+	})
+	var createdBefore, updatedBefore time.Time
+	if err := first.DB().QueryRowContext(ctx,
+		`SELECT created_at, updated_at FROM demo.user_preferences WHERE identity_hash=$1`, identity[:]).
+		Scan(&createdBefore, &updatedBefore); err != nil {
+		t.Fatal(err)
+	}
+
+	second, ctx := freshSchema(t)
+	if err := migrate.Up(ctx, second.DB(), nil); err != nil {
+		t.Fatalf("repeat migration in the second ledger: %v", err)
+	}
+	if err := migrate.Down(ctx, second.DB(), 43); err == nil || !contains(err.Error(), "durable user preferences exist") {
+		t.Fatalf("nonempty preference downgrade = %v, want refusal", err)
+	}
+	var source, language string
+	var createdAfter, updatedAfter time.Time
+	if err := second.DB().QueryRowContext(ctx,
+		`SELECT auth_source, language, created_at, updated_at FROM demo.user_preferences WHERE identity_hash=$1`, identity[:]).
+		Scan(&source, &language, &createdAfter, &updatedAfter); err != nil {
+		t.Fatal(err)
+	}
+	if source != "native" || language != "ar" || !createdAfter.Equal(createdBefore) || !updatedAfter.Equal(updatedBefore) {
+		t.Fatalf("migration replay or refused downgrade changed preference: source=%q language=%q created=%v updated=%v",
+			source, language, createdAfter, updatedAfter)
+	}
+	var version int64
+	if err := second.DB().QueryRowContext(ctx, `SELECT max(version_id) FROM goose_db_version WHERE is_applied`).Scan(&version); err != nil || version != migrate.MaxKnownVersion {
+		t.Fatalf("migration version after refused downgrade = %d, error=%v, want %d", version, err, migrate.MaxKnownVersion)
+	}
+}

@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>WebCook · Portfolio Control</title>
+  <title>Bypass Gateway · Portfolio Control</title>
   <style nonce="{{SUPER_ADMIN_NONCE}}">
     :root {
-      --navy:#07182f; --navy-2:#0c2342; --navy-3:#163759;
-      --paper:#f5f7f8; --white:#fff; --ink:#132238; --slate:#526174; --muted:#8290a1;
-      --line:#dce3e8; --line-soft:#e9eef1; --green:#29c977; --green-dark:#08794a;
+      --navy:#161311; --navy-2:#211b18; --navy-3:#352a25;
+      --paper:#f5f4f0; --white:#fff; --ink:#161311; --slate:#514741; --muted:#746a64;
+      --line:#ded6d0; --line-soft:#e8e1db; --green:#29c977; --green-dark:#08794a;
       --green-soft:#e9f9f0; --amber:#d99117; --amber-soft:#fff7e5;
       --coral:#db5a55; --coral-soft:#fff0ef; --blue:#3674c8; --blue-soft:#edf5ff;
-      --mono:"IBM Plex Mono","SFMono-Regular",Consolas,monospace;
-      --body:"IBM Plex Sans","Segoe UI",sans-serif;
-      --display:"Bricolage Grotesque","Space Grotesk","Segoe UI",sans-serif;
+      --mono:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --body:"Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --display:"Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --shadow:0 20px 55px rgba(7,24,47,.10); --radius:14px;
     }
     *{box-sizing:border-box}
@@ -35,7 +35,7 @@
     .brand strong{font:700 18px var(--display);letter-spacing:-.02em}
     .brand span{color:#9eb0c3;font:11px var(--mono);letter-spacing:.11em;text-transform:uppercase}
     .story-copy{max-width:620px;position:relative;z-index:1}
-    .eyebrow{font:700 11px var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--green)}
+    .eyebrow{font:700 11px var(--mono);letter-spacing:.13em;text-transform:uppercase;color:#ff6b54}
     h1{font:650 clamp(42px,5vw,72px)/.98 var(--display);letter-spacing:-.055em;margin:20px 0}
     .story-copy p{max-width:520px;color:#aec0d1;font-size:17px}
     .story-list{display:flex;gap:8px;flex-wrap:wrap;margin-top:26px}
@@ -51,7 +51,7 @@
     input:hover,textarea:hover,select:hover{border-color:#b8c4ce}
     .button{border:0;border-radius:9px;background:var(--navy);color:white;padding:11px 15px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px}
     .button:hover{background:var(--navy-2)}
-    .button.primary{background:var(--green);color:var(--navy)}
+    .button.primary{background:#e8391f;color:#161311}
     .button.primary:hover{background:#4bdd91}
     .button.danger{background:var(--coral)}
     .button.ghost{background:white;color:var(--ink);border:1px solid var(--line)}
@@ -187,13 +187,14 @@
       .toolbar{flex-wrap:wrap}.search{min-width:100%}.toolbar-count{margin-left:0}.filter-select{flex:1}
     }
   </style>
+<link nonce="{{SUPER_ADMIN_NONCE}}" rel="stylesheet" href="/assets/brand.css?v=1">
 </head>
 <body>
   <main id="loginShell" class="login-shell">
     <section class="login-story">
       <div class="brand">
         <img src="/logo-shield.svg" alt="">
-        <div><strong>WebCook</strong><br><span>Portfolio control</span></div>
+        <div><strong>Bypass</strong><br><span>Portfolio control</span></div>
       </div>
       <div class="story-copy">
         <div class="eyebrow">Platform owner access</div>
@@ -221,7 +222,7 @@
 
   <main id="appShell" class="app-shell" hidden>
     <header class="topbar">
-      <div class="brand"><img src="/logo-shield.svg" alt=""><div><strong>WebCook</strong><br><span>Portfolio control</span></div></div>
+      <div class="brand"><img src="/logo-shield.svg" alt=""><div><strong>Bypass</strong><br><span>Portfolio control</span></div></div>
       <div class="topbar-title"><strong>Tenant flight board</strong><span id="operator">Authenticated operator</span></div>
       <div class="topbar-actions">
         <span class="live-pill">Live portfolio</span>

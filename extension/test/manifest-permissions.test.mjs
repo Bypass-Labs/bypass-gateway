@@ -26,7 +26,7 @@ test('publishes a deterministic URL-free application-policy block page', async (
 		item.resources.includes('dist/blocked/blocked.html'));
 	assert.deepEqual(resource.matches, ['http://*/*', 'https://*/*']);
 	const html = await readFile(new URL('../src/blocked/blocked.html', import.meta.url), 'utf8');
-	assert.match(html, /webcook/);
+	assert.match(html, /Bypass Gateway/);
 	assert.match(html, /Application access blocked/);
 	assert.match(html, /Policy decision: block/);
 	assert.doesNotMatch(html, /location\.|document\.URL|URLSearchParams/);
@@ -38,7 +38,7 @@ test('exposes the capture hook to user-granted HTTP and HTTPS monitor coverage',
 	assert.deepEqual(resource.matches, ['http://*/*', 'https://*/*']);
 });
 
-test('uses the complete WebCook icon set for the extension and browser action', async () => {
+test('uses the complete Bypass Gateway icon set for the extension and browser action', async () => {
 	const expectedIcons = {
 		'16': 'icons/icon-16.png',
 		'32': 'icons/icon-32.png',
@@ -53,10 +53,14 @@ test('uses the complete WebCook icon set for the extension and browser action', 
 	assert.doesNotMatch(popup, /M4 12\.5l5 5 11-11/);
 
 	const shield = await readFile(new URL('../icons/webcook-shield.svg', import.meta.url), 'utf8');
-	assert.match(shield, /fill="#0e1420"/);
-	assert.match(shield, /fill="#f6f9f7"/);
-	assert.match(shield, /#12e993/);
-	assert.match(shield, /#ff4d63/);
+	assert.match(shield, /fill="#E8391F"/);
+	assert.match(shield, /fill="#161311"/);
+	assert.match(shield, /fill="#F5F4F0"/);
+	assert.doesNotMatch(shield, /<script|https?:\/\/(?!www\.w3\.org)/i);
+
+	const overlay = await readFile(new URL('../src/content/overlay.ts', import.meta.url), 'utf8');
+	assert.match(overlay, /viewBox="-8 -8 116 116" width="24" height="24"/);
+	assert.match(overlay, /<rect x="-8" y="-8" width="116" height="116" rx="18" fill="#F5F4F0"/);
 
 	for (const size of [16, 32, 48, 128]) {
 		const icon = await readFile(new URL(`../icons/icon-${size}.png`, import.meta.url));
@@ -64,4 +68,20 @@ test('uses the complete WebCook icon set for the extension and browser action', 
 		assert.equal(icon.readUInt32BE(16), size);
 		assert.equal(icon.readUInt32BE(20), size);
 	}
+});
+
+
+test('packages local brand fonts and their licenses without broadening host permissions', async () => {
+  for (const family of ['space-grotesk', 'jetbrains-mono']) {
+    const font = await readFile(new URL(`../icons/fonts/${family}-latin.woff2`, import.meta.url));
+    assert.equal(font.subarray(0, 4).toString('ascii'), 'wOF2');
+    const license = await readFile(new URL(`../icons/fonts/${family}-OFL.txt`, import.meta.url), 'utf8');
+    assert.match(license, /SIL OPEN FONT LICENSE/);
+    for (const page of ['popup/popup.html', 'blocked/blocked.html']) {
+      const html = await readFile(new URL(`../src/${page}`, import.meta.url), 'utf8');
+      assert.ok(html.includes(`../../icons/fonts/${family}-latin.woff2`));
+    }
+  }
+  assert.equal(manifest.name, 'Bypass Gateway Sensor');
+  assert.equal(manifest.action.default_title, 'Bypass Gateway Sensor');
 });

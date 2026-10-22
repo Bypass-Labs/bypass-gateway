@@ -75,9 +75,6 @@ var superAdminHTML []byte
 //go:embed webdemo/docs.html
 var docsHTML []byte
 
-//go:embed webdemo/ru/docs.html
-var docsRuHTML []byte
-
 // Product documentation portal screenshots, served under /docs/assets/<name>.
 //
 //go:embed webdemo/docs-assets
@@ -95,11 +92,12 @@ var sceneScriptJSON []byte
 //go:embed webdemo/favicon.ico
 var faviconICO []byte
 
-// Redesigned marketing site (webcook-redesign, adopted 1:1): new EN/RU pages
+// Bypass Gateway marketing: shared pages and assets
 // not covered by the individual page handlers, plus shared static assets.
 //
 //go:embed webdemo/contact.html
-//go:embed webdemo/ru/index.html webdemo/ru/platform.html webdemo/ru/security.html webdemo/ru/productivity.html webdemo/ru/cost-savings.html webdemo/ru/contact.html
+//go:embed webdemo/assets/brand.css webdemo/assets/fonts
+//go:embed webdemo/assets/*.js webdemo/locales
 //go:embed webdemo/assets/styles.css webdemo/assets/main.js webdemo/assets/logo.svg webdemo/assets/hero-bg.svg
 //go:embed webdemo/logo-wordmark-light.svg webdemo/logo-wordmark-dark.svg
 //go:embed webdemo/logo-shield.svg webdemo/logo-shield-dark.svg
@@ -274,7 +272,7 @@ func (out *runResponse) monitorRule(source, reason, message string) {
 type runRequest struct {
 	EmployeeSlug  string `json:"employee_slug"`
 	Prompt        string `json:"prompt"`
-	Lang          string `json:"lang"` // "" | "en" | "ru"
+	Lang          string `json:"lang"` // "" | "en" | "ru" | "es" | "ar"
 	SessionID     string `json:"session_id,omitempty"`
 	ApplicationID string `json:"application_id,omitempty"`
 	// Model is optional for backwards compatibility. Scripted scenarios use it
@@ -331,14 +329,20 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/workspace", s.handleWorkspaceRedirect)
 	mux.HandleFunc("/super-admin", s.handleSuperAdminPage)
 	mux.HandleFunc("/contact", s.handleMarketing)
-	mux.HandleFunc("/ru/", s.handleMarketing)
-	mux.HandleFunc("/ru", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/ru/", http.StatusMovedPermanently) })
-	mux.HandleFunc("/ru/platform", s.handleMarketing)
-	mux.HandleFunc("/ru/security", s.handleMarketing)
-	mux.HandleFunc("/ru/productivity", s.handleMarketing)
-	mux.HandleFunc("/ru/cost-savings", s.handleMarketing)
-	mux.HandleFunc("/ru/contact", s.handleMarketing)
-	mux.HandleFunc("/ru/get-started", s.handleGetStartedRu)
+	for _, language := range []string{"ru", "es", "ar"} {
+		mux.HandleFunc("/"+language, s.handleLocalizedPage)
+		mux.HandleFunc("/"+language+"/", s.handleLocalizedPage)
+	}
+	for path := range localizationAssetPaths {
+		mux.HandleFunc(path, s.handleLocalizationAsset)
+	}
+	mux.HandleFunc("/assets/fonts/noto-sans-arabic.ttf", s.handleMarketing)
+	mux.HandleFunc("/assets/fonts/noto-sans-arabic-OFL.txt", s.handleMarketing)
+	mux.HandleFunc("/assets/fonts/space-grotesk-OFL.txt", s.handleMarketing)
+	mux.HandleFunc("/assets/fonts/jetbrains-mono-OFL.txt", s.handleMarketing)
+	mux.HandleFunc("/assets/brand.css", s.handleMarketing)
+	mux.HandleFunc("/assets/fonts/space-grotesk-latin.woff2", s.handleMarketing)
+	mux.HandleFunc("/assets/fonts/jetbrains-mono-latin.woff2", s.handleMarketing)
 	mux.HandleFunc("/assets/styles.css", s.handleMarketing)
 	mux.HandleFunc("/assets/main.js", s.handleMarketing)
 	mux.HandleFunc("/assets/logo.svg", s.handleMarketing)
@@ -359,7 +363,6 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	}
 	mux.HandleFunc("/get-started", s.handleGetStarted)
 	mux.HandleFunc("/docs", s.handleDocs)
-	mux.HandleFunc("/ru/docs", s.handleDocsRu)
 	mux.HandleFunc("/docs/assets/", s.handleDocsAsset)
 	mux.HandleFunc("/platform", s.handlePlatform)
 	mux.HandleFunc("/security", s.handleSecurity)
@@ -376,6 +379,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/downloads/wcf-sensor-chrome.zip", s.handleExtensionDownload)
 	mux.HandleFunc("/downloads/checksums.txt", s.handleChecksumsDownload)
 	mux.HandleFunc("/api/downloads/metadata", s.handleDownloadMetadata)
+	mux.HandleFunc("/api/user/preferences", s.handleUserPreferences)
 	mux.HandleFunc("/api/auth/config", s.handleAuthConfig)
 	mux.HandleFunc("/api/auth/session", s.handleAuthSession)
 	mux.HandleFunc("/api/auth/login", s.handleAuthLogin)
@@ -603,6 +607,9 @@ func writeRequestLimitError(w http.ResponseWriter, r *http.Request, status int, 
 }
 
 func (s *demoServer) handleIndex(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return
@@ -613,6 +620,9 @@ func (s *demoServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *demoServer) handleLogin(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(loginHTML)
@@ -1122,29 +1132,21 @@ func (s *demoServer) handleAuthPasswordReset(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *demoServer) handleGetStarted(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(getStartedHTML)
 }
 
-func (s *demoServer) handleGetStartedRu(w http.ResponseWriter, r *http.Request) {
-	target := &url.URL{Path: "/get-started"}
-	query := r.URL.Query()
-	query.Set("lang", "ru")
-	target.RawQuery = query.Encode()
-	http.Redirect(w, r, target.String(), http.StatusMovedPermanently)
-}
-
 func (s *demoServer) handleDocs(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(docsHTML)
-}
-
-func (s *demoServer) handleDocsRu(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(docsRuHTML)
 }
 
 // handleDocsAsset serves the documentation screenshots embedded under
@@ -1178,24 +1180,36 @@ func (s *demoServer) handleDocsAsset(w http.ResponseWriter, r *http.Request) {
 var docsAssetNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+\.(jpg|jpeg|png|svg)$`)
 
 func (s *demoServer) handlePlatform(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(platformHTML)
 }
 
 func (s *demoServer) handleSecurity(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(securityHTML)
 }
 
 func (s *demoServer) handleProductivity(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(productivityHTML)
 }
 
 func (s *demoServer) handleCostSavings(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(costSavingsHTML)
@@ -1307,12 +1321,18 @@ func (s *demoServer) redirectDownload(w http.ResponseWriter, r *http.Request, fi
 }
 
 func (s *demoServer) handleOnboarding(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(onboardingHTML)
 }
 
 func (s *demoServer) handleJoin(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return
@@ -1325,12 +1345,18 @@ func (s *demoServer) handleJoin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *demoServer) handleApp(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(appHTML)
 }
 
 func (s *demoServer) handleDemo(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(workspaceHTML)
@@ -1349,7 +1375,7 @@ func (s *demoServer) handleSuperAdminPage(w http.ResponseWriter, r *http.Request
 	}
 	csp := "default-src 'none'; script-src 'nonce-" + nonce +
 		"'; style-src-elem 'nonce-" + nonce +
-		"'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+		"'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", csp)
@@ -1377,24 +1403,28 @@ func (s *demoServer) handleWorkspaceCSS(w http.ResponseWriter, r *http.Request) 
 type marketingRoute struct{ file, ctype string }
 
 var marketingRoutes = map[string]marketingRoute{
-	"/contact":                 {"webdemo/contact.html", "text/html; charset=utf-8"},
-	"/ru/":                     {"webdemo/ru/index.html", "text/html; charset=utf-8"},
-	"/ru/platform":             {"webdemo/ru/platform.html", "text/html; charset=utf-8"},
-	"/ru/security":             {"webdemo/ru/security.html", "text/html; charset=utf-8"},
-	"/ru/productivity":         {"webdemo/ru/productivity.html", "text/html; charset=utf-8"},
-	"/ru/cost-savings":         {"webdemo/ru/cost-savings.html", "text/html; charset=utf-8"},
-	"/ru/contact":              {"webdemo/ru/contact.html", "text/html; charset=utf-8"},
-	"/assets/styles.css":       {"webdemo/assets/styles.css", "text/css; charset=utf-8"},
-	"/assets/main.js":          {"webdemo/assets/main.js", "application/javascript; charset=utf-8"},
-	"/assets/logo.svg":         {"webdemo/assets/logo.svg", "image/svg+xml"},
-	"/assets/hero-bg.svg":      {"webdemo/assets/hero-bg.svg", "image/svg+xml"},
-	"/logo-wordmark-light.svg": {"webdemo/logo-wordmark-light.svg", "image/svg+xml"},
-	"/logo-wordmark-dark.svg":  {"webdemo/logo-wordmark-dark.svg", "image/svg+xml"},
-	"/logo-shield.svg":         {"webdemo/logo-shield.svg", "image/svg+xml"},
-	"/logo-shield-dark.svg":    {"webdemo/logo-shield-dark.svg", "image/svg+xml"},
+	"/assets/fonts/noto-sans-arabic.ttf":       {"webdemo/assets/fonts/noto-sans-arabic.ttf", "font/ttf"},
+	"/assets/fonts/noto-sans-arabic-OFL.txt":   {"webdemo/assets/fonts/noto-sans-arabic-OFL.txt", "text/plain; charset=utf-8"},
+	"/assets/fonts/jetbrains-mono-OFL.txt":     {"webdemo/assets/fonts/jetbrains-mono-OFL.txt", "text/plain; charset=utf-8"},
+	"/assets/fonts/space-grotesk-OFL.txt":      {"webdemo/assets/fonts/space-grotesk-OFL.txt", "text/plain; charset=utf-8"},
+	"/assets/fonts/jetbrains-mono-latin.woff2": {"webdemo/assets/fonts/jetbrains-mono-latin.woff2", "font/woff2"},
+	"/assets/fonts/space-grotesk-latin.woff2":  {"webdemo/assets/fonts/space-grotesk-latin.woff2", "font/woff2"},
+	"/assets/brand.css":                        {"webdemo/assets/brand.css", "text/css; charset=utf-8"},
+	"/contact":                                 {"webdemo/contact.html", "text/html; charset=utf-8"},
+	"/assets/styles.css":                       {"webdemo/assets/styles.css", "text/css; charset=utf-8"},
+	"/assets/main.js":                          {"webdemo/assets/main.js", "application/javascript; charset=utf-8"},
+	"/assets/logo.svg":                         {"webdemo/assets/logo.svg", "image/svg+xml"},
+	"/assets/hero-bg.svg":                      {"webdemo/assets/hero-bg.svg", "image/svg+xml"},
+	"/logo-wordmark-light.svg":                 {"webdemo/logo-wordmark-light.svg", "image/svg+xml"},
+	"/logo-wordmark-dark.svg":                  {"webdemo/logo-wordmark-dark.svg", "image/svg+xml"},
+	"/logo-shield.svg":                         {"webdemo/logo-shield.svg", "image/svg+xml"},
+	"/logo-shield-dark.svg":                    {"webdemo/logo-shield-dark.svg", "image/svg+xml"},
 }
 
 func (s *demoServer) handleMarketing(w http.ResponseWriter, r *http.Request) {
+	if redirectLegacyLanguage(w, r) {
+		return
+	}
 	route, ok := marketingRoutes[r.URL.Path]
 	if !ok {
 		http.NotFound(w, r)
@@ -1927,8 +1957,8 @@ func (s *demoServer) handleRun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "prompt is too long", http.StatusBadRequest)
 		return
 	}
-	if req.Lang != "" && req.Lang != "en" && req.Lang != "ru" {
-		http.Error(w, "lang must be en or ru", http.StatusBadRequest)
+	if req.Lang != "" && !supportedLanguage(req.Lang) {
+		http.Error(w, "lang must be en, ru, es or ar", http.StatusBadRequest)
 		return
 	}
 	if !validPolicyIdentifier(req.ApplicationID, 128) {
@@ -1965,7 +1995,7 @@ func (s *demoServer) handleRun(w http.ResponseWriter, r *http.Request) {
 	if s.rt.Mode() != modeScripted {
 		model = defaultDemoRunModel
 	}
-	// The scripted catalog has exact Russian prompt translations. Evaluate an
+	// The scripted catalog has exact ru/es/ar prompt translations. Evaluate an
 	// exact translation through its English contract so localized one-click
 	// scenarios exercise the same detector and policy path as English. This is
 	// intentionally limited to scripted mode and exact catalog text; live user
@@ -2100,6 +2130,12 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		Model:         model,
 		StageResults:  []StageResult{},
 	}
+	defer func() {
+		out.ReasonMessage = localizedDemoText(lang, out.ReasonMessage)
+		for i := range out.StageResults {
+			out.StageResults[i].Detail = localizedDemoText(lang, out.StageResults[i].Detail)
+		}
+	}()
 	pe, cat := s.policyCatalogSnapshot()
 	if pe == nil {
 		out.Verdict = "block"
@@ -2715,6 +2751,9 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		if len(llmResp.Choices) > 0 {
 			choice := llmResp.Choices[0]
 			llmText = choice.Message.Content
+			if mode == modeScripted {
+				llmText = localizedScriptedReply(lang, llmText)
+			}
 			toolCalls = choice.Message.ToolCalls
 		}
 	}
@@ -2824,6 +2863,9 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 					add("tool_exec_"+name, "pass", "", fmt.Sprintf("executed and sanitized, %d chars", len(result)))
 				}
 			}
+		}
+		if mode == modeScripted && isScriptedToolPlaceholder(result) {
+			result = localizedScriptedReply(lang, result)
 		}
 		toolResults = append(toolResults, result)
 	}

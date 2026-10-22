@@ -831,8 +831,10 @@ class RoutingWatchdog:
             env=environment,
             timeout=10,
         )
-        require(completed.returncode == 0 and len(completed.stdout) <= 4096,
-                "new proxy-environment client did not complete direct probes")
+        require(completed.returncode == 0,
+                f"proxy-environment probe exited with status {completed.returncode}")
+        require(len(completed.stdout) <= 4096,
+                "proxy-environment probe evidence exceeded 4096 bytes")
         try:
             result = json.loads(completed.stdout)
         except (UnicodeError, json.JSONDecodeError) as error:
@@ -1301,7 +1303,16 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                 if self.proxy_environment_probe_count == 0:
                     try:
                         self.verify_proxy_environment()
-                    except Exception:
+                    except Exception as error:
+                        # These validation errors contain fixed contract messages,
+                        # never environment values or raw child output. Unexpected
+                        # exceptions expose only their type (not paths/URLs/data).
+                        self.safe_log(
+                            "proxy_environment_failed",
+                            error_type=type(error).__name__,
+                            detail=str(error) if isinstance(error, WatchdogError)
+                            else type(error).__name__,
+                        )
                         return 70 if self.trip("unsafe_proxy_environment") else 71
                 if self.args.mode == "production":
                     try:

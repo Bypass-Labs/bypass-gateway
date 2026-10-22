@@ -10,7 +10,16 @@ not verify that cross-language contract.
 ## Honor explicitly deferred infrastructure work
 When the user takes ownership of DNS and prioritizes bugs and stability, stop
 domain activation and its preparatory infrastructure lane. Preserve the work
-without publishing it, and continue reproducible defects and release stability.
+and continue reproducible defects and release stability. A later explicit
+instruction to publish pending work authorizes draft-branch publication; it
+does not establish DNS, authentication, or deployment readiness.
+
+## Bound work and reuse qualified evidence
+Use one agent when requested, complete a small milestone, and return a concrete
+checkpoint. Do not repeatedly poll unchanged blockers, re-review large unchanged
+logs, or rerun qualified suites without a relevant source change or unresolved
+failure. Distinguish internal token counters from account billing. Record exact
+heads, failures, and next steps so resuming does not repeat the investigation.
 
 ## Do not classify missing production Activity from one provider or one tenant
 When a real provider request is absent from Activity, trace the complete boundary

@@ -1,7 +1,7 @@
 // drawer.js — drawer state machine + iframe lifecycle.
 // drawerTransition is the pure reducer; mountDrawerHost wires DOM + iframe.
 
-import { t } from './i18n.js';
+import { t, getLang } from './i18n.js';
 
 const DRAWER_ROUTES = {
   compliance: { url: '/app?view=compliance', titleKey: 'drawer_title_dashboard' },
@@ -9,7 +9,9 @@ const DRAWER_ROUTES = {
 };
 
 export function drawerRoute(name) {
-  return DRAWER_ROUTES[name] || null;
+  const route = DRAWER_ROUTES[name];
+  if (!route) return null;
+  return { ...route, url: route.url && (globalThis.BypassLocale?.localize(route.url, getLang()) || route.url) };
 }
 
 export function drawerTransition(state, event) {

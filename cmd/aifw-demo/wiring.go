@@ -136,6 +136,7 @@ type demoRuntime struct {
 
 	// Durable optional-organization onboarding and least-privilege membership.
 	individualProfiles *IndividualProfileStore
+	userPreferences    *UserPreferencesStore
 
 	closeOnce sync.Once
 	closeErr  error
@@ -625,6 +626,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		toolsStore         *ToolsStore
 		policyStore        *PolicyLifecycleStore
 		individualProfiles *IndividualProfileStore
+		userPreferences    *UserPreferencesStore
 		accounts           *AccountStore
 	)
 	if ddb != nil {
@@ -640,6 +642,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		toolsStore = NewPGToolsStore(ddb.db)
 		policyStore = NewPGPolicyLifecycleStore(ddb.db)
 		individualProfiles = NewPGIndividualProfileStore(ddb.db)
+		userPreferences = NewPGUserPreferencesStore(ddb.db)
 
 		// Reload provisioned orgs into the tenant store so they are
 		// available immediately after restart (identity resolution, etc.).
@@ -676,6 +679,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		toolsStore = NewToolsStore()
 		policyStore = NewPolicyLifecycleStore()
 		individualProfiles = NewIndividualProfileStore()
+		userPreferences = NewUserPreferencesStore()
 		accounts = NewAccountStore()
 	}
 	roleMgr.lifecycle = policyStore
@@ -728,6 +732,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		toolsStore:                     toolsStore,
 		policyStore:                    policyStore,
 		individualProfiles:             individualProfiles,
+		userPreferences:                userPreferences,
 	}
 	ddbOwned = false
 	return rt, nil

@@ -895,6 +895,32 @@ class WatchdogTests(unittest.TestCase):
                 self.assertFalse(any(item["event"] == "proxy_environment_probe" for item in events))
                 self.assertEqual([item["reason"] for item in events if item["event"] == "watchdog_tripped"],
                                  ["unsafe_proxy_environment"])
+                failures = [item for item in events if item["event"] == "proxy_environment_failed"]
+                self.assertEqual(len(failures), 1)
+                self.assertEqual(failures[0]["error_type"], "WatchdogError")
+                self.assertEqual(failures[0]["detail"],
+                                 "launchd NO_PROXY does not match the exact startup exclusion policy")
+                self.assertNotIn(no_proxy, failures[0]["detail"])
+
+    def test_fixture_probe_failure_retains_exit_status_without_child_output(self) -> None:
+        self.reset_network()
+        self.proxy_env_probe.write_text(
+            "#!/usr/bin/env python3\nimport sys\n"
+            "print('private-probe-output')\n"
+            "print('private-probe-error', file=sys.stderr)\nraise SystemExit(23)\n",
+            encoding="utf-8",
+        )
+        command, event_log, ready_file, _ = self.command("failed-probe", os.getpid())
+        completed = subprocess.run(command, check=False, timeout=8, capture_output=True)
+        self.assertEqual(completed.returncode, 70)
+        self.assertFalse(ready_file.exists())
+        self.assert_only_exact_pac_disabled()
+        failures = [item for item in self.events(event_log)
+                    if item["event"] == "proxy_environment_failed"]
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0]["detail"], "proxy-environment probe exited with status 23")
+        self.assertNotIn("private-probe-", event_log.read_text(encoding="utf-8"))
+        self.assertNotIn(b"private-probe-", completed.stdout + completed.stderr)
 
     def test_fixture_policy_phases_do_not_revalidate_startup_environment(self) -> None:
         self.reset_network()
