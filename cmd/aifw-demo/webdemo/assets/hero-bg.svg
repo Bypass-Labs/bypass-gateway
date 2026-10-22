@@ -4,14 +4,14 @@
       <feGaussianBlur stdDeviation="90"/>
     </filter>
   </defs>
-  <!-- aurora wash in the brand greens, concentrated right so hero text stays clean -->
+  <!-- warm aurora wash in the Bypass Labs palette, concentrated right so hero text stays clean -->
   <g filter="url(#blur)">
-    <ellipse cx="1230" cy="200" rx="430" ry="270" fill="#12E993" opacity="0.34"/>
-    <ellipse cx="1540" cy="560" rx="330" ry="260" fill="#00B56A" opacity="0.30"/>
-    <ellipse cx="880" cy="60" rx="330" ry="210" fill="#A9F5D3" opacity="0.55"/>
-    <ellipse cx="1050" cy="640" rx="300" ry="220" fill="#12E993" opacity="0.16"/>
-    <ellipse cx="1380" cy="60" rx="170" ry="140" fill="#FF4D63" opacity="0.14"/>
-    <ellipse cx="180" cy="800" rx="420" ry="280" fill="#0E1420" opacity="0.10"/>
-    <ellipse cx="60" cy="180" rx="260" ry="200" fill="#A9F5D3" opacity="0.28"/>
+    <ellipse cx="1230" cy="200" rx="430" ry="270" fill="#FF4A2C" opacity="0.20"/>
+    <ellipse cx="1540" cy="560" rx="330" ry="260" fill="#E8391F" opacity="0.14"/>
+    <ellipse cx="880" cy="60" rx="330" ry="210" fill="#F5F4F0" opacity="0.60"/>
+    <ellipse cx="1050" cy="640" rx="300" ry="220" fill="#FF795C" opacity="0.12"/>
+    <ellipse cx="1380" cy="60" rx="170" ry="140" fill="#E8391F" opacity="0.10"/>
+    <ellipse cx="180" cy="800" rx="420" ry="280" fill="#161311" opacity="0.07"/>
+    <ellipse cx="60" cy="180" rx="260" ry="200" fill="#EADBD3" opacity="0.35"/>
   </g>
 </svg>

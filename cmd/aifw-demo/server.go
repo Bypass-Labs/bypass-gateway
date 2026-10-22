@@ -98,6 +98,8 @@ var faviconICO []byte
 //go:embed webdemo/contact.html
 //go:embed webdemo/ru/index.html webdemo/ru/platform.html webdemo/ru/security.html webdemo/ru/productivity.html webdemo/ru/cost-savings.html webdemo/ru/contact.html webdemo/ru/get-started.html
 //go:embed webdemo/assets/styles.css webdemo/assets/main.js webdemo/assets/logo.svg webdemo/assets/hero-bg.svg
+//go:embed webdemo/assets/bypass-labs-lockup-light.svg webdemo/assets/bypass-labs-lockup-dark.svg
+//go:embed webdemo/assets/bypass-mark-light.svg webdemo/assets/bypass-mark-dark.svg
 //go:embed webdemo/logo-wordmark-light.svg webdemo/logo-wordmark-dark.svg
 //go:embed webdemo/logo-shield.svg webdemo/logo-shield-dark.svg
 var marketingFS embed.FS
@@ -329,6 +331,10 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/assets/main.js", s.handleMarketing)
 	mux.HandleFunc("/assets/logo.svg", s.handleMarketing)
 	mux.HandleFunc("/assets/hero-bg.svg", s.handleMarketing)
+	mux.HandleFunc("/assets/bypass-labs-lockup-light.svg", s.handleMarketing)
+	mux.HandleFunc("/assets/bypass-labs-lockup-dark.svg", s.handleMarketing)
+	mux.HandleFunc("/assets/bypass-mark-light.svg", s.handleMarketing)
+	mux.HandleFunc("/assets/bypass-mark-dark.svg", s.handleMarketing)
 	mux.HandleFunc("/logo-wordmark-light.svg", s.handleMarketing)
 	mux.HandleFunc("/logo-wordmark-dark.svg", s.handleMarketing)
 	mux.HandleFunc("/logo-shield.svg", s.handleMarketing)
@@ -1217,6 +1223,10 @@ var marketingRoutes = map[string]marketingRoute{
 	"/assets/main.js":          {"webdemo/assets/main.js", "application/javascript; charset=utf-8"},
 	"/assets/logo.svg":         {"webdemo/assets/logo.svg", "image/svg+xml"},
 	"/assets/hero-bg.svg":      {"webdemo/assets/hero-bg.svg", "image/svg+xml"},
+	"/assets/bypass-labs-lockup-light.svg": {"webdemo/assets/bypass-labs-lockup-light.svg", "image/svg+xml"},
+	"/assets/bypass-labs-lockup-dark.svg":  {"webdemo/assets/bypass-labs-lockup-dark.svg", "image/svg+xml"},
+	"/assets/bypass-mark-light.svg":        {"webdemo/assets/bypass-mark-light.svg", "image/svg+xml"},
+	"/assets/bypass-mark-dark.svg":         {"webdemo/assets/bypass-mark-dark.svg", "image/svg+xml"},
 	"/logo-wordmark-light.svg": {"webdemo/logo-wordmark-light.svg", "image/svg+xml"},
 	"/logo-wordmark-dark.svg":  {"webdemo/logo-wordmark-dark.svg", "image/svg+xml"},
 	"/logo-shield.svg":         {"webdemo/logo-shield.svg", "image/svg+xml"},

@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="0; url=rule-engine-creator.html">
+<title>Unified rule creator</title>
+<style>
+:root{--bg:#f5f8f7;--surface:#fff;--surface-2:#eef2f1;--line:#dfe5e2;--ink:#171d29;--muted:#5d6879;--faint:#7b8695;--accent:#00a968;--accent-dark:#087d50;--accent-soft:#e8f7f0;--monitor:#9b6500;--monitor-bg:#fff5dc;--blocked:#b91846;--blocked-bg:#fff0f3;--sans:"IBM Plex Sans","Instrument Sans",Arial,sans-serif;--display:"Space Grotesk","IBM Plex Sans",Arial,sans-serif}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.35 var(--sans)}.shell{display:grid;grid-template-columns:240px 1fr;min-height:100vh}.side{position:relative;background:#fff;border-right:1px solid var(--line);padding:22px 12px}.brand{font:800 23px var(--display);letter-spacing:-1px;margin:0 10px 26px}.brand i{font-style:normal;color:var(--accent)}.tenant{background:var(--surface-2);border-radius:9px;padding:12px;margin-bottom:28px;font-weight:650}.tenant span{display:inline-grid;place-items:center;width:25px;height:25px;background:#e2efec;border-radius:6px;margin-right:8px;color:#246476}.navgroup{font-size:10px;letter-spacing:.1em;color:var(--faint);margin:22px 9px 9px}.nav{padding:10px;border-radius:8px;color:#394559;margin:2px 0}.nav.on{background:#e8edeb;color:var(--ink);font-weight:700}.nav b{display:inline-block;width:25px}.connected{position:absolute;bottom:24px;left:22px;color:var(--muted);font-size:12px}.connected:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:10px}.main{min-width:0}.top{height:54px;border-bottom:1px solid var(--line);background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 25px}.search{padding:9px 14px;width:250px;background:var(--surface-2);border-radius:9px;color:var(--muted)}.content{padding:24px;max-width:1240px}.hero{background:radial-gradient(circle at 30% 0,#e1f4ec 0,transparent 46%);padding-bottom:14px}.hero h1{font:600 25px var(--display);letter-spacing:-.4px;margin:0 0 8px}.hero p{margin:0;color:#455166}.card{background:#fff;border:1px solid var(--line);border-radius:13px;margin:12px 0;overflow:hidden}.cardhead{display:flex;justify-content:space-between;padding:18px;border-bottom:1px solid var(--line);font-weight:750}.link{color:var(--accent-dark)}.alert{padding:16px 18px;border-left:3px solid #2169b2}.stats{display:grid;grid-template-columns:repeat(4,1fr)}.stat{padding:20px;border-right:1px solid var(--line)}.stat small{display:block;color:var(--faint);font-size:10px;letter-spacing:.05em;font-weight:750}.stat strong{font:24px ui-monospace,monospace;display:block;margin-top:8px}.empty{text-align:center;padding:45px;color:var(--muted)}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.scrim{position:fixed;inset:0;background:rgba(18,27,31,.42)}
+/* Product-native 480px side-panel shell */
+.sheet{position:fixed;right:0;top:0;bottom:0;width:min(480px,100vw);background:var(--surface);box-shadow:-16px 0 42px rgba(18,30,25,.2);display:flex;flex-direction:column}.sheet-head{height:70px;flex:none;padding:13px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}.sheet-head>div{flex:1;min-width:0}.sheet-head h2{font:600 16px var(--display);margin:0 0 4px}.sheet-head p{font-size:12px;color:var(--muted);margin:0}.close{width:40px;height:40px;border:0;border-radius:9px;background:none;color:var(--muted);font-size:20px;cursor:pointer}.close:hover{background:var(--surface-2)}.sheet-body{flex:1;overflow:auto;padding:18px 18px 82px}.sheet-foot{position:absolute;bottom:0;left:0;right:0;display:flex;gap:8px;align-items:center;padding:12px 18px;border-top:1px solid var(--line);background:#fff}.sheet-foot .footnote{flex:1;color:var(--muted);font-size:11.5px}.section-label{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:750;margin:0 0 8px}.field{margin-bottom:15px}.field label{display:flex;justify-content:space-between;gap:10px;font-weight:700;margin-bottom:6px}.field label span{font-weight:500;color:var(--faint);font-size:11px}input,textarea,select{width:100%;border:1px solid #cdd6d2;border-radius:9px;padding:10px 11px;background:#fff;color:var(--ink);font:inherit;outline:none}textarea{resize:vertical;line-height:1.45}input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,169,104,.1)}.btn{min-height:40px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:0 13px;font:700 12.5px var(--sans);cursor:pointer;white-space:nowrap}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}.btn.danger{color:var(--blocked);border-color:#f3c4d1}.btn:disabled{opacity:.45;cursor:not-allowed}.ai-helper{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;padding:0 11px;border:1px solid #b9e2ce;background:var(--accent-soft);border-radius:9px;color:var(--accent-dark);font:700 12.5px var(--sans);cursor:pointer;text-align:left}.ai-helper .spark{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:#d3f1e1;font-size:13px}.ai-helper small{margin-left:auto;color:#318263;font-weight:500}.ai-box{margin:10px 0 18px;padding:12px;border:1px solid #b9e2ce;border-radius:10px;background:#fbfffd}.ai-box textarea{min-height:90px}.help{margin-top:6px;color:var(--muted);font-size:11.5px;line-height:1.4}.inline-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}.fill-note{display:flex;gap:8px;margin:0 0 16px;padding:10px 11px;background:var(--accent-soft);border-radius:9px;color:#246848;font-size:11.5px;line-height:1.4}.fill-note b{color:#145737}.chip-row{display:flex;gap:7px;flex-wrap:wrap}.chip{border:1px solid var(--line);border-radius:16px;padding:7px 10px;background:#fff;color:#465263;font:500 12px var(--sans);cursor:pointer}.chip.on{border-color:#8cd7b7;background:var(--accent-soft);color:var(--accent-dark);font-weight:700}.seg{display:flex;background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:3px}.seg button{flex:1;border:0;background:none;color:var(--muted);font:700 12px var(--sans);padding:8px;border-radius:7px;cursor:pointer}.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px #ccd4d1}.scope-summary{border:1px solid var(--line);border-radius:9px;padding:10px 11px;display:flex;align-items:center;gap:10px}.scope-summary b{flex:1;font-size:12px}.scope-summary span{color:var(--muted);font-size:11.5px}.text-button{border:0;background:none;color:var(--accent-dark);padding:2px;font:700 12px var(--sans);cursor:pointer}.scope-editor{margin-top:10px;padding:11px;border:1px solid var(--line);border-radius:9px;background:#fbfcfc}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.match-explainer{margin-top:15px;padding:10px 11px;border-radius:9px;background:var(--surface-2);color:var(--muted);font-size:11.5px;line-height:1.42}.match-explainer b{color:var(--ink)}.exception{margin-top:14px}.exception-box{margin-top:10px;padding:11px;border:1px solid var(--line);border-radius:9px;background:#fbfcfc}.advanced{border-top:1px solid var(--line);margin-top:17px;padding-top:13px}.advanced summary{cursor:pointer;font-weight:750;color:#374153}.advanced-content{padding-top:14px}.json-note{padding:10px 11px;background:var(--surface-2);border-radius:9px;color:var(--muted);font-size:11.5px;line-height:1.4;margin-bottom:11px}.json-note b{color:var(--ink)}.json{min-height:300px;background:#111925;color:#dce8e3;border:0;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace}.proposal{margin:16px 0;padding:12px;border:1px solid #b9e2ce;background:#fbfffd;border-radius:10px}.proposal h3{font-size:13px;margin:0 0 8px}.proposal-list{border:1px solid var(--line);border-radius:8px;overflow:hidden}.proposal-row{display:flex;gap:10px;padding:9px 10px;border-bottom:1px solid var(--line);font-size:12px}.proposal-row:last-child{border-bottom:0}.proposal-key{width:67px;color:var(--muted);flex:none}.proposal-value{font-weight:650}.warning{padding:10px 11px;border-radius:9px;background:var(--monitor-bg);border:1px solid #f0d48e;color:#71500e;font-size:11.5px;line-height:1.4;margin-top:10px}.warning b{display:block;color:#4e3608;margin-bottom:2px}.hidden{display:none!important}@media(max-width:700px){.side{display:none}.shell{display:block}.content{padding:15px}.two,.grid{grid-template-columns:1fr}.sheet{width:100vw}.sheet-body{padding:16px 15px 82px}.sheet-foot{padding:11px 15px}}
+</style>
+<style>
+/* The composer opens compact; desktop users can widen it without losing context. */
+.sheet{transition:width .2s ease,box-shadow .2s ease}
+.sheet.expanded{width:min(780px,calc(100vw - 24px))}
+.panel-toggle{min-width:40px;height:40px;flex:none;padding:0 10px;border:1px solid transparent;border-radius:9px;background:none;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;gap:6px;font:700 11.5px var(--sans);white-space:nowrap;cursor:pointer}
+.panel-toggle:hover{background:var(--surface-2);border-color:var(--line);color:var(--ink)}
+.panel-toggle:focus-visible{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,169,104,.1)}
+.panel-toggle svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.effect-preview{display:none}
+.matching-details{margin-top:15px;padding:10px 11px;border-radius:9px;background:var(--surface-2);color:var(--muted);font-size:11.5px;line-height:1.42}
+.matching-details summary{cursor:pointer;color:var(--ink);font-weight:750}
+.matching-details p{margin:7px 0 0}
+.seg #monitor.on{background:var(--monitor-bg);color:var(--monitor);box-shadow:inset 0 0 0 1px #efd48d}
+.seg #block.on{background:var(--blocked-bg);color:var(--blocked);box-shadow:inset 0 0 0 1px #efbfd0}
+.sheet.expanded .sheet-head{padding-left:20px;padding-right:20px}
+.sheet.expanded .sheet-body{padding-left:22px;padding-right:22px}
+.sheet.expanded .sheet-foot{padding-left:22px;padding-right:22px}
+@media (min-width:701px){
+  .sheet.expanded #rule-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-content:start}
+  .sheet.expanded #rule-form>.ai-helper,
+  .sheet.expanded #rule-form>.ai-box,
+  .sheet.expanded #rule-form>#ai-result,
+  .sheet.expanded #rule-form>.matching-details,
+  .sheet.expanded #rule-form>.exception,
+  .sheet.expanded #rule-form>.advanced{grid-column:1/-1}
+  .sheet.expanded #rule-form>section[aria-label="Rule details"]{grid-column:1}
+  .sheet.expanded #rule-form>section[aria-label="Scope"]{grid-column:2}
+  .sheet.expanded .proposal-list{display:grid;grid-template-columns:1fr 1.5fr}
+  .sheet.expanded .proposal-row{border-bottom:1px solid var(--line)}
+  .sheet.expanded .proposal-row:nth-last-child(-n+2){border-bottom:0}
+  .sheet.expanded .effect-preview{display:block;margin-top:16px;padding:14px;border:1px solid #b9e2ce;border-radius:10px;background:#fbfffd}
+  .sheet.expanded .effect-preview .section-label{margin-bottom:6px}
+  .sheet.expanded .effect-preview strong{display:block;font:600 15px/1.35 var(--display);letter-spacing:-.15px}
+  .sheet.expanded .effect-preview p{margin:6px 0 0;color:var(--muted);font-size:11.5px;line-height:1.4}
+  .sheet.expanded .matching-details{display:flex;gap:14px;align-items:flex-start}
+  .sheet.expanded .matching-details summary{flex:none}
+  .sheet.expanded .matching-details p{margin:0}
+}
+@media (max-width:700px){.panel-toggle{display:none}.sheet.expanded{width:100vw}}
+@media (prefers-reduced-motion:reduce){.sheet{transition:none}}
+</style>
+</head>
+<body>
+<div class="shell"><aside class="side"><div class="brand">webc<i>oo</i>k</div><div class="tenant"><span>A</span>Acme</div><div class="navgroup">MONITOR</div><div class="nav on"><b>▦</b>Overview</div><div class="nav"><b>♧</b>Alerts</div><div class="nav"><b>⌁</b>Activity</div><div class="nav"><b>▦</b>Applications</div><div class="nav"><b>◇</b>Compliance</div><div class="nav"><b>↗</b>Audit chain</div><div class="navgroup">CONTROL</div><div class="nav"><b>♙</b>Rules</div><div class="nav"><b>♧</b>Users &amp; groups</div><div class="nav"><b>♙</b>Policies</div><div class="nav"><b>◇</b>Guardrails</div><div class="nav"><b>◔</b>Integrations</div><div class="navgroup">FLEET</div><div class="nav"><b>▭</b>Devices</div><div class="nav"><b>◇</b>Device config</div><div class="connected">Connected</div></aside><main class="main"><header class="top"><b>Overview · <span style="font-weight:400;color:var(--muted)">last 30 days</span></b><div class="search">⌕ &nbsp; Search events, users, rules…</div></header><div class="content"><div class="hero"><h1>Overview</h1><p>AI usage, alerts, and traffic across your organization.</p></div><div class="card"><div class="cardhead">Alerts <span class="link">View all →</span></div><div class="alert"><b>No applications are blocked</b><br><span style="color:var(--muted)">Everything is allowed or monitored — review per-app policy</span></div></div><div class="card"><div class="cardhead">Traffic <span class="link">Open Activity →</span></div><div class="stats"><div class="stat"><small>REQUESTS</small><strong>0</strong></div><div class="stat"><small>BLOCKED</small><strong>0</strong></div><div class="stat"><small>USERS</small><strong>0</strong></div><div class="stat"><small>AVG LATENCY</small><strong>0.0s</strong></div></div><div class="empty">No recent request telemetry in this window.</div></div><div class="two"><div class="card"><div class="cardhead">Top applications <span class="link">Manage →</span></div><div class="empty" style="padding:24px">No application traffic recorded yet.</div></div><div class="card"><div class="cardhead">Users to review <span class="link">Activity →</span></div><div class="empty" style="padding:24px">No application traffic recorded yet.</div></div></div></div></main></div><div class="scrim"></div>
+<section class="sheet" aria-label="Create rule">
+  <header class="sheet-head"><div><h2>Create rule</h2><p>Save a draft first. Review is required before activation.</p></div><button class="close" aria-label="Close">×</button></header>
+  <div class="sheet-body" id="rule-form">
+    <button class="ai-helper" id="ai-toggle" aria-expanded="false" onclick="toggleAI()"><span class="spark">✦</span><span>Describe it with AI</span><small>Optional</small></button>
+    <section class="ai-box hidden" id="ai-box"><div class="field"><label for="intent">What should this rule do?<span>Plain language</span></label><textarea id="intent" placeholder="e.g. Monitor API keys in ChatGPT for developers."></textarea><div class="help">AI proposes a draft. It asks a question instead of assuming missing conditions or actions.</div></div><p class="help hidden" id="ai-error" role="alert" style="color:var(--blocked)"></p><div class="inline-actions"><button class="btn" onclick="toggleAI()">Cancel</button><button class="btn primary" id="ai-submit" onclick="generateDraft()">Generate draft ✦</button></div></section>
+    <section id="ai-result" class="hidden" aria-live="polite"></section>
+    <section aria-label="Rule details"><div class="section-label">Rule details</div><div class="field"><label for="rule-name">Name<span>Required</span></label><input id="rule-name" maxlength="128" placeholder="e.g. Monitor API keys in ChatGPT" oninput="syncJson()"></div><div class="field"><label>Detect<span>Select one or more</span></label><div class="chip-row" id="detect-chips"><button class="chip" data-type="api_key" onclick="toggleChip(this)">API key or secret</button><button class="chip" data-type="ssn" onclick="toggleChip(this)">Social Security number</button><button class="chip" data-type="credit_card" onclick="toggleChip(this)">Credit card</button><button class="chip" data-type="prompt_injection" onclick="toggleChip(this)">Prompt injection</button></div><button class="text-button" style="margin-top:9px" onclick="toggleTextMatch()" id="text-match-toggle">＋ Add text match</button><div class="field hidden" id="text-match-box" style="margin:10px 0 0"><label for="condition-keywords">Text match <span>Optional</span></label><input id="condition-keywords" placeholder="confidential, project atlas" oninput="syncJson()"><div class="help">Case-insensitive phrase match. Separate phrases with commas.</div></div></div><div class="field"><label>Action</label><div class="seg"><button class="on" id="monitor" onclick="setAction('monitor')">Monitor</button><button id="block" onclick="setAction('block')">Block</button></div><div class="help">Monitor records a match. Block stops it.</div></div></section>
+    <section aria-label="Scope"><div class="section-label">Scope</div><div class="scope-summary"><div><b id="scope-summary">All applications · All roles</b><br><span>Empty scope applies everywhere.</span></div><button class="text-button" onclick="toggleScope()" id="scope-change">Change</button></div><div class="scope-editor hidden" id="scope-editor"><div class="grid"><div class="field"><label for="applications">Applications</label><input id="applications" placeholder="chatgpt, claude" oninput="updateScope();syncJson()"></div><div class="field"><label for="roles">Roles</label><input id="roles" placeholder="employee, developer" oninput="updateScope();syncJson()"></div></div></div></section>
+    <div class="match-explainer"><b>How matching works</b><br>Within each populated field, any selected value may match. Across fields, all conditions must match. Exceptions use the same logic. Text matches are case-insensitive phrases, not regex.</div>
+    <section class="exception"><button class="text-button" onclick="toggleException()" id="exception-toggle">＋ Add an exception</button><div class="exception-box hidden" id="exception-box"><div class="section-label">Except when</div><div class="grid"><div class="field"><label for="except-applications">Applications</label><input id="except-applications" placeholder="chatgpt" oninput="syncJson()"></div><div class="field"><label for="except-roles">Roles</label><input id="except-roles" placeholder="employee" oninput="syncJson()"></div></div><div class="field"><label>Data types</label><div class="chip-row" id="exception-chips"><button class="chip" data-type="api_key" onclick="toggleChip(this)">API key or secret</button><button class="chip" data-type="ssn" onclick="toggleChip(this)">Social Security number</button><button class="chip" data-type="credit_card" onclick="toggleChip(this)">Credit card</button><button class="chip" data-type="prompt_injection" onclick="toggleChip(this)">Prompt injection</button></div></div><div class="field"><label for="except-keywords">Text match</label><input id="except-keywords" placeholder="confidential, project atlas" oninput="syncJson()"><div class="help">Case-insensitive phrase match. Separate phrases with commas.</div></div></div></section>
+    <details class="advanced"><summary>Advanced options</summary><div class="advanced-content"><div class="grid"><div class="field"><label for="severity">Severity</label><select id="severity" onchange="syncJson()"><option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option></select><div class="help">Used to order rule evaluation.</div></div><div class="field"><label for="description">Description <span>Optional</span></label><textarea id="description" rows="3" placeholder="Explain why this rule exists" oninput="syncJson()"></textarea></div></div><button class="text-button" onclick="openJSON()">View or edit technical JSON</button></div></details>
+  </div>
+  <div class="sheet-body hidden" id="json-view"><button class="text-button" onclick="closeJSON()">← Back to rule</button><div class="section-label" style="margin-top:17px">Technical JSON</div><div class="json-note"><b>Advanced only.</b> This is the same rule representation used by the API. Apply valid JSON to update the form.</div><textarea class="json" id="json-editor" spellcheck="false" oninput="markJSONDirty()"></textarea><p class="help hidden" id="json-error" role="alert" style="color:var(--blocked)"></p></div>
+  <footer class="sheet-foot" id="form-footer"><span class="footnote" id="footer-note">No runtime change</span><button class="btn">Cancel</button><button class="btn" id="review-activation" disabled>Review activation</button><button class="btn primary" id="review-draft" disabled>Review draft</button></footer>
+  <footer class="sheet-foot hidden" id="json-footer"><span class="footnote">JSON must validate before it can change the rule.</span><button class="btn" onclick="closeJSON()">Cancel</button><button class="btn primary" onclick="applyJSON()">Apply JSON</button></footer>
+</section>
+<script>
+const $ = id => document.getElementById(id);
+const state = {
+  action: 'monitor',
+  view: 'form',
+  aiOpen: false,
+  aiStatus: 'idle', // idle | applied | edited | clarification
+  aiChoices: null,
+  scopeOpen: false,
+  exceptionOpen: false,
+  textMatchOpen: false,
+  jsonDirty: false,
+  expanded: false,
+  reviewed: false,
+  activationReviewed: false,
+};
+
+function csv(id) {
+  return [...new Set(($(id)?.value || '').split(',').map(value => value.trim()).filter(Boolean))];
+}
+
+function selected(id = 'detect-chips') {
+  return [...document.querySelectorAll('#' + id + ' .chip.on')].map(chip => chip.dataset.type);
+}
+
+function displayApplication(value) {
+  return ({ chatgpt: 'ChatGPT', claude: 'Claude' }[String(value).toLowerCase()] || value);
+}
+
+function displayRole(value) {
+  return ({ developer: 'Developers', contractor: 'Contractors', employee: 'Employees' }[String(value).toLowerCase()] || value);
+}
+
+function readDraft() {
+  return {
+    name: $('rule-name').value.trim(),
+    description: $('description').value.trim(),
+    action: state.action,
+    severity: $('severity').value.toLowerCase(),
+    conditions: {
+      applications: csv('applications'),
+      roles: csv('roles'),
+      data_types: selected(),
+      keywords: csv('condition-keywords'),
+    },
+    exceptions: {
+      applications: csv('except-applications'),
+      roles: csv('except-roles'),
+      data_types: selected('exception-chips'),
+      keywords: csv('except-keywords'),
+    },
+  };
+}
+
+function writeDraft(draft) {
+  const conditions = draft.conditions || {};
+  const exceptions = draft.exceptions || {};
+  $('rule-name').value = draft.name || '';
+  $('description').value = draft.description || '';
+  state.action = draft.action === 'block' ? 'block' : 'monitor';
+  const severity = String(draft.severity || 'medium').replace(/^./, char => char.toUpperCase());
+  $('severity').value = ['Low', 'Medium', 'High', 'Critical'].includes(severity) ? severity : 'Medium';
+  $('applications').value = Array.isArray(conditions.applications) ? conditions.applications.join(', ') : '';
+  $('roles').value = Array.isArray(conditions.roles) ? conditions.roles.join(', ') : '';
+  $('condition-keywords').value = Array.isArray(conditions.keywords) ? conditions.keywords.join(', ') : '';
+  $('except-applications').value = Array.isArray(exceptions.applications) ? exceptions.applications.join(', ') : '';
+  $('except-roles').value = Array.isArray(exceptions.roles) ? exceptions.roles.join(', ') : '';
+  $('except-keywords').value = Array.isArray(exceptions.keywords) ? exceptions.keywords.join(', ') : '';
+  setChips('detect-chips', conditions.data_types);
+  setChips('exception-chips', exceptions.data_types);
+  state.textMatchOpen = Boolean((conditions.keywords || []).length);
+  state.exceptionOpen = Boolean((exceptions.applications || []).length || (exceptions.roles || []).length || (exceptions.data_types || []).length || (exceptions.keywords || []).length);
+  state.reviewed = false;
+  state.activationReviewed = false;
+  formChanged({ source: 'programmatic' });
+}
+
+function setChips(id, values) {
+  const active = new Set(Array.isArray(values) ? values : []);
+  document.querySelectorAll('#' + id + ' .chip').forEach(chip => chip.classList.toggle('on', active.has(chip.dataset.type)));
+}
+
+function validDraft() {
+  const draft = readDraft();
+  return Boolean(draft.name && (draft.conditions.data_types.length || draft.conditions.keywords.length));
+}
+
+function updateScopeSummary() {
+  const apps = csv('applications');
+  const roles = csv('roles');
+  const appText = apps.length ? apps.map(displayApplication).join(', ') : 'All applications';
+  const roleText = roles.length ? roles.map(displayRole).join(', ') : 'All roles';
+  $('scope-summary').textContent = appText + ' · ' + roleText;
+  document.querySelector('.scope-summary span').textContent = apps.length || roles.length ? 'Only this scope is included.' : 'Empty scope applies everywhere.';
+}
+
+function renderAIResult() {
+  const result = $('ai-result');
+  if (state.aiStatus === 'idle') {
+    result.classList.add('hidden');
+    result.innerHTML = '';
+    return;
+  }
+  const draft = readDraft();
+  const matchText = [
+    draft.conditions.data_types.map(value => ({api_key:'API keys or secrets',ssn:'SSNs',credit_card:'credit cards',prompt_injection:'prompt injection'}[value] || value)).join(', '),
+    draft.conditions.applications.map(displayApplication).join(', '),
+    draft.conditions.roles.map(displayRole).join(', '),
+  ].filter(Boolean).join(' · ');
+  const needsClarification = state.aiStatus === 'clarification';
+  const edited = state.aiStatus === 'edited';
+  result.classList.remove('hidden');
+  result.innerHTML = `
+    <div class="fill-note"><span>✦</span><span><b>${edited ? 'You updated the AI draft.' : 'AI filled this draft.'}</b> ${edited ? 'The summary reflects your current fields.' : 'Review each field before continuing.'}</span></div>
+    <div class="proposal">
+      <h3>AI interpretation</h3>
+      <div class="proposal-list">
+        <div class="proposal-row"><span class="proposal-key">Name</span><span class="proposal-value">${escapeHTML(draft.name || 'Untitled rule')}</span></div>
+        <div class="proposal-row"><span class="proposal-key">Matches</span><span class="proposal-value">${escapeHTML(matchText || 'No conditions selected')}</span></div>
+        <div class="proposal-row"><span class="proposal-key">Action</span><span class="proposal-value">${escapeHTML(capitalize(draft.action))}</span></div>
+      </div>
+      ${needsClarification ? `<div class="warning"><b>Choose one action for this rule</b>Your request includes Monitor and Block. Each rule has one action; choose the first rule to create.</div><div class="inline-actions"><button class="btn" onclick="editAIRequest()">Edit request</button><button class="btn" onclick="chooseAIAction('monitor')">Use Monitor</button><button class="btn" onclick="chooseAIAction('block')">Use Block</button></div>` : ''}
+    </div>`;
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
+}
+
+function capitalize(value) { return String(value || '').replace(/^./, char => char.toUpperCase()); }
+
+function renderPanelWidth() {
+  const sheet = document.querySelector('.sheet');
+  sheet.classList.toggle('expanded', state.expanded);
+  const widthToggle = $('panel-width-toggle');
+  if (widthToggle) {
+    widthToggle.setAttribute('aria-pressed', String(state.expanded));
+    widthToggle.setAttribute('aria-label', state.expanded ? 'Use compact panel' : 'Expand panel');
+    widthToggle.title = state.expanded ? 'Use compact panel' : 'Expand panel';
+    widthToggle.innerHTML = state.expanded
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4v16"></path><path d="m9 8 4 4-4 4"></path><path d="M9 12h10"></path></svg><span>Compact</span>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4v16"></path><path d="m13 8-4 4 4 4"></path><path d="M9 12h10"></path></svg><span>Expand</span>';
+  }
+}
+
+function renderEffectPreview() {
+  const preview = $('rule-effect-preview');
+  if (!preview) return;
+  const draft = readDraft();
+  const labels = { api_key: 'API keys', ssn: 'SSNs', credit_card: 'credit cards', prompt_injection: 'prompt injection' };
+  const selectedTypes = draft.conditions.data_types.map(type => labels[type] || type);
+  const textMatches = draft.conditions.keywords.map(keyword => `“${keyword}”`);
+  const subject = [...selectedTypes, ...textMatches].join(' and ');
+  const apps = draft.conditions.applications.map(displayApplication);
+  const roles = draft.conditions.roles.map(displayRole);
+  const scope = [apps.length ? `in ${apps.join(', ')}` : '', roles.length ? `for ${roles.join(', ')}` : ''].filter(Boolean).join(' ');
+  $('rule-effect-text').textContent = subject ? `${draft.action === 'block' ? 'Blocks' : 'Monitors'} ${subject}${scope ? ` ${scope}` : ' across all applications and roles'}.` : 'Choose what this rule should detect.';
+  const exceptionCount = Object.values(draft.exceptions).reduce((count, values) => count + values.length, 0);
+  $('rule-effect-meta').textContent = state.aiStatus === 'clarification' ? 'Choose one action to continue.' : exceptionCount ? `${exceptionCount} exception${exceptionCount === 1 ? '' : 's'} active.` : 'Review before activation.';
+}
+
+function render() {
+  const jsonMode = state.view === 'json';
+  renderPanelWidth();
+  $('rule-form').classList.toggle('hidden', jsonMode);
+  $('json-view').classList.toggle('hidden', !jsonMode);
+  $('form-footer').classList.toggle('hidden', jsonMode);
+  $('json-footer').classList.toggle('hidden', !jsonMode);
+  $('ai-box').classList.toggle('hidden', !state.aiOpen);
+  $('ai-toggle').classList.toggle('hidden', state.aiOpen);
+  $('ai-toggle').setAttribute('aria-expanded', String(state.aiOpen));
+  $('scope-editor').classList.toggle('hidden', !state.scopeOpen);
+  $('scope-change').textContent = state.scopeOpen ? 'Done' : 'Change';
+  $('scope-change').setAttribute('aria-expanded', String(state.scopeOpen));
+  $('exception-box').classList.toggle('hidden', !state.exceptionOpen);
+  $('exception-toggle').textContent = state.exceptionOpen ? '− Remove exception' : '＋ Add an exception';
+  $('exception-toggle').setAttribute('aria-expanded', String(state.exceptionOpen));
+  $('text-match-box').classList.toggle('hidden', !state.textMatchOpen);
+  $('text-match-toggle').textContent = state.textMatchOpen ? '− Remove text match' : '＋ Add text match';
+  $('text-match-toggle').setAttribute('aria-expanded', String(state.textMatchOpen));
+  $('monitor').classList.toggle('on', state.action === 'monitor');
+  $('block').classList.toggle('on', state.action === 'block');
+  $('monitor').setAttribute('aria-pressed', String(state.action === 'monitor'));
+  $('block').setAttribute('aria-pressed', String(state.action === 'block'));
+  document.querySelectorAll('.chip').forEach(chip => chip.setAttribute('aria-pressed', String(chip.classList.contains('on'))));
+  const canReview = validDraft() && state.aiStatus !== 'clarification';
+  $('review-draft').disabled = !canReview || state.reviewed;
+  $('review-activation').disabled = !canReview || !state.reviewed || state.activationReviewed;
+  $('review-draft').classList.toggle('hidden', state.reviewed);
+  $('review-activation').classList.toggle('hidden', !state.reviewed);
+  $('review-activation').classList.toggle('primary', state.reviewed);
+  $('review-draft').textContent = 'Review draft';
+  $('review-activation').textContent = state.activationReviewed ? 'Review complete' : 'Review activation';
+  $('footer-note').textContent = state.activationReviewed ? 'Activation review complete · Runtime unchanged' : state.reviewed ? 'Draft reviewed · Continue to activation review' : canReview ? 'Draft only · Review before activation' : state.aiStatus === 'clarification' ? 'Choose one action for this rule' : 'Add a name and at least one detector';
+  renderAIResult();
+  renderEffectPreview();
+}
+
+function formChanged({ source = 'manual' } = {}) {
+  if (source === 'manual') {
+    if (['applied', 'clarification'].includes(state.aiStatus)) state.aiStatus = 'edited';
+    state.aiChoices = null;
+  }
+  state.reviewed = false;
+  state.activationReviewed = false;
+  if (state.view !== 'json' || !state.jsonDirty) $('json-editor').value = JSON.stringify(readDraft(), null, 2);
+  updateScopeSummary();
+  render();
+}
+
+// The compact markup keeps inline hooks, but every edit is committed once through this controller.
+function syncJson() { formChanged({ source: 'manual' }); }
+function updateScope() { /* The following syncJson() commits this scope edit once. */ }
+
+function toggleAI() {
+  state.aiOpen = !state.aiOpen;
+  $('ai-error').classList.add('hidden');
+  render();
+  if (state.aiOpen) $('intent').focus();
+}
+
+function roleForAction(text, action) {
+  const match = text.match(new RegExp(`\\b${action}\\b[\\s\\S]{0,120}?\\bfor\\s+(developers?|contractors?|employees?)\\b`, 'i'));
+  const role = match?.[1]?.toLowerCase();
+  if (role?.startsWith('developer')) return 'developer';
+  if (role?.startsWith('contractor')) return 'contractor';
+  if (role?.startsWith('employee')) return 'employee';
+  return '';
+}
+
+function generateDraft() {
+  const instruction = $('intent').value.trim();
+  if (!instruction) {
+    $('ai-error').textContent = 'Describe the rule before generating a draft.';
+    $('ai-error').classList.remove('hidden');
+    $('intent').focus();
+    return;
+  }
+  $('ai-error').classList.add('hidden');
+  const text = instruction.toLowerCase();
+  const actionWords = { monitor: /\bmonitor\b/.test(text), block: /\bblock\b/.test(text) };
+  const dataTypes = [
+    (text.includes('api') || text.includes('secret')) && 'api_key',
+    (text.includes('social security') || text.includes('ssn')) && 'ssn',
+    (text.includes('credit card') || text.includes('card number')) && 'credit_card',
+    text.includes('prompt injection') && 'prompt_injection',
+  ].filter(Boolean);
+  if (!actionWords.monitor && !actionWords.block) {
+    $('ai-error').textContent = 'Name an action: Monitor or Block.';
+    $('ai-error').classList.remove('hidden');
+    $('intent').focus();
+    return;
+  }
+  if (!dataTypes.length) {
+    $('ai-error').textContent = 'Name what to detect, such as API keys, SSNs, credit cards, or prompt injection.';
+    $('ai-error').classList.remove('hidden');
+    $('intent').focus();
+    return;
+  }
+  const action = actionWords.block && !actionWords.monitor ? 'block' : 'monitor';
+  const primaryType = { api_key: 'API keys', ssn: 'SSNs', credit_card: 'credit cards', prompt_injection: 'prompt injection' }[dataTypes[0]];
+  const draftForAction = selectedAction => ({
+    name: `${capitalize(selectedAction)} ${primaryType}`,
+    description: instruction,
+    action: selectedAction,
+    severity: selectedAction === 'block' ? 'high' : 'medium',
+    conditions: {
+      applications: text.includes('chatgpt') ? ['chatgpt'] : [],
+      roles: [roleForAction(instruction, selectedAction)].filter(Boolean),
+      data_types: dataTypes,
+      keywords: [],
+    },
+    exceptions: { applications: [], roles: [], data_types: [], keywords: [] },
+  });
+  const ambiguous = actionWords.monitor && actionWords.block;
+  state.aiChoices = ambiguous ? { monitor: draftForAction('monitor'), block: draftForAction('block') } : null;
+  state.aiOpen = false;
+  state.aiStatus = ambiguous ? 'clarification' : 'applied';
+  writeDraft(ambiguous ? state.aiChoices[action] : draftForAction(action));
+}
+
+function editAIRequest() {
+  state.aiOpen = true;
+  render();
+  $('intent').focus();
+}
+
+function chooseAIAction(action) {
+  const choice = state.aiChoices?.[action];
+  state.aiChoices = null;
+  state.aiStatus = 'applied';
+  state.reviewed = false;
+  state.activationReviewed = false;
+  if (choice) {
+    writeDraft(choice);
+    return;
+  }
+  state.action = action;
+  formChanged({ source: 'programmatic' });
+}
+
+function toggleChip(button) {
+  button.classList.toggle('on');
+  formChanged();
+}
+
+function setAction(value) {
+  state.action = value;
+  formChanged();
+}
+
+function toggleScope() { state.scopeOpen = !state.scopeOpen; render(); }
+function toggleException() {
+  if (state.exceptionOpen) {
+    ['except-applications', 'except-roles', 'except-keywords'].forEach(id => { $(id).value = ''; });
+    setChips('exception-chips', []);
+    state.exceptionOpen = false;
+    formChanged({ source: 'manual' });
+    return;
+  }
+  state.exceptionOpen = true;
+  render();
+}
+function toggleTextMatch() {
+  if (state.textMatchOpen) {
+    $('condition-keywords').value = '';
+    state.textMatchOpen = false;
+    formChanged({ source: 'manual' });
+    return;
+  }
+  state.textMatchOpen = true;
+  render();
+}
+
+function openJSON() {
+  state.view = 'json';
+  state.jsonDirty = false;
+  $('json-error').classList.add('hidden');
+  $('json-editor').value = JSON.stringify(readDraft(), null, 2);
+  render();
+  $('json-editor').focus();
+}
+
+function markJSONDirty() {
+  state.jsonDirty = true;
+  $('json-error').classList.add('hidden');
+}
+
+function closeJSON() {
+  if (state.jsonDirty && !window.confirm('Discard unapplied JSON changes?')) return;
+  state.view = 'form';
+  state.jsonDirty = false;
+  render();
+}
+
+function validateDraft(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('The rule must be a JSON object.');
+  const allowedTopLevel = new Set(['name', 'description', 'action', 'severity', 'conditions', 'exceptions']);
+  const unknownTopLevel = Object.keys(value).filter(key => !allowedTopLevel.has(key));
+  if (unknownTopLevel.length) throw new Error(`Unsupported field: ${unknownTopLevel.join(', ')}.`);
+  if (typeof value.name !== 'string' || !value.name.trim()) throw new Error('name must be a non-empty string.');
+  if (value.description !== undefined && typeof value.description !== 'string') throw new Error('description must be a string.');
+  if (!['monitor', 'block'].includes(value.action)) throw new Error('action must be monitor or block.');
+  if (value.severity !== undefined && !['low', 'medium', 'high', 'critical'].includes(value.severity)) throw new Error('severity must be low, medium, high, or critical.');
+  if (!value.conditions || !value.exceptions || typeof value.conditions !== 'object' || typeof value.exceptions !== 'object' || Array.isArray(value.conditions) || Array.isArray(value.exceptions)) throw new Error('conditions and exceptions must be objects.');
+  const allowedConditionFields = new Set(['applications', 'roles', 'data_types', 'keywords']);
+  for (const group of ['conditions', 'exceptions']) {
+    const unknownFields = Object.keys(value[group]).filter(key => !allowedConditionFields.has(key));
+    if (unknownFields.length) throw new Error(`Unsupported ${group} field: ${unknownFields.join(', ')}.`);
+    for (const field of ['applications', 'roles', 'data_types', 'keywords']) {
+      if (value[group][field] !== undefined && !Array.isArray(value[group][field])) throw new Error(`${group}.${field} must be an array.`);
+      if ((value[group][field] || []).some(item => typeof item !== 'string' || !item.trim())) throw new Error(`${group}.${field} can only contain non-empty strings.`);
+    }
+  }
+  const allowed = new Set(['api_key', 'ssn', 'credit_card', 'prompt_injection']);
+  for (const group of ['conditions', 'exceptions']) {
+    const unknown = (value[group].data_types || []).filter(value => !allowed.has(value));
+    if (unknown.length) throw new Error(`Unsupported data type: ${unknown.join(', ')}.`);
+  }
+  return {
+    name: value.name,
+    description: typeof value.description === 'string' ? value.description : '',
+    action: value.action,
+    severity: ['low','medium','high','critical'].includes(value.severity) ? value.severity : 'medium',
+    conditions: {
+      applications: value.conditions.applications || [], roles: value.conditions.roles || [], data_types: value.conditions.data_types || [], keywords: value.conditions.keywords || [],
+    },
+    exceptions: {
+      applications: value.exceptions.applications || [], roles: value.exceptions.roles || [], data_types: value.exceptions.data_types || [], keywords: value.exceptions.keywords || [],
+    },
+  };
+}
+
+function applyJSON() {
+  try {
+    const draft = validateDraft(JSON.parse($('json-editor').value));
+    state.view = 'form';
+    state.jsonDirty = false;
+    state.aiStatus = 'idle';
+    writeDraft(draft);
+  } catch (error) {
+    $('json-error').textContent = error.message;
+    $('json-error').classList.remove('hidden');
+  }
+}
+
+function reviewDraft() {
+  if (!validDraft() || state.aiStatus === 'clarification') return;
+  state.reviewed = true;
+  state.activationReviewed = false;
+  render();
+}
+
+function reviewActivation() {
+  if (!state.reviewed || !validDraft() || state.aiStatus === 'clarification') return;
+  state.activationReviewed = true;
+  render();
+}
+
+function togglePanelWidth() {
+  state.expanded = !state.expanded;
+  renderPanelWidth();
+}
+
+function mountMatchingHelp() {
+  const explainer = document.querySelector('.match-explainer');
+  if (!explainer) return;
+  const details = document.createElement('details');
+  details.className = 'matching-details';
+  const summary = document.createElement('summary');
+  summary.textContent = 'How matching works';
+  const copy = document.createElement('p');
+  copy.textContent = 'Within each populated field, any selected value may match. Across fields, all conditions must match. Exceptions use the same logic. Text matches are case-insensitive phrases, not regex.';
+  details.append(summary, copy);
+  explainer.replaceWith(details);
+}
+
+function mountEffectPreview() {
+  const scope = document.querySelector('section[aria-label="Scope"]');
+  const preview = document.createElement('aside');
+  preview.id = 'rule-effect-preview';
+  preview.className = 'effect-preview';
+  preview.setAttribute('aria-label', 'Rule effect');
+  preview.innerHTML = '<div class="section-label">Rule effect</div><strong id="rule-effect-text"></strong><p id="rule-effect-meta"></p>';
+  scope.append(preview);
+}
+
+function mountPanelWidthToggle() {
+  const control = document.createElement('button');
+  control.id = 'panel-width-toggle';
+  control.className = 'panel-toggle';
+  control.type = 'button';
+  control.setAttribute('aria-pressed', 'false');
+  const sheet = document.querySelector('.sheet');
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  document.querySelector('.close').before(control);
+  control.addEventListener('click', togglePanelWidth);
+}
+
+function closeSheet() {
+  if (state.view === 'json' && state.jsonDirty && !window.confirm('Discard unapplied JSON changes?')) return;
+  document.querySelector('.sheet').classList.add('hidden');
+  document.querySelector('.scrim').classList.add('hidden');
+}
+
+$('review-draft').addEventListener('click', reviewDraft);
+$('review-activation').addEventListener('click', reviewActivation);
+mountPanelWidthToggle();
+mountMatchingHelp();
+mountEffectPreview();
+document.querySelector('.close').addEventListener('click', closeSheet);
+document.querySelector('#form-footer .btn').addEventListener('click', closeSheet);
+document.querySelector('.scrim').addEventListener('click', closeSheet);
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || document.querySelector('.sheet').classList.contains('hidden')) return;
+  if (state.view === 'json') closeJSON();
+  else closeSheet();
+});
+
+formChanged({ source: 'programmatic' });
+</script>
+</body></html>

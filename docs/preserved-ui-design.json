@@ -1,0 +1,80 @@
+{
+  "date": "2026-10-22",
+  "purpose": "WIP preservation only; not merge-ready and not deployed",
+  "base": "009a78b04178e631963ec4d07953acf848bccc18",
+  "comparison_candidate": "1b07c9aa8a962694a4b63911c3b1238ad4fbb0b5",
+  "branch": "wip/preserved-ui-design-20261022",
+  "files": [
+    "cmd/aifw-demo/server.go",
+    "cmd/aifw-demo/webdemo/assets/hero-bg.svg",
+    "cmd/aifw-demo/webdemo/assets/main.js",
+    "cmd/aifw-demo/webdemo/assets/styles.css",
+    "cmd/aifw-demo/webdemo/contact.html",
+    "cmd/aifw-demo/webdemo/cost-savings.html",
+    "cmd/aifw-demo/webdemo/docs.html",
+    "cmd/aifw-demo/webdemo/get-started.html",
+    "cmd/aifw-demo/webdemo/index.html",
+    "cmd/aifw-demo/webdemo/join.html",
+    "cmd/aifw-demo/webdemo/login.html",
+    "cmd/aifw-demo/webdemo/logo-shield-dark.svg",
+    "cmd/aifw-demo/webdemo/onboarding.html",
+    "cmd/aifw-demo/webdemo/platform.html",
+    "cmd/aifw-demo/webdemo/productivity.html",
+    "cmd/aifw-demo/webdemo/ru/contact.html",
+    "cmd/aifw-demo/webdemo/ru/cost-savings.html",
+    "cmd/aifw-demo/webdemo/ru/docs.html",
+    "cmd/aifw-demo/webdemo/ru/get-started.html",
+    "cmd/aifw-demo/webdemo/ru/index.html",
+    "cmd/aifw-demo/webdemo/ru/platform.html",
+    "cmd/aifw-demo/webdemo/ru/productivity.html",
+    "cmd/aifw-demo/webdemo/ru/security.html",
+    "cmd/aifw-demo/webdemo/security.html",
+    "cmd/aifw-demo/webdemo/assets/bypass-labs-lockup-dark.svg",
+    "cmd/aifw-demo/webdemo/assets/bypass-labs-lockup-light.svg",
+    "cmd/aifw-demo/webdemo/assets/bypass-mark-dark.svg",
+    "cmd/aifw-demo/webdemo/assets/bypass-mark-light.svg",
+    "prototypes/rule-engine-creator.html",
+    "prototypes/unified-rule-creator.html"
+  ],
+  "source_bytes": "Exact original dirty/untracked source; no rebase onto current branding",
+  "remaining_design": [
+    "Distinct EN/RU landing layout and expanded styles",
+    "GitHub star badge script and markup",
+    "Four additional Bypass Labs lockup/mark SVGs with explicit Go embedding/routes",
+    "Two standalone rule-creator HTML prototypes"
+  ],
+  "overlap_with_candidate": [
+    "Bypass brand colors/fonts and replacement logo intent are already implemented in PR272, with different qualified assets and markup.",
+    "Current PR272 adds ES/AR, removes landing language switches, hosts fonts locally, and uses the requested Bypass Gateway name."
+  ],
+  "must_reconcile_before_integration": [
+    "Preserved design says Bypass Guard/Bypass Hunter, inconsistent with requested Bypass Gateway name.",
+    "Design only covers EN/RU; preserve current ES/AR and preference/routing behavior when reconciling.",
+    "Preserved pages reference external Google fonts; retain packaged licensed fonts from PR272.",
+    "Displayed numerical marketing claims are unverified draft copy.",
+    "Native release, install, UI/browser acceptance, and current-main compatibility are not qualified by this archival publication."
+  ],
+  "unpublished_base_commits": [
+    "b2a9b4531dfd55d114baffa1797907afbff94b9c",
+    "009a78b04178e631963ec4d07953acf848bccc18"
+  ],
+  "excluded_local_material": [
+    "Generated test screenshots and artifacts",
+    "Ad-hoc browser automation and malformed temporary filename",
+    "Python bytecode",
+    "Historical scratch QA/task notes, including credential-bearing UAT notes"
+  ],
+  "original_worktree_unchanged": true,
+  "qualification": {
+    "tree_secret_scan": "PASS",
+    "diff_check": "PASS",
+    "svg_xml": 6,
+    "javascript_syntax": {
+      "external_files": 1,
+      "inline_scripts": 11,
+      "errors": 0
+    },
+    "gofmt": "NOT CLEAN: original server.go route alignment preserved exactly",
+    "runtime_and_browser_tests": "NOT RUN: WIP archival branch, not merge-ready"
+  }
+}
