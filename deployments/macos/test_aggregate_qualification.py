@@ -689,9 +689,9 @@ class QualificationAggregatorTests(unittest.TestCase):
             ),
             "go_mod_sha256": self.digest(REPO_ROOT / "go.mod"),
             "go_executable_sha256": AGGREGATOR.utf8_sha256(
-                "pinned-go1.26.9-executable"
+                "pinned-go1.26.10-executable"
             ),
-            "go_version": "go1.26.9",
+            "go_version": "go1.26.10",
             "tenant_id_sha256": production_tenant_hash,
             "device_id_sha256": production_device_hash,
             "local_capture_filename": "local-activity.json",
@@ -842,7 +842,7 @@ class QualificationAggregatorTests(unittest.TestCase):
                     "GOSUMDB": "off",
                 }
             ),
-            "go_version": "go1.26.9",
+            "go_version": "go1.26.10",
             "goos": "darwin",
             "goarch": production_payload["host_architecture"],
         }
