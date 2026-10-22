@@ -21,7 +21,7 @@ func newServicer() servicer { return &linuxService{} }
 type linuxService struct{}
 
 var unitTmpl = template.Must(template.New("unit").Option("missingkey=error").Parse(`[Unit]
-Description=WebCook AI-Firewall gateway
+Description=Bypass Gateway gateway
 After=network.target
 
 [Service]

@@ -551,7 +551,7 @@ func (reconciler *darwinInstallTransactionReconciler) validateInstalledPayload(c
 	if json.Unmarshal(launcherJSON, &launcherInfo) != nil || len(launcherInfo) != 13 ||
 		launcherInfo["CFBundleIdentifier"] != "ai.webcook.wcf-client.launcher" ||
 		launcherInfo["CFBundleExecutable"] != "WebCook Firewall" || launcherInfo["CFBundlePackageType"] != "APPL" ||
-		launcherInfo["CFBundleDisplayName"] != "WebCook Client" || launcherInfo["CFBundleName"] != "WebCook Client" ||
+		launcherInfo["CFBundleDisplayName"] != "Bypass Gateway Client" || launcherInfo["CFBundleName"] != "Bypass Gateway Client" ||
 		launcherInfo["CFBundleShortVersionString"] != transaction.CandidatePackageVersion ||
 		launcherInfo["CFBundleVersion"] != transaction.CandidatePackageVersion ||
 		launcherInfo["LSMinimumSystemVersion"] != "12.0" || launcherInfo["LSUIElement"] != true {

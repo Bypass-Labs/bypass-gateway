@@ -1,4 +1,4 @@
-# Firewall policies (WebCook Gateway). Policies are native to the firewall and
+# Firewall policies (Bypass Gateway). Policies are native to the firewall and
 # are ASSIGNED TO GROUPS via `when` (identity.attributes.group == "SG-..."), not
 # synced from AD. Source: ai_policies_sample.yaml. Group sAMAccountNames come
 # from ad_groups_sample.yaml (declared as the catalog `group` attribute).

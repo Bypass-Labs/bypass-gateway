@@ -277,7 +277,7 @@ func policyMutationForRequest(r *http.Request, expected int64, action, source, t
 	}, nil
 }
 
-func writePolicyError(w http.ResponseWriter, r *http.Request, err error) {
+func writePolicyError(w http.ResponseWriter, r *http.Request, err error, languages ...string) {
 	correlationID := policyCorrelationID(r)
 	w.Header().Set("X-Correlation-ID", correlationID)
 	status := http.StatusInternalServerError
@@ -329,6 +329,9 @@ func writePolicyError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	if unexpected {
 		slog.Error("policy request failed", "correlation_id", correlationID, "error_type", fmt.Sprintf("%T", err))
+	}
+	if len(languages) > 0 {
+		message = localizedPolicyAIError(languages[0], code, message)
 	}
 	response["error"] = message
 	response["code"] = code
@@ -3574,7 +3577,7 @@ func containsPolicyRolePhrase(text, role string) bool {
 	return regexp.MustCompile(pattern).MatchString(strings.ToLower(text))
 }
 
-func (s *demoServer) proposeRulesDeterministically(ctx context.Context, tenantID, instruction, owner string) (aiProposalResult, error) {
+func (s *demoServer) proposeRulesDeterministically(ctx context.Context, tenantID, instruction, owner, lang string) (aiProposalResult, error) {
 	lower := strings.ToLower(instruction)
 	positiveInstruction, exceptionInstruction := instruction, ""
 	if location := regexp.MustCompile(`(?i)\bexcept\s+for\b`).FindStringIndex(instruction); location != nil {
@@ -3585,7 +3588,7 @@ func (s *demoServer) proposeRulesDeterministically(ctx context.Context, tenantID
 	exceptionLower := strings.ToLower(exceptionInstruction)
 	result := aiProposalResult{Assumptions: []string{}, Clarifications: []string{}}
 	if policyAuthoringNegatesAction(positiveInstruction) {
-		result.Clarifications = append(result.Clarifications, "State the intended positive Monitor or Block action; negated actions are not inferred.")
+		result.Clarifications = append(result.Clarifications, localizedPolicyAIClarification(lang, "State the intended positive Monitor or Block action; negated actions are not inferred."))
 		return result, nil
 	}
 	actions := []ruleAction{}
@@ -3596,7 +3599,7 @@ func (s *demoServer) proposeRulesDeterministically(ctx context.Context, tenantID
 		actions = append(actions, ruleActionBlock)
 	}
 	if len(actions) == 0 {
-		result.Clarifications = append(result.Clarifications, "Should matching requests be monitored or blocked?")
+		result.Clarifications = append(result.Clarifications, localizedPolicyAIClarification(lang, "Should matching requests be monitored or blocked?"))
 		return result, nil
 	}
 	tools, err := s.policyTools(ctx, tenantID)
@@ -3610,7 +3613,7 @@ func (s *demoServer) proposeRulesDeterministically(ctx context.Context, tenantID
 				applications = append(applications, tool.ID)
 			}
 		}
-		result.Assumptions = append(result.Assumptions, "Unapproved services means every application currently classified as unsanctioned or blocked.")
+		result.Assumptions = append(result.Assumptions, localizedPolicyAIText(lang, "Unapproved services means every application currently classified as unsanctioned or blocked."))
 	}
 	for _, tool := range tools {
 		if containsNaturalLanguagePhrase(positiveLower, tool.ID) || containsNaturalLanguagePhrase(positiveLower, tool.Name) ||
@@ -3621,7 +3624,7 @@ func (s *demoServer) proposeRulesDeterministically(ctx context.Context, tenantID
 	applications = uniquePolicyStrings(applications)
 	mentionsApplicationScope := regexp.MustCompile(`(?i)\b(?:applications?|apps?|services?)\b`).MatchString(positiveInstruction)
 	if mentionsApplicationScope && len(applications) == 0 {
-		result.Clarifications = append(result.Clarifications, "Which configured application should represent the named service?")
+		result.Clarifications = append(result.Clarifications, localizedPolicyAIClarification(lang, "Which configured application should represent the named service?"))
 		return result, nil
 	}
 	roleNames := []string{}
@@ -3640,7 +3643,7 @@ func (s *demoServer) proposeRulesDeterministically(ctx context.Context, tenantID
 	if len(identityPhrase) > 1 && len(roleNames) == 0 {
 		identity := strings.ToLower(strings.TrimSpace(identityPhrase[1]))
 		if identity != "all" && identity != "any" && identity != "every" {
-			result.Clarifications = append(result.Clarifications, "Which configured role should represent the named users?")
+			result.Clarifications = append(result.Clarifications, localizedPolicyAIClarification(lang, "Which configured role should represent the named users?"))
 			return result, nil
 		}
 	}
@@ -3652,15 +3655,15 @@ func (s *demoServer) proposeRulesDeterministically(ctx context.Context, tenantID
 		}
 	}
 	if len(applications)+len(roleNames)+len(dataTypes)+len(keywords) == 0 {
-		result.Clarifications = append(result.Clarifications, "Which applications, roles, data types, or exact keywords should the rule match?")
+		result.Clarifications = append(result.Clarifications, localizedPolicyAIClarification(lang, "Which applications, roles, data types, or exact keywords should the rule match?"))
 		return result, nil
 	}
 	if strings.Contains(lower, "except") && !strings.Contains(lower, "except for") {
-		result.Clarifications = append(result.Clarifications, "Describe the exception as a role, application, data type, or exact quoted keyword.")
+		result.Clarifications = append(result.Clarifications, localizedPolicyAIClarification(lang, "Describe the exception as a role, application, data type, or exact quoted keyword."))
 		return result, nil
 	}
 	if exceptionInstruction == "" && regexp.MustCompile(`(?i)\b(?:unless|excluding|other\s+than)\b`).MatchString(instruction) {
-		result.Clarifications = append(result.Clarifications, "Describe the exception using 'except for' followed by a configured role, application, data type, or exact quoted keyword.")
+		result.Clarifications = append(result.Clarifications, localizedPolicyAIClarification(lang, "Describe the exception using 'except for' followed by a configured role, application, data type, or exact quoted keyword."))
 		return result, nil
 	}
 	exceptions := ruleConditions{}
@@ -3680,12 +3683,12 @@ func (s *demoServer) proposeRulesDeterministically(ctx context.Context, tenantID
 		if len(exceptionIdentity) > 1 && len(exceptions.Roles) == 0 {
 			identity := strings.ToLower(strings.TrimSpace(exceptionIdentity[1]))
 			if identity != "all" && identity != "any" && identity != "every" {
-				result.Clarifications = append(result.Clarifications, "Which configured role should be excluded?")
+				result.Clarifications = append(result.Clarifications, localizedPolicyAIClarification(lang, "Which configured role should be excluded?"))
 				return result, nil
 			}
 		}
 		if regexp.MustCompile(`(?i)\b(?:applications?|apps?|services?)\b`).MatchString(exceptionInstruction) && len(exceptions.Applications) == 0 {
-			result.Clarifications = append(result.Clarifications, "Which configured application should be excluded?")
+			result.Clarifications = append(result.Clarifications, localizedPolicyAIClarification(lang, "Which configured application should be excluded?"))
 			return result, nil
 		}
 		exceptions.DataTypes = aiDataTypes(exceptionLower)
@@ -3696,24 +3699,24 @@ func (s *demoServer) proposeRulesDeterministically(ctx context.Context, tenantID
 			}
 		}
 		if conditionsEmpty(exceptions) {
-			result.Clarifications = append(result.Clarifications, "Which configured role, application, data type, or exact quoted keyword should be excluded?")
+			result.Clarifications = append(result.Clarifications, localizedPolicyAIClarification(lang, "Which configured role, application, data type, or exact quoted keyword should be excluded?"))
 			return result, nil
 		}
 	}
 	if len(actions) == 2 && (!policyAuthoringHasCoordinatedActionShape(instruction) || len(dataTypes) == 0) {
-		result.Clarifications = append(result.Clarifications, "Describe one shared Monitor scope and a narrower condition using 'Block the request if ...'.")
+		result.Clarifications = append(result.Clarifications, localizedPolicyAIClarification(lang, "Describe one shared Monitor scope and a narrower condition using 'Block the request if ...'."))
 		return result, nil
 	}
 	now := time.Now().UTC()
 	instructionHash := sha256.Sum256([]byte(instruction))
 	createRule := func(action ruleAction, conditions ruleConditions, suffix string) tenantRule {
-		name := aiRuleName(action, conditions)
+		name := aiRuleName(action, conditions, lang)
 		if suffix != "" {
-			name += " - " + suffix
+			name += " - " + localizedPolicyAIText(lang, suffix)
 		}
 		rule := tenantRule{
 			ID: "rule_" + strings.ReplaceAll(uuid.NewString(), "-", ""), Version: 1,
-			Name: name, Description: "AI-assisted proposal generated from the administrator's requirement.",
+			Name: name, Description: localizedPolicyAIText(lang, "AI-assisted proposal generated from the administrator's requirement."),
 			Source: ruleSourceAI, Status: ruleStatusDraft, ConfiguredAction: action, Severity: "high",
 			Conditions: conditions, Exceptions: exceptions, Owner: owner, CreatedAt: now, UpdatedAt: now,
 		}
@@ -3722,7 +3725,7 @@ func (s *demoServer) proposeRulesDeterministically(ctx context.Context, tenantID
 		rule.AI = &aiRuleProvenance{
 			ProposalID:  "proposal_" + strings.ReplaceAll(uuid.NewString(), "-", ""),
 			Instruction: "", InstructionHash: hex.EncodeToString(instructionHash[:]),
-			Interpretation: fmt.Sprintf("%s matching requests for the selected scope.", ruleActionLabel(action)),
+			Interpretation: fmt.Sprintf(localizedPolicyAIText(lang, "%s matching requests for the selected scope."), localizedPolicyAIText(lang, ruleActionLabel(action))),
 			Assumptions:    append([]string(nil), result.Assumptions...), Clarifications: []string{},
 			Generator: "wcf-constrained-authoring-v1", Model: "deterministic-phrase-parser", ProposalVersion: 1,
 			OriginalRuleHash: hex.EncodeToString(ruleHash[:]),
@@ -3735,11 +3738,11 @@ func (s *demoServer) proposeRulesDeterministically(ctx context.Context, tenantID
 		blockConditions := baseConditions
 		blockConditions.DataTypes = dataTypes
 		result.Rules = append(result.Rules, createRule(ruleActionBlock, blockConditions, "block sensitive data"))
-		result.Interpretation = "Create a coordinated Monitor rule for the requested scope and a narrower Block rule when the selected sensitive data is present. Block takes precedence when both match."
+		result.Interpretation = localizedPolicyAIText(lang, "Create a coordinated Monitor rule for the requested scope and a narrower Block rule when the selected sensitive data is present. Block takes precedence when both match.")
 	} else {
 		baseConditions.DataTypes = dataTypes
 		result.Rules = append(result.Rules, createRule(actions[len(actions)-1], baseConditions, ""))
-		result.Interpretation = fmt.Sprintf("Create one Draft rule that will %s matching requests after human review and activation.", actions[len(actions)-1])
+		result.Interpretation = fmt.Sprintf(localizedPolicyAIText(lang, "Create one Draft rule that will %s matching requests after human review and activation."), localizedPolicyAIText(lang, string(actions[len(actions)-1])))
 	}
 	return result, nil
 }
@@ -3766,20 +3769,20 @@ func ruleActionLabel(action ruleAction) string {
 	return "Monitor"
 }
 
-func aiRuleName(action ruleAction, conditions ruleConditions) string {
-	name := ruleActionLabel(action) + " matching AI requests"
+func aiRuleName(action ruleAction, conditions ruleConditions, lang string) string {
+	name := localizedPolicyAIText(lang, ruleActionLabel(action)) + localizedPolicyAIText(lang, " matching AI requests")
 	if len(conditions.DataTypes) > 0 {
-		name = ruleActionLabel(action) + " " + strings.ReplaceAll(conditions.DataTypes[0], "_", " ")
+		name = localizedPolicyAIText(lang, ruleActionLabel(action)) + " " + localizedPolicyAIText(lang, strings.ReplaceAll(conditions.DataTypes[0], "_", " "))
 	}
 	if len(conditions.Applications) == 1 {
-		name += " on " + conditions.Applications[0]
+		name += localizedPolicyAIText(lang, " on ") + conditions.Applications[0]
 	} else if len(conditions.Applications) > 1 {
-		name += " on selected applications"
+		name += localizedPolicyAIText(lang, " on selected applications")
 	}
 	if len(conditions.Roles) == 1 {
-		name += " for " + conditions.Roles[0]
+		name += localizedPolicyAIText(lang, " for ") + conditions.Roles[0]
 	} else if len(conditions.Roles) > 1 {
-		name += " for selected roles"
+		name += localizedPolicyAIText(lang, " for selected roles")
 	}
 	if len([]rune(name)) > 96 {
 		name = string([]rune(name)[:96])
@@ -3792,18 +3795,26 @@ func (s *demoServer) handlePolicyAIProposal(w http.ResponseWriter, r *http.Reque
 	var request struct {
 		ExpectedRevision int64  `json:"expected_revision"`
 		Instruction      string `json:"instruction"`
+		Language         string `json:"lang,omitempty"`
 	}
 	if err := decodeRequestJSON(r, &request); err != nil || strings.TrimSpace(request.Instruction) == "" || len(request.Instruction) > 16<<10 {
-		writePolicyError(w, r, fmt.Errorf("%w: instruction must contain 1 to 16384 bytes", errInvalidPolicyMutation))
+		writePolicyError(w, r, fmt.Errorf("%w: instruction must contain 1 to 16384 bytes", errInvalidPolicyMutation), request.Language)
 		return
 	}
+	if request.Language != "" && !supportedLanguage(request.Language) {
+		writePolicyError(w, r, fmt.Errorf("%w: lang must be en, ru, es, or ar", errInvalidPolicyMutation))
+		return
+	}
+	if request.Language == "en" {
+		request.Language = ""
+	}
 	if replayed, event, ok, err := s.policyReplayForRequest(r, tenantID, request); err != nil {
-		writePolicyError(w, r, err)
+		writePolicyError(w, r, err, request.Language)
 		return
 	} else if ok {
 		ids, valid := policyAuditDetailStrings(event.Details["rule_ids"])
 		if !valid {
-			writePolicyError(w, r, errors.New("invalid AI proposal replay metadata"))
+			writePolicyError(w, r, errors.New("invalid AI proposal replay metadata"), request.Language)
 			return
 		}
 		created := make([]*policyRuleDTO, 0, len(ids))
@@ -3811,14 +3822,14 @@ func (s *demoServer) handlePolicyAIProposal(w http.ResponseWriter, r *http.Reque
 		for _, id := range ids {
 			rule := findRuleDTO(all, id)
 			if rule == nil {
-				writePolicyError(w, r, errors.New("AI proposal replay references a missing rule"))
+				writePolicyError(w, r, errors.New("AI proposal replay references a missing rule"), request.Language)
 				return
 			}
 			created = append(created, rule)
 		}
 		writePolicyReplayHeaders(w, replayed, event)
 		writeJSON(w, http.StatusCreated, map[string]any{
-			"status": "proposal_created", "label": "AI-generated proposal - human review required",
+			"status": "proposal_created", "label": localizedPolicyAIText(request.Language, "AI-generated proposal - human review required"),
 			"interpretation": event.Details["interpretation"], "assumptions": event.Details["assumptions"],
 			"proposal_hash": event.Details["proposal_hash"], "generator": event.Details["generator"], "model": event.Details["model"],
 			"rules": created, "revision": replayed.Revision, "version": replayed.Version,
@@ -3827,30 +3838,30 @@ func (s *demoServer) handlePolicyAIProposal(w http.ResponseWriter, r *http.Reque
 	}
 	principal, err := policyPrincipal(r)
 	if err != nil {
-		writePolicyError(w, r, err)
+		writePolicyError(w, r, err, request.Language)
 		return
 	}
 	if request.ExpectedRevision < 1 || strings.TrimSpace(r.Header.Get("Idempotency-Key")) == "" {
-		writePolicyError(w, r, errPolicyRevisionRequired)
+		writePolicyError(w, r, errPolicyRevisionRequired, request.Language)
 		return
 	}
 	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 	if len(key) < 8 || len(key) > 128 || hasUnicodeControl(key) {
-		writePolicyError(w, r, fmt.Errorf("%w: invalid idempotency key", errInvalidPolicyMutation))
+		writePolicyError(w, r, fmt.Errorf("%w: invalid idempotency key", errInvalidPolicyMutation), request.Language)
 		return
 	}
 	snapshot, err := s.rt.policyStore.Snapshot(r.Context(), tenantID)
 	if err != nil {
-		writePolicyError(w, r, err)
+		writePolicyError(w, r, err, request.Language)
 		return
 	}
 	if request.ExpectedRevision != snapshot.Revision {
-		writePolicyError(w, r, &policyRevisionConflictError{Expected: request.ExpectedRevision, Current: snapshot.Revision})
+		writePolicyError(w, r, &policyRevisionConflictError{Expected: request.ExpectedRevision, Current: snapshot.Revision}, request.Language)
 		return
 	}
-	proposal, err := s.proposeRulesFromInstructionAt(r.Context(), tenantID, request.Instruction, actorAuditID(principal.ActorHMAC()), remoteIPOf(r))
+	proposal, err := s.proposeRulesFromInstructionAt(r.Context(), tenantID, request.Instruction, actorAuditID(principal.ActorHMAC()), remoteIPOf(r), request.Language)
 	if err != nil {
-		writePolicyError(w, r, err)
+		writePolicyError(w, r, err, request.Language)
 		return
 	}
 	if len(proposal.Clarifications) > 0 {
@@ -3865,13 +3876,13 @@ func (s *demoServer) handlePolicyAIProposal(w http.ResponseWriter, r *http.Reque
 		snapshot.Document.AIInstructionRetention,
 	)
 	if err != nil {
-		writePolicyError(w, r, err)
+		writePolicyError(w, r, err, request.Language)
 		return
 	}
 	instructionHash := sha256.Sum256([]byte(request.Instruction))
 	for i := range proposal.Rules {
 		if proposal.Rules[i].AI == nil {
-			writePolicyError(w, r, fmt.Errorf("%w: AI proposal is missing provenance", errInvalidPolicyMutation))
+			writePolicyError(w, r, fmt.Errorf("%w: AI proposal is missing provenance", errInvalidPolicyMutation), request.Language)
 			return
 		}
 		proposal.Rules[i].AI.Instruction = retainedInstruction
@@ -3880,7 +3891,7 @@ func (s *demoServer) handlePolicyAIProposal(w http.ResponseWriter, r *http.Reque
 		proposal.Rules[i].AI.InstructionTruncated = instructionTruncated
 		normalized, normalizeErr := normalizeTenantRuleDraft(proposal.Rules[i])
 		if normalizeErr != nil {
-			writePolicyError(w, r, normalizeErr)
+			writePolicyError(w, r, normalizeErr, request.Language)
 			return
 		}
 		normalized.Validation = s.validateRuleForTenant(r.Context(), tenantID, normalized, append(snapshot.Document.Rules, proposal.Rules...))
@@ -3911,7 +3922,7 @@ func (s *demoServer) handlePolicyAIProposal(w http.ResponseWriter, r *http.Reque
 	mutation, err := policyMutationForRequest(r, request.ExpectedRevision, "policy.ai_propose", "rules", "ai_rule_proposal", summary,
 		auditDetails, request)
 	if err != nil {
-		writePolicyError(w, r, err)
+		writePolicyError(w, r, err, request.Language)
 		return
 	}
 	next, event, err := s.rt.policyStore.Mutate(r.Context(), tenantID, mutation, func(document *tenantPolicyDocument) error {
@@ -3919,7 +3930,7 @@ func (s *demoServer) handlePolicyAIProposal(w http.ResponseWriter, r *http.Reque
 		return nil
 	})
 	if err != nil {
-		writePolicyError(w, r, err)
+		writePolicyError(w, r, err, request.Language)
 		return
 	}
 	created := make([]*policyRuleDTO, 0, len(proposal.Rules))
@@ -3929,7 +3940,7 @@ func (s *demoServer) handlePolicyAIProposal(w http.ResponseWriter, r *http.Reque
 	}
 	w.Header().Set("X-Correlation-ID", event.CorrelationID)
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"status": "proposal_created", "label": "AI-generated proposal - human review required",
+		"status": "proposal_created", "label": localizedPolicyAIText(request.Language, "AI-generated proposal - human review required"),
 		"interpretation": proposal.Interpretation, "assumptions": proposal.Assumptions,
 		"proposal_hash": proposalHash, "generator": proposalGenerator(proposal), "model": proposalModel(proposal),
 		"rules": created, "revision": next.Revision, "version": next.Version,

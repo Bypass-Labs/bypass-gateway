@@ -40,7 +40,7 @@ func runSetup() (*wcfConfig, error) {
 	}
 
 	fmt.Println()
-	fmt.Println("WebCook AI-Firewall — Setup")
+	fmt.Println("Bypass Gateway — Setup")
 	fmt.Println("─────────────────────────────────────────")
 	fmt.Println()
 

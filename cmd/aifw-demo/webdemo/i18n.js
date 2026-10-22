@@ -1,42 +1,7 @@
-// i18n.js — lightweight EN/RU i18n layer for the AI Gateway workspace demo.
-//
-// Shared lang contract (frontend + backend obey this):
-//   - current language: localStorage.aifw_lang ∈ {'en','ru'}, overridable by
-//     URL ?lang=ru. Default 'en'.
-//   - POST /api/run body carries "lang".
-//   - GET /api/scenarios?lang=ru returns RU scenario fields.
-//
-// Exports: getLang, setLang, t, applyI18n, CATALOG.
-
-const STORAGE_KEY = 'aifw_lang';
-const VALID = new Set(['en', 'ru']);
-
-// Resolve current language: URL ?lang → localStorage → 'en'.
+// Explicit links select the public workspace language; the default is English.
+// Account defaults belong to dashboard Settings and are never browser-global.
 export function getLang() {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const fromURL = params.get('lang');
-    if (fromURL && VALID.has(fromURL)) return fromURL;
-  } catch (_) { /* no window/URL — ignore */ }
-
-  try {
-    const fromStorage = window.localStorage.getItem(STORAGE_KEY);
-    if (fromStorage && VALID.has(fromStorage)) return fromStorage;
-  } catch (_) { /* private browsing — ignore */ }
-
-  return 'en';
-}
-
-// Persist a language choice: write localStorage + URL ?lang. Returns it.
-export function setLang(l) {
-  if (!VALID.has(l)) throw new Error(`setLang: unknown lang "${l}"`);
-  try { window.localStorage.setItem(STORAGE_KEY, l); } catch (_) {}
-  try {
-    const url = new URL(window.location.href);
-    url.searchParams.set('lang', l);
-    history.replaceState({}, '', url);
-  } catch (_) {}
-  return l;
+  return globalThis.BypassLocale?.resolve() || 'en';
 }
 
 // Look up a key for the current lang, fall back to EN, then to the key.
@@ -65,6 +30,7 @@ export function tDept(name) {
 // and every [data-i18n-ph] element's placeholder. Called from bootstrap after
 // the static DOM is present.
 export function applyI18n(root = document) {
+  globalThis.BypassLocale?.apply(getLang(), root);
   root.querySelectorAll('[data-i18n]').forEach((el) => {
     el.textContent = t(el.getAttribute('data-i18n'));
   });
@@ -486,3 +452,6 @@ export function renderMarkdown(raw) {
   h = h.replace(/\n/g, '<br>');
   return h;
 }
+
+Object.assign(CATALOG, globalThis.BypassLocaleCatalogs?.workspace || {});
+Object.assign(DEPARTMENTS, globalThis.BypassLocaleCatalogs?.departments || {});

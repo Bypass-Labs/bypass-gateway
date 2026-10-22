@@ -3,9 +3,9 @@ Version: @VERSION@
 Section: net
 Priority: optional
 Architecture: @DEB_ARCH@
-Maintainer: WebCook Security <support@webcook.app>
+Maintainer: Bypass Labs <info@bypasslabs.ai>
 Depends: systemd, ca-certificates, pkexec, libnss3-tools, xdg-utils
-Description: WebCook Client for local AI visibility and gateway policy
- Local AI traffic visibility with optional WebCook Gateway policy.
+Description: Bypass Gateway Client for local AI visibility and gateway policy
+ Local AI traffic visibility with optional Bypass Gateway policy.
  The service is installed for explicit activation in a signed-in user's
  systemd session; package installation never mutates user profiles.

@@ -52,7 +52,7 @@ EXPECTED_BROWSER_IDENTITIES = {
 EXPECTED_MANAGED_RULE_COUNT = 51
 EXPECTED_CUSTOM_RULE_COUNT = 7
 EXTENSION_FILENAME = "wcf-sensor-chrome.zip"
-EXTENSION_NAME = "webcook Sensor"
+EXTENSION_NAME = "Bypass Gateway Sensor"
 EXTENSION_MANIFEST_VERSION = 3
 EXPECTED_EXTENSION_PROFILE_COUNT = 2
 EXPECTED_EXTENSION_CASES_PER_PROFILE = 121
@@ -2298,7 +2298,7 @@ def validate_desktop_activity_import(
         label,
     )
     require_sha256(receipt, "go_executable_sha256", label)
-    require_exact(receipt, "go_version", "go1.26.9", label)
+    require_exact(receipt, "go_version", "go1.26.10", label)
     for field in ("tenant_id_sha256", "device_id_sha256"):
         require_exact(receipt, field, payload[field], label)
     for field, expected in (
@@ -2716,7 +2716,7 @@ def validate_extension_import(
         }
     )
     require_exact(receipt, "go_environment_sha256", go_environment_sha256, label)
-    require_exact(receipt, "go_version", "go1.26.9", label)
+    require_exact(receipt, "go_version", "go1.26.10", label)
     require_exact(receipt, "goos", "darwin", label)
     expected_goarch = {"arm64": "arm64", "x86_64": "amd64"}.get(
         payload["host_architecture"]

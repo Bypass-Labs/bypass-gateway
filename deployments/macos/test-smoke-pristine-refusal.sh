@@ -28,7 +28,7 @@ import zipfile
 
 with zipfile.ZipFile(sys.argv[1], "x") as bundle:
     bundle.writestr("manifest.json", json.dumps({
-        "manifest_version": 3, "name": "webcook Sensor", "version": "0.2.0",
+        "manifest_version": 3, "name": "Bypass Gateway Sensor", "version": "0.2.0",
     }))
     bundle.writestr("dist/background.js", "")
     bundle.writestr("icons/icon.png", b"fixture")

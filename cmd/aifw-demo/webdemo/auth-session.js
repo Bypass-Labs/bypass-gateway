@@ -24,7 +24,21 @@ const SENSITIVE_ACCOUNT_KEY_PREFIXES = Object.freeze([
 
 const LOGOUT_INTENT_KEY = 'wcf-provider-logout-intent';
 const LOGOUT_INTENT_TTL_MS = 10 * 60 * 1000;
-const AUTH_REDIRECT_STATE = Symbol.for('webcook.authRedirectState');
+const AUTH_REDIRECT_STATE = Symbol.for('bypass.authRedirectState');
+
+export function localizeAuthenticatedTarget(path, language = globalThis.BypassLocale.resolve()) {
+  const locale = globalThis.BypassLocale;
+  const localized = locale.localize(path, language);
+  // Carry explicit English through auth-only steps until the app can apply it.
+  // Public links and ordinary unprefixed auth visits remain implicit English.
+  if (language !== 'en' || !/^\/(?:app|join|onboarding|login)(?:[?#]|$)/.test(localized) ||
+      (locale.explicit() !== 'en' && locale.explicit(path) !== 'en')) return localized;
+  const target = new URL(localized, globalThis.location.origin);
+  if (target.pathname === '/login' && (target.searchParams.has('code') || target.searchParams.has('state') ||
+      new URLSearchParams(target.hash.slice(1)).has('code') || new URLSearchParams(target.hash.slice(1)).has('state'))) return localized;
+  target.searchParams.set('lang', 'en');
+  return target.pathname + target.search + target.hash;
+}
 
 export function getAuthSource(storage = globalThis.localStorage) {
   try { return (storage.getItem('wcf-auth-source') || '').toLowerCase(); }
@@ -130,9 +144,15 @@ export function redirectAfterUnauthorized({
     } catch (_) {}
   }
 
+  const pathLocale = locationObject?.pathname?.match(/^\/(ru|es|ar)(?:\/|$)/)?.[1];
+  const queryLocale = new URLSearchParams(locationObject?.search || '').get('lang');
+  const locale = pathLocale || (['en', 'ru', 'es', 'ar'].includes(queryLocale) ? queryLocale : '');
+  if (locale === 'en') target += '&lang=en';
+  else if (locale) target = target.replace(/^\/login(?=\?)/, '/' + locale + '/login');
+
   try { stateObject[AUTH_REDIRECT_STATE] = { locationObject, target }; } catch (_) {}
   clearAuthCredentials(credentialStorage);
-  if (locationObject?.pathname !== '/login') locationObject?.replace?.(target);
+  if (!/^\/(?:ru\/|es\/|ar\/)?login$/.test(locationObject?.pathname || '')) locationObject?.replace?.(target);
   return target;
 }
 

@@ -127,13 +127,21 @@ var errBudgetExhausted = errors.New("daily spend budget exhausted")
 // quota. Maps to "rate_limited".
 var errRateLimited = errors.New("per-ip rate limit exceeded")
 
-// russianSystemSuffix returns the instruction appended to the system
-// prompt that makes Claude answer in Russian. Empty for "" / "en".
-func russianSystemSuffix(lang string) string {
+// languageSystemSuffix adds a fixed requested-language instruction. Unknown
+// locales cannot inject instructions; English keeps the existing default.
+func languageSystemSuffix(lang string) string {
 	if lang == "ru" {
 		return "\n\nIMPORTANT: Respond entirely in Russian (Русский язык). " +
 			"Every answer, explanation, and message you produce must be " +
 			"written in natural, professional Russian."
+	}
+	if lang == "es" {
+		return "\n\nIMPORTANT: Write human-readable answers, explanations and messages in natural, professional, neutral international Spanish. " +
+			"Preserve product names, JSON keys, technical identifiers, code and opaque values exactly."
+	}
+	if lang == "ar" {
+		return "\n\nIMPORTANT: Write human-readable answers, explanations and messages in clear, professional Modern Standard Arabic (العربية الفصحى), not a regional dialect. " +
+			"Preserve product names, JSON keys, technical identifiers, code and opaque values exactly."
 	}
 	return ""
 }
@@ -160,7 +168,7 @@ func (r *realUpstream) completeWithSystem(ctx context.Context, remoteIP, system,
 	if !r.budget.hasHeadroom() {
 		return "", errBudgetExhausted
 	}
-	system += russianSystemSuffix(lang)
+	system += languageSystemSuffix(lang)
 	body := anthropicRequest{
 		Model:     anthropicModel,
 		MaxTokens: r.maxOutTokens,
@@ -279,7 +287,7 @@ func (r *realUpstream) completeWithTools(
 		"the tools listed below. Use them to answer the employee's request " +
 		"with real data. If a tool call is denied, explain the denial to the " +
 		"user — do not retry the same tool. Be concise.\n\n" + employeeContext +
-		russianSystemSuffix(lang)
+		languageSystemSuffix(lang)
 
 	var allEvents []toolCallEvent
 
@@ -705,14 +713,14 @@ func validateOpenAIBaseURL(raw string) (*url.URL, error) {
 
 // completeWithSystem sends a single-turn prompt with a caller-supplied system prompt.
 func (o *openAIUpstream) completeWithSystem(ctx context.Context, system, prompt, lang string) (string, error) {
-	system += russianSystemSuffix(lang)
+	system += languageSystemSuffix(lang)
 	return o.doComplete(ctx, system, prompt)
 }
 
 // complete sends a single-turn prompt to the Chat Completions endpoint.
 func (o *openAIUpstream) complete(ctx context.Context, prompt, lang string) (string, error) {
 	system := "You are Meridian Regional Bank's internal AI assistant. Answer the " +
-		"employee's request directly and concisely." + russianSystemSuffix(lang)
+		"employee's request directly and concisely." + languageSystemSuffix(lang)
 	return o.doComplete(ctx, system, prompt)
 }
 

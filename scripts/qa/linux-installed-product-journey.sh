@@ -2079,7 +2079,7 @@ with zipfile.ZipFile(archive) as bundle:
     with bundle.open("manifest.json") as raw_manifest:
         with io.TextIOWrapper(raw_manifest, encoding="utf-8") as stream:
             manifest = json.load(stream)
-if manifest.get("name") != "webcook Sensor" or manifest.get("version") != expected_version:
+if manifest.get("name") != "Bypass Gateway Sensor" or manifest.get("version") != expected_version:
     raise SystemExit("extension manifest identity/version is wrong")
 digest = hashlib.sha256()
 with open(archive, "rb") as stream:
@@ -2300,7 +2300,7 @@ with zipfile.ZipFile(archive) as bundle:
     bundle.extractall(destination)
 with open(os.path.join(destination, "manifest.json"), encoding="utf-8") as stream:
     manifest = json.load(stream)
-if manifest.get("name") != "webcook Sensor" or manifest.get("version") != expected_version:
+if manifest.get("name") != "Bypass Gateway Sensor" or manifest.get("version") != expected_version:
     raise SystemExit("extension manifest identity/version is wrong")
 for current, directories, files in os.walk(destination, followlinks=False):
     for name in [*directories, *files]:

@@ -281,7 +281,9 @@ func TestProductionSuperAdminSmokeWorkflowIsReadOnlyAndFixedOrigin(t *testing.T)
 		"ref: ${{ steps.target.outputs.sha }}",
 		"fetch-depth: 0",
 		`git merge-base --is-ancestor "$DEPLOYED_SHA" refs/remotes/origin/main`,
-		"SUPER_ADMIN_BASE_URL: https://gateway.webcook.app",
+		"base_url: https://gateway.webcook.app",
+		"SUPER_ADMIN_BASE_URL: ${{ matrix.base_url }}",
+		"fail-fast: false",
 		"SUPER_ADMIN_EMAIL: ${{ secrets.PROD_SUPER_ADMIN_EMAIL }}",
 		"SUPER_ADMIN_PASSWORD: ${{ secrets.PROD_SUPER_ADMIN_PASSWORD }}",
 		"persist-credentials: false",
@@ -296,7 +298,7 @@ func TestProductionSuperAdminSmokeWorkflowIsReadOnlyAndFixedOrigin(t *testing.T)
 	if verifyStep < 0 || firstEmailSecret < verifyStep || firstPasswordSecret < verifyStep {
 		t.Fatal("plaintext smoke credentials must be scoped only to the verification step")
 	}
-	for _, forbidden := range []string{"workflow_dispatch:", "pull_request:", "tenants/", "schedule-delete", "restore", "purge"} {
+	for _, forbidden := range []string{"workflow_dispatch:", "pull_request:", "tenants/", "schedule-delete", "restore", "purge", "base_url: https://gateway.bypasslabs.ai"} {
 		if strings.Contains(workflow, forbidden) {
 			t.Errorf("production smoke workflow contains forbidden capability %q", forbidden)
 		}
@@ -308,7 +310,8 @@ func TestProductionSuperAdminSmokeWorkflowIsReadOnlyAndFixedOrigin(t *testing.T)
 	}
 	script := string(scriptBytes)
 	for _, required := range []string{
-		`readonly expected_base_url="https://gateway.webcook.app"`,
+		`https://gateway.bypasslabs.ai|https://gateway.webcook.app)`,
+		`readonly expected_base_url="$SUPER_ADMIN_BASE_URL"`,
 		`set +x`,
 		`--max-redirs 0`,
 		`/api/super-admin/login`,
@@ -352,5 +355,33 @@ func TestProductionDeployRequiresSuperAdminSecretsBeforeLiveEnvironmentMutation(
 	if strings.Contains(workflow[validate:writeEnvironment], "needs.test_gate.outputs.target_branch == 'develop'") ||
 		strings.Contains(workflow[configure:restart], "needs.test_gate.outputs.target_branch == 'develop'") {
 		t.Fatal("production super-admin secret validation and merge must run for main deployments")
+	}
+}
+
+func TestProductionSuperAdminSmokeRejectsUnapprovedOriginsBeforeCredentials(t *testing.T) {
+	for _, target := range []string{
+		"https://gateway.bypasslabs.ai", "https://gateway.webcook.app",
+		"", "http://gateway.bypasslabs.ai", "https://gateway.bypasslabs.ai/",
+		"https://gateway.bypasslabs.ai:443", "https://gateway.bypasslabs.ai.evil.example",
+		"https://gateway.bypasslabs.ai@evil.example", "https://evil.example@gateway.bypasslabs.ai",
+		"https://gateway.bypasslabs.ai?redirect=https://evil.example", "https://gateway.webcook.app.evil.example",
+		"https://GATEWAY.BYPASSLABS.AI", "https://gateway.bypasslabs.ai#fragment",
+	} {
+		t.Run(target, func(t *testing.T) {
+			command := exec.Command("bash", "../../scripts/qa/super-admin-production-smoke.sh")
+			command.Env = append(filteredEnvironment("SUPER_ADMIN_"), "SUPER_ADMIN_BASE_URL="+target)
+			output, err := command.CombinedOutput()
+			if err == nil {
+				t.Fatal("smoke accepted missing credentials")
+			}
+			approved := target == "https://gateway.bypasslabs.ai" || target == "https://gateway.webcook.app"
+			if approved {
+				if !strings.Contains(string(output), "credentials are not configured") {
+					t.Fatalf("approved origin did not reach credential validation: %s", output)
+				}
+			} else if !strings.Contains(string(output), "production smoke target must be exactly") {
+				t.Fatalf("unapproved origin was not rejected before credential handling: %s", output)
+			}
+		})
 	}
 }

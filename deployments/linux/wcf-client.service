@@ -1,5 +1,5 @@
 [Unit]
-Description=WebCook Client — local AI traffic visibility and gateway connection
+Description=Bypass Gateway Client — local AI traffic visibility and gateway connection
 Wants=network-online.target
 After=network-online.target
 

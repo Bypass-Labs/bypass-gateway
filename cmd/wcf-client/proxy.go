@@ -57,7 +57,8 @@ var aiHosts = map[string]bool{
 // enrollment. Keep this list deliberately narrow: these hosts bypass the data
 // plane even while an enrolled client is fail-closed without a usable policy.
 var productionControlPlaneHosts = []string{
-	"gateway.webcook.app",
+	"gateway.webcook.app", // Retained for existing enrollments during the hostname transition.
+	"gateway.bypasslabs.ai",
 }
 
 // aiProviders maps AI hosts to display names for the dashboard.
