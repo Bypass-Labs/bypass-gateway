@@ -1,4 +1,4 @@
-# Separate macOS build and client-QA runners
+# Separate Bypass Gateway macOS build and client-QA runners
 
 Use the physical Mac Studio as the build-only node under a dedicated non-admin
 account. It compiles universal binaries, creates packages, signs and notarizes

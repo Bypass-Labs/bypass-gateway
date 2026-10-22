@@ -1693,7 +1693,7 @@ func (s *demoServer) handleAdminAISuggest(w http.ResponseWriter, r *http.Request
 	}
 	mode := s.rt.Mode()
 	if s.rt.realUp == nil && s.rt.OpenAIUpstream() == nil {
-		http.Error(w, "WebCook Gateway Assistant requires an LLM provider (configure in onboarding or set AIFW_DEMO_ANTHROPIC_KEY)", http.StatusConflict)
+		http.Error(w, "Bypass Gateway Assistant requires an LLM provider (configure in onboarding or set AIFW_DEMO_ANTHROPIC_KEY)", http.StatusConflict)
 		return
 	}
 
@@ -1738,16 +1738,16 @@ func (s *demoServer) handleAdminAISuggest(w http.ResponseWriter, r *http.Request
 		employeeCount = len(s.rt.employees)
 	}
 
-	system := fmt.Sprintf(`You are the WebCook Gateway Assistant — a helpful product expert for the WebCook (WCF) AI Firewall & Gateway platform.
+	system := fmt.Sprintf(`You are the Bypass Gateway Assistant — a helpful product expert for the Bypass (WCF) AI Firewall & Gateway platform.
 
 YOU CAN HELP WITH:
-- **Product questions**: What is WebCook Gateway? How does it work? What features does it have?
+- **Product questions**: What is Bypass Gateway? How does it work? What features does it have?
 - **Setup & configuration**: How to enroll devices, configure roles, set up policies, install clients
 - **Role design**: Creating and adjusting RBAC roles for AI access control
 - **Troubleshooting**: Why events aren't showing, how to check device connectivity, etc.
 
 PRODUCT OVERVIEW:
-WebCook Gateway is an AI firewall that enforces role-based access control (RBAC) on every AI request. It supports:
+Bypass Gateway is an AI firewall that enforces role-based access control (RBAC) on every AI request. It supports:
 - Browser extension and desktop client for intercepting AI traffic
 - Real-time DLP scanning (PII, secrets, prompt injection detection)
 - Role-based enforcement (block, monitor, or allow per role)
@@ -1809,10 +1809,7 @@ For general questions, respond conversationally and concisely. Keep answers prac
 	}
 	if err != nil {
 		// Never surface a raw upstream error to the UI.
-		msg := "The AI assistant is temporarily unavailable. Please try again."
-		if req.Lang == "ru" {
-			msg = "ИИ-ассистент временно недоступен. Попробуйте ещё раз."
-		}
+		msg := localizedAssistantUnavailable(req.Lang, true)
 		writeJSON(w, 200, map[string]string{"error": msg})
 		return
 	}

@@ -2112,7 +2112,7 @@ with zipfile.ZipFile(archive) as bundle:
             or not any(name.startswith("icons/") for name in seen)):
         raise SystemExit("extension ZIP is not release-shaped")
     manifest = json.loads(bundle.read("manifest.json"))
-if manifest.get("name") != "webcook Sensor" or manifest.get("version") != expected_version:
+if manifest.get("name") != "Bypass Gateway Sensor" or manifest.get("version") != expected_version:
     raise SystemExit("extension manifest identity/version is wrong")
 digest = hashlib.sha256()
 with open(archive, "rb") as stream:
@@ -2544,7 +2544,7 @@ with open(summary_path, encoding="utf-8") as stream:
 with open(report_path, encoding="utf-8") as stream:
     report = json.load(stream)
 assert package.get("ok") is True
-assert package.get("name") == "webcook Sensor" and package.get("version") == expected_version
+assert package.get("name") == "Bypass Gateway Sensor" and package.get("version") == expected_version
 assert summary.get("ok") is True
 assert summary.get("qualification_contract") == "extension_full_rule_parity_v2"
 assert summary.get("application_policy_phases") == [

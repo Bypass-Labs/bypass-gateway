@@ -1,10 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <script src="/assets/locale.js"></script>
+  <script src="/locales/workspace.js"></script>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="icon" type="image/svg+xml" href="/logo-shield-dark.svg">
-  <title>WebCook Gateway — Live Demo</title>
+  <link rel="icon" type="image/svg+xml" href="/logo-shield.svg">
+  <title>Bypass Gateway — Live Demo</title>
   <script>
     // Establish the requested canvas before CSS is fetched so an embedded light
     // demo never paints once with the visitor's dark OS preference.
@@ -19,6 +21,7 @@
     }());
   </script>
   <link rel="stylesheet" href="/static/workspace.css" />
+<link rel="stylesheet" href="/assets/brand.css?v=1">
 </head>
 <body>
   <header class="ws-topbar">
@@ -26,7 +29,7 @@
       <div class="ws-logo">M</div>
       <div class="ws-brand-text">
         <div class="org" data-i18n="org">Meridian Regional Bank</div>
-        <div class="product" data-i18n="product">WebCook Gateway · live demo</div>
+        <div class="product" data-i18n="product">Bypass Gateway · live demo</div>
       </div>
     </div>
     <div class="ws-pulse" id="audit-pulse">
@@ -34,10 +37,6 @@
     </div>
     <div class="ws-actions">
       <a class="ws-btn" href="/app?tenant=meridian&amp;demo=1&amp;view=overview" style="text-decoration:none" data-i18n="dashboard_link">← Dashboard</a>
-      <div class="ws-lang" id="lang-toggle" role="group" aria-label="Language" data-i18n-aria-label="language_label">
-        <button class="ws-lang-btn" data-lang="en" type="button">EN</button>
-        <button class="ws-lang-btn" data-lang="ru" type="button">RU</button>
-      </div>
       <button class="ws-btn" id="btn-reset" type="button" aria-label="Reset scenario" data-i18n-aria-label="reset_scenario"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg> <span data-i18n="btn_reset">Reset</span></button>
     </div>
   </header>

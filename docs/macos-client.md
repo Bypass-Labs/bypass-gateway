@@ -1,6 +1,15 @@
 # macOS endpoint client
 
-The WebCook Firewall macOS client is delivered as a universal Apple installer
+The product is presented as **Bypass Gateway Client**. Existing `wcf-client`
+commands, installed paths and service/receipt IDs are retained for upgrades.
+The locally generated trust root remains named **WebCook Firewall CA**; the
+rebrand neither replaces its key nor expands its trust scope. Existing enrolled
+gateway origins remain unchanged. New enrollments default to
+`https://gateway.webcook.app`. The future Bypass hostname is activated separately
+only after DNS, TLS, and sign-in checks pass.
+
+
+The Bypass Gateway Client for macOS is delivered as a universal Apple installer
 package. It runs a local inspection proxy and dashboard in the enrolled user's
 session, receives signed organization policy, publishes a PAC for browser
 traffic, and reports policy evidence to the organization Activity view.
@@ -137,7 +146,7 @@ install, reinstall, recovery, receipt reconciliation, and uninstall. A partial,
 foreign, symlinked, writable, hard-linked, or mixed-generation bundle fails
 closed.
 
-Open **WebCook Firewall** from Finder, Spotlight, or Launchpad to start the
+Open **Bypass Gateway Client** from Finder, Spotlight, or Launchpad to start the
 client. If the enrolled client is already running, this opens its loopback
 dashboard and exits without creating a second client. The launcher always
 executes `/Library/Application Support/WebCook/WCF Client/wcf-client` with no

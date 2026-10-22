@@ -983,4 +983,4 @@ sudo /bin/rmdir "$install_dir" >/dev/null 2>&1 || true
 sudo /bin/rmdir "$install_parent" >/dev/null 2>&1 || true
 /bin/sync >/dev/null 2>&1 || true
 
-printf '%s\n' "WebCook Client was removed." || true
+printf '%s\n' "Bypass Gateway Client was removed." || true

@@ -411,8 +411,10 @@ func TestEnrolledClientWithoutBundleCapturesAllWebTrafficForFailClosedEvaluation
 	if proxy.isAIHost("gateway.example") {
 		t.Fatal("policy recovery gateway was not excluded from fail-closed scope")
 	}
-	if proxy.isAIHost("gateway.webcook.app") {
-		t.Fatal("production login and enrollment control plane was not excluded from fail-closed scope")
+	for _, host := range []string{"gateway.webcook.app", "gateway.bypasslabs.ai"} {
+		if proxy.isAIHost(host) {
+			t.Fatalf("login and enrollment control plane %s was not excluded from fail-closed scope", host)
+		}
 	}
 	if !proxy.isAIHost("api.openai.com") {
 		t.Fatal("AI provider traffic escaped fail-closed scope while recovery infrastructure was excluded")

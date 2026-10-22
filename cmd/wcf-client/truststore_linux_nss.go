@@ -2332,7 +2332,7 @@ func chooseLinuxNSSNickname(certificates []linuxNSSCertificate, identity caCerti
 			return candidate, nil
 		}
 	}
-	return "", errors.New("no collision-free WebCook nickname is available in the Chromium NSS database")
+	return "", errors.New("no collision-free client CA nickname is available in the Chromium NSS database")
 }
 
 func importLinuxNSSCertificateFromPath(store linuxNSSStore, nickname, trust, certPath string) error {

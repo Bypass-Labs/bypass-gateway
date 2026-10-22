@@ -788,7 +788,7 @@ func validateLinuxRoutingCABundle(bundlePath, caCertPath string) error {
 		return err
 	}
 	if !exists || !contains {
-		return errors.New("the refreshed Linux system CA bundle does not contain the exact WebCook CA")
+		return errors.New("the refreshed Linux system CA bundle does not contain the exact client CA")
 	}
 	return nil
 }

@@ -167,7 +167,7 @@ ln -s "$valid_target" "$target"
 if WCF_LAUNCHER_TEST_NO_ALERT=1 "$launcher" >"$work/symlink.out" 2>&1; then
   die "launcher followed a symlinked client target"
 fi
-grep -Fq 'WebCook Client could not open.' "$work/symlink.out" || \
+grep -Fq 'Bypass Gateway Client could not open.' "$work/symlink.out" || \
   die "symlink rejection did not produce a bounded error"
 
 rm -f "$target"

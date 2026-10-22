@@ -118,7 +118,7 @@ test('enrollment credentials are tenant-bound and never persisted by the API cli
   const storage = memoryStorage({ 'wcf-auth-token': 'signed-token' });
   const location = { pathname: '/app', search: '?tenant=acme', hash: '', replace: vi.fn() };
   const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-    tenant_id: 'acme', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_recoveredSecret123', auth_method: 'none',
+    tenant_id: 'acme', tenant_url: 'https://gateway.bypasslabs.ai', app_id: 'wcf_recoveredSecret123', auth_method: 'none',
   }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
@@ -130,7 +130,7 @@ test('enrollment credentials are tenant-bound and never persisted by the API cli
 
   const api = await import('../api.js');
   await expect(api.getAdminEnrollmentCredentials()).resolves.toEqual({
-    tenant_id: 'acme', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_recoveredSecret123', auth_method: 'none',
+    tenant_id: 'acme', tenant_url: 'https://gateway.bypasslabs.ai', app_id: 'wcf_recoveredSecret123', auth_method: 'none',
   });
 
   expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -147,7 +147,7 @@ test('enrollment credentials reject a cross-tenant response', async () => {
   vi.stubGlobal('location', location);
   vi.stubGlobal('localStorage', storage);
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-    tenant_id: 'other', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_otherSecret123', auth_method: 'none',
+    tenant_id: 'other', tenant_url: 'https://gateway.bypasslabs.ai', app_id: 'wcf_otherSecret123', auth_method: 'none',
   }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
 
   const api = await import('../api.js');
@@ -162,12 +162,12 @@ test('legacy organization auth metadata does not hide a valid enrollment credent
   vi.stubGlobal('location', location);
   vi.stubGlobal('localStorage', storage);
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-    tenant_id: 'acme', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_legacySecret123', auth_method: 'google',
+    tenant_id: 'acme', tenant_url: 'https://gateway.bypasslabs.ai', app_id: 'wcf_legacySecret123', auth_method: 'google',
   }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
 
   const api = await import('../api.js');
   await expect(api.getAdminEnrollmentCredentials()).resolves.toEqual({
-    tenant_id: 'acme', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_legacySecret123', auth_method: 'google',
+    tenant_id: 'acme', tenant_url: 'https://gateway.bypasslabs.ai', app_id: 'wcf_legacySecret123', auth_method: 'google',
   });
   expect(storage.setItem).not.toHaveBeenCalled();
 });
@@ -265,4 +265,69 @@ test('admin OPA and AI calls carry the authorized tenant', async () => {
 
   expect(fetchMock.mock.calls[0][0]).toBe('/api/admin/opa-policy?tenant_id=acme-west');
   expect(fetchMock.mock.calls[1][0]).toBe('/api/admin/ai-suggest?tenant_id=acme-west');
+});
+
+test('personal language requests use the authenticated account and never reuse a GET cache', async () => {
+  const storage = memoryStorage({ 'wcf-auth-token': 'first-account' });
+  const location = { origin: 'https://gateway.bypasslabs.ai', pathname: '/app', search: '?tenant=acme', hash: '', replace: vi.fn() };
+  const fetchMock = vi.fn(async (_path, options) => new Response(JSON.stringify({ language: options.headers.get('Authorization') === 'Bearer first-account' ? 'ar' : 'en' }), {
+    status: 200, headers: { 'Content-Type': 'application/json' },
+  }));
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('fetch', fetchMock);
+  const api = await import('../api.js');
+  await expect(api.getUserPreferences()).resolves.toEqual({ language: 'ar' });
+  storage.setItem('wcf-auth-token', 'second-account');
+  await expect(api.getUserPreferences()).resolves.toEqual({ language: 'en' });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  await api.setUserPreferences('es');
+  const [path, options] = fetchMock.mock.calls[2];
+  expect(path).toBe('/api/user/preferences');
+  expect(options.method).toBe('PUT');
+  expect(JSON.parse(options.body)).toEqual({ language: 'es' });
+  expect(options.headers.get('Authorization')).toBe('Bearer second-account');
+  expect(options.cache).toBe('no-store');
+  expect(storage.setItem.mock.calls.some(([key]) => ['wcf-lang', 'aifw_lang'].includes(key))).toBe(false);
+});
+
+test('personal language storage errors are rejected, not reported as saved', async () => {
+  const location = { origin: 'https://gateway.bypasslabs.ai', pathname: '/app', search: '', hash: '', replace: vi.fn() };
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', memoryStorage({ 'wcf-auth-token': 'account' }));
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"preferences unavailable"}', { status: 503, headers: { 'Content-Type': 'application/json' } })));
+  const api = await import('../api.js');
+  await expect(api.setUserPreferences('ar')).rejects.toMatchObject({ status: 503 });
+});
+
+test('a stale preference 401 cannot sign out a replacement account', async () => {
+  const storage=memoryStorage({'wcf-auth-token':'account-a'});
+  const location={origin:'https://gateway.bypasslabs.ai',pathname:'/app',search:'',hash:'',replace:vi.fn()};
+  vi.stubGlobal('window',{location});vi.stubGlobal('location',location);vi.stubGlobal('localStorage',storage);
+  vi.stubGlobal('fetch',vi.fn(async()=>{
+    storage.setItem('wcf-auth-token','account-b');
+    return new Response('{"error":"expired"}',{status:401,headers:{'Content-Type':'application/json'}});
+  }));
+  const api=await import('../api.js');
+  await expect(api.getUserPreferences()).rejects.toMatchObject({status:401});
+  expect(storage.getItem('wcf-auth-token')).toBe('account-b');
+  expect(location.replace).not.toHaveBeenCalled();
+});
+
+test('AI suggestions and scenario catalogs carry an explicit supported interface language', async () => {
+  const location = { origin:'https://gateway.bypasslabs.ai', pathname:'/app', search:'?tenant=acme', hash:'', replace:vi.fn() };
+  const fetchMock = vi.fn(async () => new Response('{}',{status:200,headers:{'Content-Type':'application/json'}}));
+  vi.stubGlobal('window',{location});vi.stubGlobal('location',location);
+  vi.stubGlobal('localStorage',memoryStorage({'wcf-auth-token':'account'}));vi.stubGlobal('fetch',fetchMock);
+  const api=await import('../api.js');
+  await api.aiSuggest('Describe the policy','ar');
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({message:'Describe the policy',lang:'ar'});
+  await api.getScenarios('es');
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/scenarios?lang=es');
+  await api.generateOPAPolicy('Draft a policy','ru');
+  expect(JSON.parse(fetchMock.mock.calls[2][1].body).lang).toBe('ru');
+  await api.startSetup('acme','ar');
+  expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({tenant:'acme',lang:'ar'});
 });

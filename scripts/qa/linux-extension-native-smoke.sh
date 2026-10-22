@@ -340,7 +340,7 @@ for root, directories, files in os.walk(destination, followlinks=False):
 manifest_path = os.path.join(destination, "manifest.json")
 with open(manifest_path, encoding="utf-8") as stream:
     manifest = json.load(stream)
-if manifest.get("name") != "webcook Sensor" or manifest.get("version") != expected_version:
+if manifest.get("name") != "Bypass Gateway Sensor" or manifest.get("version") != expected_version:
     raise SystemExit("extension manifest identity/version is wrong")
 digest_state = hashlib.sha256()
 with open(archive, "rb") as stream:
@@ -628,7 +628,7 @@ for number in (1, 2):
         if not installation.get("ok") or \
                 installation.get("installation_method") != \
                 "chrome_developer_mode_load_unpacked_file_picker" or \
-                installed.get("name") != "webcook Sensor" or \
+                installed.get("name") != "Bypass Gateway Sensor" or \
                 installed.get("version") != expected_extension_version or \
                 installed.get("location") != "UNPACKED" or \
                 installed.get("state") != "ENABLED":

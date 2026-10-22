@@ -252,7 +252,7 @@ WCF_TEST_SIGNER_TEAM=AAAAAAAAAA WCF_TEST_PAYLOAD_TEAM=BBBBBBBBBB \
   echo "installer accepted a payload signed by a different Apple team" >&2
   exit 1
 }
-grep -Fq 'payload client is not signed by the trusted WebCook Apple team' "$work/payload-team.out" || {
+grep -Fq 'payload client is not signed by the trusted Apple signing team' "$work/payload-team.out" || {
   echo "installer did not report the payload signer-team mismatch" >&2
   cat "$work/payload-team.out" >&2
   exit 1
@@ -308,7 +308,7 @@ WCF_TEST_SIGNER_TEAM=BBBBBBBBBB \
   echo "installer accepted a package signed by a different Apple team" >&2
   exit 1
 }
-grep -Fq 'not signed by the trusted WebCook Developer ID Installer team' "$work/mismatch.out" || {
+grep -Fq 'not signed by the trusted Developer ID Installer team' "$work/mismatch.out" || {
   echo "installer did not report the signer-team mismatch" >&2
   cat "$work/mismatch.out" >&2
   exit 1

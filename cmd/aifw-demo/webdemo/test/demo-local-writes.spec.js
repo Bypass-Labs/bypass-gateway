@@ -319,8 +319,8 @@ describe('governed scope save (preview → review → publish)', () => {
     // idiom and reloads; other failures keep the sheet open with the toast idiom.
     expect(save).toContain("showToast(tr('d.pol.scope.saved')); wcPolicies();");
     expect(save).toContain("e.status===409");
-    expect(save).toContain("'Policy changed elsewhere — reload and retry'");
-    expect(save).toContain("showToast(tr('d.pol.scope.savefail')+' — '+(e&&e.message||'try again'));");
+    expect(save).toContain("tr('d.policy.scope.concurrent_change')");
+    expect(save).toContain("showToast(tr('d.pol.scope.savefail')+' — '+(e&&e.message||tr('d.common.try_again')));");
   });
 
   test('the governed flow never direct-PATCHes the role with a when-only body', () => {

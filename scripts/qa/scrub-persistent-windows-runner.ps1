@@ -171,10 +171,12 @@ $commonPrograms = [Environment]::GetFolderPath(
     [Environment+SpecialFolder]::CommonPrograms
 )
 if (-not [string]::IsNullOrWhiteSpace($commonPrograms)) {
-    $startMenuState = Join-Path $commonPrograms 'WebCook Client'
-    if (Test-Path -LiteralPath $startMenuState) {
-        Add-CleanupFailure "Runner cleanup found residual Start Menu state: $startMenuState"
-        Remove-CleanupPath $startMenuState
+    foreach ($productFolder in @('WebCook Client', 'Bypass Gateway Client')) {
+        $startMenuState = Join-Path $commonPrograms $productFolder
+        if (Test-Path -LiteralPath $startMenuState) {
+            Add-CleanupFailure "Runner cleanup found residual Start Menu state: $startMenuState"
+            Remove-CleanupPath $startMenuState
+        }
     }
 }
 

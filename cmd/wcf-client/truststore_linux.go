@@ -158,7 +158,7 @@ func installCATrust(certPath string) error {
 	}
 	trusted, err := linuxExactCATrustStatus(stateDir, identity)
 	if err != nil || !trusted {
-		verifyErr := errors.Join(err, errors.New("linux trust refresh completed without trusting the exact WebCook CA"))
+		verifyErr := errors.Join(err, errors.New("linux trust refresh completed without trusting the exact client CA"))
 		verifyErr = errors.Join(verifyErr, errorWithContext("roll back Chromium NSS trust", nssMutation.rollback(stateDir)))
 		_ = persistLinuxCATrustCleanupMarker(identity)
 		return &caTrustOperationError{Code: caTrustCleanupRequiredCode, Err: verifyErr}
@@ -169,7 +169,7 @@ func installCATrust(certPath string) error {
 	}
 	nssTrusted, err := linuxNSSCATrustStatus(stateDir, identity)
 	if err != nil || !nssTrusted {
-		verifyErr := errors.Join(err, errors.New("chromium NSS stores do not trust the exact WebCook CA"))
+		verifyErr := errors.Join(err, errors.New("chromium NSS stores do not trust the exact client CA"))
 		_ = persistLinuxCATrustCleanupMarker(identity)
 		return &caTrustOperationError{Code: caTrustCleanupRequiredCode, Err: verifyErr}
 	}

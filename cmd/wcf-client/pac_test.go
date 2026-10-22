@@ -75,10 +75,12 @@ func TestPACScriptFullCoverageKeepsProductionRecoveryDirect(t *testing.T) {
 	)
 	assertPACStructure(t, pac)
 
-	bypass := strings.Index(pac, `host == "gateway.webcook.app"`)
-	fullCoverage := strings.Index(pac, `url.substring(0, 6) == "https:"`)
-	if bypass < 0 || fullCoverage < 0 || bypass > fullCoverage {
-		t.Fatalf("production control-plane bypass must run before full fail-closed capture:\n%s", pac)
+	for _, host := range []string{"gateway.webcook.app", "gateway.bypasslabs.ai"} {
+		bypass := strings.Index(pac, `host == "`+host+`"`)
+		fullCoverage := strings.Index(pac, `url.substring(0, 6) == "https:"`)
+		if bypass < 0 || fullCoverage < 0 || bypass > fullCoverage {
+			t.Fatalf("control-plane bypass for %s must precede fail-closed capture:\n%s", host, pac)
+		}
 	}
 	if !strings.Contains(pac, `return "PROXY 127.0.0.1:8400";`) {
 		t.Fatalf("provider traffic no longer routes through the fail-closed proxy:\n%s", pac)
