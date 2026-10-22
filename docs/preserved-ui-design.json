@@ -36,7 +36,7 @@
     "prototypes/rule-engine-creator.html",
     "prototypes/unified-rule-creator.html"
   ],
-  "source_bytes": "Exact original dirty/untracked source; no rebase onto current branding",
+  "source_bytes": "Original dirty source is preserved exactly at original_snapshot_commit. Later maintenance commits repair formatting, dependencies and CI without integrating the archived design into main.",
   "remaining_design": [
     "Distinct EN/RU landing layout and expanded styles",
     "GitHub star badge script and markup",
@@ -65,7 +65,8 @@
     "Historical scratch QA/task notes, including credential-bearing UAT notes"
   ],
   "original_worktree_unchanged": true,
-  "qualification": {
+  "original_snapshot_commit": "04c7db7f372354c345f428bab225fab6cc119161",
+  "snapshot_qualification": {
     "tree_secret_scan": "PASS",
     "diff_check": "PASS",
     "svg_xml": 6,
@@ -76,5 +77,18 @@
     },
     "gofmt": "NOT CLEAN: original server.go route alignment preserved exactly",
     "runtime_and_browser_tests": "NOT RUN: WIP archival branch, not merge-ready"
+  },
+  "maintenance_qualification": {
+    "date": "2026-10-22",
+    "gofmt": "PASS",
+    "npm_audit": "0 vulnerabilities",
+    "frontend_units": "145 passed",
+    "go_toolchain": "1.26.10",
+    "docker_toolchain": "1.27.3-alpine, digest pinned",
+    "go_vulnerability_scan": "0 reachable vulnerabilities; 4 additional advisories in required modules not called by this source",
+    "go_tests": "cmd/aifw-demo and internal/store/pgstore passed",
+    "module_tidy_diff": "PASS",
+    "full_ci": "pending fresh push",
+    "design_integration": "Not included; current main keeps the qualified four-language Bypass design."
   }
 }
