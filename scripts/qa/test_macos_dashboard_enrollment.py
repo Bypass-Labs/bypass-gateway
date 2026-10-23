@@ -59,7 +59,7 @@ class StartupTests(unittest.TestCase):
         if self.now >= self.endpoint_at and self.profile.exists():
             (self.profile / "DevToolsActivePort").write_text(self.port_contents)
 
-    def run_startup(self, discovery):
+    def run_startup(self, discovery, connection=None):
         def spawn(arguments, **_kwargs):
             self.chrome_arguments = arguments
             self.advance(0)
@@ -70,7 +70,8 @@ class StartupTests(unittest.TestCase):
                 mock.patch.object(ENROLLMENT.sys, "argv", self.argv), \
                 mock.patch.object(ENROLLMENT.subprocess, "Popen", side_effect=spawn), \
                 mock.patch.object(ENROLLMENT, "devtools_page", side_effect=discovery) as discover, \
-                mock.patch.object(ENROLLMENT, "DevTools", side_effect=StartupReached) as connect:
+                mock.patch.object(ENROLLMENT, "DevTools", return_value=connection,
+                                  side_effect=StartupReached if connection is None else None) as connect:
             try:
                 ENROLLMENT.main()
             finally:
@@ -100,6 +101,21 @@ class StartupTests(unittest.TestCase):
         self.assertNotIn("private-test-app-id", "\x00".join(self.chrome_arguments))
         self.assertEqual(self.discover.call_count, 1)
         self.connect.assert_called_once_with(PAGE_URL)
+
+    def test_only_initial_navigation_gets_startup_allowance(self):
+        devtools = mock.Mock()
+        devtools.evaluate.side_effect = StartupReached
+        with self.assertRaises(StartupReached):
+            self.run_startup(lambda *_args, **_kwargs: PAGE_URL, connection=devtools)
+        self.assertEqual(devtools.call.call_args_list, [
+            mock.call("Page.enable", stage="page_enable"),
+            mock.call("Runtime.enable", stage="runtime_enable"),
+            mock.call("Page.navigate", {"url": "http://127.0.0.1:49125"},
+                      timeout=60, stage="dashboard_navigation"),
+        ])
+        self.assertEqual(devtools.evaluate.call_count, 1)
+        self.assertEqual(devtools.evaluate.call_args.kwargs, {"stage": "dashboard_readiness"})
+        devtools.close.assert_called_once()
 
     def test_endpoint_can_appear_after_old_fifteen_second_limit(self):
         self.endpoint_at = 16.1
@@ -273,6 +289,63 @@ class WebSocketTests(unittest.TestCase):
 
 
 class DevToolsTests(unittest.TestCase):
+    def test_slow_initial_navigation_completes_once_and_evaluation_keeps_ten_seconds(self):
+        websocket = mock.Mock()
+        now = 0.0
+
+        def receive():
+            nonlocal now
+            if now == 0:
+                now = 24.7
+                return {"method": "Page.frameStartedLoading"}
+            if now == 24.7:
+                now = 26.7
+                return {"id": 1, "result": {"frameId": "fixture-frame"}}
+            now += websocket.sock.settimeout.call_args.args[0]
+            raise socket.timeout()
+
+        websocket.receive_json.side_effect = receive
+        with mock.patch.object(ENROLLMENT, "WebSocket", return_value=websocket), \
+                mock.patch.object(ENROLLMENT.time, "monotonic", side_effect=lambda: now):
+            devtools = ENROLLMENT.DevTools(PAGE_URL)
+            self.assertEqual(devtools.call("Page.navigate", timeout=ENROLLMENT.INITIAL_NAVIGATION_TIMEOUT,
+                                          stage="dashboard_navigation"),
+                             {"frameId": "fixture-frame"})
+            with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError,
+                                        "command timed out: Runtime.evaluate \\(dashboard_readiness\\)$"):
+                devtools.evaluate("document.readyState", stage="dashboard_readiness")
+        self.assertAlmostEqual(now, 36.7)
+        for actual, expected in zip(websocket.sock.settimeout.call_args_list, [60, 35.3, 10]):
+            self.assertAlmostEqual(actual.args[0], expected)
+        self.assertEqual(websocket.sock.settimeout.call_count, 3)
+        self.assertEqual([call.args[0]["method"] for call in websocket.send_json.call_args_list],
+                         ["Page.navigate", "Runtime.evaluate"])
+
+    def test_initial_navigation_exhausts_one_budget_without_resending(self):
+        websocket = mock.Mock()
+        now = 0.0
+
+        def receive():
+            nonlocal now
+            if now == 0:
+                now = 40.0
+                return {"method": "Page.frameStartedLoading"}
+            now += websocket.sock.settimeout.call_args.args[0]
+            raise socket.timeout()
+
+        websocket.receive_json.side_effect = receive
+        with mock.patch.object(ENROLLMENT, "WebSocket", return_value=websocket), \
+                mock.patch.object(ENROLLMENT.time, "monotonic", side_effect=lambda: now):
+            devtools = ENROLLMENT.DevTools(PAGE_URL)
+            with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError,
+                                        "command timed out: Page.navigate \\(dashboard_navigation\\)$"):
+                devtools.call("Page.navigate", timeout=ENROLLMENT.INITIAL_NAVIGATION_TIMEOUT,
+                              stage="dashboard_navigation")
+        self.assertEqual(now, 60)
+        self.assertEqual(websocket.sock.settimeout.call_args_list, [mock.call(60), mock.call(20)])
+        websocket.send_json.assert_called_once()
+        self.assertEqual(websocket.receive_json.call_count, 2)
+
     def test_evaluate_failure_distinguishes_dom_from_status_without_expression(self):
         for stage, await_promise in [("dashboard_readiness", False),
                                       ("enrollment_completion_status", True)]:

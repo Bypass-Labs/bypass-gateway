@@ -27,6 +27,10 @@ from typing import Any
 
 
 MAX_MESSAGE = 4 * 1024 * 1024
+# A cold macOS QA VM completed its first navigation in 26.7 seconds (first
+# HTTP request at 24.7 seconds). Allow that startup work once, without resending
+# navigation or extending subsequent JavaScript/enrollment command deadlines.
+INITIAL_NAVIGATION_TIMEOUT = 60
 CDP_STAGES = {
     "page_enable": "Page.enable",
     "runtime_enable": "Runtime.enable",
@@ -412,7 +416,8 @@ def main() -> int:
         devtools = DevTools(wait_for_chrome_page(process, profile))
         devtools.call("Page.enable", stage="page_enable")
         devtools.call("Runtime.enable", stage="runtime_enable")
-        devtools.call("Page.navigate", {"url": args.dashboard}, stage="dashboard_navigation")
+        devtools.call("Page.navigate", {"url": args.dashboard},
+                      timeout=INITIAL_NAVIGATION_TIMEOUT, stage="dashboard_navigation")
         wait_until(
             "dashboard document readiness",
             lambda: devtools.evaluate(
