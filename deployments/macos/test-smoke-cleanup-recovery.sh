@@ -47,6 +47,8 @@ mkdir -m 0700 -p "$install_dir" "$wcf_dir" "$work/bin" "$work/transient" \
 printf 'retry-state\n' >"$wcf_dir/client-config.json"
 printf '#!/bin/sh\nprintf "%%s\\n" "$1" >>"%s"\n[ "$1" != "${WCF_TEST_FAIL_CLIENT_COMMAND:---uninstall-cleanup}" ]\n' \
   "$work/client.calls" >"$installed_binary"
+printf 'status=$?\n[ "$status" -eq 0 ] || exit "$status"\nif [ "$1" = --remove ]; then : >"%s"; fi\n' \
+  "$work/service.stopped" >>"$installed_binary"
 printf '#!/bin/sh\nprintf "called\\n" >>"%s"\nexit 0\n' \
   "$work/uninstaller.calls" >"$installed_uninstaller"
 printf 'mutator-recovery-asset\n' >"$installed_mutator"
@@ -59,9 +61,11 @@ ln -s "$installed_uninstaller" "$installed_uninstall_link"
 force_pristine_routing() { printf "called\n" >>"$work/pristine.calls"; }
 remove_owned_hosts_block() { return 0; }
 stop_sudo_keepalive() { return 0; }
-remove_managed_preferences_fixture() { return 0; }
+managed_removal_ok=1
+remove_managed_preferences_fixture() { ((managed_removal_ok == 1)); }
 remove_root_stage() { return 0; }
-assert_running_smoke_source_exact() { return 0; }
+source_identity_ok=1
+assert_running_smoke_source_exact() { ((source_identity_ok == 1)); }
 retain_upstream_hits() { return 0; }
 launchctl() {
   printf '%s\n' "$*" >>"$work/launchctl.calls"
@@ -196,5 +200,78 @@ grep -Fq 'retained the package lifecycle transaction' "$work/lifecycle-cleanup.o
   echo "smoke cleanup destroyed retry assets with package lifecycle recovery present" >&2
   exit 1
 }
+
+# Model launchd KeepAlive at the real cleanup boundaries. If the watchdog or
+# gateway is torn down before --remove succeeds, the still-loaded service can
+# restart and re-enable routing from its cache. No real processes are signaled.
+watchdog_pid=910001
+gateway_pid=910002
+kill() {
+  case "$*" in
+    "-0 $watchdog_pid") return 0 ;;
+    "-TERM $watchdog_pid") printf 'watchdog\n' >>"$work/teardown.calls" ;;
+    "$gateway_pid") printf 'gateway\n' >>"$work/teardown.calls" ;;
+    *) echo "unexpected cleanup signal: $*" >&2; return 1 ;;
+  esac
+  if [[ ! -e "$work/service.stopped" ]]; then
+    printf 'KeepAlive restarted the client\n' >>"$work/restarted"
+  fi
+}
+wait() {
+  [[ "$*" == "$watchdog_pid" || "$*" == "$gateway_pid" ]]
+}
+
+for scenario in ordered remove_failed source_changed mutation_inflight managed_failed lifecycle_pending; do
+  rm -f "$work/client.calls" "$work/uninstaller.calls" "$work/sudo.calls" \
+    "$work/service.stopped" "$work/teardown.calls" "$work/restarted"
+  source_identity_ok=1
+  dashboard_mutation_inflight=0
+  managed_removal_ok=1
+  lifecycle_recovery_present=0
+  cleanup_failed=0
+  unset WCF_TEST_FAIL_CLIENT_COMMAND
+  case "$scenario" in
+    remove_failed) export WCF_TEST_FAIL_CLIENT_COMMAND=--remove ;;
+    source_changed) source_identity_ok=0 ;;
+    mutation_inflight) dashboard_mutation_inflight=1 ;;
+    managed_failed) managed_removal_ok=0 ;;
+    lifecycle_pending) lifecycle_recovery_present=1 ;;
+  esac
+  set +e
+  ( false; cleanup ) >"$work/$scenario.out" 2>&1
+  status=$?
+  set -e
+  [[ $status -eq 1 ]] || { cat "$work/$scenario.out" >&2; exit 1; }
+  [[ "$(cat "$work/teardown.calls")" == $'watchdog\ngateway' ]] || {
+    echo "cleanup skipped emergency watchdog or fixture teardown: $scenario" >&2
+    exit 1
+  }
+  case "$scenario" in
+    ordered)
+      [[ -e "$work/service.stopped" && ! -e "$work/restarted" ]] || {
+        echo "cleanup allowed KeepAlive to restart during routing teardown" >&2
+        exit 1
+      }
+      [[ "$(sed -n '1p' "$work/client.calls")" == --remove && \
+         "$(sed -n '2p' "$work/client.calls")" == --uninstall-cleanup ]] || exit 1
+      ;;
+    remove_failed)
+      [[ "$(cat "$work/client.calls")" == --remove ]] || exit 1
+      [[ ! -e "$work/service.stopped" && ! -e "$work/uninstaller.calls" && \
+         ! -e "$work/sudo.calls" ]] || exit 1
+      ;;
+    *)
+      [[ ! -e "$work/client.calls" && ! -e "$work/uninstaller.calls" && \
+         ! -e "$work/sudo.calls" ]] || {
+        echo "cleanup crossed a preservation guard: $scenario" >&2
+        exit 1
+      }
+      ;;
+  esac
+  shasum -a 256 -c "$work/assets.before" >/dev/null || {
+    echo "cleanup changed recovery assets: $scenario" >&2
+    exit 1
+  }
+done
 
 echo "test-smoke-cleanup-recovery: PASS"

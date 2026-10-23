@@ -2085,13 +2085,6 @@ cleanup() {
     wait "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
     install_transaction_monitor_pid=""
   fi
-  if [[ -n "$watchdog_pid" ]]; then
-    if kill -0 "$watchdog_pid" >/dev/null 2>&1; then
-      kill -TERM "$watchdog_pid" >/dev/null 2>&1
-    fi
-    wait "$watchdog_pid" >/dev/null 2>&1 || cleanup_failed=1
-    watchdog_pid=""
-  fi
   if [[ -n "$enrollment_pid" ]]; then
     kill "$enrollment_pid" >/dev/null 2>&1
     wait "$enrollment_pid" >/dev/null 2>&1
@@ -2106,25 +2099,6 @@ cleanup() {
     kill "$launcher_open_pid" >/dev/null 2>&1
     wait "$launcher_open_pid" >/dev/null 2>&1
     launcher_open_pid=""
-  fi
-  if [[ -n "$gateway_pid" ]]; then
-    kill "$gateway_pid" >/dev/null 2>&1
-    wait "$gateway_pid" >/dev/null 2>&1
-    gateway_pid=""
-  fi
-  if [[ -n "$upstream_pid" ]]; then
-    /usr/bin/sudo -n /bin/kill "$upstream_pid" >/dev/null 2>&1
-    wait "$upstream_pid" >/dev/null 2>&1
-    upstream_pid=""
-  fi
-  if [[ -n "$upstream_http_pid" ]]; then
-    /usr/bin/sudo -n /bin/kill "$upstream_http_pid" >/dev/null 2>&1
-    wait "$upstream_http_pid" >/dev/null 2>&1
-    upstream_http_pid=""
-  fi
-  if [[ -n "$root_upstream_hits" && ! -e "$retained_upstream_hits" && \
-    ! -L "$retained_upstream_hits" ]]; then
-    retain_upstream_hits || cleanup_failed=1
   fi
   if ((managed_update_env_owned == 1)); then
     if launchctl unsetenv WCF_DISABLE_UPDATE_CHECK; then
@@ -2154,22 +2128,54 @@ cleanup() {
     printf '%s\n' \
       'macos-client-smoke: could not safely remove the empty package lifecycle transaction root' >&2
   fi
+  # Quiesce launchd KeepAlive while the gateway and emergency watchdog are
+  # still available. Tearing down routing first can make the client exit and
+  # restart from its cached policy, re-enabling routing during cleanup.
+  # The source, in-flight mutation, managed preference and lifecycle guards
+  # above must still veto this mutation when recovery ownership is uncertain.
   if ((preserve_client_recovery == 0)) && [[ -x "$installed_binary" ]]; then
     if ! "$installed_binary" --remove >/dev/null 2>&1; then
       cleanup_failed=1
       preserve_client_recovery=1
-    else
-      if ! "$installed_binary" --uninstall-cleanup >/dev/null 2>&1; then
-        cleanup_failed=1
-        preserve_client_recovery=1
-      fi
-      if ! "$installed_binary" --darwin-routing-broker-recover >/dev/null 2>&1 || \
-         ! "$installed_binary" --darwin-routing-broker-probe >/dev/null 2>&1 || \
-         ! /usr/bin/sudo -n /bin/test ! -e "$broker_journal" || \
-         ! /usr/bin/sudo -n /bin/test ! -L "$broker_journal"; then
-        cleanup_failed=1
-        preserve_client_recovery=1
-      fi
+    fi
+  fi
+  if [[ -n "$watchdog_pid" ]]; then
+    if kill -0 "$watchdog_pid" >/dev/null 2>&1; then
+      kill -TERM "$watchdog_pid" >/dev/null 2>&1
+    fi
+    wait "$watchdog_pid" >/dev/null 2>&1 || cleanup_failed=1
+    watchdog_pid=""
+  fi
+  if [[ -n "$gateway_pid" ]]; then
+    kill "$gateway_pid" >/dev/null 2>&1
+    wait "$gateway_pid" >/dev/null 2>&1
+    gateway_pid=""
+  fi
+  if [[ -n "$upstream_pid" ]]; then
+    /usr/bin/sudo -n /bin/kill "$upstream_pid" >/dev/null 2>&1
+    wait "$upstream_pid" >/dev/null 2>&1
+    upstream_pid=""
+  fi
+  if [[ -n "$upstream_http_pid" ]]; then
+    /usr/bin/sudo -n /bin/kill "$upstream_http_pid" >/dev/null 2>&1
+    wait "$upstream_http_pid" >/dev/null 2>&1
+    upstream_http_pid=""
+  fi
+  if [[ -n "$root_upstream_hits" && ! -e "$retained_upstream_hits" && \
+    ! -L "$retained_upstream_hits" ]]; then
+    retain_upstream_hits || cleanup_failed=1
+  fi
+  if ((preserve_client_recovery == 0)) && [[ -x "$installed_binary" ]]; then
+    if ! "$installed_binary" --uninstall-cleanup >/dev/null 2>&1; then
+      cleanup_failed=1
+      preserve_client_recovery=1
+    fi
+    if ! "$installed_binary" --darwin-routing-broker-recover >/dev/null 2>&1 || \
+       ! "$installed_binary" --darwin-routing-broker-probe >/dev/null 2>&1 || \
+       ! /usr/bin/sudo -n /bin/test ! -e "$broker_journal" || \
+       ! /usr/bin/sudo -n /bin/test ! -L "$broker_journal"; then
+      cleanup_failed=1
+      preserve_client_recovery=1
     fi
   fi
   if ((preserve_client_recovery == 0)) && [[ -x "$installed_uninstaller" ]]; then

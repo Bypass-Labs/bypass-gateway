@@ -327,7 +327,13 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             "role-rpm": {"mode": "monitor", "models": [], "pii": "log", "rpm": 1, "tokens": 0},
             "role-token-budget": {"mode": "monitor", "models": [], "pii": "log", "rpm": 0, "tokens": 16},
         }
-        traffic = bundle.get("traffic_modes") or {}
+        # Desktop phase controls mutate Linux routing alongside role policy.
+        # Independent Windows/macOS controls remain in the same signed bundle
+        # (including the macOS operator-safety posture during role checks).
+        traffic = {platform: mode for platform, mode in (bundle.get("traffic_modes") or {}).items()
+                   if platform == "linux"}
+        exclusions = {platform: rules for platform, rules in (bundle.get("traffic_exclusions") or {}).items()
+                      if platform == "linux"}
         if phase == "monitor":
             require(application.get("mode") == "monitor_only",
                     "monitor reset restored the wrong application mode")
@@ -336,7 +342,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                     and not (role.get("requests_per_minute") or 0)
                     and not (role.get("tokens_per_day") or 0),
                     "monitor reset retained a role restriction")
-            require(traffic == {} and (bundle.get("traffic_exclusions") or {}) == {},
+            require(traffic == {} and exclusions == {},
                     "monitor reset retained routing state")
         elif phase in expected:
             require(application.get("mode") == "denylist",
@@ -348,7 +354,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             require((role.get("requests_per_minute") or 0) == wanted["rpm"], f"{phase}: wrong RPM")
             require((role.get("tokens_per_day") or 0) == wanted["tokens"], f"{phase}: wrong token budget")
             require(traffic == {}, f"{phase}: role phase unexpectedly changed traffic mode")
-            require((bundle.get("traffic_exclusions") or {}) == {},
+            require(exclusions == {},
                     f"{phase}: role phase unexpectedly retained traffic exclusions")
         else:
             require(application.get("mode") == "denylist",
@@ -359,7 +365,6 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 "routing-all-plus-exclusions": "all_plus_exclusions",
             }[phase]
             require(traffic == {"linux": mode}, f"{phase}: wrong Linux traffic_modes")
-            exclusions = bundle.get("traffic_exclusions") or {}
             expected_exclusions = (
                 {"linux": [{"type": "host", "value": "excluded-ai.test"}]}
                 if mode == "all_plus_exclusions" else {}
