@@ -41,6 +41,88 @@ def line_count(path):
         return 0
 
 
+def diagnostic_error_codes(value):
+    """Classify known failures without retaining arbitrary error text."""
+    if not isinstance(value, str) or not value:
+        return []
+    value = value[:8192].lower()
+    markers = {
+        "routing_inspection_busy": "already reconciling or inspecting macos routing",
+        "policy_routing_reconcile": "reconcile native routing policy",
+        "routing_lease_ended": "privileged routing lease ended",
+        "routing_watchdog_ended": "routing environment watchdog ended",
+        "routing_restart_required": "restart is required",
+        "deadline_exceeded": "context deadline exceeded",
+        "broker_failure": "routing broker",
+    }
+    return [code for code, marker in markers.items() if marker in value] or ["unclassified"]
+
+
+def sanitized_failure_status(status):
+    if not isinstance(status, dict):
+        return None
+    result = {}
+    for name in ("authenticated", "enrolled", "policy_sync_ready", "policy_ready", "enforcement_on",
+                 "enforcement_ready", "routing_busy", "routing_partial", "system_proxy_set",
+                 "tls_trusted", "tls_trust_cleanup_required", "host_routing_ready"):
+        if isinstance(status.get(name), bool):
+            result[name] = status[name]
+    for name, allowed in {
+        "routing_state": {"inactive", "ready", "partial", "error", "deployment_blocked", "unsupported"},
+        "routing_operation": {"", "activating_startup_routing", "reconciling_policy_routing",
+                              "enabling_routing", "disabling_routing"},
+        "routing_code": {"routing_ready", "routing_inactive", "routing_partial_coverage",
+                         "routing_inspection_busy", "routing_inspection_failed", "routing_restart_pending",
+                         "routing_cleanup_required", "routing_configuration_failed", "routing_unsupported"},
+    }.items():
+        value = status.get(name)
+        if isinstance(value, str) and value in allowed:
+            result[name] = value
+    result["policy_sync_error_codes"] = diagnostic_error_codes(status.get("policy_sync_error"))
+    return result
+
+
+def routing_failure_events(path):
+    """Read at most 64 KiB of the owned LaunchAgent log, returning fixed fields."""
+    limit = 64 * 1024
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    try:
+        view = os.fstat(descriptor)
+        require(stat.S_ISREG(view.st_mode) and view.st_uid == os.geteuid(), "unsafe diagnostic log")
+        offset = max(0, view.st_size - limit)
+        os.lseek(descriptor, offset, os.SEEK_SET)
+        payload = os.read(descriptor, limit)
+    finally:
+        os.close(descriptor)
+    if offset:
+        payload = payload.partition(b"\n")[2]  # Drop a possibly partial first record.
+    events = []
+    allowed = {"policy_sync_failed", "routing_generation_fail_closed",
+               "routing_generation_fail_closed_cleanup_failed", "auto_proxy_setup_failed"}
+    for line in payload.decode("utf-8", errors="replace").splitlines():
+        if len(line) > 8192:
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            match = re.match(r'^time=(\S+) level=\S+ msg=(?:"([^"]*)"|(\S+))(?: |$)', line)
+            if match is None:
+                continue
+            event = {"time": match[1], "msg": match[2] or match[3], "err": line[match.end():]}
+        if not isinstance(event, dict) or not isinstance(event.get("msg"), str) or event["msg"] not in allowed:
+            continue
+        entry = {"event": event["msg"]}
+        timestamp = event.get("time")
+        if isinstance(timestamp, str) and re.fullmatch(r"[0-9T:.+Z-]{10,40}", timestamp):
+            entry["time"] = timestamp
+        codes = set()
+        for key in ("err", "generation_err", "cleanup_err"):
+            codes.update(diagnostic_error_codes(event.get(key)))
+        entry["error_codes"] = sorted(codes)
+        events.append(entry)
+    return events[-64:]
+
+
 class Driver:
     ROLE_PHASES = [
         "role-model-block",
@@ -69,6 +151,8 @@ class Driver:
         self.phase_changes = []
         self.reset_verified = False
         self.quota_state_verified = False
+        self.last_dashboard_status = None
+        self.last_dashboard_status_at = None
         direct_handlers = [urllib.request.ProxyHandler({})]
         proxy_handlers = [
             urllib.request.ProxyHandler({"http": args.expected_proxy, "https": args.expected_proxy})
@@ -133,7 +217,32 @@ class Driver:
             headers={"X-WCF-CSRF": self.csrf, "Accept": "application/json"},
         )
         with self.dashboard_opener.open(request, timeout=5) as response:
-            return json.load(response)
+            result = json.load(response)
+        if path == "/api/status":
+            self.last_dashboard_status = sanitized_failure_status(result)
+            self.last_dashboard_status_at = time.time()
+        return result
+
+    def capture_failure_diagnostics(self):
+        # Read the last existing observation: an extra status request here could
+        # perturb the very routing contention this evidence needs to explain.
+        payload = {
+            "qualification_contract": "macos_policy_activation_failure_v1",
+            "captured_at_unix": time.time(),
+            "status_source": "last_successful_dashboard_read",
+            "status": self.last_dashboard_status,
+            "status_observed_at_unix": self.last_dashboard_status_at,
+            "events": [],
+            "runtime_log_source": "launchagent_stderr",
+        }
+        try:
+            payload["events"] = routing_failure_events(
+                pathlib.Path(self.args.client_config).parent / "logs" / "wcf-client.err"
+            )
+            payload["runtime_log_available"] = True
+        except (OSError, ValueError, TypeError, RecursionError, SmokeFailure):
+            payload["runtime_log_available"] = False
+        return payload
 
     def pac(self):
         request = urllib.request.Request(self.args.dashboard + "/proxy.pac")
@@ -1288,6 +1397,8 @@ def main():
         failure = error
         output["error"] = str(error)
         if driver is not None:
+            if args.platform == "macos":
+                output["failure_diagnostics"] = driver.capture_failure_diagnostics()
             output["phase_changes"] = driver.phase_changes
             output["results"] = driver.results
             output["routing_results"] = driver.routing_results
@@ -1306,6 +1417,8 @@ def main():
                 output["reset_verified"] = False
                 output["reset_error"] = str(reset_error)
                 if failure is None:
+                    if args.platform == "macos":
+                        output["failure_diagnostics"] = driver.capture_failure_diagnostics()
                     failure = reset_error
             output["ok"] = failure is None and output.get("ok") is True and output.get("reset_verified") is True
         with open(args.output, "w", encoding="utf-8") as stream:

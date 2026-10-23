@@ -142,6 +142,18 @@ func (d *Dashboard) caCertPath() string {
 	return localCACertPath()
 }
 
+// resolvedPolicyReconciliationHooks is used only while routingMu is held.
+// Keep ordinary dashboard polling on the nonblocking inspection path.
+func (d *Dashboard) resolvedPolicyReconciliationHooks() dashboardRoutingHooks {
+	hooks := d.resolvedRoutingHooks()
+	if d.routingHooks == nil || d.routingHooks.inspect == nil {
+		hooks.inspect = func(proxyAddr, dashboardAddr string) systemProxyHealth {
+			return inspectSystemProxyForPolicyMutation(proxyAddr, dashboardAddr, d.systemProxyPolicySnapshot())
+		}
+	}
+	return hooks
+}
+
 func (d *Dashboard) writeRoutingOperationInProgress(w http.ResponseWriter, snap ConfigSnapshot,
 	hooks dashboardRoutingHooks, caCertPath string,
 ) {
