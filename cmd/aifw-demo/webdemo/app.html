@@ -1280,7 +1280,7 @@
   .dev-excl-item{display:flex;align-items:center;gap:10px;font-size:12.5px;}
   .dev-excl-type{flex:none;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-2);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:2px 7px;}
   .dev-excl-item code{font-family:var(--mono,ui-monospace,monospace);color:var(--text);word-break:break-all;flex:1;}
-  .dev-excl-empty{font-size:12.5px;color:var(--text-3);line-height:1.5;}
+  .dev-excl-empty,.dev-excl-note{font-size:12.5px;color:var(--text-3);line-height:1.5;}
   .dev-excl-rm{flex:none;border:0;background:none;color:var(--text-3);cursor:pointer;font-size:17px;line-height:1;padding:0 4px;border-radius:6px;}
   .dev-excl-rm:hover{color:var(--danger,#c0392b);background:var(--surface);}
   .dev-excl-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
@@ -10907,7 +10907,7 @@ async function renderPolicies() {
     const typeOpts = Object.keys(EXCL_TYPE_LABELS).map(k=>`<option value="${k}">${esc(EXCL_TYPE_LABELS[k])}</option>`).join('');
     return `<div class="dev-excl">
       <div class="dev-excl-list">${items || `<div class="dev-excl-empty">${esc(t('d.dev.excl.empty',{os:OS_LABELS[os]}))}</div>`}</div>
-      <div class="dev-excl-empty">${esc(t('d.dev.excl.url_limit'))}</div>
+      <div class="dev-excl-note">${esc(t('d.dev.excl.url_limit'))}</div>
       ${canManage?`<div class="dev-excl-add">
         <select id="exclType-${os}" aria-label="${esc(t('d.dev.excl.match_type',{os:OS_LABELS[os]}))}" onchange="const i=document.getElementById('exclVal-${os}');if(i)i.placeholder=({host:'${esc(EXCL_TYPE_PH.host)}',path:'${esc(EXCL_TYPE_PH.path)}',contains:'${esc(EXCL_TYPE_PH.contains)}',regex:'${esc(EXCL_TYPE_PH.regex)}'})[this.value]||'';">${typeOpts}</select>
         <input id="exclVal-${os}" type="text" placeholder="${esc(EXCL_TYPE_PH.host)}" aria-label="${esc(t('d.dev.excl.value',{os:OS_LABELS[os]}))}" onkeydown="if(event.key==='Enter'){event.preventDefault();addDeviceExclusion('${os}');}" />
