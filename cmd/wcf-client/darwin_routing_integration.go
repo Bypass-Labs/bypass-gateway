@@ -73,6 +73,20 @@ func setSystemProxyForPolicyViaBroker(proxyAddr, dashboardAddr, caCertPath strin
 	if err != nil {
 		return routingOperationError("deriving signed macOS host bypasses", err)
 	}
+	if policy.PACRevision != "" {
+		if _, valid := pacRevisionQuery("v=" + policy.PACRevision); !valid {
+			return errors.New("native PAC revision is invalid")
+		}
+		inputs.pacURL += "?v=" + policy.PACRevision
+	}
+	if darwinActiveRoutingLease != nil && darwinActiveRoutingPACURL != inputs.pacURL {
+		// Finish the old generation under the same serialization lock before
+		// creating new ownership. Its monitor then observes a detached generation
+		// and cannot erase the new lease's environment after rotation.
+		if err := clearSystemProxyViaBrokerLocked(proxyAddr, dashboardAddr, caCertPath); err != nil {
+			return routingOperationError("retiring the previous macOS PAC revision", err)
+		}
+	}
 	before, err := readDarwinEnvironmentRoutingState()
 	if err != nil {
 		return routingOperationError("reading macOS launchd routing environment", err)
@@ -266,7 +280,10 @@ func setSystemProxyForPolicyViaBroker(proxyAddr, dashboardAddr, caCertPath strin
 func clearSystemProxyViaBroker(proxyAddr, dashboardAddr, caCertPath string) error {
 	darwinRoutingMu.Lock()
 	defer darwinRoutingMu.Unlock()
+	return clearSystemProxyViaBrokerLocked(proxyAddr, dashboardAddr, caCertPath)
+}
 
+func clearSystemProxyViaBrokerLocked(proxyAddr, dashboardAddr, caCertPath string) error {
 	inputs, validationErr := validateDarwinRoutingInputs(proxyAddr, dashboardAddr, caCertPath)
 	var cleanupErrs []error
 	if validationErr != nil {
@@ -397,6 +414,13 @@ func inspectSystemProxyForPolicyViaBrokerLocked(proxyAddr, dashboardAddr string,
 	if err != nil {
 		return systemProxyHealth{State: routingStateError, Code: "routing_inspection_failed",
 			Detail: "WCF could not validate its macOS routing addresses."}
+	}
+	if policy.PACRevision != "" {
+		if _, valid := pacRevisionQuery("v=" + policy.PACRevision); !valid {
+			return systemProxyHealth{State: routingStateError, Code: "routing_inspection_failed",
+				Detail: "WCF could not validate its macOS PAC revision."}
+		}
+		inputs.pacURL += "?v=" + policy.PACRevision
 	}
 	inputs.processProxy = true
 	inputs.noProxy, err = darwinNoProxyForPolicy(policy)

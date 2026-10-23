@@ -5066,5 +5066,21 @@
   "// ← added for you": {
     "es": "// ← añadido automáticamente",
     "ar": "// ← أُضيف تلقائيًا"
+  },
+  "Host": {
+    "es": "Host",
+    "ar": "المضيف"
+  },
+  "URL substring": {
+    "es": "subcadena de URL",
+    "ar": "جزء من عنوان URL"
+  },
+  "The same eligible web traffic routes through the gateway except required WCF infrastructure and configured exclusions. Host exclusions work across native apps and browsers; path and URL rules depend on the URL components the app supplies.": {
+    "es": "El mismo tráfico web elegible pasa por la pasarela, excepto la infraestructura necesaria de WCF y las exclusiones configuradas. Las exclusiones de host funcionan en aplicaciones nativas y navegadores; las reglas de ruta y URL dependen de los componentes de la URL que proporcione la aplicación.",
+    "ar": "تمر حركة الويب المؤهلة نفسها عبر البوابة، باستثناء البنية التحتية اللازمة لـ WCF والاستثناءات المضبوطة. تعمل استثناءات المضيف عبر التطبيقات الأصلية والمتصفحات؛ أما قواعد المسار وعنوان URL فتعتمد على مكونات العنوان التي يوفرها التطبيق."
+  },
+  "when HTTPS traffic must reliably bypass the gateway. Browsers and native networking stacks can remove paths and queries before matching exclusions. Path and URL rules only work with the components the app supplies; they cannot guarantee that a particular HTTPS path goes direct.": {
+    "es": "cuando el tráfico HTTPS deba omitir la pasarela de forma fiable. Los navegadores y las bibliotecas de red nativas pueden eliminar rutas y parámetros de consulta antes de evaluar las exclusiones. Las reglas de ruta y URL solo funcionan con los componentes que proporciona la aplicación; no pueden garantizar que una ruta HTTPS concreta use una conexión directa.",
+    "ar": "عندما يجب أن تتجاوز حركة HTTPS البوابة بشكل موثوق. قد تزيل المتصفحات ومكونات الشبكة الأصلية المسارات ومعلمات الاستعلام قبل مطابقة الاستثناءات. تعمل قواعد المسار وعنوان URL فقط مع المكونات التي يوفرها التطبيق؛ ولا يمكنها ضمان مرور مسار HTTPS معين مباشرة."
   }
 }

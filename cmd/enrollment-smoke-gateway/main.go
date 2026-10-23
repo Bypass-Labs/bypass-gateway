@@ -2313,6 +2313,12 @@ func newSmokePolicyBundlePhaseForClientWithDesktopTrafficRouting(
 			}
 		case "replacement":
 			trafficExclusions[platform] = []smokeTrafficExclusion{{Type: "path", Value: "/replacement"}}
+			if platform == "macos" {
+				// CFNetwork sanitizes the URL before PAC evaluation. Exercise a
+				// native host rotation separately from full-URL interpreter cases.
+				trafficExclusions[platform] = append(trafficExclusions[platform],
+					smokeTrafficExclusion{Type: "host", Value: "unlisted-ai.test"})
+			}
 		case "removed":
 			// Keep the broad routing mode while removing every test carve-out so
 			// the installed client must refresh its PAC without a process restart.

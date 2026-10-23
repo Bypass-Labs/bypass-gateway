@@ -103,6 +103,9 @@ func (d *Dashboard) reconcileSystemProxyPolicy(next systemProxyPolicy) error {
 		return fmt.Errorf("inspect routing before policy rotation: %s", current.Detail)
 	}
 
+	// Stage the exact immutable body before the OS can fetch its versioned URL.
+	// The snapshot survives the gap between this return and enforcer publication.
+	next = d.stagePACPolicy(next)
 	d.setPendingSystemProxyPolicy(&next)
 	// Both mutation and its postcondition inspection must resolve the same
 	// authenticated policy. The enforcer deliberately publishes next only

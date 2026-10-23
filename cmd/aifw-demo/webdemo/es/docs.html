@@ -1014,7 +1014,7 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
             <tbody>
               <tr><td><strong>Solo tráfico de IA</strong></td><td>Solo se inspeccionan las solicitudes dirigidas a destinos de IA conocidos. Es la opción predeterminada, con impacto mínimo.</td></tr>
               <tr><td><strong>Todo el tráfico</strong></td><td>Todo el tráfico web HTTP/HTTPS apto pasa por la puerta de enlace, excepto la infraestructura necesaria de WCF y del plano de control.</td></tr>
-              <tr><td><strong>Todo el tráfico + exclusiones</strong></td><td>El mismo tráfico web apto pasa por la puerta de enlace, salvo la infraestructura WCF necesaria y las exclusiones configuradas por host, ruta, subcadena de URL completa o expresión regular.</td></tr>
+              <tr><td><strong>Todo el tráfico + exclusiones</strong></td><td>El mismo tráfico web elegible pasa por la pasarela, excepto la infraestructura necesaria de WCF y las exclusiones configuradas. Las exclusiones de host funcionan en aplicaciones nativas y navegadores; las reglas de ruta y URL dependen de los componentes de la URL que proporcione la aplicación.</td></tr>
             </tbody>
           </table>
           <div class="diagram">
@@ -1033,7 +1033,8 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
               </div>
             </div>
           </div>
-          <p>Los destinos necesarios de WCF y del plano de control siempre se conectan directamente para evitar bucles de enrutamiento. En <strong>Todo el tráfico + exclusiones</strong>, un editor integrado permite añadir tráfico que no pasará por la puerta de enlace. Cada exclusión se compara por <strong>host</strong>, <strong>ruta</strong>, una <strong>subcadena literal de la URL completa</strong>, o una <strong>expresión regular</strong>, de modo que un dominio interno, una ruta local o un patrón completo de URL puedan conectarse directamente.</p>
+          <p>Los destinos necesarios de WCF y del plano de control siempre se conectan directamente para evitar bucles de enrutamiento. En <strong>Todo el tráfico + exclusiones</strong>, un editor integrado permite añadir tráfico que no pasará por la puerta de enlace. Cada exclusión se compara por <strong>host</strong>, <strong>ruta</strong>, una <strong>subcadena de URL</strong>, o una <strong>expresión regular</strong>.</p>
+          <p>Seleccione <strong>Host</strong> cuando el tráfico HTTPS deba omitir la pasarela de forma fiable. Los navegadores y las bibliotecas de red nativas pueden eliminar rutas y parámetros de consulta antes de evaluar las exclusiones. Las reglas de ruta y URL solo funcionan con los componentes que proporciona la aplicación; no pueden garantizar que una ruta HTTPS concreta use una conexión directa.</p>
           <h3>Respuesta ante fallos y actualizaciones</h3>
           <ul>
             <li><strong>Respuesta ante fallos</strong> : cuando un cliente no puede inspeccionar por completo una solicitud, <em>permitir ante fallos</em> la permite con evidencias de inspección incompleta, mientras que <em>bloquear ante fallos</em> la bloquea localmente. El ajuste se entrega en la política, pero actualmente vuelve a permitir el tráfico ante fallos al reiniciar el servidor de demo. La última política válida autenticada del cliente sigue siendo aplicable mientras el plano de control está sin conexión.</li>

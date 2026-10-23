@@ -376,6 +376,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             elif stage == "replacement":
                 expected_exclusions = {"macos": [
                     {"type": "path", "value": "/replacement"},
+                    {"type": "host", "value": "unlisted-ai.test"},
                 ] + self.MACOS_OPERATOR_SAFETY_EXCLUSIONS}
             elif stage == "removed":
                 expected_exclusions = {"macos": self.MACOS_OPERATOR_SAFETY_EXCLUSIONS}
@@ -928,8 +929,8 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         initial = self.pac()
         initial_cases = {
             "https://excluded-ai.test/ordinary": "DIRECT",
-            "https://unlisted-ai.test/internal/resource": "DIRECT",
-            "https://unlisted-ai.test/path/direct-token/value": "DIRECT",
+            "https://secure.example.test/internal/resource": "DIRECT",
+            "https://secure.example.test/path/direct-token/value": "DIRECT",
             "https://secure.example.test/private/report": "DIRECT",
             "https://unlisted-ai.test/ordinary": proxied,
             "https://api.openai.com/v1/models": "DIRECT",
@@ -943,19 +944,28 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         replacement = self.pac()
         replacement_cases = {
             "https://excluded-ai.test/ordinary": proxied,
-            "https://unlisted-ai.test/internal/resource": proxied,
-            "https://unlisted-ai.test/path/direct-token/value": proxied,
+            "https://secure.example.test/internal/resource": proxied,
+            "https://secure.example.test/path/direct-token/value": proxied,
             "https://secure.example.test/private/report": proxied,
-            "https://unlisted-ai.test/replacement/value": "DIRECT",
+            "https://secure.example.test/replacement/value": "DIRECT",
+            "https://unlisted-ai.test/ordinary": "DIRECT",
             "https://api.openai.com/v1/models": "DIRECT",
             "https://chatgpt.com/": "DIRECT",
         }
         for url, expected in replacement_cases.items():
             require(self.pac_decision(replacement, url) == expected,
                     f"macOS replacement exclusion PAC returned the wrong decision for {url}")
+        # CFNetwork on macOS 15.2 supplies only the origin to PAC scripts,
+        # including when its explicit evaluator receives a complete URL. Keep
+        # URL-rule coverage above, and prove native host addition/withdrawal
+        # with paths that cannot match the replacement path rule.
         replacement_native = self.native_macos_route_probe(
             "macos-routing-exclusion-replacement", self.args.unlisted_url,
-            "replacement/native", 0,
+            "host-added/native", 0,
+        )
+        withdrawn_native = self.native_macos_route_probe(
+            "macos-routing-exclusion-withdrawn", self.args.excluded_url,
+            "host-withdrawn/native", 1,
         )
 
         removed_bundle, _ = self.set_macos_routing("all_plus_exclusions", "removed")
@@ -968,28 +978,35 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                     f"macOS removed exclusion returned the wrong decision for {url}")
         removed_native = self.native_macos_route_probe(
             "macos-routing-exclusion-removed", self.args.unlisted_url,
-            "replacement/native", 1,
+            "host-removed/native", 1,
         )
         self.routing_results.append({
             "id": "macos-routing-exclusion-lifecycle",
             "phase": "macos-routing-exclusion-lifecycle",
             "traffic_mode": "all_plus_exclusions",
             "initial_types_executed": ["host", "path", "contains", "regex"],
+            "url_exclusion_qualification": "explicit_full_url_pac_evaluation",
+            "native_exclusion_type": "host",
             "replacement_executed": True,
             "removal_executed": True,
             "operator_safety_exclusions_verified": True,
             "native_system_routing_verified": True,
             "replacement_native_proxy_direct_delta": replacement_native["actual_proxy_direct_delta"],
+            "withdrawn_native_proxy_direct_delta": withdrawn_native["actual_proxy_direct_delta"],
             "removed_native_proxy_direct_delta": removed_native["actual_proxy_direct_delta"],
             "pac_javascript_executed": True,
             "policy_version": removed_bundle.get("policy_version"),
             "bundle_version": removed_bundle.get("bundle_version"),
             "replacement_bundle_version": replacement_bundle.get("bundle_version"),
             "local_capture_scope_verified": (
-                replacement_native["local_capture_scope_verified"] and removed_native["local_capture_scope_verified"]
+                replacement_native["local_capture_scope_verified"]
+                and withdrawn_native["local_capture_scope_verified"]
+                and removed_native["local_capture_scope_verified"]
             ),
             "unrelated_ai_usage_suppressed": (
-                replacement_native["unrelated_ai_usage_suppressed"] and removed_native["unrelated_ai_usage_suppressed"]
+                replacement_native["unrelated_ai_usage_suppressed"]
+                and withdrawn_native["unrelated_ai_usage_suppressed"]
+                and removed_native["unrelated_ai_usage_suppressed"]
             ),
         })
 
