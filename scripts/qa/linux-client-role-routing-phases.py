@@ -249,7 +249,10 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         return bundle, status
 
     def validate_macos_routing_bundle(self, mode, exclusion_stage, bundle):
-        require((bundle.get("traffic_modes") or {}) == {"macos": mode},
+        # Signed bundles carry policy for multiple operating systems. The
+        # fixture also includes Windows defaults; qualify the exact macOS
+        # entries that this client applies without rejecting those defaults.
+        require((bundle.get("traffic_modes") or {}).get("macos") == mode,
                 f"macOS {mode}: wrong signed traffic_modes")
         expected_exclusions = {}
         if mode == "all_plus_exclusions":
@@ -269,7 +272,8 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 expected_exclusions = {"macos": self.MACOS_OPERATOR_SAFETY_EXCLUSIONS}
             else:
                 raise SmokeFailure(f"unsupported macOS exclusion stage {stage}")
-        require((bundle.get("traffic_exclusions") or {}) == expected_exclusions,
+        require((bundle.get("traffic_exclusions") or {}).get("macos", [])
+                == expected_exclusions.get("macos", []),
                 f"macOS {mode}/{exclusion_stage}: wrong signed traffic_exclusions")
         proof = bundle.get("evidence_proof") or {}
         require(proof.get("version") == "1" and proof.get("key_id") and proof.get("signature"),
