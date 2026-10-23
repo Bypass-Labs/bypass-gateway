@@ -94,5 +94,74 @@ class MacOSRoutingBundleTests(unittest.TestCase):
                     self.driver.validate_macos_routing_bundle("all_plus_exclusions", "initial", bundle)
 
 
+class DesktopPhaseBundleTests(unittest.TestCase):
+    def setUp(self):
+        self.driver = PHASES.Driver.__new__(PHASES.Driver)
+
+    def bundle(self, phase):
+        bundle = MacOSRoutingBundleTests().bundle()
+        role = {
+            "name": "release-smoke", "mode": "monitor", "pii_policy": "log",
+            "models_allow": [], "tools_allow": [], "tools_deny": [],
+            "scopes_allow": [], "scopes_deny": [], "topics_deny": [],
+            "requests_per_minute": 0, "tokens_per_day": 0,
+        }
+        if phase in ("role-model-block", "role-model-monitor"):
+            role["models_allow"] = ["claude-wcf-linux-allowed"]
+        if phase in ("role-model-block", "role-pii-block"):
+            role["mode"] = "block"
+        if phase in ("role-pii-block", "role-pii-monitor"):
+            role["pii_policy"] = "block"
+        if phase == "role-rpm":
+            role["requests_per_minute"] = 1
+        if phase == "role-token-budget":
+            role["tokens_per_day"] = 16
+        bundle.update({
+            "assigned_role": "release-smoke", "policies": [role],
+            "application_policy": {
+                "mode": "monitor_only" if phase == "monitor" else "denylist",
+                "services": [{"id": "claude", "domain": "claude.ai", "intent": "inherit"}],
+            },
+        })
+        if phase in PHASES.Driver.ROUTING_PHASES:
+            mode = phase.removeprefix("routing-").replace("-", "_")
+            bundle["traffic_modes"]["linux"] = mode
+            if mode == "all_plus_exclusions":
+                bundle["traffic_exclusions"]["linux"] = [{"type": "host", "value": "excluded-ai.test"}]
+        return bundle
+
+    def test_roles_and_monitor_preserve_independent_desktop_policy(self):
+        for phase in PHASES.Driver.ROLE_PHASES + ["monitor"]:
+            with self.subTest(phase=phase):
+                self.driver.validate_bundle(phase, self.bundle(phase))
+
+    def test_roles_and_monitor_reject_lingering_linux_routing(self):
+        for phase in PHASES.Driver.ROLE_PHASES + ["monitor"]:
+            for field, value in (
+                ("traffic_modes", "all"),
+                ("traffic_exclusions", [{"type": "host", "value": "unexpected.test"}]),
+            ):
+                with self.subTest(phase=phase, field=field):
+                    bundle = self.bundle(phase)
+                    bundle[field]["linux"] = value
+                    with self.assertRaises(PHASES.SmokeFailure):
+                        self.driver.validate_bundle(phase, bundle)
+
+    def test_linux_routing_phases_validate_linux_entry_in_mixed_bundle(self):
+        for phase in PHASES.Driver.ROUTING_PHASES:
+            with self.subTest(phase=phase):
+                bundle = self.bundle(phase)
+                self.driver.validate_bundle(phase, bundle)
+                del bundle["traffic_modes"]["linux"]
+                with self.assertRaisesRegex(PHASES.SmokeFailure, "wrong Linux traffic_modes"):
+                    self.driver.validate_bundle(phase, bundle)
+
+    def test_other_platform_exclusions_cannot_substitute_for_linux(self):
+        bundle = self.bundle("routing-all-plus-exclusions")
+        del bundle["traffic_exclusions"]["linux"]
+        with self.assertRaisesRegex(PHASES.SmokeFailure, "wrong signed traffic_exclusions"):
+            self.driver.validate_bundle("routing-all-plus-exclusions", bundle)
+
+
 if __name__ == "__main__":
     unittest.main()
