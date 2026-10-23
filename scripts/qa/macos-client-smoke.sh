@@ -4659,7 +4659,10 @@ helper_env=(
   HTTP_PROXY="$proxy_url" HTTPS_PROXY="$proxy_url" NODE_EXTRA_CA_CERTS="$ca_cert"
 )
 printf '==> Qualifying signed all_plus_exclusions through native macOS routing\n'
+# Observe policy convergence for 15s polling + four 75s routing lifecycle
+# operations + 10s postcheck + 35s native IPC margin. Watchdog safety bounds stay unchanged.
 "${helper_env[@]}" python3 "$role_routing_helper" --platform macos --ca-cert "$ca_cert" \
+  --policy-timeout 360 \
   --macos-native-safe-only --dashboard "$dashboard_url" --gateway-url "$gateway_url" \
   --listed-url 'https://claude.ai/v1/messages' --unlisted-url 'https://unlisted-ai.test' \
   --excluded-url 'https://excluded-ai.test' --expected-proxy "$proxy_url" \
@@ -4695,6 +4698,7 @@ printf '==> Exercising every managed/custom rule, policy phase, role, quota, and
   --output "$evidence_dir/policy-phases.json"
 rm -f "$quota_state"
 "${helper_env[@]}" python3 "$role_routing_helper" --platform macos --ca-cert "$ca_cert" \
+  --policy-timeout 360 \
   --dashboard "$dashboard_url" --gateway-url "$gateway_url" --listed-url 'https://claude.ai/v1/messages' \
   --unlisted-url 'https://unlisted-ai.test' --excluded-url 'https://excluded-ai.test' \
   --expected-proxy "$proxy_url" --expected-version "$expected_version" --client-config "$client_config" \
@@ -4734,7 +4738,10 @@ assert all(r["routing_qualification"] == "isolated_pac_and_explicit_transport"
 assert any(r["id"] == "macos-routing-exclusion-lifecycle" and r["initial_types_executed"] ==
            ["host", "path", "contains", "regex"] and r["replacement_executed"] and r["removal_executed"]
            and r["operator_safety_exclusions_verified"] and r["native_system_routing_verified"]
+           and r["native_exclusion_type"] == "host"
+           and r["url_exclusion_qualification"] == "explicit_full_url_pac_evaluation"
            and r["replacement_native_proxy_direct_delta"] == 0
+           and r["withdrawn_native_proxy_direct_delta"] == 1
            and r["removed_native_proxy_direct_delta"] == 1
            for r in native["routing_results"])
 PY

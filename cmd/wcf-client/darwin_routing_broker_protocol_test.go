@@ -20,6 +20,8 @@ func TestDarwinRoutingBrokerPACURLCanonicalAllowlist(t *testing.T) {
 		"http://127.0.0.1:8401/proxy.pac",
 		"http://localhost:1/proxy.pac",
 		"http://[::1]:65535/proxy.pac",
+		"http://127.0.0.1:8401/proxy.pac?v=" + strings.Repeat("a", 64),
+		"http://[::1]:8401/proxy.pac?v=" + strings.Repeat("0", 64),
 	} {
 		candidate := candidate
 		t.Run(candidate, func(t *testing.T) {
@@ -39,6 +41,11 @@ func TestDarwinRoutingBrokerPACURLCanonicalAllowlist(t *testing.T) {
 		"http://127.0.0.1:8401/not-proxy.pac", "http://127.0.0.1:8401/proxy.pac?x=1",
 		"http://127.0.0.1:8401/proxy.pac#x", "http://127.0.0.1/proxy.pac",
 		"http://127.0.0.1:8401//proxy.pac", "http://127.0.0.1:8401/%70roxy.pac",
+		"http://127.0.0.1:8401/proxy.pac?", "http://127.0.0.1:8401/proxy.pac?v=",
+		"http://127.0.0.1:8401/proxy.pac?v=" + strings.Repeat("A", 64),
+		"http://127.0.0.1:8401/proxy.pac?v=" + strings.Repeat("a", 63),
+		"http://127.0.0.1:8401/proxy.pac?v=" + strings.Repeat("a", 64) + "&v=1",
+		"http://127.0.0.1:8401/proxy.pac?v=" + strings.Repeat("%61", 64),
 	} {
 		candidate := candidate
 		t.Run("reject_"+strings.ReplaceAll(candidate, "/", "_"), func(t *testing.T) {

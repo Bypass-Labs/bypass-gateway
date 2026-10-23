@@ -35,7 +35,8 @@ class MacOSRoutingBundleTests(unittest.TestCase):
         if mode == "all_plus_exclusions":
             selected = {
                 "initial": carveouts,
-                "replacement": [{"type": "path", "value": "/replacement"}],
+                "replacement": [{"type": "path", "value": "/replacement"},
+                                {"type": "host", "value": "unlisted-ai.test"}],
                 "removed": [],
             }[stage]
             exclusions["macos"] = selected + copy.deepcopy(
@@ -97,6 +98,14 @@ class MacOSRoutingBundleTests(unittest.TestCase):
                 del bundle["evidence_proof"][field]
                 with self.assertRaisesRegex(PHASES.SmokeFailure, "signed evidence proof is missing"):
                     self.driver.validate_macos_routing_bundle("all_plus_exclusions", "initial", bundle)
+
+    def test_replacement_requires_both_native_host_and_full_url_path_rules(self):
+        for missing in (0, 1):
+            with self.subTest(missing=missing):
+                bundle = self.bundle(stage="replacement")
+                bundle["traffic_exclusions"]["macos"].pop(missing)
+                with self.assertRaisesRegex(PHASES.SmokeFailure, "wrong signed traffic_exclusions"):
+                    self.driver.validate_macos_routing_bundle("all_plus_exclusions", "replacement", bundle)
 
 
 class DesktopPhaseBundleTests(unittest.TestCase):

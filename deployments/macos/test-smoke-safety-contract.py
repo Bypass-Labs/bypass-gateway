@@ -55,6 +55,8 @@ browser_core = browser_swift.split("// BEGIN LAUNCHER BROWSER OWNERSHIP\n", 1)[1
 require("forceTerminate" not in browser_swift and "kill(" not in browser_swift,
         "browser ownership uses force termination or PID-only signalling")
 if sys.platform == "darwin":
+    subprocess.run([sys.executable, str(ROOT / "deployments/macos/test-routing-mutator-pac-url.py")],
+                   check=True, timeout=40)
     with tempfile.TemporaryDirectory(prefix="wcf-browser-ownership-") as temporary:
         directory = pathlib.Path(temporary)
         (directory / "phase.swift").write_text(browser_swift, encoding="utf-8")

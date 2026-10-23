@@ -95,8 +95,11 @@ func canonicalDarwinRoutingBrokerPACURL(raw string) (string, error) {
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Scheme != "http" || parsed.Opaque != "" || parsed.User != nil ||
 		parsed.Path != "/proxy.pac" || parsed.RawPath != "" || parsed.ForceQuery ||
-		parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Port() == "" {
+		parsed.Fragment != "" || parsed.Port() == "" {
 		return "", errors.New("routing broker accepts only an exact loopback HTTP PAC URL")
+	}
+	if _, valid := pacRevisionQuery(parsed.RawQuery); !valid {
+		return "", errors.New("routing broker PAC revision is invalid")
 	}
 	hostname := parsed.Hostname()
 	switch hostname {
@@ -116,10 +119,23 @@ func canonicalDarwinRoutingBrokerPACURL(raw string) (string, error) {
 		hostPort = hostname + ":" + strconv.Itoa(port)
 	}
 	canonical := "http://" + hostPort + "/proxy.pac"
+	if parsed.RawQuery != "" {
+		canonical += "?" + parsed.RawQuery
+	}
 	if canonical != raw {
 		return "", errors.New("routing broker PAC URL is not canonical")
 	}
 	return canonical, nil
+}
+
+// A disabled earlier revision of this exact endpoint can be preserved as the
+// prior snapshot. Different hosts, ports, paths, and noncanonical queries never
+// count as the same endpoint; enabled prior PACs are rejected separately.
+func sameDarwinRoutingBrokerPACEndpoint(left, right string) bool {
+	first, firstErr := canonicalDarwinRoutingBrokerPACURL(left)
+	second, secondErr := canonicalDarwinRoutingBrokerPACURL(right)
+	return firstErr == nil && secondErr == nil &&
+		strings.SplitN(first, "?", 2)[0] == strings.SplitN(second, "?", 2)[0]
 }
 
 func validateDarwinRoutingBrokerRequest(request darwinRoutingBrokerRequest) error {

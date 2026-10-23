@@ -63,6 +63,7 @@ class Fixture:
         self.safe = True
         self.pac_reads = 0
         self.pac_override: str | None = None
+        self.pac_snapshots: dict[str, str] = {}
         self.dashboard_available = True
         self.control_paths: list[str] = []
         self.state_path: Path | None = None
@@ -108,7 +109,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(payload)
             return
-        if self.path != "/proxy.pac":
+        parsed = urllib.parse.urlsplit(self.path)
+        if parsed.path != "/proxy.pac":
             self.send_error(404)
             return
         with self.fixture.lock:
@@ -117,6 +119,10 @@ class Handler(BaseHTTPRequestHandler):
             pac = self.fixture.pac_override
             if pac is None:
                 pac = SAFE_PAC if self.fixture.safe else UNSAFE_PAC
+            if parsed.query:
+                pac = self.fixture.pac_snapshots.get(parsed.query)
+                if pac is None:
+                    available = False
         if not available:
             self.send_error(503)
             return
@@ -432,6 +438,83 @@ class ProxyEnvironmentProbeTests(unittest.TestCase):
         self.assertNotIn("cookie", headers)
 
 
+class PACRevisionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        spec = importlib.util.spec_from_file_location("macos_watchdog_revision_tested", SCRIPT)
+        assert spec is not None and spec.loader is not None
+        cls.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.module)
+
+    def watchdog(self, body: str = SAFE_PAC):
+        watchdog = object.__new__(self.module.RoutingWatchdog)
+        watchdog.args = mock.Mock(mode="fixture", pac_url=EXACT_PAC,
+                                 dashboard_url="http://127.0.0.1:18401", networksetup="fake-networksetup", sudo="fake-sudo")
+        watchdog.expected_pac = self.module.canonical_pac_identity(EXACT_PAC)
+        watchdog.verified_pac_versions = set()
+        watchdog.active_pac_urls = []
+        watchdog.safe_log = mock.Mock()
+        response = mock.MagicMock(status=200)
+        response.read.return_value = body.encode()
+        response.__enter__.return_value = response
+        watchdog.opener = mock.Mock()
+        watchdog.opener.open.return_value = response
+        return watchdog
+
+    def test_revision_identity_requires_exact_canonical_query(self) -> None:
+        canonical = self.module.canonical_pac_identity
+        version = EXACT_PAC + "?v=" + hashlib.sha256(SAFE_PAC.encode()).hexdigest()
+        self.assertEqual(canonical(version), canonical(EXACT_PAC))
+        for value in [EXACT_PAC + "?", EXACT_PAC + "?v=", EXACT_PAC + "?v=" + "A" * 64,
+                      version + "&other=1", version + "#", " " + version,
+                      EXACT_PAC + "?v=" + "%61" * 64]:
+            self.assertIsNone(canonical(value), value)
+
+    def test_revision_body_is_verified_through_bound_dashboard_transport(self) -> None:
+        watchdog = self.watchdog()
+        version = EXACT_PAC + "?v=" + hashlib.sha256(SAFE_PAC.encode()).hexdigest()
+        self.assertTrue(watchdog.owns_pac_url(version))
+        request = watchdog.opener.open.call_args.args[0]
+        self.assertEqual(request.full_url, version.replace(":8401/", ":18401/"))
+        self.assertIn(version, watchdog.verified_pac_versions)
+        watchdog.opener.open.side_effect = urllib.error.URLError("dashboard gone")
+        self.assertTrue(watchdog.owns_pac_url(version))
+
+    def test_unverified_dead_or_mismatched_revision_is_never_disabled(self) -> None:
+        for failure in ["dead", "mismatch"]:
+            watchdog = self.watchdog()
+            version = EXACT_PAC + "?v=" + "a" * 64
+            if failure == "dead":
+                watchdog.opener.open.side_effect = urllib.error.URLError("dashboard gone")
+            watchdog.services = lambda: ["Wi-Fi"]
+            watchdog.pac_state = lambda service: (version, True)
+            watchdog.command = mock.Mock()
+            self.assertFalse(watchdog.disable_exact_pac())
+            watchdog.command.assert_not_called()
+            self.assertEqual(watchdog.verified_pac_versions, set())
+
+    def test_verified_revision_cleanup_survives_dashboard_loss_and_preserves_replacement(self) -> None:
+        for replace_during_failure in [False, True]:
+            watchdog = self.watchdog()
+            version = EXACT_PAC + "?v=" + hashlib.sha256(SAFE_PAC.encode()).hexdigest()
+            self.assertTrue(watchdog.owns_pac_url(version))
+            watchdog.opener.open.side_effect = urllib.error.URLError("dashboard gone")
+            state = [version, True]
+            watchdog.services = lambda: ["Wi-Fi"]
+            watchdog.pac_state = lambda service: tuple(state)
+            def mutate(*args):
+                self.assertEqual(args, ("fake-networksetup", "-setautoproxystate", "Wi-Fi", "off"))
+                if replace_during_failure:
+                    state[0] = EXACT_PAC + "?v=" + "b" * 64
+                    return mock.Mock(returncode=1)
+                state[1] = False
+                return mock.Mock(returncode=0)
+            watchdog.command = mock.Mock(side_effect=mutate)
+            self.assertTrue(watchdog.disable_exact_pac())
+            self.assertEqual(watchdog.command.call_count, 1)
+            self.assertEqual(state[1], replace_during_failure)
+
+
 class WatchdogTests(unittest.TestCase):
     def setUp(self) -> None:
         node = shutil.which("node")
@@ -689,6 +772,7 @@ class WatchdogTests(unittest.TestCase):
             self.fixture.dashboard_available = True
             self.fixture.safe = True
             self.fixture.pac_override = None
+            self.fixture.pac_snapshots.clear()
             self.fixture.shutdown_refused = False
             self.fixture.shutdown_requests = 0
 
@@ -1234,6 +1318,38 @@ class WatchdogTests(unittest.TestCase):
         self.assert_fixture_restore_requested()
         trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
         self.assertEqual([item["reason"] for item in trips], ["dashboard_unavailable_timeout"])
+
+    def test_versioned_active_pac_is_checked_and_cleaned_after_dashboard_loss(self) -> None:
+        self.reset_network()
+        query = "v=" + hashlib.sha256(SAFE_PAC.encode()).hexdigest()
+        with self.fixture.lock:
+            self.fixture.pac_snapshots[query] = SAFE_PAC
+        state = self.state()
+        state["services"]["Wi-Fi"]["url"] = EXACT_PAC + "?" + query
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        command, _, ready_file, _ = self.command("versioned-dashboard", os.getpid())
+        watchdog = subprocess.Popen(command)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
+        with self.fixture.lock:
+            self.fixture.dashboard_available = False
+        self.wait_for(lambda: not self.state()["services"]["Wi-Fi"]["enabled"], timeout=2)
+        self.assertEqual(watchdog.wait(timeout=8), 71)
+        self.assert_only_exact_pac_disabled()
+
+    def test_unsafe_version_is_rejected_even_when_base_pac_is_safe(self) -> None:
+        self.reset_network()
+        query = "v=" + hashlib.sha256(UNSAFE_PAC.encode()).hexdigest()
+        with self.fixture.lock:
+            self.fixture.pac_snapshots[query] = UNSAFE_PAC
+        state = self.state()
+        state["services"]["Wi-Fi"]["url"] = EXACT_PAC + "?" + query
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        command, event_log, _, _ = self.command("unsafe-version", os.getpid(), timeout=10.0)
+        self.assertEqual(subprocess.run(command, check=False, timeout=8).returncode, 70)
+        self.assert_only_exact_pac_disabled()
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["unsafe_pac"])
 
     def test_production_finish_quiesces_client_without_fixture_restore(self) -> None:
         self.reset_network()

@@ -1014,7 +1014,7 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
             <tbody>
               <tr><td><strong>AI traffic only</strong></td><td>Only requests to known AI destinations are inspected. The default — minimal footprint.</td></tr>
               <tr><td><strong>All traffic</strong></td><td>All eligible HTTP/HTTPS web traffic routes through the gateway, except required WCF and control-plane infrastructure.</td></tr>
-              <tr><td><strong>All traffic + exclusions</strong></td><td>The same eligible web traffic routes through the gateway except required WCF infrastructure and configured host, path, full-URL substring, or regex exclusions.</td></tr>
+              <tr><td><strong>All traffic + exclusions</strong></td><td>The same eligible web traffic routes through the gateway except required WCF infrastructure and configured exclusions. Host exclusions work across native apps and browsers; path and URL rules depend on the URL components the app supplies.</td></tr>
             </tbody>
           </table>
           <div class="diagram">
@@ -1033,7 +1033,8 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
               </div>
             </div>
           </div>
-          <p>Required WCF and control-plane destinations always stay direct to avoid routing recursion. In <strong>All traffic + exclusions</strong>, an inline editor lets you carve out additional traffic that bypasses the gateway. Each exclusion is matched by <strong>host</strong>, <strong>path</strong>, a literal <strong>substring of the complete URL</strong>, or a <strong>regular expression</strong>, so an internal domain, an on-prem path, or a whole URL pattern can be sent direct.</p>
+          <p>Required WCF and control-plane destinations always stay direct to avoid routing recursion. In <strong>All traffic + exclusions</strong>, an inline editor lets you carve out additional traffic that bypasses the gateway. Each exclusion is matched by <strong>host</strong>, <strong>path</strong>, a literal <strong>URL substring</strong>, or a <strong>regular expression</strong>.</p>
+          <p>Choose <strong>Host</strong> when HTTPS traffic must reliably bypass the gateway. Browsers and native networking stacks can remove paths and queries before matching exclusions. Path and URL rules only work with the components the app supplies; they cannot guarantee that a particular HTTPS path goes direct.</p>
           <h3>Fail-safe &amp; updates</h3>
           <ul>
             <li><strong>Fail-safe behavior</strong> — when a client cannot completely inspect a request, <em>fail open</em> allows it with incomplete-inspection evidence, while <em>fail closed</em> blocks it locally. The setting is delivered in policy but currently resets to fail open when the demo server restarts. An authenticated last-known-good client policy remains enforceable while the control plane is offline.</li>

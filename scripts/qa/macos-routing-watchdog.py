@@ -21,6 +21,7 @@ import json
 import os
 import plistlib
 import pwd
+import re
 import signal
 import stat
 import subprocess
@@ -114,6 +115,11 @@ class EvidenceLogError(WatchdogError):
     pass
 
 
+class BoundEndpointRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise WatchdogError("bound dashboard endpoint attempted a redirect")
+
+
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise WatchdogError(message)
@@ -129,8 +135,8 @@ def canonical_pac_identity(raw: str) -> tuple[str, str, int, str] | None:
         parsed.scheme.lower() != "http"
         or parsed.username is not None
         or parsed.password is not None
-        or parsed.query
         or parsed.fragment
+        or ("?" in raw and not parsed.query)
         or parsed.path != "/proxy.pac"
         or not parsed.hostname
         or port is None
@@ -139,6 +145,12 @@ def canonical_pac_identity(raw: str) -> tuple[str, str, int, str] | None:
     host = parsed.hostname.lower()
     if host not in {"127.0.0.1", "localhost", "::1"}:
         return None
+    if parsed.query:
+        if not re.fullmatch(r"v=[0-9a-f]{64}", parsed.query):
+            return None
+        authority = f"[{host}]:{port}" if host == "::1" else f"{host}:{port}"
+        if raw != f"http://{authority}/proxy.pac?{parsed.query}" or not 1 <= port <= 65535:
+            return None
     return ("http", host, port, "/proxy.pac")
 
 
@@ -169,7 +181,9 @@ class RoutingWatchdog:
         )
         self.expected_pac = canonical_pac_identity(args.pac_url)
         require(self.expected_pac is not None, "PAC URL must be an explicit loopback /proxy.pac URL")
-        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self.verified_pac_versions: set[str] = set()
+        self.active_pac_urls: list[str] = []
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), BoundEndpointRedirectHandler())
         self.stop_reason = ""
         self.observed_enabled = False
         self.ready_written = False
@@ -339,11 +353,34 @@ class RoutingWatchdog:
 
     def exact_enabled_services(self) -> list[str]:
         exact: list[str] = []
-        for service in self.services():
+        urls: list[str] = []
+        services = self.services()
+        proof_deadline = time.monotonic() + 1.0
+        for service in services:
             url, enabled = self.pac_state(service)
-            if enabled and canonical_pac_identity(url) == self.expected_pac:
+            if enabled and self.owns_pac_url(url, proof_deadline):
                 exact.append(service)
+                if url not in urls:
+                    urls.append(url)
+        self.active_pac_urls = urls
         return exact
+
+    def owns_pac_url(self, url: str, proof_deadline: float | None = None) -> bool:
+        if canonical_pac_identity(url) != self.expected_pac:
+            return False
+        if not urllib.parse.urlsplit(url).query or url in self.verified_pac_versions:
+            return True
+        remaining = 1.0 if proof_deadline is None else proof_deadline - time.monotonic()
+        require(remaining > 0, "PAC revision proof deadline elapsed")
+        # A syntactically valid hash is not ownership evidence. The bound local
+        # endpoint must serve the exact body identified by this revision first.
+        try:
+            self.fetch_pac(min(1.0, remaining), url)
+        except UnicodeError as error:
+            raise WatchdogError("PAC revision body is not UTF-8") from error
+        require(len(self.verified_pac_versions) < 64, "PAC revision ownership set exceeded its bound")
+        self.verified_pac_versions.add(url)
+        return True
 
     def manual_proxies_disabled(self, services: tuple[str, ...] | list[str]) -> bool:
         for service in services:
@@ -747,18 +784,27 @@ class RoutingWatchdog:
         finally:
             os.close(descriptor)
 
-    def fetch_pac(self, timeout: float) -> str:
+    def fetch_pac(self, timeout: float, pac_url: str | None = None) -> str:
+        require(timeout > 0, "PAC read deadline elapsed")
         if self.args.mode == "production":
             require(self.production_dashboard_listener_pid() == self.args.client_pid,
                     "production dashboard listener changed before PAC read")
-        request = urllib.request.Request(self.args.dashboard_url.rstrip("/") + "/proxy.pac")
-        with self.opener.open(request, timeout=max(0.1, timeout)) as response:
+        target = pac_url or self.args.pac_url
+        require(canonical_pac_identity(target) == self.expected_pac,
+                "PAC read left the bound local endpoint")
+        query = urllib.parse.urlsplit(target).query
+        request = urllib.request.Request(self.args.dashboard_url.rstrip("/") + "/proxy.pac"
+                                         + ("?" + query if query else ""))
+        with self.opener.open(request, timeout=timeout) as response:
             require(response.status == 200, f"dashboard returned HTTP {response.status}")
             payload = response.read(65537)
         if self.args.mode == "production":
             require(self.production_dashboard_listener_pid() == self.args.client_pid,
                     "production dashboard listener changed during PAC read")
         require(len(payload) <= 65536, "dashboard PAC exceeded 64 KiB")
+        if query:
+            require(hashlib.sha256(payload).hexdigest() == query[2:],
+                    "PAC revision does not identify the served body")
         return payload.decode("utf-8")
 
     def launchd_environment(self, name: str) -> str:
@@ -955,6 +1001,8 @@ class RoutingWatchdog:
         self.log("proxy_environment_probe", **fields)
 
     def pac_operator_safety(self, pac: str, timeout: float) -> str:
+        if timeout <= 0:
+            return "unavailable"
         pairs = [[f"https://{host}/", host, "DIRECT"] for host in DIRECT_HOST_PROBES]
         if self.args.mode == "production":
             proxy = urllib.parse.urlsplit(self.args.proxy_url)
@@ -977,7 +1025,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                 check=False,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=max(0.1, timeout),
+                timeout=timeout,
             )
         except OSError:
             return "unavailable"
@@ -1028,7 +1076,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                 # Re-read immediately before mutation. A foreign PAC, even on a
                 # service that previously carried WCF, is never disabled.
                 url, enabled = self.pac_state(service)
-                if not enabled or canonical_pac_identity(url) != self.expected_pac:
+                if not enabled or not self.owns_pac_url(url):
                     continue
                 completed = self.command(
                     self.args.networksetup, "-setautoproxystate", service, "off"
@@ -1038,7 +1086,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                     # passwordless-sudo fallback so the exact PAC is never
                     # toggled twice blindly.
                     current_url, current_enabled = self.pac_state(service)
-                    if current_enabled and canonical_pac_identity(current_url) == self.expected_pac:
+                    if current_enabled and current_url == url and self.owns_pac_url(current_url):
                         completed = self.command(
                             self.args.sudo,
                             "-n",
@@ -1048,7 +1096,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                             "off",
                         )
                 current_url, current_enabled = self.pac_state(service)
-                if current_enabled and canonical_pac_identity(current_url) == self.expected_pac:
+                if current_enabled and current_url == url and self.owns_pac_url(current_url):
                     success = False
                     if self.args.mode == "fixture":
                         self.safe_log("pac_disable_failed", service=service)
@@ -1317,8 +1365,18 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
             try:
                 if inspection_unavailable:
                     raise WatchdogError("routing inspection unavailable")
-                pac = self.fetch_pac(min(1.0, remaining))
-                safety = self.pac_operator_safety(pac, min(1.0, remaining))
+                safety = "safe"
+                proof_deadline = time.monotonic() + min(1.0, remaining)
+                for pac_url in self.active_pac_urls:
+                    budget = proof_deadline - time.monotonic()
+                    require(budget > 0, "active PAC safety proof deadline elapsed")
+                    pac = self.fetch_pac(budget, pac_url)
+                    budget = proof_deadline - time.monotonic()
+                    require(budget > 0, "active PAC safety proof deadline elapsed")
+                    candidate_safety = self.pac_operator_safety(pac, budget)
+                    if candidate_safety != "safe":
+                        safety = candidate_safety
+                        break
                 reason = "routing_inspection_unavailable" if safety == "unavailable" else ""
             except (OSError, urllib.error.URLError):
                 safety = "unavailable"

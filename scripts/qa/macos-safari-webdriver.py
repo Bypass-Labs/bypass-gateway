@@ -159,7 +159,30 @@ def parse_network_field(output: str, field: str) -> str:
     return values[0]
 
 
-def validate_system_pac(pac_url: str) -> list[str]:
+class BoundPACRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise SafariQualificationError("bound PAC endpoint attempted a redirect")
+
+
+def validate_pac_revision(url: str, pac_url: str) -> None:
+    if url == pac_url:
+        return
+    version = re.fullmatch(re.escape(pac_url) + r"\?v=([0-9a-f]{64})", url)
+    if version is None:
+        raise SafariQualificationError("system PAC does not match the exact bound endpoint")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), BoundPACRedirectHandler())
+    try:
+        with opener.open(url, timeout=5) as response:
+            if response.status != 200:
+                raise SafariQualificationError("versioned PAC endpoint is unavailable")
+            body = response.read(65537)
+    except (OSError, urllib.error.URLError) as error:
+        raise SafariQualificationError("versioned PAC body could not be verified") from error
+    if len(body) > 65536 or hashlib.sha256(body).hexdigest() != version.group(1):
+        raise SafariQualificationError("system PAC revision does not identify its exact body")
+
+
+def validate_system_pac(pac_url: str, active_pac_url: str | None = None) -> tuple[list[str], str]:
     listing = run_command(
         ["/usr/sbin/networksetup", "-listallnetworkservices"], "network service discovery"
     ).stdout.decode("utf-8", errors="strict")
@@ -178,8 +201,10 @@ def validate_system_pac(pac_url: str) -> list[str]:
         ).stdout.decode("utf-8", errors="strict")
         url = parse_network_field(auto, "URL")
         enabled = parse_network_field(auto, "Enabled")
-        if url != pac_url or enabled != "Yes":
+        if enabled != "Yes" or (active_pac_url is not None and url != active_pac_url):
             raise SafariQualificationError(f"network service {service!r} lacks the exact enabled WCF PAC")
+        if active_pac_url is None:
+            active_pac_url = url
         for command, label in (
             ("-getwebproxy", "HTTP proxy"),
             ("-getsecurewebproxy", "HTTPS proxy"),
@@ -190,7 +215,8 @@ def validate_system_pac(pac_url: str) -> list[str]:
             ).stdout.decode("utf-8", errors="strict")
             if parse_network_field(state, "Enabled") != "No":
                 raise SafariQualificationError(f"network service {service!r} has an enabled {label}")
-    return services
+    validate_pac_revision(active_pac_url, pac_url)
+    return services, active_pac_url
 
 
 def normalize_fingerprints(output: bytes) -> set[str]:
@@ -604,7 +630,7 @@ def safari_versions() -> tuple[str, str]:
     return version, build
 
 
-def preflight(args: argparse.Namespace) -> tuple[str, str, list[str], str, dict[str, Any], str]:
+def preflight(args: argparse.Namespace) -> tuple[str, str, list[str], str, str, dict[str, Any], str]:
     if os.environ.get("WCF_MACOS_SAFARI_WEBDRIVER") != "1":
         raise SafariQualificationError(
             "refusing to launch Safari without WCF_MACOS_SAFARI_WEBDRIVER=1"
@@ -634,7 +660,7 @@ def preflight(args: argparse.Namespace) -> tuple[str, str, list[str], str, dict[
     package = Path(args.package)
     regular_file(package, "exact macOS package")
     package_sha256 = hashlib.sha256(package.read_bytes()).hexdigest()
-    services = validate_system_pac(args.pac_url)
+    services, active_pac_url = validate_system_pac(args.pac_url)
     ca_fingerprint = validate_login_keychain_trust(Path(args.ca_ownership), Path(args.ca_cert))
     config = read_json(Path(args.client_config), "client configuration", private=True)
     policy_cache = read_json(Path(args.policy_cache), "policy cache", private=True)
@@ -643,7 +669,7 @@ def preflight(args: argparse.Namespace) -> tuple[str, str, list[str], str, dict[
     if not isinstance(policy_cache, dict) or not isinstance(policy_cache.get("bundle"), dict):
         raise SafariQualificationError("policy cache lacks an active bundle")
     safari_version, safari_build = safari_versions()
-    return package_sha256, ca_fingerprint, services, config["device_id"], policy_cache["bundle"], safari_version + "|" + safari_build
+    return package_sha256, ca_fingerprint, services, active_pac_url, config["device_id"], policy_cache["bundle"], safari_version + "|" + safari_build
 
 
 def qualify(args: argparse.Namespace) -> dict[str, Any]:
@@ -651,6 +677,7 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
         package_sha256,
         ca_fingerprint,
         services,
+        active_pac_url,
         device_id,
         bundle,
         safari_identity,
@@ -708,7 +735,7 @@ def qualify(args: argparse.Namespace) -> dict[str, Any]:
         if current_url != target_url:
             raise SafariQualificationError("shipping Safari did not retain the controlled HTTPS URL")
         # Recheck both product-owned prerequisites after the real browser request.
-        if validate_system_pac(args.pac_url) != services:
+        if validate_system_pac(args.pac_url, active_pac_url) != (services, active_pac_url):
             raise SafariQualificationError("network service set changed during Safari qualification")
         if validate_login_keychain_trust(Path(args.ca_ownership), Path(args.ca_cert)) != ca_fingerprint:
             raise SafariQualificationError("login-Keychain trust identity changed during Safari qualification")

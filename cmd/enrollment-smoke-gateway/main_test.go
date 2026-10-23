@@ -483,8 +483,9 @@ func TestSmokeGatewayServesDeterministicSignedV2PolicyForEnrolledClient(t *testi
 			macRestored.TrafficModes, macRestored.TrafficExclusions)
 	}
 	macReplacement := setMacOSTraffic("/control/traffic-exclusions?platform=macos&stage=replacement")
-	if len(macReplacement.TrafficExclusions["macos"]) != 1+len(smokeMacOSOperatorSafetyExclusions) ||
-		macReplacement.TrafficExclusions["macos"][0] != (smokeTrafficExclusion{Type: "path", Value: "/replacement"}) {
+	if len(macReplacement.TrafficExclusions["macos"]) != 2+len(smokeMacOSOperatorSafetyExclusions) ||
+		macReplacement.TrafficExclusions["macos"][0] != (smokeTrafficExclusion{Type: "path", Value: "/replacement"}) ||
+		macReplacement.TrafficExclusions["macos"][1] != (smokeTrafficExclusion{Type: "host", Value: "unlisted-ai.test"}) {
 		t.Fatalf("replacement macOS traffic exclusions = %+v", macReplacement.TrafficExclusions)
 	}
 	macRemoved := setMacOSTraffic("/control/traffic-exclusions?platform=macos&stage=removed")
