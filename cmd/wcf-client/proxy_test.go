@@ -152,6 +152,52 @@ func TestMonitorCoverageRetainsUnknownWebTrafficWithoutPromotingAIActivity(t *te
 	}
 }
 
+func TestSignedTrafficModesCaptureOrdinaryWebLocallyWithoutAIUsage(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ordinary web page"))
+	}))
+	defer upstream.Close()
+	for _, mode := range []string{"ai_only", "all", "all_plus_exclusions"} {
+		t.Run(mode, func(t *testing.T) {
+			bundle := validDesktopPolicyBundle()
+			bundle.TrafficModes = map[string]string{clientTrafficOS(): mode}
+			bundle.TrafficExclusions = map[string][]clientTrafficExclusion{
+				clientTrafficOS(): {{Type: "host", Value: "excluded-ai.test"}},
+			}
+			resealDesktopPolicyBundle(&bundle)
+			validated, err := validateClientPolicyBundle(bundle)
+			if err != nil {
+				t.Fatal(err)
+			}
+			enforcer := NewPolicyEnforcer(nil)
+			enforcer.applyPolicyBundle(validated)
+			proxy := NewProxy(&Config{Mode: "org", path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+			proxy.SetEnforcer(enforcer)
+			request := httptest.NewRequest(http.MethodGet, upstream.URL+"/route-probe", nil)
+			request.Host = "unlisted-ai.test"
+			response := httptest.NewRecorder()
+			proxy.handleHTTP(response, request)
+			if response.Code != http.StatusOK {
+				t.Fatalf("route status = %d", response.Code)
+			}
+			want := 1
+			if mode == "ai_only" {
+				want = 0
+			}
+			entries := proxy.RecentRequests(10)
+			if len(entries) != want || proxy.stats.Snapshot().AIRequests != 0 {
+				t.Fatalf("local capture = %+v, counters = %+v", entries, proxy.stats.Snapshot())
+			}
+			for _, entry := range entries {
+				if entry.Host != "unlisted-ai.test" || entry.Path != "/route-probe" ||
+					entry.Provider != "" || entry.ShadowAI || usageReportRelevant(entry) {
+					t.Fatalf("ordinary local capture was promoted to AI usage: %+v", entry)
+				}
+			}
+		})
+	}
+}
+
 func TestGuestCapturesAllTrafficLocallyWithoutPromotingAIUsage(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

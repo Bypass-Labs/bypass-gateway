@@ -1482,7 +1482,11 @@ assert excluded.get("excluded_activity_suppressed") is True
 assert excluded.get("non_excluded_pac_decision") == "PROXY localhost:8400"
 assert all(item.get("pac_javascript_executed") is True for item in routing)
 assert all(item.get("trailing_dot_ai_decision") == "PROXY localhost:8400" for item in routing)
-assert all(item.get("unrelated_activity_suppressed") is True for item in routing)
+assert all(item.get("unrelated_ai_usage_suppressed") is True for item in routing)
+assert all(item.get("local_capture_scope_verified") is True for item in routing)
+assert {mode: item.get("local_capture_count") for mode, item in by_mode.items()} == {
+    "ai_only": 0, "all": 1, "all_plus_exclusions": 1,
+}
 PY
 }
 

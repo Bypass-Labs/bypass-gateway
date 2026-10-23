@@ -588,6 +588,43 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 "rejected token-budget request mutated daily usage")
         self.quota_state_verified = True
 
+    def verify_route_activity(self, phase, probe_url, before_ids, before_ai_requests, expected_local_count):
+        """Broad capture records ordinary web traffic locally, never as AI usage."""
+        deadline = time.monotonic() + 3
+        while True:
+            entries = [item for item in self.dashboard_json("/api/requests")
+                       if item.get("request_id") not in before_ids]
+            require(len(entries) <= expected_local_count,
+                    f"{phase}: unexpected local capture count")
+            if len(entries) == expected_local_count and all(item.get("action") != "pending" for item in entries):
+                break
+            require(time.monotonic() < deadline, f"{phase}: local capture did not complete")
+            time.sleep(0.05)
+        parsed = urllib.parse.urlsplit(probe_url)
+        for entry in entries:
+            require(isinstance(entry.get("request_id"), str) and entry["request_id"]
+                    and entry.get("host") == parsed.hostname and entry.get("path") == parsed.path
+                    and entry.get("method") == "GET" and entry.get("status_code") == 200
+                    and entry.get("action") == "direct",
+                    f"{phase}: local capture does not identify the exact route probe")
+            require(not entry.get("provider") and not entry.get("shadow_ai"),
+                    f"{phase}: ordinary web capture was classified as AI")
+        after_stats = self.dashboard_json("/api/status").get("stats") or {}
+        require(isinstance(before_ai_requests, int)
+                and after_stats.get("ai_requests") == before_ai_requests,
+                f"{phase}: ordinary web traffic changed the AI request count")
+        captured_ids = {item["request_id"] for item in entries}
+        report = self.direct_json(self.args.gateway_url + "/report")
+        require(not any(item.get("request_id") in captured_ids
+                        or (item.get("host") == parsed.hostname and item.get("path") == parsed.path)
+                        for item in report.get("usage_events") or []),
+                f"{phase}: ordinary web traffic entered gateway AI usage")
+        return {
+            "local_capture_count": len(entries),
+            "local_capture_scope_verified": True,
+            "unrelated_ai_usage_suppressed": True,
+        }
+
     def native_macos_route_probe(self, phase, url, marker, expected_proxy_delta):
         """Execute one route through URLSession/CFNetwork's system PAC path."""
         require(self.args.platform == "macos" and self.native_url_client,
@@ -634,12 +671,14 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         require(after_direct - before_direct == expected_proxy_delta,
                 f"{phase}/{marker}: proxy traversal delta {after_direct - before_direct}, "
                 f"expected {expected_proxy_delta}")
-        require(self.recent_request_ids() == before_ids,
-                f"{phase}/{marker}: unrelated traffic leaked into local AI Activity")
+        activity = self.verify_route_activity(
+            f"{phase}/{marker}", probe_url, before_ids,
+            (before_status.get("stats") or {}).get("ai_requests"), expected_proxy_delta,
+        )
         return {
             "actual_proxy_direct_delta": after_direct - before_direct,
             "upstream_hit_delta": after_hits - before_hits,
-            "unrelated_activity_suppressed": True,
+            **activity,
         }
 
     def exercise_routing(self, phase, mode, bundle, native_system_routing=None):
@@ -682,8 +721,9 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             before_direct = (before_status.get("stats") or {}).get("direct", 0)
             before_hits = line_count(self.args.upstream_hits)
             before_ids = self.recent_request_ids()
+            probe_url = url.rstrip("/") + "/" + marker
             request = urllib.request.Request(
-                url.rstrip("/") + "/" + marker,
+                probe_url,
                 headers={"User-Agent": "wcf-linux-routing-mode-smoke/1"},
             )
             with opener.open(request, timeout=10) as response:
@@ -702,12 +742,14 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 time.sleep(0.05)
             require(after_direct - before_direct == expected_proxy_delta,
                     f"{phase}/{marker}: proxy traversal delta {after_direct - before_direct}, expected {expected_proxy_delta}")
-            require(self.recent_request_ids() == before_ids,
-                    f"{phase}/{marker}: unrelated traffic leaked into local AI Activity")
+            activity = self.verify_route_activity(
+                f"{phase}/{marker}", probe_url, before_ids,
+                (before_status.get("stats") or {}).get("ai_requests"), expected_proxy_delta,
+            )
             return {
                 "actual_proxy_direct_delta": after_direct - before_direct,
                 "upstream_hit_delta": after_hits - before_hits,
-                "unrelated_activity_suppressed": True,
+                **activity,
             }
 
         marker = phase.replace("routing-", "")
@@ -748,9 +790,14 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             "upstream_hit_delta": unlisted["upstream_hit_delta"] + (
                 excluded["upstream_hit_delta"] if excluded else 0
             ),
-            "unrelated_activity_suppressed": (
-                unlisted["unrelated_activity_suppressed"]
-                and (excluded is None or excluded["unrelated_activity_suppressed"])
+            "local_capture_count": unlisted["local_capture_count"],
+            "local_capture_scope_verified": (
+                unlisted["local_capture_scope_verified"]
+                and (excluded is None or excluded["local_capture_scope_verified"])
+            ),
+            "unrelated_ai_usage_suppressed": (
+                unlisted["unrelated_ai_usage_suppressed"]
+                and (excluded is None or excluded["unrelated_ai_usage_suppressed"])
             ),
             "signed_exclusion": "excluded-ai.test" if excluded else "",
             "excluded_pac_decision": excluded_decision,
@@ -759,7 +806,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             ),
             "excluded_upstream_hit_delta": excluded["upstream_hit_delta"] if excluded else None,
             "excluded_activity_suppressed": (
-                excluded["unrelated_activity_suppressed"] if excluded else None
+                excluded["local_capture_count"] == 0 if excluded else None
             ),
             "non_excluded_pac_decision": unlisted_decision,
             "policy_version": bundle.get("policy_version"),
@@ -829,7 +876,12 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             "policy_version": removed_bundle.get("policy_version"),
             "bundle_version": removed_bundle.get("bundle_version"),
             "replacement_bundle_version": replacement_bundle.get("bundle_version"),
-            "unrelated_activity_suppressed": True,
+            "local_capture_scope_verified": (
+                replacement_native["local_capture_scope_verified"] and removed_native["local_capture_scope_verified"]
+            ),
+            "unrelated_ai_usage_suppressed": (
+                replacement_native["unrelated_ai_usage_suppressed"] and removed_native["unrelated_ai_usage_suppressed"]
+            ),
         })
 
     def run_isolated_macos_broad(self):
