@@ -71,6 +71,9 @@ make_fake dscl \
   '  *) printf "NFSHomeDirectory: %s\\n" "$WCF_TEST_HOME" ;;' \
   'esac'
 make_fake launchctl \
+  'if [ -n "${WCF_TEST_BROKER_FAILURE_COMMAND:-}" ] && [ "${1:-}" = "$WCF_TEST_BROKER_FAILURE_COMMAND" ]; then' \
+  '  printf "private-broker-child-output\\n" >&2; exit 23' \
+  'fi' \
   'if [ "${1:-}" = print ]; then' \
   '  if [ -n "${WCF_TEST_PRINT_ERROR_TARGET:-}" ] && [ "${2:-}" = "$WCF_TEST_PRINT_ERROR_TARGET" ]; then' \
   '    if [ "${WCF_TEST_PRINT_ERROR_KIND:-transient}" = domain ]; then' \
@@ -287,7 +290,10 @@ run_postinstall() {
     WCF_TEST_FAIL_INSTALL="${fail_install:-0}" WCF_TEST_BAD_LOCK="${bad_lock:-0}" \
     WCF_TEST_PRINT_ERROR_TARGET="${print_error_target:-}" \
     WCF_TEST_PRINT_ERROR_KIND="${print_error_kind:-transient}" \
-    /bin/sh "$work/postinstall" "$work/fixture.pkg" / "$target_volume" \
+    WCF_TEST_BROKER_FAILURE_COMMAND="${broker_failure_command:-}" \
+    WCF_TEST_CLOSED_STDERR="${closed_stderr:-0}" \
+    /bin/sh -c 'if [ "$WCF_TEST_CLOSED_STDERR" = 1 ]; then exec 2>&-; fi; exec /bin/sh "$@"' \
+      postinstall-fixture "$work/postinstall" "$work/fixture.pkg" / "$target_volume" \
       >"$work/postinstall.out" 2>&1
   RUN_STATUS=$?
   set -e
@@ -457,6 +463,10 @@ fail_install=0
   echo "postinstall accepted a client install that failed after bootstrap" >&2
   exit 1
 }
+grep -Fxq 'macOS postinstall: failed stage=client_install exit=1' "$work/postinstall.out" || {
+  echo "failed client install lost its fixed failure stage during cleanup" >&2
+  exit 1
+}
 expected_calls="$(printf '%s\n' \
   --darwin-routing-broker-probe \
   --install \
@@ -517,8 +527,39 @@ for print_error_kind in transient domain; do
     echo "postinstall accepted an inconclusive broker launchctl result: $print_error_kind" >&2
     exit 1
   }
+  grep -Fxq 'macOS postinstall: failed stage=broker_previous_service exit=1' "$work/postinstall.out" || {
+    echo "inconclusive broker lookup lost its fixed failure stage" >&2
+    exit 1
+  }
 done
 print_error_target=""
 print_error_kind="transient"
+
+# Failure diagnostics name only the fixed stage. Cleanup must still run when
+# the installer's stderr is unavailable; no diagnostic may strand a service.
+for broker_failure_command in bootstrap kickstart; do
+  rm -f "$broker_service"
+  run_postinstall
+  [[ $RUN_STATUS -eq 1 && ! -e "$broker_service" ]] || {
+    echo "broker failure did not retain the original status and clean its owned service" >&2
+    exit 1
+  }
+  grep -Fxq "macOS postinstall: failed stage=broker_$broker_failure_command exit=1" "$work/postinstall.out" || {
+    echo "broker failure stage was not retained" >&2
+    exit 1
+  }
+  ! grep -Fq 'private-broker-child-output' "$work/postinstall.out" || {
+    echo "broker failure exposed raw child output" >&2
+    exit 1
+  }
+done
+closed_stderr=1
+run_postinstall
+closed_stderr=0
+broker_failure_command=""
+[[ $RUN_STATUS -eq 1 && ! -e "$broker_service" ]] || {
+  echo "unwritable failure diagnostics interrupted broker cleanup" >&2
+  exit 1
+}
 
 echo "test-postinstall-lifecycle: PASS"
