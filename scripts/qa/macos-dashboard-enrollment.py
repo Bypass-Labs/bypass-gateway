@@ -27,6 +27,18 @@ from typing import Any
 
 
 MAX_MESSAGE = 4 * 1024 * 1024
+CDP_STAGES = {
+    "page_enable": "Page.enable",
+    "runtime_enable": "Runtime.enable",
+    "dashboard_navigation": "Page.navigate",
+    "dashboard_readiness": "Runtime.evaluate",
+    "welcome_next": "Runtime.evaluate",
+    "mode_readiness": "Runtime.evaluate",
+    "organization_select": "Runtime.evaluate",
+    "enrollment_form_readiness": "Runtime.evaluate",
+    "enrollment_connect": "Runtime.evaluate",
+    "enrollment_completion_status": "Runtime.evaluate",
+}
 
 
 class EnrollmentUIError(RuntimeError):
@@ -187,7 +199,11 @@ class DevTools:
         self.next_id = 1
         self.exceptions = 0
 
-    def call(self, method: str, params: dict[str, Any] | None = None, timeout: float = 10) -> dict[str, Any]:
+    def call(self, method: str, params: dict[str, Any] | None = None, timeout: float = 10,
+             *, stage: str | None = None) -> dict[str, Any]:
+        require(stage is None or CDP_STAGES.get(stage) == method,
+                "invalid fixed Chrome DevTools stage")
+        operation = method if stage is None else f"{method} ({stage})"
         request_id = self.next_id
         self.next_id += 1
         try:
@@ -200,15 +216,16 @@ class DevTools:
                     self.exceptions += 1
                 if message.get("id") != request_id:
                     continue
-                require("error" not in message, f"Chrome DevTools command failed: {method}")
+                require("error" not in message, f"Chrome DevTools command failed: {operation}")
                 result = message.get("result")
-                require(isinstance(result, dict), f"Chrome DevTools returned no result: {method}")
+                require(isinstance(result, dict), f"Chrome DevTools returned no result: {operation}")
                 return result
         except (TimeoutError, socket.timeout):
-            raise EnrollmentUIError(f"Chrome DevTools command timed out: {method}") from None
-        raise EnrollmentUIError(f"Chrome DevTools command timed out: {method}")
+            raise EnrollmentUIError(f"Chrome DevTools command timed out: {operation}") from None
+        raise EnrollmentUIError(f"Chrome DevTools command timed out: {operation}")
 
-    def evaluate(self, expression: str, *, await_promise: bool = False) -> Any:
+    def evaluate(self, expression: str, *, await_promise: bool = False,
+                 stage: str | None = None) -> Any:
         result = self.call(
             "Runtime.evaluate",
             {
@@ -217,6 +234,7 @@ class DevTools:
                 "returnByValue": True,
                 "userGesture": True,
             },
+            stage=stage,
         )
         require("exceptionDetails" not in result, "dashboard JavaScript evaluation failed")
         remote = result.get("result") or {}
@@ -392,27 +410,29 @@ def main() -> int:
     devtools = None
     try:
         devtools = DevTools(wait_for_chrome_page(process, profile))
-        devtools.call("Page.enable")
-        devtools.call("Runtime.enable")
-        devtools.call("Page.navigate", {"url": args.dashboard})
+        devtools.call("Page.enable", stage="page_enable")
+        devtools.call("Runtime.enable", stage="runtime_enable")
+        devtools.call("Page.navigate", {"url": args.dashboard}, stage="dashboard_navigation")
         wait_until(
             "dashboard document readiness",
             lambda: devtools.evaluate(
                 "document.readyState === 'complete' && location.origin === %s && "
                 "location.pathname === '/setup' && !!document.querySelector('#btnNext') && "
                 "!!document.querySelector('#modeOrg')"
-                % json.dumps(f"http://127.0.0.1:{parsed.port}")
+                % json.dumps(f"http://127.0.0.1:{parsed.port}"),
+                stage="dashboard_readiness",
             ) is True,
         )
         require(
             devtools.evaluate(
-                "document.querySelector('#btnNext').click(); true"
+                "document.querySelector('#btnNext').click(); true", stage="welcome_next",
             ) is True,
             "setup wizard welcome step could not be completed",
         )
         wait_until(
             "setup mode selection",
-            lambda: devtools.evaluate("document.querySelector('#page1').classList.contains('active')")
+            lambda: devtools.evaluate("document.querySelector('#page1').classList.contains('active')",
+                                      stage="mode_readiness")
             is True,
         )
         selected = devtools.evaluate(
@@ -423,14 +443,15 @@ def main() -> int:
               organization.click();
               next.click();
               return true;
-            })()"""
+            })()""",
+            stage="organization_select",
         )
         require(selected is True, "Organization setup mode is unavailable")
         wait_until(
             "organization enrollment form",
             lambda: devtools.evaluate(
                 "document.querySelector('#page2b').classList.contains('active') && "
-                "!!document.querySelector('#orgConnectBtn')"
+                "!!document.querySelector('#orgConnectBtn')", stage="enrollment_form_readiness",
             ),
         )
         action = devtools.evaluate(
@@ -447,7 +468,8 @@ def main() -> int:
               }
               connect.click();
               return true;
-            })()""" % (json.dumps(tenant_url), json.dumps(app_id))
+            })()""" % (json.dumps(tenant_url), json.dumps(app_id)),
+            stage="enrollment_connect",
         )
         require(action is True, "organization enrollment controls could not be exercised")
 
@@ -469,6 +491,7 @@ def main() -> int:
                   };
                 })""",
                 await_promise=True,
+                stage="enrollment_completion_status",
             )
             if (
                 isinstance(value, dict)
