@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from collections import deque
 import hashlib
 import http.client
 import json
@@ -28,12 +29,13 @@ from typing import Any
 
 MAX_MESSAGE = 4 * 1024 * 1024
 # A cold macOS QA VM completed its first navigation in 26.7 seconds (first
-# HTTP request at 24.7 seconds). Allow that startup work once, without resending
-# navigation or extending subsequent JavaScript/enrollment command deadlines.
+# HTTP request at 24.7 seconds). Navigation and its document-load event share
+# this allowance; subsequent JavaScript/enrollment command deadlines stay 10s.
 INITIAL_NAVIGATION_TIMEOUT = 60
 CDP_STAGES = {
     "page_enable": "Page.enable",
     "runtime_enable": "Runtime.enable",
+    "page_lifecycle_enable": "Page.setLifecycleEventsEnabled",
     "dashboard_navigation": "Page.navigate",
     "dashboard_readiness": "Runtime.evaluate",
     "welcome_next": "Runtime.evaluate",
@@ -202,22 +204,45 @@ class DevTools:
         self.websocket = WebSocket(websocket_url)
         self.next_id = 1
         self.exceptions = 0
+        self.loaded_documents: deque[tuple[str, str]] = deque(maxlen=32)
+
+    def receive_message(self) -> dict[str, Any]:
+        message = self.websocket.receive_json()
+        if message.get("method") == "Runtime.exceptionThrown":
+            self.exceptions += 1
+        if message.get("method") == "Page.lifecycleEvent":
+            params = message.get("params") or {}
+            if isinstance(params, dict) and params.get("name") == "load":
+                identity = (params.get("frameId"), params.get("loaderId"))
+                if all(isinstance(value, str) and 0 < len(value) <= 256 for value in identity):
+                    if identity not in self.loaded_documents:
+                        self.loaded_documents.append(identity)
+        return message
 
     def call(self, method: str, params: dict[str, Any] | None = None, timeout: float = 10,
-             *, stage: str | None = None) -> dict[str, Any]:
+             *, stage: str | None = None, deadline: float | None = None) -> dict[str, Any]:
         require(stage is None or CDP_STAGES.get(stage) == method,
                 "invalid fixed Chrome DevTools stage")
         operation = method if stage is None else f"{method} ({stage})"
         request_id = self.next_id
         self.next_id += 1
         try:
+            if deadline is not None:
+                # The initial navigation/load phase includes the command send.
+                deadline = min(deadline, time.monotonic() + timeout)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError()
+                self.websocket.sock.settimeout(remaining)
             self.websocket.send_json({"id": request_id, "method": method, "params": params or {}})
-            deadline = time.monotonic() + timeout
+            if deadline is None:
+                deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
-                self.websocket.sock.settimeout(max(0.1, deadline - time.monotonic()))
-                message = self.websocket.receive_json()
-                if message.get("method") == "Runtime.exceptionThrown":
-                    self.exceptions += 1
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                self.websocket.sock.settimeout(remaining)
+                message = self.receive_message()
                 if message.get("id") != request_id:
                     continue
                 require("error" not in message, f"Chrome DevTools command failed: {operation}")
@@ -227,6 +252,30 @@ class DevTools:
         except (TimeoutError, socket.timeout):
             raise EnrollmentUIError(f"Chrome DevTools command timed out: {operation}") from None
         raise EnrollmentUIError(f"Chrome DevTools command timed out: {operation}")
+
+    def navigate(self, url: str) -> None:
+        deadline = time.monotonic() + INITIAL_NAVIGATION_TIMEOUT
+        self.loaded_documents.clear()
+        result = self.call("Page.navigate", {"url": url}, timeout=INITIAL_NAVIGATION_TIMEOUT,
+                           stage="dashboard_navigation", deadline=deadline)
+        require(not result.get("errorText"), "Chrome dashboard navigation failed")
+        identity = (result.get("frameId"), result.get("loaderId"))
+        require(all(isinstance(value, str) and 0 < len(value) <= 256 for value in identity),
+                "Chrome dashboard navigation returned no document identity")
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                # A load event may precede the navigation response. Bind both
+                # frame and loader so about:blank or a subframe cannot satisfy it.
+                if identity in self.loaded_documents:
+                    return
+                self.websocket.sock.settimeout(remaining)
+                self.receive_message()
+        except (TimeoutError, socket.timeout):
+            pass
+        raise EnrollmentUIError("Chrome dashboard document load timed out") from None
 
     def evaluate(self, expression: str, *, await_promise: bool = False,
                  stage: str | None = None) -> Any:
@@ -416,8 +465,8 @@ def main() -> int:
         devtools = DevTools(wait_for_chrome_page(process, profile))
         devtools.call("Page.enable", stage="page_enable")
         devtools.call("Runtime.enable", stage="runtime_enable")
-        devtools.call("Page.navigate", {"url": args.dashboard},
-                      timeout=INITIAL_NAVIGATION_TIMEOUT, stage="dashboard_navigation")
+        devtools.call("Page.setLifecycleEventsEnabled", {"enabled": True}, stage="page_lifecycle_enable")
+        devtools.navigate(args.dashboard)
         wait_until(
             "dashboard document readiness",
             lambda: devtools.evaluate(
