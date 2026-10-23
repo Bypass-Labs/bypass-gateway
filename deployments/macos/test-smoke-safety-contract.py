@@ -289,7 +289,10 @@ require(
     '"tls_trust_state", "tls_trust_cleanup_required"' in SMOKE,
     "initial LaunchAgent policy failure does not retain a sanitized status snapshot",
 )
-enrollment_helper_call = SMOKE.index('"$dashboard_enrollment_helper"')
+enrollment_helper_invocation = '\n"$dashboard_enrollment_helper" \\\n'
+require(SMOKE.count(enrollment_helper_invocation) == 1,
+        "installed enrollment helper invocation is missing or ambiguous")
+enrollment_helper_call = SMOKE.index(enrollment_helper_invocation)
 post_enrollment_disable = SMOKE.index(
     """dashboard_post '/api/proxy-env' '{"enable":false}'""",
     enrollment_helper_call,

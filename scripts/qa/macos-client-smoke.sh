@@ -2128,11 +2128,24 @@ cleanup() {
     printf '%s\n' \
       'macos-client-smoke: could not safely remove the empty package lifecycle transaction root' >&2
   fi
-  # Quiesce launchd KeepAlive while the gateway and emergency watchdog are
-  # still available. Tearing down routing first can make the client exit and
-  # restart from its cached policy, re-enabling routing during cleanup.
-  # The source, in-flight mutation, managed preference and lifecycle guards
-  # above must still veto this mutation when recovery ownership is uncertain.
+  # The fixture watchdog needs the live client's PAC endpoint to verify its
+  # shutdown. Disable routing through the owning client first, then finish the
+  # watchdog before --remove can take that endpoint away. An unproven mutation
+  # or shutdown must preserve recovery assets and retain emergency cleanup.
+  if ((preserve_client_recovery == 0)) && [[ -n "$watchdog_pid" && -x "$installed_binary" ]] && \
+      kill -0 "$watchdog_pid" >/dev/null 2>&1; then
+    if ! (dashboard_post '/api/proxy-env' '{"enable":false}' &&
+          wait_until 'routing disabled during cleanup' 45 routing_disabled); then
+      cleanup_failed=1
+      preserve_client_recovery=1
+    elif ! finish_routing_watchdog cleanup-safe; then
+      cleanup_failed=1
+      preserve_client_recovery=1
+    fi
+  fi
+  # Quiesce launchd KeepAlive before fixture teardown, so it cannot restart
+  # the client and reactivate cached routing during cleanup. All preservation
+  # guards above must continue to veto this mutation when proof is missing.
   if ((preserve_client_recovery == 0)) && [[ -x "$installed_binary" ]]; then
     if ! "$installed_binary" --remove >/dev/null 2>&1; then
       cleanup_failed=1
@@ -2500,21 +2513,30 @@ start_routing_watchdog() {
 finish_routing_watchdog() {
   local label="$1"
   local summary="$evidence_dir/routing-watchdog-$watchdog_sequence-$label-summary.json"
-  [[ -n "$watchdog_pid" && -n "$watchdog_finish_file" && -n "$watchdog_event_log" ]] ||
-    die 'routing watchdog is not active'
-  python3 - "$watchdog_finish_file" <<'PY'
+  if [[ -z "$watchdog_pid" || -z "$watchdog_finish_file" || -z "$watchdog_event_log" ]]; then
+    printf 'macos-client-smoke: routing watchdog is not active\n' >&2
+    return 1
+  fi
+  python3 - "$watchdog_finish_file" <<'PY' || return 1
 import os, sys
 descriptor = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 with os.fdopen(descriptor, "wb") as stream:
     stream.write(b"finish\n")
 PY
-  wait_until 'routing watchdog authenticated shutdown' 10 routing_watchdog_stopped
-  wait "$watchdog_pid" || die 'routing watchdog reported an unsafe native PAC interval'
-  watchdog_pid=""
-  "$watchdog_verifier" \
+  # Return failures to cleanup instead of exiting before its emergency path.
+  (wait_until 'routing watchdog authenticated shutdown' 10 routing_watchdog_stopped) || return 1
+  if ! wait "$watchdog_pid"; then
+    printf 'macos-client-smoke: routing watchdog reported an unsafe native PAC interval\n' >&2
+    return 1
+  fi
+  if ! "$watchdog_verifier" \
     --event-log "$watchdog_event_log" \
     --summary "$summary" \
-    --max-unsafe-seconds 20 || die 'routing watchdog evidence did not prove four-family DIRECT protection'
+    --max-unsafe-seconds 20; then
+    printf 'macos-client-smoke: routing watchdog evidence did not prove four-family DIRECT protection\n' >&2
+    return 1
+  fi
+  watchdog_pid=""
   watchdog_summaries+=("$summary")
   watchdog_ready_file=""
   watchdog_finish_file=""
@@ -4658,7 +4680,7 @@ PY
 printf '==> Disabling host routing before mutable policy and isolated broad-mode qualification\n'
 dashboard_post '/api/proxy-env' '{"enable":false}'
 wait_until 'routing disabled for isolated policy qualification' 45 routing_disabled
-finish_routing_watchdog pre-isolation-safe
+finish_routing_watchdog pre-isolation-safe || die 'routing watchdog shutdown failed before isolation'
 
 printf '==> Exercising every managed/custom rule, policy phase, role, quota, and isolated broad mode\n'
 "${helper_env[@]}" python3 "$traffic_helper" --platform macos --ca-cert "$ca_cert" \
@@ -5540,7 +5562,7 @@ enforcement_ready || die 'packaged uninstaller qualification did not begin from 
 routing_watchdog_ready || die 'packaged uninstaller qualification has no active routing watchdog'
 "$installed_uninstall_link" >"$evidence_dir/uninstall.stdout.log" 2>"$evidence_dir/uninstall.stderr.log"
 package_installed=0
-finish_routing_watchdog final-safe
+finish_routing_watchdog final-safe || die 'routing watchdog shutdown failed after uninstall'
 [[ ! -e "$installed_binary" && ! -L "$installed_link" && ! -e "$installed_uninstaller" && \
   ! -L "$installed_uninstall_link" && ! -e "$installed_launcher_app" && \
   ! -L "$installed_launcher_app" ]] || die 'uninstall left package files or the application launcher'

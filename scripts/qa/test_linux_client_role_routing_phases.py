@@ -4,6 +4,8 @@ import copy
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest import mock
+from types import SimpleNamespace
 
 
 SPEC = importlib.util.spec_from_file_location(
@@ -161,6 +163,70 @@ class DesktopPhaseBundleTests(unittest.TestCase):
         del bundle["traffic_exclusions"]["linux"]
         with self.assertRaisesRegex(PHASES.SmokeFailure, "wrong signed traffic_exclusions"):
             self.driver.validate_bundle("routing-all-plus-exclusions", bundle)
+
+
+class RouteActivityTests(unittest.TestCase):
+    def setUp(self):
+        self.driver = PHASES.Driver.__new__(PHASES.Driver)
+        self.driver.args = SimpleNamespace(gateway_url="http://127.0.0.1:18431")
+        self.entry = {"request_id": "probe", "host": "unlisted-ai.test", "path": "/probe",
+                      "method": "GET", "status_code": 200, "action": "direct"}
+        self.entries = [self.entry]
+        self.ai_requests = 2
+        self.driver.dashboard_json = mock.Mock(side_effect=lambda path:
+            self.entries if path == "/api/requests" else {"stats": {"ai_requests": self.ai_requests}})
+        self.driver.direct_json = mock.Mock(return_value={"usage_events": []})
+
+    def verify(self, expected=1):
+        return self.driver.verify_route_activity(
+            "fixture", "https://unlisted-ai.test/probe", {"earlier"}, 2, expected,
+        )
+
+    def test_broad_capture_records_exact_non_ai_request(self):
+        result = self.verify()
+        self.assertEqual(result, {"local_capture_count": 1, "local_capture_scope_verified": True,
+                                  "unrelated_ai_usage_suppressed": True})
+
+    def test_direct_exclusion_has_no_local_capture(self):
+        self.entries = []
+        self.assertEqual(self.verify(0)["local_capture_count"], 0)
+        self.entries = [self.entry]
+        with self.assertRaisesRegex(PHASES.SmokeFailure, "unexpected local capture count"):
+            self.verify(0)
+
+    def test_pending_record_must_complete_before_success(self):
+        self.entries = [{**self.entry, "action": "pending"}]
+        with mock.patch.object(PHASES.time, "sleep", side_effect=lambda _: setattr(self, "entries", [self.entry])):
+            self.assertEqual(self.verify()["local_capture_count"], 1)
+
+    def test_missing_record_exhausts_bounded_wait(self):
+        self.entries = []
+        with mock.patch.object(PHASES.time, "monotonic", side_effect=[0, 3.1]):
+            with self.assertRaisesRegex(PHASES.SmokeFailure, "local capture did not complete"):
+                self.verify()
+
+    def test_wrong_request_duplicate_or_ai_classification_is_rejected(self):
+        for field, value in (("host", "other.test"), ("path", "/other"), ("method", "POST"),
+                             ("status_code", 403), ("action", "blocked"), ("provider", "Shadow AI"),
+                             ("shadow_ai", True), ("request_id", "")):
+            with self.subTest(field=field):
+                self.entries = [{**self.entry, field: value}]
+                with self.assertRaises(PHASES.SmokeFailure):
+                    self.verify()
+        self.entries = [self.entry, {**self.entry, "request_id": "duplicate"}]
+        with self.assertRaisesRegex(PHASES.SmokeFailure, "unexpected local capture count"):
+            self.verify()
+
+    def test_ai_counter_or_gateway_usage_promotion_is_rejected(self):
+        self.ai_requests = 3
+        with self.assertRaisesRegex(PHASES.SmokeFailure, "AI request count"):
+            self.verify()
+        self.ai_requests = 2
+        for event in ({"request_id": "probe"}, {"host": "unlisted-ai.test", "path": "/probe"}):
+            with self.subTest(event=event):
+                self.driver.direct_json.return_value = {"usage_events": [event]}
+                with self.assertRaisesRegex(PHASES.SmokeFailure, "gateway AI usage"):
+                    self.verify()
 
 
 if __name__ == "__main__":
