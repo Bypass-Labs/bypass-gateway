@@ -102,7 +102,7 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(self.discover.call_count, 1)
         self.connect.assert_called_once_with(PAGE_URL)
 
-    def test_only_initial_navigation_gets_startup_allowance(self):
+    def test_startup_enables_document_load_events_before_navigation_and_dom(self):
         devtools = mock.Mock()
         devtools.evaluate.side_effect = StartupReached
         with self.assertRaises(StartupReached):
@@ -110,9 +110,11 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(devtools.call.call_args_list, [
             mock.call("Page.enable", stage="page_enable"),
             mock.call("Runtime.enable", stage="runtime_enable"),
-            mock.call("Page.navigate", {"url": "http://127.0.0.1:49125"},
-                      timeout=60, stage="dashboard_navigation"),
+            mock.call("Page.setLifecycleEventsEnabled", {"enabled": True}, stage="page_lifecycle_enable"),
         ])
+        devtools.navigate.assert_called_once_with("http://127.0.0.1:49125")
+        self.assertEqual([call[0] for call in devtools.method_calls],
+                         ["call", "call", "call", "navigate", "evaluate", "close"])
         self.assertEqual(devtools.evaluate.call_count, 1)
         self.assertEqual(devtools.evaluate.call_args.kwargs, {"stage": "dashboard_readiness"})
         devtools.close.assert_called_once()
@@ -286,6 +288,130 @@ class WebSocketTests(unittest.TestCase):
         self.assertEqual(websocket.buffer, b"remainder")
         websocket.close()
         sock.close.assert_called_once_with()
+
+
+class DocumentLoadTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 0.0
+        self.websocket = mock.Mock()
+        patcher = mock.patch.object(ENROLLMENT, "WebSocket", return_value=self.websocket)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(ENROLLMENT.time, "monotonic", side_effect=lambda: self.now)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.devtools = ENROLLMENT.DevTools(PAGE_URL)
+
+    @staticmethod
+    def load(frame="target-frame", loader="target-loader", name="load"):
+        return {"method": "Page.lifecycleEvent", "params": {
+            "frameId": frame, "loaderId": loader, "name": name,
+        }}
+
+    @staticmethod
+    def reply(**overrides):
+        return {"id": 1, "result": {"frameId": "target-frame", "loaderId": "target-loader", **overrides}}
+
+    def messages(self, sequence):
+        pending = iter(sequence)
+
+        def receive():
+            item = next(pending, None)
+            if item is None:
+                self.now += self.websocket.sock.settimeout.call_args.args[0]
+                raise socket.timeout("private-transport-detail")
+            self.now, message = item
+            return message
+
+        self.websocket.receive_json.side_effect = receive
+
+    def assert_single_navigation(self):
+        self.websocket.send_json.assert_called_once_with({
+            "id": 1, "method": "Page.navigate", "params": {"url": "http://127.0.0.1:49125"},
+        })
+
+    def test_load_before_navigation_reply_is_retained(self):
+        self.messages([(20, self.load()), (26.7, self.reply())])
+        self.devtools.navigate("http://127.0.0.1:49125")
+        self.assertEqual(self.now, 26.7)
+        self.assertEqual(self.websocket.receive_json.call_count, 2)
+        self.assert_single_navigation()
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "Runtime.evaluate"):
+            self.devtools.evaluate("document.readyState", stage="dashboard_readiness")
+        self.assertAlmostEqual(self.now, 36.7)
+        self.assertAlmostEqual(self.websocket.sock.settimeout.call_args.args[0], 10)
+
+    def test_only_matching_frame_and_loader_load_satisfies_barrier(self):
+        self.messages([
+            (15, self.reply()), (20, self.load(loader="old-about-blank")),
+            (25, self.load(frame="other-frame")), (30, self.load(name="DOMContentLoaded")),
+            (39, self.load()),
+        ])
+        self.devtools.navigate("http://127.0.0.1:49125")
+        self.assertEqual(self.now, 39)
+        self.assertEqual(self.websocket.receive_json.call_count, 5)
+        self.assert_single_navigation()
+
+    def test_navigation_and_load_exhaust_one_shared_budget_without_resend(self):
+        self.messages([(40, self.reply()), (50, self.load(loader="old-about-blank"))])
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "document load timed out") as raised:
+            self.devtools.navigate("http://127.0.0.1:49125")
+        self.assertEqual(self.now, 60)
+        self.assertEqual(self.websocket.sock.settimeout.call_args.args[0], 10)
+        self.assert_single_navigation()
+        self.assertNotIn("private-", "".join(traceback.format_exception(
+            type(raised.exception), raised.exception, raised.exception.__traceback__,
+        )))
+
+    def test_command_send_consumes_shared_budget(self):
+        def send(_message):
+            self.now = 12
+
+        self.websocket.send_json.side_effect = send
+        self.messages([(45, self.reply()), (59, self.load())])
+        self.devtools.navigate("http://127.0.0.1:49125")
+        self.assertEqual(self.now, 59)
+        self.assertEqual(self.websocket.sock.settimeout.call_args_list,
+                         [mock.call(60), mock.call(48), mock.call(15)])
+        self.assert_single_navigation()
+
+    def test_late_load_or_navigation_reply_is_not_accepted(self):
+        for sequence in ([(10, self.reply()), (60.01, self.load())],
+                         [(59, self.load()), (60.01, self.reply())]):
+            with self.subTest(sequence=sequence):
+                self.now = 0
+                self.devtools.next_id = 1
+                self.websocket.reset_mock()
+                self.messages(sequence)
+                with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "document load timed out"):
+                    self.devtools.navigate("http://127.0.0.1:49125")
+                self.assert_single_navigation()
+
+    def test_failed_or_identityless_navigation_never_starts_load_wait(self):
+        for result in ({"frameId": "target-frame"}, {"loaderId": "target-loader"},
+                       {"frameId": "", "loaderId": "target-loader"},
+                       {"frameId": "target-frame", "loaderId": "x" * 257},
+                       {"frameId": "target-frame", "loaderId": "target-loader", "errorText": "private-error"}):
+            with self.subTest(result=result):
+                self.now = 0
+                self.devtools.next_id = 1
+                self.websocket.reset_mock()
+                self.messages([(1, {"id": 1, "result": result})])
+                with self.assertRaises(ENROLLMENT.EnrollmentUIError) as raised:
+                    self.devtools.navigate("http://127.0.0.1:49125")
+                self.assertNotIn("private-", str(raised.exception))
+                self.assertEqual(self.websocket.receive_json.call_count, 1)
+                self.assert_single_navigation()
+
+    def test_load_event_retention_is_bounded(self):
+        events = [(0, self.load(loader=str(i))) for i in range(100)]
+        events.extend([(0, self.load(loader=[])), (0, self.load(loader="x" * 257)),
+                       (0, {"id": 1, "result": {}})])
+        self.messages(events)
+        self.devtools.call("Page.enable")
+        self.assertEqual(len(self.devtools.loaded_documents), 32)
+        self.assertNotIn(("target-frame", "0"), self.devtools.loaded_documents)
+        self.assertIn(("target-frame", "99"), self.devtools.loaded_documents)
 
 
 class DevToolsTests(unittest.TestCase):
