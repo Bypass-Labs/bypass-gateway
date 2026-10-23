@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from decimal import Decimal
 import hashlib
 import json
 import math
@@ -163,6 +164,27 @@ def parse_clean_records(text: str, schemas: dict[str, set[str]]) -> list[dict[st
     return records
 
 
+def elapsed_interval(start: float, finish: float) -> float:
+    # Event timestamps are serialized decimals. Avoid binary subtraction making
+    # an exact 20-second interval appear infinitesimally shorter than its bound.
+    return float(Decimal(str(finish)) - Decimal(str(start)))
+
+
+def unavailable_interval_start(record: dict[str, object], maximum: float) -> float:
+    started = record["interval_started_monotonic_seconds"]
+    probe_started = record["probe_started_monotonic_seconds"]
+    reported = record["monotonic_seconds"]
+    require(is_number(started) and is_number(probe_started) and is_number(reported),
+            "watchdog unavailable probe timing is invalid")
+    require(0 <= started <= probe_started <= reported,
+            "watchdog unavailable probe timing is out of order")
+    # Reporting happens after a bounded failed read/inspection. The complete
+    # last-safe-to-recovery interval, not merely the polling delay, is bounded.
+    require(elapsed_interval(started, reported) < maximum,
+            "watchdog unavailable interval exceeded the bound before reporting")
+    return float(started)
+
+
 def verify_production_event_log(
     text: str, max_unsafe_seconds: float, allow_test_tools: bool = False
 ) -> dict[str, object]:
@@ -182,6 +204,7 @@ def verify_production_event_log(
         },
         "operator_safety_missing": {
             "event", "monotonic_seconds", "reason", "interval_started_monotonic_seconds",
+            "probe_started_monotonic_seconds",
         },
         "operator_safety_recovered": {
             "event", "monotonic_seconds", "mode", "probe_contract", "direct_host_families",
@@ -243,16 +266,11 @@ def verify_production_event_log(
             require(active_interval is None, "production watchdog reported nested unavailable intervals")
             require(record["reason"] in {"dashboard_unavailable", "routing_inspection_unavailable"},
                     "production watchdog unavailable reason is invalid")
-            started_at = record["interval_started_monotonic_seconds"]
-            require(is_number(started_at), "production unavailable interval start is invalid")
-            active_interval = float(started_at)
-            timestamp = float(record["monotonic_seconds"])
-            require(0 <= active_interval <= timestamp and timestamp - active_interval <= 1.001,
-                    "production unavailable interval did not include polling uncertainty")
+            active_interval = unavailable_interval_start(record, max_unsafe_seconds)
         elif record["event"] == "operator_safety_recovered":
             require(active_interval is not None, "production watchdog recovered without an interval")
             validate_production_contract(record, allow_test_tools)
-            duration = float(record["monotonic_seconds"]) - active_interval
+            duration = elapsed_interval(active_interval, float(record["monotonic_seconds"]))
             require(0 <= duration < max_unsafe_seconds,
                     "production unavailable interval exceeded the bound")
             max_interval = max(max_interval, duration)
@@ -375,6 +393,7 @@ def verify_event_log(
         },
         "operator_safety_missing": {
             "event", "monotonic_seconds", "reason", "interval_started_monotonic_seconds",
+            "probe_started_monotonic_seconds",
         },
         "operator_safety_recovered": {
             "event", "monotonic_seconds", "probe_contract", "direct_host_families",
@@ -454,18 +473,11 @@ def verify_event_log(
                 record["reason"] in {"dashboard_unavailable", "routing_inspection_unavailable"},
                 "watchdog unsafe interval has an invalid reason",
             )
-            interval_started = record["interval_started_monotonic_seconds"]
-            require(is_number(interval_started), "watchdog unsafe interval start is invalid")
-            active_interval = float(interval_started)
-            require(
-                0 <= active_interval <= timestamp
-                and timestamp - active_interval <= 1.001,
-                "watchdog unsafe interval did not include bounded polling uncertainty",
-            )
+            active_interval = unavailable_interval_start(record, max_unsafe_seconds)
         elif event == "operator_safety_recovered":
             require(active_interval is not None, "watchdog recovered without an unsafe interval")
             validate_contract(record)
-            duration = timestamp - active_interval
+            duration = elapsed_interval(active_interval, timestamp)
             require(0 <= duration < max_unsafe_seconds, "watchdog unsafe interval exceeded the bound")
             max_interval = max(max_interval, duration)
             interval_count += 1

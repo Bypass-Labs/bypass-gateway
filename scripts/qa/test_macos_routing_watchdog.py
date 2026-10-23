@@ -438,6 +438,230 @@ class ProxyEnvironmentProbeTests(unittest.TestCase):
         self.assertNotIn("cookie", headers)
 
 
+class ProbeTimingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        for name, path in [("watchdog", SCRIPT), ("verifier", VERIFIER)]:
+            spec = importlib.util.spec_from_file_location("macos_timing_" + name, path)
+            assert spec is not None and spec.loader is not None
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            setattr(cls, name, module)
+
+    def records(self, production: bool):
+        verifier = self.verifier
+        contract = verifier.PRODUCTION_PROBE_CONTRACT if production else verifier.PROBE_CONTRACT
+        common = {"probe_contract": contract, "direct_host_families": verifier.DIRECT_HOST_FAMILIES}
+        if production:
+            common["mode"] = "production"
+        records = []
+        def add(event, at, **fields):
+            record = dict(event=event, monotonic_seconds=at, **fields)
+            if production:
+                record["tooling_contract"] = verifier.PRODUCTION_TOOLING_CONTRACT
+            records.append(record)
+        add("watchdog_started", 0, parent_pid=123, **common)
+        probe = dict(common)
+        if production:
+            probe.update(logical_direct_probe_count=8, live_https_response_count=6,
+                         boundary_probe_count=8, no_proxy_sha256=verifier.EXPECTED_NO_PROXY_SHA256,
+                         unauthenticated_https_probe_verified=True, activity_absence_verified=True)
+        else:
+            probe.update(direct_probe_count=4, no_proxy_sha256=verifier.FIXTURE_INITIAL_NO_PROXY_SHA256)
+        add("proxy_environment_probe", 1, **probe)
+        add("watchdog_ready", 2, **common)
+        # Synthetic replay of the observed timing, preserving the complete
+        # last-safe interval; this is not a rewrite of retained native evidence.
+        add("operator_safety_missing", 60.263934, reason="dashboard_unavailable",
+            interval_started_monotonic_seconds=58.260252,
+            probe_started_monotonic_seconds=59.260252)
+        add("operator_safety_recovered", 61.905835, **common)
+        completed = dict(probe_contract=contract, safe_probe_count=55, proxy_environment_probe_count=1)
+        if production:
+            add("production_cleanup_started", 80, reason="finish_requested")
+            add("production_client_quiesced", 81, client_kind="foreground")
+            add("production_cleanup_verified", 87, reason="finish_requested", client_quiesced=True,
+                pac_disabled=True, environment_cleared=True, dwell_seconds=3, final_safe=True)
+            completed.update(reason="production_finish_cleanup", mode="production", production_cleanup_verified=True)
+        else:
+            completed["reason"] = "exact_pac_no_longer_enabled"
+        add("watchdog_completed", 100, **completed)
+        return records
+
+    def verify_records(self, records, production):
+        text = "".join(json.dumps(record) + "\n" for record in records)
+        if production:
+            return self.verifier.verify_production_event_log(text, 20)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.jsonl"
+            path.write_text(text)
+            path.chmod(0o600)
+            return self.verifier.verify_event_log(path, 20)
+
+    def test_failed_probe_latency_is_included_in_both_verifier_modes(self):
+        for production in [False, True]:
+            with self.subTest(production=production):
+                summary = self.verify_records(self.records(production), production)
+                self.assertEqual(summary["unavailability_interval_count"], 1)
+                self.assertEqual(summary["max_unavailability_interval"], 3.645583)
+                self.assertEqual(summary["max_unsafe_interval"], 0)
+
+    def test_timing_boundaries_and_unproven_or_unsafe_intervals_are_rejected(self):
+        for production in [False, True]:
+            for case in ["report_at_20", "recover_at_20", "recover_after_20", "probe_before_anchor",
+                         "probe_after_report", "nonfinite", "missing_probe_start", "unrecovered",
+                         "unsafe_pac", "unknown_reason"]:
+                with self.subTest(production=production, case=case):
+                    records = self.records(production)
+                    missing, recovered = records[3], records[4]
+                    if case == "report_at_20":
+                        missing["monotonic_seconds"] = 78.260252
+                        recovered["monotonic_seconds"] = 79
+                    elif case.startswith("recover_"):
+                        recovered["monotonic_seconds"] = 78.260252 + (0.1 if case == "recover_after_20" else 0)
+                    elif case == "probe_before_anchor": missing["probe_started_monotonic_seconds"] = 58
+                    elif case == "probe_after_report": missing["probe_started_monotonic_seconds"] = 61
+                    elif case == "nonfinite": missing["probe_started_monotonic_seconds"] = float("nan")
+                    elif case == "missing_probe_start": del missing["probe_started_monotonic_seconds"]
+                    elif case == "unrecovered": del records[4]
+                    elif case == "unsafe_pac": missing["reason"] = "unsafe_pac"
+                    elif case == "unknown_reason": missing["reason"] = "unknown"
+                    with self.assertRaises(self.verifier.EvidenceError):
+                        self.verify_records(records, production)
+
+    def test_slow_inspection_keeps_original_anchor_and_remaining_deadline(self):
+        watchdog = object.__new__(self.watchdog.RoutingWatchdog)
+        watchdog.args = mock.Mock(timeout_seconds=20)
+        watchdog.safe_probe_count = 1
+        watchdog.last_safe_probe = 100
+        self.assertEqual(watchdog.safety_probe_window(118, None), (100, 2))
+        self.assertEqual(watchdog.safety_probe_window(119, 100), (100, 1))
+        self.assertEqual(watchdog.safety_probe_window(120, None), (100, 0))
+        self.assertEqual(watchdog.safety_probe_window(125, 100), (100, 0))
+
+    def test_native_probe_cannot_restart_timeout_and_cleanup_keeps_own_budget(self):
+        watchdog = object.__new__(self.watchdog.RoutingWatchdog)
+        watchdog.safety_probe_deadline = 120
+        watchdog.clean_subprocess_environment = lambda: {}
+        with mock.patch.object(self.watchdog.time, "monotonic", return_value=119.75), mock.patch.object(self.watchdog.subprocess, "run") as run:
+            watchdog.command("fake-native-command", timeout=3)
+            self.assertEqual(run.call_args.kwargs["timeout"], 0.25)
+        with mock.patch.object(self.watchdog.time, "monotonic", return_value=120), mock.patch.object(self.watchdog.subprocess, "run") as run:
+            with self.assertRaises(self.watchdog.WatchdogError): watchdog.command("fake-native-command")
+            run.assert_not_called()
+        watchdog.args = mock.Mock(mode="fixture")
+        watchdog.safe_log = mock.Mock()
+        watchdog.evidence_failed = False
+        watchdog.disable_exact_pac = lambda: watchdog.bounded_probe_timeout(3) == 3
+        watchdog.clear_exact_environment = lambda: True
+        watchdog.restore_fixture_safety = lambda: True
+        self.assertTrue(watchdog.trip("routing_inspection_unavailable_timeout"))
+        self.assertIsNone(watchdog.safety_probe_deadline)
+
+    def test_identity_failures_keep_known_timeout_reason_only_after_deadline(self):
+        watchdog = object.__new__(self.watchdog.RoutingWatchdog)
+        watchdog.safety_probe_deadline = 120
+        with mock.patch.object(self.watchdog.time, "monotonic", return_value=119):
+            self.assertEqual(watchdog.production_identity_failure_reason("dashboard_unavailable"),
+                             "production_owner_identity_lost")
+        with mock.patch.object(self.watchdog.time, "monotonic", return_value=120):
+            self.assertEqual(watchdog.production_identity_failure_reason("dashboard_unavailable"),
+                             "dashboard_unavailable_timeout")
+            self.assertEqual(watchdog.production_identity_failure_reason("routing_inspection_unavailable"),
+                             "routing_inspection_unavailable_timeout")
+
+    def run_loop_fixture(self, clock):
+        watchdog = object.__new__(self.watchdog.RoutingWatchdog)
+        watchdog.args = mock.Mock(mode="fixture", parent_pid=123, timeout_seconds=20, poll_seconds=1)
+        watchdog.last_safe_probe = 100
+        watchdog.safe_probe_count = 1
+        watchdog.proxy_environment_probe_count = 1
+        watchdog.observed_enabled = True
+        watchdog.stop_reason = ""
+        watchdog.probe_contract = self.verifier.PROBE_CONTRACT
+        watchdog.active_pac_urls = [EXACT_PAC]
+        watchdog.ensure_event_log_bound = lambda: None
+        watchdog.parent_alive = lambda: True
+        watchdog.finish_requested = lambda: False
+        watchdog.exact_enabled_services = lambda: ["Wi-Fi"]
+        watchdog.fetch_pac = mock.Mock(return_value=SAFE_PAC)
+        watchdog.pac_operator_safety = mock.Mock(return_value="safe")
+        watchdog.trip = mock.Mock(return_value=True)
+        watchdog.mark_ready = mock.Mock()
+        records = []
+        watchdog.log = lambda event, **fields: records.append(dict(event=event, monotonic_seconds=clock[0], **fields))
+        return watchdog, records
+
+    def test_run_loop_refuses_slow_inspection_before_starting_a_new_probe(self):
+        clock = [119.5]
+        watchdog, _ = self.run_loop_fixture(clock)
+        def inspect():
+            clock[0] += 1
+            return ["Wi-Fi"]
+        watchdog.exact_enabled_services = inspect
+        with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]):
+            self.assertEqual(watchdog.run(), 70)
+        watchdog.fetch_pac.assert_not_called()
+        watchdog.trip.assert_called_once_with("routing_inspection_unavailable_timeout")
+
+    def test_run_loop_never_counts_a_late_safe_result_as_recovery(self):
+        clock = [119.0]
+        watchdog, records = self.run_loop_fixture(clock)
+        def evaluate(*args):
+            clock[0] = 120
+            return "safe"
+        watchdog.pac_operator_safety.side_effect = evaluate
+        with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]):
+            self.assertEqual(watchdog.run(), 70)
+        watchdog.mark_ready.assert_not_called()
+        self.assertFalse(any(row["event"] == "operator_safety_recovered" for row in records))
+        watchdog.trip.assert_called_once_with("routing_inspection_unavailable_timeout")
+
+    def test_run_loop_reports_failed_read_without_clipping_inspection_time(self):
+        clock = [102.0]
+        watchdog, records = self.run_loop_fixture(clock)
+        def inspect():
+            clock[0] += 1
+            return ["Wi-Fi"]
+        def fetch(*args):
+            clock[0] += 1
+            raise urllib.error.URLError("simulated timeout")
+        watchdog.exact_enabled_services = inspect
+        watchdog.fetch_pac.side_effect = fetch
+        class StopLoop(Exception): pass
+        with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]), mock.patch.object(self.watchdog.time, "sleep", side_effect=StopLoop):
+            with self.assertRaises(StopLoop): watchdog.run()
+        missing = next(row for row in records if row["event"] == "operator_safety_missing")
+        self.assertEqual(missing["interval_started_monotonic_seconds"], 100)
+        self.assertEqual(missing["probe_started_monotonic_seconds"], 103)
+        self.assertEqual(missing["monotonic_seconds"], 104)
+
+    def test_initial_readiness_requires_fresh_pac_after_environment_bootstrap(self):
+        for fresh_safety in ["safe", "unsafe", "unavailable"]:
+            with self.subTest(fresh_safety=fresh_safety):
+                clock = [100.0]
+                watchdog, _ = self.run_loop_fixture(clock)
+                watchdog.safe_probe_count = 0
+                watchdog.proxy_environment_probe_count = 0
+                def verify_environment():
+                    clock[0] += 3
+                    watchdog.proxy_environment_probe_count = 1
+                watchdog.verify_proxy_environment = verify_environment
+                watchdog.pac_operator_safety.side_effect = ["safe", fresh_safety]
+                class Ready(Exception): pass
+                watchdog.mark_ready.side_effect = Ready
+                with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]):
+                    if fresh_safety == "safe":
+                        with self.assertRaises(Ready): watchdog.run()
+                        self.assertEqual(watchdog.last_safe_probe, 103)
+                    else:
+                        self.assertEqual(watchdog.run(), 70)
+                        watchdog.mark_ready.assert_not_called()
+                        self.assertEqual(watchdog.last_safe_probe, 100)
+                self.assertEqual(watchdog.fetch_pac.call_count, 2)
+                self.assertEqual(watchdog.pac_operator_safety.call_count, 2)
+
+
 class PACRevisionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -874,9 +1098,11 @@ class WatchdogTests(unittest.TestCase):
         return client
 
     def production_command(
-        self, name: str, parent_pid: int, client_pid: int, timeout: float = 0.5,
+        self, name: str, parent_pid: int, client_pid: int, timeout: float = 2.0,
         cleanup_dwell: float = 0.3,
     ) -> tuple[list[str], Path, Path, Path, dict[str, str]]:
+        # The production-path subprocess doubles perform real identity reads;
+        # their normal observation budget includes that work, unlike cleanup dwell.
         event_log = self.root / f"{name}.jsonl"
         ready_file = self.root / f"{name}.ready"
         finish_file = self.root / f"{name}.finish"
@@ -1070,6 +1296,7 @@ class WatchdogTests(unittest.TestCase):
                 "monotonic_seconds": recovered_at,
                 "reason": "unsafe_pac",
                 "interval_started_monotonic_seconds": recovered_at,
+                "probe_started_monotonic_seconds": recovered_at,
             },
             {
                 "event": "operator_safety_recovered",
@@ -1858,8 +2085,10 @@ class WatchdogTests(unittest.TestCase):
     def test_production_dashboard_unavailability_is_bounded_and_cleans(self) -> None:
         self.reset_network()
         client = self.start_production_client()
+        # Native identity inspection now shares the observation deadline; leave
+        # enough fixture time to reach the intended post-ready failed PAC read.
         command, event_log, ready_file, _, environment = self.production_command(
-            "production-unavailable", os.getpid(), client.pid, timeout=0.3
+            "production-unavailable", os.getpid(), client.pid, timeout=1.0
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)

@@ -188,6 +188,7 @@ class RoutingWatchdog:
         self.observed_enabled = False
         self.ready_written = False
         self.last_safe_probe = time.monotonic()
+        self.safety_probe_deadline: float | None = None
         self.safe_probe_count = 0
         self.proxy_environment_probe_count = 0
         self.probe_contract = (
@@ -297,6 +298,8 @@ class RoutingWatchdog:
             return False
 
     def command(self, *arguments: str, timeout: float = 3.0) -> subprocess.CompletedProcess[str]:
+        timeout = self.bounded_probe_timeout(timeout)
+        require(timeout > 0, "routing safety probe deadline elapsed")
         return subprocess.run(
             arguments,
             check=False,
@@ -306,6 +309,18 @@ class RoutingWatchdog:
             timeout=timeout,
             env=self.clean_subprocess_environment(),
         )
+
+    def bounded_probe_timeout(self, timeout: float) -> float:
+        deadline = getattr(self, "safety_probe_deadline", None)
+        if deadline is None:
+            return timeout
+        return max(0.0, min(timeout, deadline - time.monotonic()))
+
+    def production_identity_failure_reason(self, unavailable_reason: str) -> str:
+        deadline = self.safety_probe_deadline
+        if deadline is not None and time.monotonic() >= deadline:
+            return unavailable_reason + "_timeout"
+        return "production_owner_identity_lost"
 
     def clean_subprocess_environment(self) -> dict[str, str]:
         return {
@@ -785,7 +800,6 @@ class RoutingWatchdog:
             os.close(descriptor)
 
     def fetch_pac(self, timeout: float, pac_url: str | None = None) -> str:
-        require(timeout > 0, "PAC read deadline elapsed")
         if self.args.mode == "production":
             require(self.production_dashboard_listener_pid() == self.args.client_pid,
                     "production dashboard listener changed before PAC read")
@@ -795,6 +809,8 @@ class RoutingWatchdog:
         query = urllib.parse.urlsplit(target).query
         request = urllib.request.Request(self.args.dashboard_url.rstrip("/") + "/proxy.pac"
                                          + ("?" + query if query else ""))
+        timeout = self.bounded_probe_timeout(timeout)
+        require(timeout > 0, "PAC read deadline elapsed")
         with self.opener.open(request, timeout=timeout) as response:
             require(response.status == 200, f"dashboard returned HTTP {response.status}")
             payload = response.read(65537)
@@ -1001,6 +1017,7 @@ class RoutingWatchdog:
         self.log("proxy_environment_probe", **fields)
 
     def pac_operator_safety(self, pac: str, timeout: float) -> str:
+        timeout = self.bounded_probe_timeout(timeout)
         if timeout <= 0:
             return "unavailable"
         pairs = [[f"https://{host}/", host, "DIRECT"] for host in DIRECT_HOST_PROBES]
@@ -1151,6 +1168,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                    for name, identity in expected.items())
 
     def production_cleanup(self, reason: str) -> bool:
+        self.safety_probe_deadline = None
         self.safe_log("production_cleanup_started", reason=reason)
         quiesced = False
         authenticated_shutdown = False
@@ -1248,6 +1266,9 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
         )
 
     def trip(self, reason: str) -> bool:
+        # Cleanup retains its independent existing deadlines even when the
+        # observation window has expired.
+        self.safety_probe_deadline = None
         self.safe_log("watchdog_tripped", reason=reason)
         if self.args.mode == "production":
             safe = self.production_cleanup(reason)
@@ -1267,6 +1288,29 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
         )
         return disabled and environment_cleared and restored and not self.evidence_failed
 
+    def safety_probe_window(self, probe_started: float, unsafe_since: float | None) -> tuple[float, float]:
+        # Include all time since the last known-safe probe, including polling,
+        # native inspection and a failed read. Starting at now-minus-poll would
+        # silently discard slow inspection time from the safety deadline.
+        anchor = unsafe_since if unsafe_since is not None else (
+            self.last_safe_probe if self.safe_probe_count > 0 else probe_started
+        )
+        return anchor, max(0.0, self.args.timeout_seconds - (probe_started - anchor))
+
+    def active_pac_operator_safety(self, remaining: float) -> str:
+        require(bool(self.active_pac_urls), "active PAC safety proof has no bound URL")
+        proof_deadline = time.monotonic() + min(1.0, remaining)
+        for pac_url in self.active_pac_urls:
+            budget = proof_deadline - time.monotonic()
+            require(budget > 0, "active PAC safety proof deadline elapsed")
+            pac = self.fetch_pac(budget, pac_url)
+            budget = proof_deadline - time.monotonic()
+            require(budget > 0, "active PAC safety proof deadline elapsed")
+            safety = self.pac_operator_safety(pac, budget)
+            if safety != "safe":
+                return safety
+        return "safe"
+
     def run(self) -> int:
         unsafe_since: float | None = None
         unsafe_reason = ""
@@ -1284,6 +1328,10 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
             except Exception:
                 return 70 if self.trip("client_identity_unproven") else 71
         while True:
+            self.safety_probe_deadline = (
+                (unsafe_since if unsafe_since is not None else self.last_safe_probe)
+                + self.args.timeout_seconds if self.safe_probe_count > 0 else None
+            )
             try:
                 self.ensure_event_log_bound()
             except (OSError, WatchdogError):
@@ -1314,7 +1362,8 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                     self.bind_or_validate_exact_services(exact_enabled)
                     self.require_production_owner_identity()
                 except Exception:
-                    return 70 if self.trip("production_owner_identity_lost") else 71
+                    return 70 if self.trip(self.production_identity_failure_reason(
+                        unsafe_reason or "routing_inspection_unavailable")) else 71
                 cleaned = self.production_cleanup("finish_requested")
                 if not cleaned:
                     return 71
@@ -1347,36 +1396,22 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
             if finish_requested:
                 return 70 if self.trip("finish_while_pac_enabled") else 71
 
+            self.observed_enabled = True
+            probe_started = time.monotonic()
+            interval_anchor, remaining = self.safety_probe_window(probe_started, unsafe_since)
+            if remaining <= 0:
+                return 70 if self.trip((unsafe_reason or "routing_inspection_unavailable") + "_timeout") else 71
             if self.args.mode == "production":
                 try:
                     self.bind_or_validate_exact_services(exact_enabled)
                     self.require_production_owner_identity()
                 except Exception:
-                    return 70 if self.trip("production_owner_identity_lost") else 71
-            self.observed_enabled = True
-            probe_started = time.monotonic()
-            if unsafe_since is not None and probe_started - unsafe_since >= self.args.timeout_seconds:
-                return 70 if self.trip(unsafe_reason + "_timeout") else 71
-            remaining = (
-                self.args.timeout_seconds
-                if unsafe_since is None
-                else max(0.1, self.args.timeout_seconds - (probe_started - unsafe_since))
-            )
+                    return 70 if self.trip(self.production_identity_failure_reason(
+                        unsafe_reason or "routing_inspection_unavailable")) else 71
             try:
                 if inspection_unavailable:
                     raise WatchdogError("routing inspection unavailable")
-                safety = "safe"
-                proof_deadline = time.monotonic() + min(1.0, remaining)
-                for pac_url in self.active_pac_urls:
-                    budget = proof_deadline - time.monotonic()
-                    require(budget > 0, "active PAC safety proof deadline elapsed")
-                    pac = self.fetch_pac(budget, pac_url)
-                    budget = proof_deadline - time.monotonic()
-                    require(budget > 0, "active PAC safety proof deadline elapsed")
-                    candidate_safety = self.pac_operator_safety(pac, budget)
-                    if candidate_safety != "safe":
-                        safety = candidate_safety
-                        break
+                safety = self.active_pac_operator_safety(remaining)
                 reason = "routing_inspection_unavailable" if safety == "unavailable" else ""
             except (OSError, urllib.error.URLError):
                 safety = "unavailable"
@@ -1389,12 +1424,6 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                     safety = "unsafe"
                     reason = "unsafe_pac"
 
-            if self.args.mode == "production":
-                try:
-                    self.require_production_owner_identity()
-                except Exception:
-                    return 70 if self.trip("production_owner_identity_lost") else 71
-
             if safety == "unsafe":
                 # A PAC that was actually evaluated and routed any protected
                 # family through the proxy gets no grace period. Remove the
@@ -1402,6 +1431,15 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                 return 70 if self.trip("unsafe_pac") else 71
             if safety == "unavailable" and self.safe_probe_count == 0:
                 return 70 if self.trip(reason + "_unproven") else 71
+            if self.safe_probe_count > 0 and time.monotonic() - interval_anchor >= self.args.timeout_seconds:
+                return 70 if self.trip((unsafe_reason or reason or "routing_inspection_unavailable") + "_timeout") else 71
+
+            if self.args.mode == "production":
+                try:
+                    self.require_production_owner_identity()
+                except Exception:
+                    return 70 if self.trip(self.production_identity_failure_reason(
+                        unsafe_reason or reason or "routing_inspection_unavailable")) else 71
 
             if safety == "safe":
                 if self.args.mode == "production":
@@ -1410,7 +1448,8 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                         if self.proxy_environment_probe_count > 0:
                             self.exact_proxy_environment_values()
                     except Exception:
-                        return 70 if self.trip("production_owner_identity_lost") else 71
+                        return 70 if self.trip(self.production_identity_failure_reason(
+                            unsafe_reason or "routing_inspection_unavailable")) else 71
                 # Fixture replacement/removal changes NO_PROXY after readiness;
                 # PAC safety remains continuous, but startup identity is checked once.
                 if self.proxy_environment_probe_count == 0:
@@ -1428,11 +1467,29 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                             **getattr(self, "proxy_environment_probe_stage", {}),
                         )
                         return 70 if self.trip("unsafe_proxy_environment") else 71
+                    # The one-time environment proof can take longer than a
+                    # polling interval. Establish a fresh native PAC proof before
+                    # declaring readiness; never refresh the clock without proof.
+                    try:
+                        require(self.exact_enabled_services() == exact_enabled,
+                                "native PAC services changed during initial environment proof")
+                        probe_started = time.monotonic()
+                        fresh_safety = self.active_pac_operator_safety(self.args.timeout_seconds)
+                    except (OSError, urllib.error.URLError):
+                        return 70 if self.trip("dashboard_unavailable_unproven") else 71
+                    except (UnicodeError, subprocess.TimeoutExpired, WatchdogError):
+                        return 70 if self.trip("routing_inspection_unproven") else 71
+                    if fresh_safety != "safe":
+                        return 70 if self.trip("unsafe_pac" if fresh_safety == "unsafe"
+                                               else "dashboard_unavailable_unproven") else 71
                 if self.args.mode == "production":
                     try:
                         self.require_production_owner_identity()
                     except Exception:
-                        return 70 if self.trip("production_owner_identity_lost") else 71
+                        return 70 if self.trip(self.production_identity_failure_reason(
+                            unsafe_reason or "routing_inspection_unavailable")) else 71
+                if self.safe_probe_count > 0 and time.monotonic() - interval_anchor >= self.args.timeout_seconds:
+                    return 70 if self.trip((unsafe_reason or "routing_inspection_unavailable") + "_timeout") else 71
                 self.safe_probe_count += 1
                 if unsafe_since is not None:
                     self.log(
@@ -1446,15 +1503,13 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                 self.last_safe_probe = probe_started
                 self.mark_ready()
             elif unsafe_since is None:
-                # The unsafe transition may have occurred immediately after the
-                # prior safe poll. Count that polling interval conservatively so
-                # the total possible absence never exceeds the configured bound.
-                unsafe_since = max(self.last_safe_probe, probe_started - self.args.poll_seconds)
+                unsafe_since = interval_anchor
                 unsafe_reason = reason
                 self.log(
                     "operator_safety_missing",
                     reason=reason,
                     interval_started_monotonic_seconds=round(unsafe_since, 6),
+                    probe_started_monotonic_seconds=round(probe_started, 6),
                 )
 
             now = time.monotonic()
