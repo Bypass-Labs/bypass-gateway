@@ -273,6 +273,44 @@ class WebSocketTests(unittest.TestCase):
 
 
 class DevToolsTests(unittest.TestCase):
+    def test_evaluate_failure_distinguishes_dom_from_status_without_expression(self):
+        for stage, await_promise in [("dashboard_readiness", False),
+                                      ("enrollment_completion_status", True)]:
+            with self.subTest(stage=stage):
+                websocket = mock.Mock()
+                websocket.receive_json.side_effect = socket.timeout("private-child-output")
+                with mock.patch.object(ENROLLMENT, "WebSocket", return_value=websocket), \
+                        mock.patch.object(ENROLLMENT.time, "monotonic", return_value=0):
+                    devtools = ENROLLMENT.DevTools(PAGE_URL)
+                    with self.assertRaises(ENROLLMENT.EnrollmentUIError) as raised:
+                        devtools.evaluate("private-test-app-id-expression", stage=stage,
+                                          await_promise=await_promise)
+                self.assertEqual(str(raised.exception),
+                                 f"Chrome DevTools command timed out: Runtime.evaluate ({stage})")
+                diagnostic = "".join(traceback.format_exception(
+                    type(raised.exception), raised.exception, raised.exception.__traceback__,
+                ))
+                self.assertNotIn("private-", diagnostic)
+                websocket.sock.settimeout.assert_called_once_with(10.0)
+                websocket.send_json.assert_called_once_with({
+                    "id": 1, "method": "Runtime.evaluate", "params": {
+                        "expression": "private-test-app-id-expression", "awaitPromise": await_promise,
+                        "returnByValue": True, "userGesture": True,
+                    },
+                })
+                self.assertEqual(websocket.receive_json.call_count, 1)
+
+    def test_untrusted_or_mismatched_stage_is_rejected_before_sending(self):
+        for stage in ("private-test-app-id", "dashboard_navigation"):
+            with self.subTest(stage=stage):
+                websocket = mock.Mock()
+                with mock.patch.object(ENROLLMENT, "WebSocket", return_value=websocket):
+                    devtools = ENROLLMENT.DevTools(PAGE_URL)
+                with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError,
+                                            "^invalid fixed Chrome DevTools stage$"):
+                    devtools.evaluate("private-expression", stage=stage)
+                websocket.send_json.assert_not_called()
+
     def test_navigation_keeps_one_ten_second_budget_across_unrelated_events(self):
         websocket = mock.Mock()
         now = 0.0
