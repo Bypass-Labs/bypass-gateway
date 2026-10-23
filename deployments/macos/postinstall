@@ -336,6 +336,7 @@ write_transaction() {
 }
 
 complete_install_transaction() {
+  postinstall_failure_stage=final_broker_validation
   launchctl print "$broker_target" >"$state_file.broker-final" 2>&1 || \
     die "final routing broker is not loaded"
   [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.broker-final")" = "$broker_plist" ] && \
@@ -348,6 +349,7 @@ complete_install_transaction() {
     run_as_owner "$binary" --darwin-routing-broker-probe >/dev/null 2>&1 && \
     ! exists "$broker_journal" || die "final routing broker is not exact and clean"
 
+  postinstall_failure_stage=final_client_validation
   final_client_loaded=0
   final_client_pid=""
   if launchctl print "$target" >"$state_file.client-final" 2>&1; then
@@ -426,6 +428,7 @@ complete_install_transaction() {
         die "final foreground client does not own its dashboard listener"
       ;;
   esac
+  postinstall_failure_stage=receipt_handoff
   write_transaction awaiting_receipt
 }
 
@@ -719,6 +722,7 @@ validate_restarted_loaded_client_snapshot() {
       "$candidate_package_version" ]
 }
 ensure_routing_broker() {
+  postinstall_failure_stage=broker_files_validation
   [ -f "$broker_mutator" ] && [ ! -L "$broker_mutator" ] && \
     [ "$(stat -f '%u:%Lp' "$broker_mutator" 2>/dev/null || true)" = "0:700" ] || exit 1
   [ -d "$broker_runtime" ] && [ ! -L "$broker_runtime" ] && \
@@ -733,6 +737,7 @@ ensure_routing_broker() {
   ! plutil -extract ProgramArguments.2 raw -o - "$broker_plist" >/dev/null 2>&1 || exit 1
   [ "$(plutil -extract UserName raw -o - "$broker_plist" 2>/dev/null || true)" = "root" ] || exit 1
   [ "$(plutil -extract GroupName raw -o - "$broker_plist" 2>/dev/null || true)" = "wheel" ] || exit 1
+  postinstall_failure_stage=broker_previous_service
   broker_bootstrap_attempted=1
   if launchctl print "$broker_target" >"$state_file.broker" 2>&1; then
     [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.broker")" = "$broker_plist" ] || exit 1
@@ -745,9 +750,13 @@ ensure_routing_broker() {
       grep -Fqi 'could not find service' "$state_file.broker" && \
       ! grep -Fqi 'could not find domain' "$state_file.broker" || exit 1
   fi
+  postinstall_failure_stage=broker_owner_record
   write_owner_record
+  postinstall_failure_stage=broker_bootstrap
   launchctl bootstrap system "$broker_plist" >/dev/null 2>&1 || exit 1
+  postinstall_failure_stage=broker_kickstart
   launchctl kickstart -k "$broker_target" >/dev/null 2>&1 || exit 1
+  postinstall_failure_stage=broker_process_identity
   broker_deadline=$(( $(date +%s) + 20 ))
   while :; do
     if launchctl print "$broker_target" >"$state_file.broker" 2>&1; then
@@ -763,8 +772,10 @@ ensure_routing_broker() {
     [ "$(date +%s)" -lt "$broker_deadline" ] || exit 1
     sleep 1
   done
+  postinstall_failure_stage=broker_service_identity
   [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.broker")" = "$broker_plist" ] || exit 1
   [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.broker")" = "$binary" ] || exit 1
+  postinstall_failure_stage=broker_authenticated_probe
   probe_ok=0
   while [ "$(date +%s)" -lt "$broker_deadline" ]; do
     if run_as_owner "$binary" --darwin-routing-broker-probe >/dev/null 2>&1; then
@@ -774,6 +785,7 @@ ensure_routing_broker() {
     sleep 1
   done
   [ "$probe_ok" = "1" ] || exit 1
+  postinstall_failure_stage=client_runtime_validation
 }
 restore_prior_routing_broker() {
   [ "$broker_restore_eligible" = "1" ] || return 0
@@ -809,6 +821,12 @@ restore_prior_routing_broker() {
 cleanup() {
   status=$?
   trap - EXIT HUP INT TERM
+  if [ "$status" -ne 0 ]; then
+    # Stages are assigned only fixed literals. Never expose shell
+    # commands, arguments, environment values, or client configuration.
+    printf 'macOS postinstall: failed stage=%s exit=%s\n' \
+      "$postinstall_failure_stage" "$status" >&2 || :
+  fi
   broker_cleanup_safe=1
   if [ "$status" -ne 0 ] && { [ "$client_service_started" = "1" ] || \
      [ "$new_runtime_started" = "1" ]; }; then
@@ -1017,6 +1035,7 @@ cleanup() {
     "$shutdown_file" "$owner_backup"
   exit "$status"
 }
+postinstall_failure_stage=client_runtime_validation
 trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 
@@ -1283,6 +1302,7 @@ ensure_routing_broker
 # current schema or the exact historical WCF schema and performs rollback on
 # any incomplete replacement.
 client_service_started=1
+postinstall_failure_stage=client_install
 launchctl asuser "$console_uid" \
   /usr/bin/sudo -n -H -u "$console_user" \
   /usr/bin/env -i \
@@ -1290,6 +1310,7 @@ launchctl asuser "$console_uid" \
     PATH="/usr/bin:/bin:/usr/sbin:/sbin" WCF_BACKGROUND_SERVICE=1 \
     "$binary" --install >/dev/null 2>&1 || exit 1
 
+postinstall_failure_stage=client_installed_validation
 launchctl print "$target" >"$state_file" 2>&1 || exit 1
 foreground_was_running=0
 "$policy" \
