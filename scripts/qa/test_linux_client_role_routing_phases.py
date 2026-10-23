@@ -2,7 +2,10 @@
 
 import copy
 import importlib.util
+import json
+import os
 from pathlib import Path
+import tempfile
 import unittest
 from unittest import mock
 from types import SimpleNamespace
@@ -227,6 +230,98 @@ class RouteActivityTests(unittest.TestCase):
                 self.driver.direct_json.return_value = {"usage_events": [event]}
                 with self.assertRaisesRegex(PHASES.SmokeFailure, "gateway AI usage"):
                     self.verify()
+
+
+class FailureDiagnosticsTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        (self.root / "logs").mkdir()
+        self.log = self.root / "logs/wcf-client.err"
+        self.driver = PHASES.Driver.__new__(PHASES.Driver)
+        self.driver.args = SimpleNamespace(client_config=str(self.root / "client-config.json"))
+        self.driver.last_dashboard_status = {"routing_busy": True}
+        self.driver.last_dashboard_status_at = 123
+        self.driver.dashboard_json = mock.Mock(side_effect=AssertionError("no diagnostic network request"))
+
+    def test_status_drops_credentials_bodies_ids_and_arbitrary_error_text(self):
+        result = PHASES.sanitized_failure_status({
+            "routing_busy": True, "policy_sync_ready": False, "routing_partial": "SECRET",
+            "routing_code": "routing_inspection_busy", "routing_state": "error",
+            "routing_operation": "SECRET", "auth_token": "SECRET", "request_body": "SECRET",
+            "device_id": "SECRET", "policy_version": "SECRET", "bundle_version": "SECRET",
+            "policy_sync_error": "reconcile native routing policy: WCF is already reconciling or inspecting macOS routing. SECRET",
+        })
+        self.assertNotIn("SECRET", json.dumps(result))
+        self.assertEqual(result["policy_sync_error_codes"], ["routing_inspection_busy", "policy_routing_reconcile"])
+        self.assertTrue(result["routing_busy"])
+        self.assertNotIn("routing_partial", result)
+        self.assertIsNone(PHASES.sanitized_failure_status([]))
+
+    def test_text_and_json_events_retain_only_fixed_classifications_and_timestamps(self):
+        self.log.write_text(
+            'time=2026-10-22T20:35:51.604-07:00 level=WARN msg=policy_sync_failed err="reconcile native routing policy: WCF is already reconciling or inspecting macOS routing. SECRET" token=SECRET\n'
+            + json.dumps({"time": "SECRET", "msg": "routing_generation_fail_closed_cleanup_failed",
+                          "generation_err": "the privileged routing lease ended SECRET", "cleanup_err": "SECRET"}) + "\n"
+            + json.dumps({"msg": "unrelated_event", "err": "SECRET"}) + "\nmalformed SECRET\n")
+        result = self.driver.capture_failure_diagnostics()
+        self.assertTrue(result["runtime_log_available"])
+        self.assertNotIn("SECRET", json.dumps(result))
+        self.assertEqual(len(result["events"]), 2)
+        self.assertEqual(result["events"][0]["time"], "2026-10-22T20:35:51.604-07:00")
+        self.assertIn("routing_lease_ended", result["events"][1]["error_codes"])
+        self.assertNotIn("time", result["events"][1])
+        self.driver.dashboard_json.assert_not_called()
+
+    def test_log_reads_only_bounded_tail_and_retains_at_most_64_events(self):
+        line = 'time=2026-10-22T20:35:51Z level=WARN msg=policy_sync_failed err=SECRET\n'
+        self.log.write_text("X" * (1024 * 1024) + "\n" + line * 80)
+        with mock.patch.object(PHASES.os, "read", wraps=os.read) as read:
+            result = self.driver.capture_failure_diagnostics()
+        self.assertEqual(read.call_args.args[1], 64 * 1024)
+        self.assertEqual(len(result["events"]), 64)
+        self.assertNotIn("SECRET", json.dumps(result))
+
+    def test_unavailable_symlink_and_fifo_logs_do_not_replace_original_failure(self):
+        self.assertFalse(self.driver.capture_failure_diagnostics()["runtime_log_available"])
+        target = self.root / "private"
+        target.write_text("SECRET")
+        self.log.symlink_to(target)
+        self.assertFalse(self.driver.capture_failure_diagnostics()["runtime_log_available"])
+        self.log.unlink()
+        os.mkfifo(self.log)
+        self.assertFalse(self.driver.capture_failure_diagnostics()["runtime_log_available"])
+
+    def test_primary_capture_precedes_reset_and_survives_reset_failure(self):
+        self.log.write_text('time=2026-10-22T20:35:51Z level=WARN msg=policy_sync_failed err=SECRET\n')
+        self.driver.phase_changes = []
+        self.driver.results = []
+        self.driver.routing_results = []
+        self.driver.run = mock.Mock(side_effect=PHASES.SmokeFailure("primary failure"))
+        def reset(*_):
+            self.log.unlink()
+            self.driver.last_dashboard_status = {"routing_busy": False}
+            raise PHASES.SmokeFailure("reset failure")
+        self.driver.set_macos_routing = reset
+        ca = self.root / "ca.pem"
+        ca.touch()
+        output = self.root / "output.json"
+        argv = ["phases", "--platform", "macos", "--macos-native-safe-only", "--ca-cert", str(ca)]
+        for name in ("expected-version", "client-config", "policy-cache", "quota-state", "upstream-hits"):
+            argv.extend(["--" + name, str(self.root / name)])
+        argv.extend(["--output", str(output)])
+        with mock.patch.object(PHASES.sys, "argv", argv), mock.patch.object(PHASES, "Driver", return_value=self.driver):
+            with self.assertRaisesRegex(PHASES.SmokeFailure, "primary failure"):
+                PHASES.main()
+        result = json.loads(output.read_text())
+        self.assertEqual(result["error"], "primary failure")
+        self.assertEqual(result["reset_error"], "reset failure")
+        self.assertTrue(result["failure_diagnostics"]["status"]["routing_busy"])
+        self.assertTrue(result["failure_diagnostics"]["runtime_log_available"])
+        self.assertEqual(len(result["failure_diagnostics"]["events"]), 1)
+        self.assertNotIn("SECRET", json.dumps(result))
+        self.driver.dashboard_json.assert_not_called()
 
 
 if __name__ == "__main__":

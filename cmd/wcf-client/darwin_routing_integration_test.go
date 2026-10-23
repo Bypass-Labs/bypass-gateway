@@ -137,6 +137,135 @@ func TestDarwinRoutingInspectionDoesNotQueueBehindNativeMutation(t *testing.T) {
 	}
 }
 
+func TestDarwinPolicyRotationWaitsForConcurrentStatusInspection(t *testing.T) {
+	for _, stage := range []string{"preflight", "postcondition"} {
+		t.Run(stage, func(t *testing.T) {
+			host := newFakeDarwinRoutingHost("Wi-Fi")
+			installDarwinRoutingTestHook(t, host)
+			cfg := &Config{ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401"}
+			proxy := NewProxy(cfg, nil)
+			enforcer := NewPolicyEnforcer(cfg)
+			bundle := validDesktopPolicyBundle()
+			bundle.TrafficModes = map[string]string{clientTrafficOS(): "all_plus_exclusions"}
+			bundle.TrafficExclusions = map[string][]clientTrafficExclusion{clientTrafficOS(): {
+				{Type: "host", Value: "old.example"},
+			}}
+			if err := enforcer.applyPolicyBundleAt(bundle, time.Unix(1, 0), "test"); err != nil {
+				t.Fatal(err)
+			}
+			proxy.SetEnforcer(enforcer)
+			t.Cleanup(proxy.ClearEnforcer)
+			if err := setSystemProxyForPolicy(cfg.ProxyAddr, cfg.DashboardAddr,
+				localCACertPath(), enforcer.SystemProxyPolicy()); err != nil {
+				t.Fatal(err)
+			}
+			installTestDarwinRoutingGeneration(t, 42,
+				&testDarwinRoutingLease{done: make(chan struct{})},
+				&testDarwinRoutingWatchdog{done: make(chan struct{})})
+			darwinRoutingDirectPACForTests = false
+			contended := make(chan struct{})
+			releaseInspection := make(chan struct{})
+			inspectionDone := make(chan struct{})
+			var releaseOnce sync.Once
+			release := func() { releaseOnce.Do(func() { close(releaseInspection) }) }
+			holdInspection := func() {
+				go func() {
+					darwinRoutingMu.Lock()
+					close(contended)
+					<-releaseInspection
+					darwinRoutingMu.Unlock()
+					close(inspectionDone)
+				}()
+				<-contended
+			}
+			cleared := make(chan struct{}, 1)
+			dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+			dashboard.routingHooks = &dashboardRoutingHooks{
+				setProxy: func(proxyAddr, dashboardAddr, certPath string) error {
+					err := setSystemProxyForPolicy(proxyAddr, dashboardAddr, certPath,
+						dashboard.systemProxyPolicySnapshot())
+					if err == nil && stage == "postcondition" {
+						holdInspection()
+					}
+					return err
+				},
+				clearProxy: func(string, string, string) error {
+					cleared <- struct{}{}
+					return errors.New("unexpected cleanup during healthy policy rotation")
+				},
+			}
+			dashboard.bindSystemProxyPolicyReconciler(enforcer)
+			if stage == "preflight" {
+				holdInspection()
+			}
+			bundle.BundleVersion = "pb_rotation_next"
+			bundle.TrafficExclusions = map[string][]clientTrafficExclusion{clientTrafficOS(): {
+				{Type: "host", Value: "new.example"},
+			}}
+			result := make(chan error, 1)
+			rotationDone := make(chan struct{})
+			go func() {
+				defer close(rotationDone)
+				result <- enforcer.applyPolicyBundleAt(bundle, time.Unix(2, 0), "test")
+			}()
+			t.Cleanup(func() {
+				release()
+				select {
+				case <-rotationDone:
+				case <-time.After(2 * time.Second):
+					t.Error("rotation did not exit after releasing the test inspection")
+				}
+				select {
+				case <-contended:
+					<-inspectionDone
+				default:
+				}
+			})
+			select {
+			case <-contended:
+			case err := <-result:
+				t.Fatalf("rotation ended before concurrent inspection: %v", err)
+			case <-time.After(2 * time.Second):
+				t.Fatal("rotation never reached inspection")
+			}
+			var earlyErr error
+			early := false
+			select {
+			case earlyErr = <-result:
+				early = true
+			case <-time.After(100 * time.Millisecond):
+			}
+			release()
+			if early {
+				t.Fatalf("policy rotation rejected a concurrent status inspection: %v", earlyErr)
+			}
+			select {
+			case err := <-result:
+				if err != nil {
+					t.Fatalf("policy rotation failed after inspection finished: %v", err)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("policy rotation did not resume after inspection finished")
+			}
+			select {
+			case <-cleared:
+				t.Fatal("healthy policy rotation cleared native routing")
+			default:
+			}
+			if got := host.environment["NO_PROXY"]; got != "new.example,.new.example" {
+				t.Fatalf("rotated process exclusions = %q", got)
+			}
+			if enforcer.SystemProxyPolicy().HostExclusions[0].Value != "new.example" {
+				t.Fatal("new policy was not published")
+			}
+			if health := inspectSystemProxyForPolicy(cfg.ProxyAddr, cfg.DashboardAddr,
+				enforcer.SystemProxyPolicy()); !health.Ready {
+				t.Fatalf("published policy routing is not ready: %+v", health)
+			}
+		})
+	}
+}
+
 func TestDarwinRoutingLossRestartsBackgroundLifecycle(t *testing.T) {
 	t.Setenv(darwinBackgroundServiceEnvironment, "1")
 	drainRoutingLifecycleFailures()

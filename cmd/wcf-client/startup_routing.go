@@ -92,7 +92,7 @@ func (d *Dashboard) reconcileSystemProxyPolicy(next systemProxyPolicy) error {
 	}
 	defer d.finishRoutingOperation()
 
-	hooks := d.resolvedRoutingHooks()
+	hooks := d.resolvedPolicyReconciliationHooks()
 	snap := d.cfg.Snapshot()
 	current := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
 	if routingIsConclusiveWCFInactive(current) {

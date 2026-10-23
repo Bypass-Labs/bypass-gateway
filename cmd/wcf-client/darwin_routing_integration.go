@@ -385,6 +385,14 @@ func inspectSystemProxyForPolicyViaBroker(proxyAddr, dashboardAddr string,
 		}
 	}
 	defer darwinRoutingMu.Unlock()
+	return inspectSystemProxyForPolicyViaBrokerLocked(proxyAddr, dashboardAddr, policy)
+}
+
+// Callers must hold darwinRoutingMu. Status reads acquire it nonblockingly,
+// while serialized policy transactions wait for any existing inspection.
+func inspectSystemProxyForPolicyViaBrokerLocked(proxyAddr, dashboardAddr string,
+	policy systemProxyPolicy,
+) systemProxyHealth {
 	inputs, err := validateDarwinRoutingInputs(proxyAddr, dashboardAddr, localCACertPath())
 	if err != nil {
 		return systemProxyHealth{State: routingStateError, Code: "routing_inspection_failed",
