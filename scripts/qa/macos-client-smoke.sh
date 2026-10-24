@@ -160,6 +160,7 @@ watchdog="$script_dir/macos-routing-watchdog.py"
 watchdog_verifier="$script_dir/verify-macos-routing-watchdog.py"
 root_source_helper="$script_dir/macos-root-source-stage.py"
 dashboard_enrollment_helper="$script_dir/macos-dashboard-enrollment.py"
+native_curl_helper="$script_dir/macos-native-curl-probe.py"
 chrome_profiles_helper="$script_dir/macos-chrome-profiles.py"
 extension_smoke_helper="$script_dir/linux-extension-native-smoke.sh"
 extension_install_helper="$script_dir/macos-chrome-extension-install.py"
@@ -177,7 +178,7 @@ commit_smoke_sha256=""
 smoke_source_dev=""
 smoke_source_ino=""
 for helper in "$corpus" "$traffic_helper" "$policy_helper" "$role_routing_helper" \
-  "$upstream_helper" "$watchdog" "$watchdog_verifier" "$dashboard_enrollment_helper" \
+  "$upstream_helper" "$watchdog" "$watchdog_verifier" "$dashboard_enrollment_helper" "$native_curl_helper" \
   "$root_source_helper" \
   "$chrome_profiles_helper" "$extension_smoke_helper" "$extension_install_helper" \
   "$extension_cdp_helper" \
@@ -1224,6 +1225,7 @@ PY
   role_routing_helper="$root_source_dir/scripts/qa/linux-client-role-routing-phases.py"
   watchdog_verifier="$root_source_dir/scripts/qa/verify-macos-routing-watchdog.py"
   dashboard_enrollment_helper="$root_source_dir/scripts/qa/macos-dashboard-enrollment.py"
+  native_curl_helper="$root_source_dir/scripts/qa/macos-native-curl-probe.py"
   chrome_profiles_helper="$root_source_dir/scripts/qa/macos-chrome-profiles.py"
   extension_smoke_helper="$root_source_dir/scripts/qa/linux-extension-native-smoke.sh"
   extension_install_helper="$root_source_dir/scripts/qa/macos-chrome-extension-install.py"
@@ -1233,7 +1235,7 @@ PY
   safari_helper="$root_source_dir/scripts/qa/macos-safari-webdriver.py"
   uninstaller="$root_source_dir/deployments/macos/uninstall.sh"
   for immutable_dependency in "$corpus" "$traffic_helper" "$policy_helper" \
-    "$role_routing_helper" "$watchdog_verifier" "$dashboard_enrollment_helper" \
+    "$role_routing_helper" "$watchdog_verifier" "$dashboard_enrollment_helper" "$native_curl_helper" \
     "$chrome_profiles_helper" "$extension_smoke_helper" "$extension_install_helper" \
     "$extension_cdp_helper" \
     "$proxy_env_probe" "$hosts_helper_test" "$safari_helper" "$uninstaller"; do
@@ -1244,7 +1246,7 @@ PY
       die "committed source dependency has an extended ACL: $immutable_dependency"
   done
   /usr/bin/python3 - "$traffic_helper" "$policy_helper" "$role_routing_helper" \
-    "$watchdog_verifier" "$dashboard_enrollment_helper" "$chrome_profiles_helper" \
+    "$watchdog_verifier" "$dashboard_enrollment_helper" "$native_curl_helper" "$chrome_profiles_helper" \
     "$extension_install_helper" "$extension_cdp_helper" "$proxy_env_probe" "$hosts_helper_test" \
     "$safari_helper" <<'PY'
 import os
@@ -1345,6 +1347,7 @@ relative_dependencies = [
     "scripts/qa/macos-routing-watchdog.py",
     "scripts/qa/verify-macos-routing-watchdog.py",
     "scripts/qa/macos-dashboard-enrollment.py",
+    "scripts/qa/macos-native-curl-probe.py",
     "scripts/qa/macos-chrome-profiles.py",
     "scripts/qa/linux-extension-native-smoke.sh",
     "scripts/qa/macos-chrome-extension-install.py",
@@ -4825,8 +4828,9 @@ for name in http_proxy https_proxy ALL_PROXY all_proxy no_proxy REQUESTS_CA_BUND
 done
 curl --noproxy '*' -fsS --max-time 10 https://example.com/ >/dev/null || \
   die 'public Web PKI failed after WCF trust installation'
-curl --proxy "$proxy_url" -fsS --max-time 10 https://claude.ai/health \
-  >"$evidence_dir/native-curl-through-wcf.json" || die 'native curl did not trust the WCF-inspected connection'
+python3 "$native_curl_helper" --proxy "$proxy_url" --evidence-dir "$evidence_dir" \
+  --client-dir "$wcf_dir" || \
+  die 'native curl inspected-connection probe failed; see native-curl-summary.json'
 
 ownership="$wcf_dir/ca-trust-darwin-ownership.json"
 [[ -f "$ownership" && "$(stat -f '%Lp' "$ownership")" == '600' ]] || die 'durable CA ownership is missing or unsafe'
@@ -6016,6 +6020,7 @@ expected_source_dependencies = {
     "scripts/qa/linux-fake-ai-upstream.py", "scripts/qa/macos-routing-watchdog.py",
     "scripts/qa/verify-macos-routing-watchdog.py",
     "scripts/qa/macos-dashboard-enrollment.py", "scripts/qa/macos-chrome-profiles.py",
+    "scripts/qa/macos-native-curl-probe.py",
     "scripts/qa/linux-extension-native-smoke.sh",
     "scripts/qa/macos-chrome-extension-install.py", "scripts/qa/linux-extension-cdp.py",
     "scripts/qa/macos-proxy-env-probe.py",
