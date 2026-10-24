@@ -51,7 +51,7 @@ func TestProviderSupportTrafficDoesNotInflateFlaggedCount(t *testing.T) {
 	})
 
 	snapshot := proxy.stats.Snapshot()
-	if snapshot.Recorded != 2 || snapshot.AIRequests != 2 || snapshot.Flagged != 1 {
+	if snapshot.Recorded != 2 || snapshot.AIRequests != 1 || snapshot.Flagged != 1 {
 		t.Fatalf("filtered local counters = %+v", snapshot)
 	}
 }

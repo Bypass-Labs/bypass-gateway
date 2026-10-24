@@ -807,6 +807,7 @@ func evaluateProviderRoles(roles []ClientRole, include func(string) bool, model,
 	// blocked on the FIRST role that didn't list the model, making the verdict
 	// order-dependent when a device carried more than one such role.
 	haveModelRule := false
+	emptyAllowlist := true
 	firstRuleName, firstMode := "", ""
 	for _, r := range roles {
 		if !include(r.Mode) {
@@ -817,6 +818,9 @@ func evaluateProviderRoles(roles []ClientRole, include func(string) bool, model,
 			firstMode = r.Mode
 		}
 		haveModelRule = true
+		if len(r.ModelsAllow) > 0 {
+			emptyAllowlist = false
+		}
 
 		if model == "" {
 			// Non-conversation endpoints (model listing, embeddings, file/audio
@@ -835,6 +839,13 @@ func evaluateProviderRoles(roles []ClientRole, include func(string) bool, model,
 		return nil // no model-restricting role applies
 	}
 	// A model rule exists but nothing allowed this model.
+	label := "Model denied: no applicable policy role allows this model"
+	if model == "" {
+		label = "Model denied: model could not be determined (fail closed)"
+	}
+	if emptyAllowlist {
+		label = "Model denied: applicable policy roles have an empty model allowlist"
+	}
 	if model == "" {
 		if !isConversationPath(path) {
 			return nil // non-chat endpoint without a model — not subject to the allowlist
@@ -843,13 +854,13 @@ func evaluateProviderRoles(roles []ClientRole, include func(string) bool, model,
 		return &BlockVerdict{
 			Blocked: blocked, Mode: normalizedClientPolicyMode(firstMode), Rule: firstRuleName,
 			Reason: "Model not allowed by policy (model undetermined — fail-closed)",
-			Type:   "model_denied", Label: firstRuleName,
+			Type:   "model_denied", Label: label,
 		}
 	}
 	return &BlockVerdict{
 		Blocked: blocked, Mode: normalizedClientPolicyMode(firstMode), Rule: firstRuleName,
 		Reason: "Model " + model + " not allowed by any policy role",
-		Type:   "model_denied", Label: firstRuleName,
+		Type:   "model_denied", Label: label,
 	}
 }
 

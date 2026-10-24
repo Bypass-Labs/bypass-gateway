@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 umask 077
 export LC_ALL=C
+script_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
   cat <<'EOF'
@@ -1377,7 +1378,8 @@ audit_rpm() {
     grep -Fxq "$dependency" "$evidence_dir/rpm-$prefix-requires.txt" || return 1
   done
   rpm -qp --scripts "$package" >"$evidence_dir/rpm-$prefix-scripts.txt" || return 1
-  [[ ! -s "$evidence_dir/rpm-$prefix-scripts.txt" ]] || return 1
+  python3 "$script_dir/linux-package-reload-smoke.py" --rpm-package "$package" \
+    >"$evidence_dir/rpm-$prefix-reload-validation.txt" || return 1
   case "$payload_contract" in
     legacy-implicit-doc-directory|current-owned-doc-directory) ;;
     *) return 1 ;;

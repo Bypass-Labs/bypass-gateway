@@ -132,6 +132,7 @@ build_deb() {
   sed -e "s/@VERSION@/$version/g" -e "s/@DEB_ARCH@/$arch/g" \
     "$script_dir/debian/control.in" >"$root/DEBIAN/control"
   chmod 0644 "$root/DEBIAN/control"
+  install -m 0755 "$script_dir/debian/postinst" "$root/DEBIAN/postinst"
   touch_tree "$root"
   output="$output_dir/wcf-client-linux-$arch.deb"
   rm -f -- "$output"

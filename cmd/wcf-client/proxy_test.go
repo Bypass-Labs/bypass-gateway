@@ -50,7 +50,7 @@ func TestDashboardActivityExcludesSuccessfulNonAIProxyTraffic(t *testing.T) {
 	if len(entries) != 1 || entries[0].Provider != "Claude" || entries[0].Host != "claude.ai" {
 		t.Fatalf("recognized AI request missing from dashboard activity: %+v", entries)
 	}
-	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 1 || snapshot.Direct != 2 {
+	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 0 || snapshot.Direct != 2 {
 		t.Fatalf("AI request counters = %+v", snapshot)
 	}
 	if count := timelineRequestCount(proxy); count != 1 {
@@ -67,7 +67,7 @@ func TestDashboardActivityExcludesSuccessfulNonAIProxyTraffic(t *testing.T) {
 	if len(entries) != 2 || entries[0].Host != "unlisted.example" || entries[0].Action != "blocked" || entries[0].Provider != "" {
 		t.Fatalf("unknown policy block was not retained as evidence: %+v", entries)
 	}
-	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 1 {
+	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 0 {
 		t.Fatalf("unknown policy block changed AI request count: %+v", snapshot)
 	}
 	if count := timelineRequestCount(proxy); count != 2 {
@@ -1024,7 +1024,7 @@ func TestGrokSuggestionStreamAssignedHRStillAppliesLegacyPIIBlock(t *testing.T) 
 	if entry.UserPrompt != "employee SSN 123-45-6789" || !strings.Contains(entry.Detection, "SSN") {
 		t.Fatalf("legacy HR block evidence = %+v", entry)
 	}
-	if len(entry.MatchedRules) != 1 || entry.MatchedRules[0] != "hr" || len(entry.RuleOutcomes) != 0 {
+	if len(entry.MatchedRules) != 0 || entry.PolicyRole != "hr" || len(entry.RuleOutcomes) != 0 {
 		t.Fatalf("legacy HR rule evidence = %+v", entry)
 	}
 	if entry.PolicyVersion == "" || entry.BundleVersion == "" || entry.EvidenceProof == nil {

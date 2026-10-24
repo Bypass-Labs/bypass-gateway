@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+  configure)
+    # Reload active user managers after replacing the packaged unit. Do not
+    # enable/restart services or change enrollment in a package transaction.
+    if command -v deb-systemd-invoke >/dev/null 2>&1; then
+      deb-systemd-invoke --user daemon-reload || true
+    fi
+    ;;
+esac
+exit 0
