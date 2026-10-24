@@ -4774,11 +4774,13 @@ finish_routing_watchdog pre-isolation-safe || die 'routing watchdog shutdown fai
 
 printf '==> Exercising every managed/custom rule, policy phase, role, quota, and isolated broad mode\n'
 "${helper_env[@]}" python3 "$traffic_helper" --platform macos --ca-cert "$ca_cert" \
+  --macos-isolated \
   --verify-gateway-activity --gateway-url "$gateway_url" --client-config "$client_config" \
   --expected-version "$expected_version" --dashboard "$dashboard_url" --ai-url 'https://claude.ai/v1/messages' \
   --expected-proxy "$proxy_url" --corpus "$corpus" --policy-cache "$policy_cache" \
   --upstream-hits "$upstream_hits" --output "$evidence_dir/all-rules.json"
 "${helper_env[@]}" python3 "$policy_helper" --platform macos --ca-cert "$ca_cert" \
+  --macos-isolated \
   --dashboard "$dashboard_url" --gateway-url "$gateway_url" --listed-url 'https://claude.ai/v1/messages' \
   --expected-proxy "$proxy_url" --expected-version "$expected_version" --client-config "$client_config" \
   --policy-cache "$policy_cache" --corpus "$corpus" --upstream-hits "$upstream_hits" \

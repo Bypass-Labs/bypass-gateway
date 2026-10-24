@@ -238,13 +238,56 @@ class Driver:
         require((entry.get("matched_rules") or []) == expected_matched,
                 f"{case_id}: matched_rules is not the complete ordered outcome identity")
 
-    def dashboard_json(self, path):
+    def dashboard_json(self, path, timeout=5):
         request = urllib.request.Request(
             self.args.dashboard + path,
             headers={"X-WCF-CSRF": self.csrf, "Accept": "application/json"},
         )
-        with self.direct_opener.open(request, timeout=5) as response:
+        with self.direct_opener.open(request, timeout=timeout) as response:
             return json.load(response)
+
+    def qualification_status(self):
+        # Retry only the explicit nonblocking inspection collision, within the
+        # original single-request five-second budget. This does not authorize
+        # routing changes or relax the independent operator-safety watchdog.
+        deadline = time.monotonic() + 5
+        while True:
+            remaining = deadline - time.monotonic()
+            require(remaining > 0, "routing readiness observation timed out")
+            status = self.dashboard_json("/api/status", timeout=min(5, remaining))
+            require(time.monotonic() < deadline, "routing readiness observation timed out")
+            if status.get("routing_code") != "routing_inspection_busy":
+                require(self.qualification_ready(status), "routing readiness does not match qualification mode")
+                return status
+            require(
+                all(status.get(key) is True for key in (
+                    "authenticated", "enrolled", "policy_sync_ready", "process_enforcement_ready",
+                ))
+                and status.get("tls_trusted") is False
+                and status.get("routing_state") == "error"
+                and all(status.get(key) is False for key in (
+                    "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                    "system_proxy_set", "host_routing_ready", "enforcement_ready",
+                )),
+                "unsafe routing state during inspection contention",
+            )
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+
+    def qualification_ready(self, status):
+        if self.args.platform != "macos" or not self.args.macos_isolated:
+            return status.get("enforcement_ready") is True
+        return (
+            all(status.get(key) is True for key in (
+                "authenticated", "enrolled", "process_enforcement_ready", "policy_sync_ready",
+            ))
+            and status.get("routing_state") == "inactive"
+            and status.get("routing_code") == "routing_inactive"
+            and all(status.get(key) is False for key in (
+                "system_proxy_set", "host_routing_ready", "tls_trusted",
+                "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                "enforcement_ready",
+            ))
+        )
 
     def recent_request_ids(self):
         return {
@@ -698,6 +741,8 @@ class Driver:
         }
 
     def run(self):
+        if self.args.platform == "macos" and self.args.macos_isolated:
+            self.qualification_status()
         proxies = urllib.request.getproxies()
         if self.args.platform == "linux":
             require(proxies.get("https") == self.args.expected_proxy, "Python did not inherit the owned HTTPS proxy")
@@ -834,8 +879,12 @@ class Driver:
             custom_positive_results["release-smoke-exception"],
         )
 
-        status = self.dashboard_json("/api/status")
-        require(status.get("enforcement_ready") is True, "client lost enforcement readiness during traffic")
+        status = (self.qualification_status() if self.args.platform == "macos" and self.args.macos_isolated
+                  else self.dashboard_json("/api/status"))
+        require(self.qualification_ready(status), "client lost enforcement readiness during traffic")
+        require(status.get("policy_version") == self.policy_version
+                and status.get("bundle_version") == self.bundle_version,
+                "client changed the signed policy identity during traffic")
         request_ids = [item.get("request_id") for item in self.results]
         require(all(isinstance(value, str) and value for value in request_ids),
                 "a rule-corpus result has no request ID")
@@ -888,12 +937,15 @@ def main():
     parser.add_argument("--upstream-hits", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--platform", choices=("linux", "macos"), default="linux")
+    parser.add_argument("--macos-isolated", action="store_true")
     parser.add_argument("--ca-cert", default="")
     parser.add_argument("--verify-gateway-activity", action="store_true")
     parser.add_argument("--gateway-url", default="http://127.0.0.1:18431")
     parser.add_argument("--client-config", default="")
     parser.add_argument("--expected-version", default="")
     args = parser.parse_args()
+    require(not args.macos_isolated or args.platform == "macos",
+            "--macos-isolated requires --platform macos")
 
     if args.platform == "macos":
         require(args.ca_cert and pathlib.Path(args.ca_cert).is_file(),

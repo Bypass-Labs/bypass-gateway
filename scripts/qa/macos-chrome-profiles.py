@@ -47,14 +47,70 @@ class Dashboard:
         require(len(tokens) == 1 and tokens[0], "dashboard CSRF cookie is missing or ambiguous")
         self.csrf = tokens[0]
 
-    def json(self, path):
+    def json(self, path, timeout=5):
         request = urllib.request.Request(
             self.origin + path,
             headers={"Accept": "application/json", "X-WCF-CSRF": self.csrf},
         )
-        with self.opener.open(request, timeout=5) as response:
+        with self.opener.open(request, timeout=timeout) as response:
             require(response.status == 200, f"dashboard returned HTTP {response.status} for {path}")
             return json.load(response)
+
+    def require_isolation_preserved(self, status):
+        # Policy identity and process readiness may converge, but observing a
+        # native mutation or unsafe route must fail this isolated phase at once.
+        require(
+            (status.get("routing_state"), status.get("routing_code")) in (
+                ("inactive", "routing_inactive"), ("error", "routing_inspection_busy"),
+            )
+            and all(status.get(key) is False for key in (
+                "system_proxy_set", "host_routing_ready", "tls_trusted",
+                "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                "enforcement_ready",
+            )),
+            "isolated qualification observed unsafe native routing",
+        )
+
+    def qualification_ready(self, status):
+        return (
+            all(status.get(key) is True for key in (
+                "authenticated", "enrolled", "process_enforcement_ready", "policy_sync_ready",
+            ))
+            and status.get("routing_state") == "inactive"
+            and status.get("routing_code") == "routing_inactive"
+            and all(status.get(key) is False for key in (
+                "system_proxy_set", "host_routing_ready", "tls_trusted",
+                "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                "enforcement_ready",
+            ))
+        )
+
+    def qualification_status(self):
+        # Retry only the explicit nonblocking inspection collision, within the
+        # original single-request five-second budget. This does not authorize
+        # routing changes or relax the independent operator-safety watchdog.
+        deadline = time.monotonic() + 5
+        while True:
+            remaining = deadline - time.monotonic()
+            require(remaining > 0, "routing readiness observation timed out")
+            status = self.json("/api/status", timeout=min(5, remaining))
+            require(time.monotonic() < deadline, "routing readiness observation timed out")
+            if status.get("routing_code") != "routing_inspection_busy":
+                require(self.qualification_ready(status), "routing readiness does not match qualification mode")
+                return status
+            require(
+                all(status.get(key) is True for key in (
+                    "authenticated", "enrolled", "policy_sync_ready", "process_enforcement_ready",
+                ))
+                and status.get("tls_trusted") is False
+                and status.get("routing_state") == "error"
+                and all(status.get(key) is False for key in (
+                    "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                    "system_proxy_set", "host_routing_ready", "enforcement_ready",
+                )),
+                "unsafe routing state during inspection contention",
+            )
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
 
 
 class Journey:
@@ -69,10 +125,7 @@ class Journey:
         require(self.app_id == "smoke-new-app", "client config has the wrong smoke application")
         require(isinstance(self.device_id, str) and len(self.device_id) >= 8, "client config has no device ID")
         require(isinstance(self.auth_token, str) and self.auth_token, "client config has no desktop bearer")
-        status = self.dashboard.json("/api/status")
-        require(status.get("routing_state") == "inactive", "host routing must be inactive for isolated Chrome cases")
-        require(status.get("system_proxy_set") is False, "host PAC remained active for isolated Chrome cases")
-        require(status.get("tls_trusted") is False, "host trust remained active for isolated Chrome cases")
+        self.dashboard.qualification_status()
         self.before_ids = {
             item.get("request_id")
             for item in self.dashboard.json("/api/requests")
@@ -116,16 +169,21 @@ class Journey:
             try:
                 cache = read_json(self.args.policy_cache)
                 bundle = cache.get("bundle") or {}
-                status = self.dashboard.json("/api/status")
+                remaining = deadline - time.monotonic()
+                require(remaining > 0, "Chrome policy activation observation timed out")
+                status = self.dashboard.json("/api/status", timeout=min(5, remaining))
+                self.dashboard.require_isolation_preserved(status)
                 if (bundle.get("policy_version") == changed.get("policy_version") and
                         bundle.get("bundle_version") == changed.get("bundle_version") and
                         status.get("policy_version") == changed.get("policy_version") and
                         status.get("bundle_version") == changed.get("bundle_version") and
-                        status.get("policy_sync_ready") is True):
+                        status.get("policy_sync_ready") is True and
+                        self.dashboard.qualification_ready(status) and
+                        time.monotonic() < deadline):
                     break
             except (OSError, ValueError, urllib.error.URLError):
                 pass
-            time.sleep(0.1)
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
         else:
             raise JourneyFailure(f"client did not activate Chrome phase {phase}")
         application = bundle.get("application_policy") or {}
