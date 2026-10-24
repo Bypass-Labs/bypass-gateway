@@ -524,11 +524,11 @@
 Get-FileHash .\wcf-client.msi -Algorithm SHA256</pre>
 
             <h4>2 · تثبيت MSI</h4>
-            <p>انقر مرتين على MSI ووافق على طلب صلاحيات المسؤول، أو استخدم نافذة <strong>بصلاحيات مرتفعة</strong> في PowerShell أو موجه الأوامر. استخدم التثبيت الصامت مع MDM أو GPO أو أي نشر آلي عبر نصوص برمجية:</p>
+            <p>انقر مرتين على MSI ووافق على طلب صلاحيات المسؤول، أو استخدم نافذة <strong>بصلاحيات مرتفعة</strong> في PowerShell أو موجه الأوامر. يجب تنفيذ التثبيت والتحديثات بالحساب البشري نفسه الذي يملك التثبيت. لا يُدعم حاليًا التثبيت بحساب SYSTEM أو بحسابات الخدمة. يتوفر التثبيت الصامت في جلسة المالك ذات الصلاحيات المرتفعة:</p>
             <pre dir="ltr"><span class="c"># تثبيت تفاعلي (طلب موافقة المسؤول)</span>
 msiexec /i .\wcf-client.msi
 
-<span class="c"># تثبيت صامت / دون تدخل: لاستخدامه مع Intune أو SCCM أو GPO أو النصوص البرمجية</span>
+<span class="c"># التثبيت الصامت: المستخدم المالك نفسه، بصلاحيات مرتفعة</span>
 msiexec /i .\wcf-client.msi /qn /norestart</pre>
             <p>تثبّت الحزمة <code dir="ltr">wcf-client.exe</code> واختصارًا في قائمة ابدأ داخل <code dir="ltr">%ProgramFiles%\WCF</code>. وهي تتعمّد <em>عدم</em> تسجيل خدمة Windows؛ فالتوجيه وبيانات الاعتماد التفاعلية تخص المستخدم المسجّل دخوله. الأنظمة المستهدفة: Windows 10/11، بمعمارية x64.</p>
 
@@ -540,7 +540,7 @@ msiexec /i .\wcf-client.msi /qn /norestart</pre>
 
             <div class="note">
               <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
-              <p><strong>النشر المُدار (MDM).</strong> وزّع MSI الصامت عبر Intune / SCCM / GPO، ثم جهّز التسجيل عبر قناة إعداد محمية ومعتمدة، أو اطلب من المستخدم المسجّل دخوله إكمال النموذج المحلي. أضف مهمة بدء تشغيل لكل مستخدم؛ فلا توجد خدمة Windows. لتفعيل فحص TLS التلقائي، امنح موافقة مستقلة من المسؤول لتثبيت مرجع التصديق المحلي للبوابة على مستوى الجهاز؛ ويظل التوجيه مقتصرًا على المستخدم المسجّل دخوله.</p>
+              <p><strong>النشر المُدار (MDM).</strong> لا تثبّت ملف MSI هذا بحساب SYSTEM عبر Intune / SCCM / GPO. يجب أن يوافق مالك التثبيت على العملية ويكمل نموذج التسجيل المحلي. أضف مهمة بدء تشغيل لكل مستخدم؛ فلا توجد خدمة Windows. لتفعيل فحص TLS التلقائي، امنح موافقة مستقلة من المسؤول لتثبيت مرجع التصديق المحلي للبوابة على مستوى الجهاز؛ ويظل التوجيه مقتصرًا على المستخدم المسجّل دخوله.</p>
             </div>
           </div>
 
@@ -591,10 +591,10 @@ grep -E '  wcf-client-linux-amd64\.rpm$' checksums.txt > wcf-package-checksum.tx
 
             <h4>2 · التسجيل وتثبيت خدمة المستخدم</h4>
             <p>نفّذ التسجيل بصفتك مستخدم سطح المكتب المسجّل دخوله، ولا تستخدم مطلقًا <code dir="ltr">sudo</code>:</p>
-            <pre dir="ltr">wcf-client --enroll-only \
-    --tenant-url https://gateway.webcook.app \
-    --app-id    app_meridian_7f3c9a2e5b1d4f60
-wcf-client --install</pre>
+            <pre dir="ltr">wcf-client
+<span class="c"># اختر Join Organization على http://localhost:8401.
+# أدخل Tenant URL + App ID في النموذج المحلي.
+# بعد نجاح التسجيل، تبدأ خدمة المستخدم تلقائيًا.</span></pre>
 
             <h4>3 · تفعيل الحماية والتحقق منها</h4>
             <p>افتح <code dir="ltr">http://localhost:8401</code>، وانتظر السياسة الموقّعة، ثم اختر <strong>تفعيل التوجيه (Enable routing)</strong>، ووافق فقط على الطلب المحدود الخاص بمرجع التصديق في النظام. تأكّد من جاهزية مزامنة السياسات والتوجيه وثقة TLS وتطبيق السياسات. تحقّق من نظام Linux وإصدار العميل ضمن <strong>الأجهزة</strong>؛ وبعد إرسال طلب ذكاء اصطناعي مضبوط، تحقّق من معرّف الجهاز نفسه ومن ظهور <strong>عميل Linux</strong> بوصفه المصدر في <strong>النشاط</strong>. أعد تشغيل Chrome أو Chromium بعد تغيير إعدادات الثقة.</p>
