@@ -11,6 +11,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 import traceback
 import unittest
 from unittest import mock
@@ -91,7 +92,7 @@ class StartupTests(unittest.TestCase):
         with self.assertRaises(StartupReached):
             self.run_startup(lambda *_args, **_kwargs: PAGE_URL)
         self.assertEqual(self.discover.call_count, 1)
-        self.connect.assert_called_once_with(PAGE_URL)
+        self.connect.assert_called_once_with(PAGE_URL, startup_deadline=120, startup=mock.ANY)
         self.assertIn("--headless=new", self.chrome_arguments)
 
     def test_visible_browser_preserves_private_profile_and_single_connection(self):
@@ -105,7 +106,7 @@ class StartupTests(unittest.TestCase):
         self.assertIn("--no-first-run", self.chrome_arguments)
         self.assertNotIn("private-test-app-id", "\x00".join(self.chrome_arguments))
         self.assertEqual(self.discover.call_count, 1)
-        self.connect.assert_called_once_with(PAGE_URL)
+        self.connect.assert_called_once_with(PAGE_URL, startup_deadline=120, startup=mock.ANY)
 
     def test_startup_enables_document_load_events_before_navigation_and_dom(self):
         devtools = mock.Mock()
@@ -147,13 +148,13 @@ class StartupTests(unittest.TestCase):
         with self.assertRaises(StartupReached):
             self.run_startup(discover)
         self.assertEqual(self.discover.call_count, 6)
-        self.connect.assert_called_once_with(PAGE_URL)
+        self.connect.assert_called_once_with(PAGE_URL, startup_deadline=120, startup=mock.ANY)
 
     def test_empty_page_list_is_startup_absence(self):
         with self.assertRaises(StartupReached):
             self.run_startup(mock.Mock(side_effect=[None, PAGE_URL]))
         self.assertEqual(self.discover.call_count, 2)
-        self.connect.assert_called_once_with(PAGE_URL)
+        self.connect.assert_called_once_with(PAGE_URL, startup_deadline=120, startup=mock.ANY)
 
     def test_child_exit_stops_wait_before_endpoint_deadline(self):
         self.endpoint_at = 999
@@ -229,6 +230,237 @@ class StartupTests(unittest.TestCase):
         evidence = json.loads((self.root / "evidence.json").read_text())
         self.assertEqual(evidence["primary_error_kind"], "cleanup_failed")
         self.assertEqual(evidence["cleanup_failures"], ["devtools_close_failed"])
+
+
+class StartupConnectionTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.profile = Path(self.temporary.name)
+        (self.profile / "DevToolsActivePort").write_text("49123\n/devtools/browser/test\n")
+        self.now = 0.0
+        self.startup = {}
+        self.process = mock.Mock()
+        self.process.poll.return_value = None
+        patcher = mock.patch.object(ENROLLMENT, "time", mock.Mock(
+            monotonic=lambda: self.now, sleep=self.advance))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def advance(self, seconds):
+        self.now += seconds
+
+    def run_connection(self, construct, discovery=None):
+        with mock.patch.object(ENROLLMENT, "devtools_page", side_effect=discovery,
+                               return_value=PAGE_URL) as discover, \
+                mock.patch.object(ENROLLMENT, "DevTools", side_effect=construct) as connect:
+            try:
+                return ENROLLMENT.wait_for_chrome_devtools(self.process, self.profile, self.startup)
+            finally:
+                self.discover = discover
+                self.connect = connect
+
+    def test_transient_connection_failures_retry_before_any_command(self):
+        ready = mock.Mock()
+        failures = iter([TimeoutError("private timeout"), ConnectionResetError(), BrokenPipeError(), ready])
+
+        def connect(_url, *, startup_deadline, startup):
+            self.assertEqual(startup_deadline, 120)
+            result = next(failures)
+            if isinstance(result, Exception):
+                self.advance(5)
+                raise result
+            return result
+
+        self.assertIs(self.run_connection(connect), ready)
+        self.assertEqual(self.connect.call_count, 4)
+        self.assertEqual(self.discover.call_count, 4)
+        self.assertLess(self.now, 16)
+        self.assertEqual(ready.method_calls, [])
+
+    def test_discovery_and_connection_share_original_deadline(self):
+        def discover(*_args, **_kwargs):
+            self.advance(118)
+            return PAGE_URL
+
+        def connect(_url, *, startup_deadline, startup):
+            self.assertEqual(startup_deadline - self.now, 2)
+            startup["stage"] = "websocket_upgrade"
+            self.advance(2)
+            raise TimeoutError("private handshake detail")
+
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "timed out.*Chrome"):
+            self.run_connection(connect, discover)
+        self.assertEqual(self.now, 120)
+        self.assertEqual(self.connect.call_count, 1)
+        self.assertEqual(self.startup, {"stage": "websocket_upgrade", "reason": "startup_deadline"})
+
+    def test_late_connection_is_closed_and_never_accepted(self):
+        ready = mock.Mock()
+
+        def connect(*_args, **_kwargs):
+            self.advance(120)
+            return ready
+
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "timed out.*Chrome"):
+            self.run_connection(connect)
+        ready.close.assert_called_once()
+        self.assertEqual(ready.method_calls, [mock.call.close()])
+        self.assertEqual(self.connect.call_count, 1)
+
+    def test_child_exit_during_failed_connection_prevents_retry(self):
+        def connect(*_args, **_kwargs):
+            self.process.poll.return_value = 7
+            raise TimeoutError()
+
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "Chrome exited"):
+            self.run_connection(connect)
+        self.assertEqual(self.connect.call_count, 1)
+        self.assertEqual(self.startup["reason"], "chrome_exited")
+
+    def test_child_exit_after_upgrade_closes_connection(self):
+        ready = mock.Mock()
+
+        def connect(*_args, **_kwargs):
+            self.process.poll.return_value = 7
+            return ready
+
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "Chrome exited"):
+            self.run_connection(connect)
+        ready.close.assert_called_once()
+        self.assertEqual(self.connect.call_count, 1)
+
+    def test_malformed_upgrade_and_nontransient_errors_never_retry(self):
+        for error in [ENROLLMENT.EnrollmentUIError("invalid DevTools WebSocket identity"),
+                      PermissionError("private permission detail")]:
+            with self.subTest(kind=type(error).__name__):
+                with self.assertRaises(type(error)):
+                    self.run_connection(mock.Mock(side_effect=error))
+                self.assertEqual(self.connect.call_count, 1)
+
+    def test_real_websocket_failures_close_each_socket_before_retry(self):
+        sockets = [mock.Mock(), mock.Mock(), mock.Mock()]
+        sockets[0].recv.side_effect = TimeoutError("private endpoint")
+        sockets[1].recv.return_value = b""
+        sockets[2].recv.return_value = (
+            b"HTTP/1.1 101 Switching Protocols\r\n"
+            b"Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n")
+        with mock.patch.object(ENROLLMENT, "devtools_page", return_value=PAGE_URL), \
+                mock.patch.object(ENROLLMENT.socket, "create_connection", side_effect=sockets), \
+                mock.patch.object(ENROLLMENT.secrets, "token_bytes", return_value=b"the sample nonce"):
+            ready = ENROLLMENT.wait_for_chrome_devtools(self.process, self.profile, self.startup)
+        for sock in sockets[:2]:
+            sock.close.assert_called_once()
+        sockets[2].close.assert_not_called()
+        for sock in sockets:
+            self.assertEqual(sock.sendall.call_count, 1)
+            self.assertTrue(sock.sendall.call_args.args[0].startswith(b"GET /devtools/page/"))
+        ready.close()
+        sockets[2].close.assert_called_once()
+
+    def test_upgrade_attempt_has_one_five_second_budget(self):
+        sock = mock.Mock()
+
+        def connect(_address, *, timeout):
+            self.assertEqual(timeout, 5)
+            self.advance(2)
+            return sock
+
+        sock.sendall.side_effect = lambda _request: self.advance(1)
+
+        def receive(_size):
+            self.advance(2)
+            return b"HTTP/1.1 101 Switching Protocols\r\n"
+
+        sock.recv.side_effect = receive
+        with mock.patch.object(ENROLLMENT.socket, "create_connection", side_effect=connect):
+            with self.assertRaises(TimeoutError):
+                ENROLLMENT.WebSocket(PAGE_URL, deadline=120, startup=self.startup)
+        self.assertEqual(self.now, 5)
+        self.assertEqual(sock.settimeout.call_args_list, [mock.call(3), mock.call(3), mock.call(2)])
+        sock.close.assert_called_once()
+        self.assertEqual(self.startup["stage"], "websocket_upgrade")
+
+    def test_remaining_startup_budget_clamps_attempt_and_rejects_late_upgrade(self):
+        self.now = 119.75
+        sock = mock.Mock()
+
+        def receive(_size):
+            self.advance(0.25)
+            return (b"HTTP/1.1 101 Switching Protocols\r\n"
+                    b"Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n")
+
+        sock.recv.side_effect = receive
+        with mock.patch.object(ENROLLMENT.socket, "create_connection", return_value=sock) as connect, \
+                mock.patch.object(ENROLLMENT.secrets, "token_bytes", return_value=b"the sample nonce"):
+            with self.assertRaises(TimeoutError):
+                ENROLLMENT.WebSocket(PAGE_URL, deadline=120, startup=self.startup)
+        connect.assert_called_once_with(("127.0.0.1", 49123), timeout=0.25)
+        self.assertTrue(all(call.args[0] <= 0.25 for call in sock.settimeout.call_args_list))
+        sock.close.assert_called_once()
+
+    def test_startup_failure_evidence_is_precise_private_and_allowlisted(self):
+        for index, state in enumerate([
+            {"stage": "websocket_upgrade", "reason": "startup_deadline"},
+            {"stage": "private-url", "reason": "private-token"},
+            {"stage": ["private-url"], "reason": ["private-token"]},
+        ]):
+            path = self.profile / f"failure-{index}.json"
+            ENROLLMENT.retain_enrollment_failure(path, TimeoutError("private-secret"), None, [], state)
+            value = json.loads(path.read_text())
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertNotIn("private-", path.read_text())
+            self.assertEqual(value["last_cdp_stage"], "websocket_upgrade" if index == 0 else "browser_discovery")
+            self.assertEqual(value["primary_reason"], "startup_deadline" if index == 0 else "timeout")
+
+
+class LoopbackUpgradeTests(unittest.TestCase):
+    def test_real_loopback_upgrade_preserves_identity_and_closes_on_invalid_response(self):
+        for valid in [True, False]:
+            with self.subTest(valid=valid):
+                server = socket.socket()
+                server.bind(("127.0.0.1", 0))
+                server.listen(1)
+                server.settimeout(3)
+                port = server.getsockname()[1]
+                requests, errors = [], []
+
+                def serve():
+                    try:
+                        connection, _ = server.accept()
+                        with connection:
+                            connection.settimeout(3)
+                            data = b""
+                            while b"\r\n\r\n" not in data:
+                                chunk = connection.recv(4096)
+                                if not chunk:
+                                    raise AssertionError("upgrade request closed early")
+                                data += chunk
+                            requests.append(data)
+                            identity = b"s3pPLMBiTxaQ9kYGzzhZRbK+xOo=" if valid else b"invalid"
+                            connection.sendall(b"HTTP/1.1 101 Switching Protocols\r\n"
+                                               b"Sec-WebSocket-Accept: " + identity + b"\r\n\r\n")
+                            connection.recv(4096)  # Client close/frame confirms disposal.
+                    except Exception as error:
+                        errors.append(error)
+                    finally:
+                        server.close()
+
+                thread = threading.Thread(target=serve, daemon=True)
+                thread.start()
+                with mock.patch.object(ENROLLMENT.secrets, "token_bytes", return_value=b"the sample nonce"):
+                    url = f"ws://127.0.0.1:{port}/devtools/page/fixture"
+                    if valid:
+                        websocket = ENROLLMENT.WebSocket(url, deadline=ENROLLMENT.time.monotonic() + 5)
+                        websocket.close()
+                    else:
+                        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "identity"):
+                            ENROLLMENT.WebSocket(url, deadline=ENROLLMENT.time.monotonic() + 5)
+                thread.join(4)
+                self.assertFalse(thread.is_alive())
+                self.assertEqual(errors, [])
+                self.assertEqual(len(requests), 1)
+                self.assertTrue(requests[0].startswith(b"GET /devtools/page/fixture HTTP/1.1\r\n"))
 
 
 class EnrollmentCompletionTests(unittest.TestCase):
