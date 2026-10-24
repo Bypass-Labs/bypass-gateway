@@ -646,10 +646,13 @@ func planLinuxNSSStoreInitialization(store linuxNSSStore) ([]linuxNSSCreatedPath
 			created = append(created, newLinuxNSSCreatedPath(store, current, linuxNSSCreatedDirectory))
 		case statErr != nil:
 			return nil, statErr
-		case info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || info.Mode().Perm()&0o022 != 0:
+		case info.Mode()&os.ModeSymlink != 0 || !info.IsDir():
 			return nil, fmt.Errorf("the NSS database ancestor is not a private real directory: %s", current)
 		default:
 			if err := validateLinuxNSSFileOwner(info, linuxNSSCurrentUID()); err != nil {
+				return nil, err
+			}
+			if err := hardenLinuxNSSOwnedDirectory(current, info, linuxNSSCurrentUID()); err != nil {
 				return nil, err
 			}
 		}
@@ -995,10 +998,13 @@ func ensureLinuxNSSOwnedPath(root, target string, ownerUID int) error {
 		if statErr != nil {
 			return statErr
 		}
-		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || info.Mode().Perm()&0o022 != 0 {
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 			return fmt.Errorf("the NSS database ancestor is not a private real directory: %s", current)
 		}
 		if err := validateLinuxNSSFileOwner(info, ownerUID); err != nil {
+			return err
+		}
+		if err := hardenLinuxNSSOwnedDirectory(current, info, ownerUID); err != nil {
 			return err
 		}
 	}
@@ -2713,4 +2719,36 @@ func equalLinuxNSSTransaction(left, right linuxNSSTransaction) bool {
 	leftJSON, leftErr := json.Marshal(left)
 	rightJSON, rightErr := json.Marshal(right)
 	return leftErr == nil && rightErr == nil && bytes.Equal(leftJSON, rightJSON)
+}
+
+// Explicit trust setup makes current-user NSS ancestors private before opening
+// the database. Existing umask-0002 directories are common on Ubuntu. Never
+// follow symlinks, change another user's directories, or restore unsafe modes.
+func hardenLinuxNSSOwnedDirectory(path string, before fs.FileInfo, ownerUID int) error {
+	if err := validateLinuxNSSFileOwner(before, ownerUID); err != nil {
+		return err
+	}
+	if !before.IsDir() || before.Mode()&os.ModeSymlink != 0 {
+		return errors.New("NSS ancestor is not a real directory")
+	}
+	if before.Mode().Perm()&0o022 == 0 {
+		return nil
+	}
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	file := os.NewFile(uintptr(fd), path)
+	defer file.Close()
+	current, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(before, current) {
+		return errors.New("NSS ancestor changed during permission repair")
+	}
+	if err := validateLinuxNSSFileOwner(current, ownerUID); err != nil {
+		return err
+	}
+	return file.Chmod(current.Mode().Perm() &^ 0o022)
 }

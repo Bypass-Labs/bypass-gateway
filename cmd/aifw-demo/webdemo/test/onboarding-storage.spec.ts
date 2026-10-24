@@ -213,6 +213,33 @@ async function prepareOnboarding(page: Page) {
 test.describe('onboarding tenant storage and copy controls', () => {
   test.beforeEach(async ({ page }) => prepareOnboarding(page));
 
+  test('onboarding pins Windows and macOS downloads and disables unverified links', async ({ page }) => {
+    let available = true;
+    await page.route('**/api/downloads/metadata', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ artifacts: available ? [
+        { filename: 'wcf-client-windows-amd64.msi', download_url: '/downloads/wcf-client.msi?version=1.2.3' },
+        { filename: 'wcf-client-macos-universal.pkg', download_url: '/downloads/wcf-client-macos?version=1.2.3' },
+      ] : [
+        { filename: 'wcf-client-windows-amd64.msi', download_url: 'https://foreign.invalid/client.msi?version=1.2.3' },
+      ] }),
+    }));
+    await page.goto('/onboarding');
+    await page.locator('#obNext').click();
+    if (await page.locator('.ob-uc-card').first().getAttribute('aria-checked') !== 'true') await page.locator('.ob-uc-card').first().click();
+    await page.locator('#obNext').click();
+    const windows = page.locator('.ob-dl-card').filter({ hasText: 'Windows' });
+    const mac = page.locator('.ob-dl-card').filter({ hasText: 'macOS' });
+    await expect(windows).toHaveAttribute('href', '/downloads/wcf-client.msi?version=1.2.3');
+    await expect(mac).toHaveAttribute('href', '/downloads/wcf-client-macos?version=1.2.3');
+    available = false;
+    await page.reload();
+    await page.locator('#obNext').click();
+    if (await page.locator('.ob-uc-card').first().getAttribute('aria-checked') !== 'true') await page.locator('.ob-uc-card').first().click();
+    await page.locator('#obNext').click();
+    await expect(windows).not.toHaveAttribute('href');
+    await expect(windows).toHaveAttribute('aria-disabled', 'true');
+  });
+
   test('copy feedback follows a successful non-empty clipboard write', async ({ page }) => {
     await page.goto('/onboarding');
     await page.evaluate(() => {

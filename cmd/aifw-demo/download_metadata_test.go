@@ -392,9 +392,10 @@ func TestSchemaTwoMetadataPreservesCurrentPublishedArtifactSet(t *testing.T) {
 	if metadata.SchemaVersion != 2 || metadata.Version != "1.0.14" {
 		t.Fatalf("legacy schema/version = %d/%q", metadata.SchemaVersion, metadata.Version)
 	}
-	if len(metadata.Artifacts) != len(legacyArtifacts) {
-		t.Fatalf("legacy artifacts = %d, want %d: %+v", len(metadata.Artifacts), len(legacyArtifacts), metadata.Artifacts)
+	if len(metadata.Artifacts) != len(legacyArtifacts)+1 {
+		t.Fatalf("legacy artifacts = %d, want %d: %+v", len(metadata.Artifacts), len(legacyArtifacts)+1, metadata.Artifacts)
 	}
+	_ = findDownloadArtifact(t, metadata, "wcf-client-windows-amd64.exe")
 	for _, filename := range legacyArtifacts {
 		_ = findDownloadArtifact(t, metadata, filename)
 	}
@@ -1760,6 +1761,30 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	} {
 		if strings.Contains(upgradeStep, staleAssertion) {
 			t.Fatalf("native upgrade smoke still expects enrolled startup protection to stay inactive: %q", staleAssertion)
+		}
+	}
+}
+
+func TestManifestAndStandaloneWindowsDownloadsAreReleaseBound(t *testing.T) {
+	manifest := `{"version":"2.4.1","published":"2026-07-14","artifacts":{"wcf-client-windows-amd64.exe":{"signing":"authenticode_verified","native_validation":"upgrade_smoke_passed"}}}`
+	checksums := artifactChecksums(append(slices.Clone(requiredDownloadArtifacts), "wcf-client-windows-amd64.exe"))
+	fixture := releaseMetadataFixture(t, manifest, checksums)
+	defer fixture.Close()
+	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
+	srv := &demoServer{downloadHTTPClient: fixture.Client()}
+	for _, filename := range []string{"version.json", "wcf-client-windows-amd64.exe", "wcf-client-windows-amd64.msi"} {
+		for _, version := range []string{"", "2.4.1"} {
+			got, err := resolveReleaseDownloadURL(t.Context(), fixture.Client(), fixture.URL+"/latest", filename, version)
+			if err != nil || got != fixture.URL+"/v2.4.1/"+filename {
+				t.Fatalf("%s/%s: %s %v", filename, version, got, err)
+			}
+		}
+	}
+	for _, handler := range []http.HandlerFunc{srv.handleReleaseManifestDownload, srv.handleWindowsEXEDownload, srv.handleMSIDownload} {
+		res := httptest.NewRecorder()
+		handler(res, httptest.NewRequest(http.MethodHead, "/downloads/file?version=2.4.1", nil))
+		if res.Code != http.StatusFound || !strings.Contains(res.Header().Get("Location"), "/v2.4.1/") {
+			t.Fatalf("download: %d %s", res.Code, res.Body.String())
 		}
 	}
 }

@@ -150,7 +150,7 @@ func TestGeminiWebModelDenialRetainsManagedRuleEvidence(t *testing.T) {
 		t.Fatalf("model-denied Gemini request status=%d upstream=%d body=%s", response.Code, upstreamCalls, response.Body.String())
 	}
 	entries := proxy.RecentRequests(1)
-	if len(entries) != 1 || entries[0].UserPrompt != prompt || entries[0].Detection != "analyst" ||
+	if len(entries) != 1 || entries[0].UserPrompt != prompt || !strings.Contains(entries[0].Detection, "Model denied") || entries[0].PolicyRole != "analyst" ||
 		!entries[0].IsConversation {
 		t.Fatalf("model-denied Gemini Activity = %+v", entries)
 	}

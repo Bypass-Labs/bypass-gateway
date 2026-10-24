@@ -2036,7 +2036,8 @@ for dependency in systemd ca-certificates polkit nss-tools xdg-utils; do
     die "candidate RPM is missing dependency: $dependency"
 done
 rpm -qp --scripts "$candidate_package" >"$evidence_dir/rpm-scripts.txt"
-[[ ! -s "$evidence_dir/rpm-scripts.txt" ]] || die 'candidate RPM unexpectedly contains lifecycle scripts'
+python3 "$script_dir/linux-package-reload-smoke.py" --rpm-package "$candidate_package" \
+  >"$evidence_dir/rpm-reload-validation.txt" || die 'candidate RPM contains unapproved lifecycle scripts'
 rpm -qpl "$candidate_package" | sort >"$evidence_dir/rpm-payload.txt"
 python3 - "$evidence_dir/rpm-payload.txt" <<'PY'
 import sys
