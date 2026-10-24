@@ -43,6 +43,8 @@ CDP_STAGES = {
     "organization_select": "Runtime.evaluate",
     "enrollment_form_readiness": "Runtime.evaluate",
     "enrollment_connect": "Runtime.evaluate",
+    "enrollment_post_completion": "Runtime.evaluate",
+    "enrollment_status_start": "Runtime.evaluate",
     "enrollment_completion_status": "Runtime.evaluate",
 }
 
@@ -204,6 +206,7 @@ class DevTools:
         self.websocket = WebSocket(websocket_url)
         self.next_id = 1
         self.exceptions = 0
+        self.last_stage: str | None = None
         self.loaded_documents: deque[tuple[str, str]] = deque(maxlen=32)
 
     def receive_message(self) -> dict[str, Any]:
@@ -223,6 +226,7 @@ class DevTools:
              *, stage: str | None = None, deadline: float | None = None) -> dict[str, Any]:
         require(stage is None or CDP_STAGES.get(stage) == method,
                 "invalid fixed Chrome DevTools stage")
+        self.last_stage = stage
         operation = method if stage is None else f"{method} ({stage})"
         request_id = self.next_id
         self.next_id += 1
@@ -243,6 +247,8 @@ class DevTools:
                     break
                 self.websocket.sock.settimeout(remaining)
                 message = self.receive_message()
+                if time.monotonic() >= deadline:
+                    break
                 if message.get("id") != request_id:
                     continue
                 require("error" not in message, f"Chrome DevTools command failed: {operation}")
@@ -278,7 +284,7 @@ class DevTools:
         raise EnrollmentUIError("Chrome dashboard document load timed out") from None
 
     def evaluate(self, expression: str, *, await_promise: bool = False,
-                 stage: str | None = None) -> Any:
+                 stage: str | None = None, deadline: float | None = None) -> Any:
         result = self.call(
             "Runtime.evaluate",
             {
@@ -288,6 +294,7 @@ class DevTools:
                 "userGesture": True,
             },
             stage=stage,
+            deadline=deadline,
         )
         require("exceptionDetails" not in result, "dashboard JavaScript evaluation failed")
         remote = result.get("result") or {}
@@ -297,15 +304,144 @@ class DevTools:
         self.websocket.close()
 
 
-def wait_until(description: str, predicate, timeout: float = 20) -> Any:
-    deadline = time.monotonic() + timeout
+def wait_until(description: str, predicate, timeout: float = 20, *, deadline: float | None = None) -> Any:
+    if deadline is None:
+        deadline = time.monotonic() + timeout
     last = None
     while time.monotonic() < deadline:
         last = predicate()
+        if time.monotonic() >= deadline:
+            break
         if last:
             return last
-        time.sleep(0.1)
+        time.sleep(min(0.1, max(0, deadline - time.monotonic())))
     raise EnrollmentUIError(f"timed out waiting for {description}")
+
+
+def wait_for_enrollment_completion(devtools: DevTools) -> dict[str, Any]:
+    # The POST includes native trust/routing setup. Read only its DOM barrier
+    # while it is pending; /api/status performs separate native observations.
+    # A single subsequent fetch and quick DOM/CDP polls share the original 360s.
+    deadline = time.monotonic() + 360
+
+    def post_complete():
+        value = devtools.evaluate("""(() => {
+          const connect = document.querySelector('#orgConnectBtn');
+          const section = document.querySelector('#orgConnectSection');
+          const success = document.querySelector('#orgMsg .msg.ok');
+          const settled = !!connect && !connect.hasAttribute('aria-busy');
+          return {request_settled: settled, enrollment_post_completed: settled && !!section &&
+            section.style.display === 'none' && !!success};
+        })()""", stage="enrollment_post_completion", deadline=deadline)
+        require(isinstance(value, dict), "dashboard enrollment POST state is invalid")
+        if value.get("request_settled") is True:
+            require(value.get("enrollment_post_completed") is True,
+                    "dashboard organization enrollment POST completed without UI success")
+            return True
+        return False
+
+    wait_until("dashboard organization enrollment POST", post_complete, deadline=deadline)
+    started = devtools.evaluate("""(() => {
+      if (Object.prototype.hasOwnProperty.call(window, '__wcfEnrollmentStatusProbe')) return false;
+      const probe = {state:'pending'};
+      window.__wcfEnrollmentStatusProbe = probe;
+      fetch('/api/status', {cache:'no-store'}).then(r => {
+        if (!r.ok) throw new Error('status unavailable');
+        return r.json();
+      }).then(s => {
+        if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('invalid status');
+        probe.value = {enrolled:s.enrolled === true, authenticated:s.authenticated === true,
+          mode:s.mode === 'org' ? 'org' : 'other',
+          has_app_id:Object.prototype.hasOwnProperty.call(s, 'app_id')};
+        probe.state = 'complete';
+      }).catch(() => {probe.state = 'failed';});
+      return true;
+    })()""", stage="enrollment_status_start", deadline=deadline)
+    require(time.monotonic() < deadline, "timed out waiting for dashboard enrollment status")
+    require(started is True, "dashboard enrollment status request was not started exactly once")
+
+    def status_complete():
+        value = devtools.evaluate("window.__wcfEnrollmentStatusProbe",
+                                  stage="enrollment_completion_status", deadline=deadline)
+        require(isinstance(value, dict) and value.get("state") in {"pending", "complete", "failed"},
+                "dashboard enrollment status state is invalid")
+        require(value["state"] != "failed", "dashboard enrollment status request failed")
+        return value if value["state"] == "complete" else None
+
+    result = wait_until("dashboard enrollment status", status_complete, deadline=deadline)
+    status = result.get("value")
+    require(isinstance(status, dict) and status.get("enrolled") is True and
+            status.get("authenticated") is True and status.get("mode") == "org",
+            "completed dashboard enrollment status is invalid")
+    require(status.get("has_app_id") is False, "dashboard status exposed the App ID")
+    return status
+
+
+def cleanup_browser(devtools, process) -> list[str]:
+    """Keep the existing two five-second waits; never hide a primary failure."""
+    failures = []
+    if devtools is not None:
+        try:
+            devtools.close()
+        except Exception:
+            failures.append("devtools_close_failed")
+    try:
+        process.terminate()
+    except ProcessLookupError:
+        pass
+    except Exception:
+        failures.append("chrome_terminate_failed")
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+        except Exception:
+            failures.append("chrome_kill_failed")
+        try:
+            process.wait(timeout=5)
+        except Exception:
+            failures.append("chrome_exit_unconfirmed")
+    except Exception:
+        failures.append("chrome_wait_failed")
+    return failures
+
+
+def retain_enrollment_failure(path: Path, primary, devtools, cleanup_failures: list[str]) -> None:
+    # Exception text, JS expressions, browser responses, paths and arguments
+    # may contain the one-use credential. Retain only fixed categories/stages.
+    kind = ("enrollment_ui_error" if isinstance(primary, EnrollmentUIError) else
+            "timeout" if isinstance(primary, TimeoutError) else
+            "os_error" if isinstance(primary, OSError) else
+            "invalid_data" if isinstance(primary, ValueError) else
+            "unexpected_error" if primary is not None else "cleanup_failed")
+    stage = getattr(devtools, "last_stage", None)
+    if not isinstance(stage, str) or stage not in CDP_STAGES:
+        stage = "browser_discovery"
+    reason = kind
+    if isinstance(primary, EnrollmentUIError):
+        message = str(primary)
+        if any(message == f"Chrome DevTools command timed out: {method} ({name})"
+               for name, method in CDP_STAGES.items()):
+            reason = "devtools_command_timeout"
+        elif message in {"timed out waiting for dashboard organization enrollment POST",
+                         "timed out waiting for dashboard enrollment status"}:
+            reason = "enrollment_deadline"
+        elif message == "dashboard organization enrollment POST completed without UI success":
+            reason = "enrollment_post_failed"
+        elif message == "dashboard enrollment status request failed":
+            reason = "enrollment_status_request_failed"
+    try:
+        write_private_json(path, {
+            "ok": False, "qualification_contract": "macos_installed_dashboard_enrollment_failure_v1",
+            "primary_error_kind": kind, "last_cdp_stage": stage,
+            "primary_reason": reason,
+            "cleanup_failures": cleanup_failures,
+        })
+    except Exception:
+        print("macos-dashboard-enrollment: failure evidence could not be retained", file=sys.stderr)
 
 
 def devtools_page(port: int, timeout: float = 2) -> str | None:
@@ -461,6 +597,7 @@ def main() -> int:
     process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=stderr_descriptor)
     os.close(stderr_descriptor)
     devtools = None
+    primary_error = None
     try:
         devtools = DevTools(wait_for_chrome_page(process, profile))
         devtools.call("Page.enable", stage="page_enable")
@@ -527,61 +664,17 @@ def main() -> int:
         )
         require(action is True, "organization enrollment controls could not be exercised")
 
-        def enrollment_complete() -> dict[str, Any] | None:
-            value = devtools.evaluate(
-                """fetch('/api/status', {cache:'no-store'}).then(r => r.json()).then(s => {
-                  const connect = document.querySelector('#orgConnectBtn');
-                  const section = document.querySelector('#orgConnectSection');
-                  const success = document.querySelector('#orgMsg .msg.ok');
-                  const requestSettled = !!connect && !connect.hasAttribute('aria-busy');
-                  return {
-                    enrolled: !!s.enrolled,
-                    authenticated: !!s.authenticated,
-                    mode: s.mode,
-                    has_app_id: Object.prototype.hasOwnProperty.call(s, 'app_id'),
-                    request_settled: requestSettled,
-                    enrollment_post_completed: requestSettled && !!section &&
-                      section.style.display === 'none' && !!success
-                  };
-                })""",
-                await_promise=True,
-                stage="enrollment_completion_status",
-            )
-            if (
-                isinstance(value, dict)
-                and value.get("request_settled")
-                and not value.get("enrollment_post_completed")
-            ):
-                raise EnrollmentUIError(
-                    "dashboard organization enrollment POST completed without UI success"
-                )
-            if (
-                isinstance(value, dict)
-                and value.get("enrolled")
-                and value.get("authenticated")
-                and value.get("mode") == "org"
-                and value.get("enrollment_post_completed")
-            ):
-                return value
-            return None
-
-        # Authentication is persisted before the handler completes automatic
-        # trust/routing setup. Status alone therefore cannot prove it is safe
-        # for the smoke harness to terminate the one-time foreground client.
-        # The setup UI removes aria-busy only after the enrollment fetch has
-        # received its response, which is the server-side completion barrier.
-        enrollment_status = wait_until("dashboard organization enrollment POST", enrollment_complete, 360)
-        require(enrollment_status.get("has_app_id") is False, "dashboard status exposed the App ID")
+        wait_for_enrollment_completion(devtools)
         require(devtools.exceptions == 0, "dashboard emitted a JavaScript exception during enrollment")
+    except Exception as error:
+        primary_error = error
+        raise
     finally:
-        if devtools is not None:
-            devtools.close()
-        process.terminate()
-        try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=5)
+        cleanup_failures = cleanup_browser(devtools, process)
+        if primary_error is not None or cleanup_failures:
+            retain_enrollment_failure(Path(args.evidence), primary_error, devtools, cleanup_failures)
+        if primary_error is None and cleanup_failures:
+            raise EnrollmentUIError("Chrome enrollment cleanup failed")
 
     chrome_stderr = stderr_path.read_bytes()
     require(app_id.encode("utf-8") not in chrome_stderr, "App ID leaked into Chrome diagnostics")

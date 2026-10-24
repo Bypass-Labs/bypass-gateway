@@ -7,7 +7,9 @@ import http.client
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import socket
+import subprocess
 import tempfile
 import traceback
 import unittest
@@ -59,7 +61,7 @@ class StartupTests(unittest.TestCase):
         if self.now >= self.endpoint_at and self.profile.exists():
             (self.profile / "DevToolsActivePort").write_text(self.port_contents)
 
-    def run_startup(self, discovery, connection=None):
+    def run_startup(self, discovery, connection=None, waits=1):
         def spawn(arguments, **_kwargs):
             self.chrome_arguments = arguments
             self.advance(0)
@@ -76,9 +78,12 @@ class StartupTests(unittest.TestCase):
                 ENROLLMENT.main()
             finally:
                 self.process.terminate.assert_called_once()
-                self.process.wait.assert_called_once_with(timeout=5)
+                self.assertEqual(self.process.wait.call_args_list, [mock.call(timeout=5)] * waits)
                 self.assertFalse(self.secret.exists())
-                self.assertFalse((self.root / "evidence.json").exists())
+                evidence = json.loads((self.root / "evidence.json").read_text())
+                self.assertFalse(evidence["ok"])
+                self.assertNotIn("private-test-app-id", json.dumps(evidence))
+                self.assertEqual((self.root / "evidence.json").stat().st_mode & 0o777, 0o600)
                 self.discover = discover
                 self.connect = connect
 
@@ -196,6 +201,192 @@ class StartupTests(unittest.TestCase):
             self.run_startup(mock.Mock(side_effect=ENROLLMENT.EnrollmentUIError("unsafe discovery")))
         self.assertEqual(self.discover.call_count, 1)
         self.assertEqual(self.now, 0)
+
+    def test_primary_timeout_survives_close_and_both_cleanup_wait_failures(self):
+        devtools = mock.Mock(last_stage="enrollment_completion_status")
+        primary = ENROLLMENT.EnrollmentUIError(
+            "Chrome DevTools command timed out: Runtime.evaluate (enrollment_completion_status)")
+        devtools.evaluate.side_effect = primary
+        devtools.close.side_effect = OSError("private-close-detail")
+        self.process.wait.side_effect = [subprocess.TimeoutExpired(["private-command"], 5)] * 2
+        with self.assertRaises(ENROLLMENT.EnrollmentUIError) as raised:
+            self.run_startup(lambda *_args, **_kwargs: PAGE_URL, connection=devtools, waits=2)
+        self.assertIs(raised.exception, primary)
+        self.process.kill.assert_called_once()
+        evidence = json.loads((self.root / "evidence.json").read_text())
+        self.assertEqual(evidence["primary_error_kind"], "enrollment_ui_error")
+        self.assertEqual(evidence["primary_reason"], "devtools_command_timeout")
+        self.assertEqual(evidence["cleanup_failures"], ["devtools_close_failed", "chrome_exit_unconfirmed"])
+        self.assertNotIn("private-", json.dumps(evidence))
+
+    def test_cleanup_failure_cannot_turn_completed_enrollment_into_success(self):
+        devtools = mock.Mock(last_stage="enrollment_completion_status", exceptions=0)
+        devtools.evaluate.return_value = True
+        devtools.close.side_effect = OSError("private-close-detail")
+        with mock.patch.object(ENROLLMENT, "wait_for_enrollment_completion", return_value={}), \
+                self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "Chrome enrollment cleanup failed"):
+            self.run_startup(lambda *_args, **_kwargs: PAGE_URL, connection=devtools)
+        evidence = json.loads((self.root / "evidence.json").read_text())
+        self.assertEqual(evidence["primary_error_kind"], "cleanup_failed")
+        self.assertEqual(evidence["cleanup_failures"], ["devtools_close_failed"])
+
+
+class EnrollmentCompletionTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 0.0
+        self.calls = []
+        self.post_at = 20.0
+        self.status_at = 45.0
+        self.status = {"enrolled": True, "authenticated": True, "mode": "org", "has_app_id": False}
+        self.devtools = mock.Mock()
+        self.devtools.evaluate.side_effect = self.evaluate
+
+    def evaluate(self, expression, *, stage, deadline, await_promise=False):
+        self.assertFalse(await_promise)
+        self.assertEqual(deadline, 360)
+        self.calls.append((stage, self.now, expression))
+        if stage == "enrollment_post_completion":
+            self.assertNotIn("fetch(", expression)
+            done = self.now >= self.post_at
+            return {"request_settled": done, "enrollment_post_completed": done}
+        if stage == "enrollment_status_start":
+            self.assertGreaterEqual(self.now, self.post_at)
+            return True
+        self.assertEqual(stage, "enrollment_completion_status")
+        self.assertNotIn("fetch(", expression)
+        return {"state": "complete", "value": self.status} if self.now >= self.status_at else {"state": "pending"}
+
+    def advance(self, seconds):
+        self.now += seconds
+
+    def run_completion(self):
+        clock = mock.Mock(monotonic=lambda: self.now, sleep=self.advance)
+        with mock.patch.object(ENROLLMENT, "time", clock):
+            return ENROLLMENT.wait_for_enrollment_completion(self.devtools)
+
+    def test_pending_post_never_fetches_status_and_delayed_status_uses_one_request(self):
+        self.assertEqual(self.run_completion(), self.status)
+        stages = [row[0] for row in self.calls]
+        self.assertEqual(stages.count("enrollment_status_start"), 1)
+        first_status = stages.index("enrollment_status_start")
+        self.assertTrue(all(stage == "enrollment_post_completion" for stage in stages[:first_status]))
+        self.assertGreaterEqual(self.now, 45)
+        self.assertLess(self.now, 45.2)
+
+    def test_post_and_status_share_original_deadline(self):
+        self.post_at = 350
+        self.status_at = 370
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "timed out.*enrollment status"):
+            self.run_completion()
+        self.assertEqual(self.now, 360)
+        self.assertEqual(sum(row[0] == "enrollment_status_start" for row in self.calls), 1)
+
+    def test_pending_post_never_starts_status_even_at_deadline(self):
+        self.post_at = 360
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "timed out.*enrollment POST"):
+            self.run_completion()
+        self.assertEqual(self.now, 360)
+        self.assertTrue(all(row[0] == "enrollment_post_completion" for row in self.calls))
+
+    def test_post_error_fails_before_any_status_request(self):
+        self.devtools.evaluate.side_effect = lambda *_args, **_kwargs: {"request_settled": True, "enrollment_post_completed": False}
+        with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "without UI success"):
+            self.run_completion()
+        self.assertEqual(self.devtools.evaluate.call_count, 1)
+
+    def test_status_transport_or_invalid_authentication_is_not_retried(self):
+        for value in ({"state": "failed"}, {"state": "complete", "value": {}},
+                      {"state": "complete", "value": dict(self.status, has_app_id=True)},
+                      {"state": "complete", "value": dict(self.status, authenticated=False)}):
+            with self.subTest(value=value):
+                self.now = self.post_at = 0
+                self.calls.clear()
+                def evaluate(expression, **kwargs):
+                    if kwargs["stage"] == "enrollment_completion_status":
+                        return value
+                    return self.evaluate(expression, **kwargs)
+                self.devtools.evaluate.side_effect = evaluate
+                with self.assertRaises(ENROLLMENT.EnrollmentUIError):
+                    self.run_completion()
+                self.assertEqual(sum(row[0] == "enrollment_status_start" for row in self.calls), 1)
+
+    def test_no_late_success_from_any_enrollment_stage(self):
+        for late_stage in ("enrollment_post_completion", "enrollment_status_start", "enrollment_completion_status"):
+            with self.subTest(stage=late_stage):
+                self.now = self.post_at = self.status_at = 0
+                def evaluate(expression, **kwargs):
+                    result = self.evaluate(expression, **kwargs)
+                    if kwargs["stage"] == late_stage:
+                        self.now = 360
+                    return result
+                self.devtools.evaluate.side_effect = evaluate
+                with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "timed out"):
+                    self.run_completion()
+
+    def test_failure_evidence_is_sanitized_and_never_overwrites_existing_artifact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "failure.json"
+            devtools = mock.Mock(last_stage="private-stage")
+            ENROLLMENT.retain_enrollment_failure(path, OSError("private-error"), devtools, ["chrome_exit_unconfirmed"])
+            raw = path.read_text()
+            self.assertNotIn("private-", raw)
+            self.assertEqual(json.loads(raw)["last_cdp_stage"], "browser_discovery")
+            with mock.patch.object(ENROLLMENT.sys, "stderr"):
+                ENROLLMENT.retain_enrollment_failure(path, ValueError("private-error"), devtools, [])
+            self.assertEqual(path.read_text(), raw)
+
+    @unittest.skipUnless(shutil.which("node"), "JavaScript behavior check requires Node.js")
+    def test_real_javascript_keeps_fetch_async_single_and_sanitized(self):
+        self.post_at = self.status_at = 0
+        self.run_completion()
+        expressions = {stage: expression for stage, _at, expression in self.calls}
+        script = r"""
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const expressions = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+async function check(kind) {
+  let busy = true, hidden = false, hits = 0, complete;
+  const context = vm.createContext({window:{}, document:{querySelector(selector) {
+    if (selector === '#orgConnectBtn') return {hasAttribute:() => busy};
+    if (selector === '#orgConnectSection') return {style:{get display() {return hidden ? 'none' : '';}}};
+    return hidden ? {} : null;
+  }}, fetch() {hits++; return new Promise(resolve => {complete = resolve;});}});
+  const run = stage => vm.runInContext(expressions[stage], context, {timeout:1000});
+  assert.equal(run('enrollment_post_completion').enrollment_post_completed, false);
+  assert.equal(hits, 0);
+  busy = false; hidden = true;
+  assert.equal(run('enrollment_post_completion').enrollment_post_completed, true);
+  assert.equal(hits, 0);
+  assert.equal(run('enrollment_status_start'), true);
+  assert.equal(hits, 1);
+  assert.equal(run('enrollment_completion_status').state, 'pending');
+  assert.equal(run('enrollment_status_start'), false);
+  assert.equal(hits, 1);
+  complete({ok:kind !== 'http_error', json:async () => {
+    if (kind === 'json_error') throw new Error('private-response-detail');
+    return {enrolled:true, authenticated:true, mode:'org', auth_token:'private-token',
+      ...(kind === 'leaked_id' ? {app_id:'private-app-id'} : {})};
+  }});
+  await new Promise(resolve => setImmediate(resolve));
+  const result = run('enrollment_completion_status');
+  assert.equal(hits, 1);
+  assert.equal(JSON.stringify(result).includes('private-'), false);
+  if (kind === 'http_error' || kind === 'json_error') assert.equal(result.state, 'failed');
+  else {
+    assert.equal(result.state, 'complete');
+    assert.equal(result.value.enrolled, true);
+    assert.equal(result.value.authenticated, true);
+    assert.equal(result.value.mode, 'org');
+    assert.equal(result.value.has_app_id, kind === 'leaked_id');
+    assert.deepEqual(Object.keys(result.value).sort(), ['authenticated','enrolled','has_app_id','mode']);
+  }
+}
+(async () => {for (const kind of ['ok','leaked_id','http_error','json_error']) await check(kind);})()
+  .catch(error => {console.error(error);process.exitCode = 1;});
+"""
+        result = subprocess.run([shutil.which("node"), "-e", script], input=json.dumps(expressions),
+                                text=True, capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class DiscoveryTests(unittest.TestCase):
@@ -383,7 +574,9 @@ class DocumentLoadTests(unittest.TestCase):
                 self.devtools.next_id = 1
                 self.websocket.reset_mock()
                 self.messages(sequence)
-                with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "document load timed out"):
+                expected = ("command timed out: Page.navigate" if sequence[-1][1].get("id") == 1
+                            else "document load timed out")
+                with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, expected):
                     self.devtools.navigate("http://127.0.0.1:49125")
                 self.assert_single_navigation()
 
@@ -415,6 +608,22 @@ class DocumentLoadTests(unittest.TestCase):
 
 
 class DevToolsTests(unittest.TestCase):
+    def test_enrollment_evaluation_clamps_to_shared_deadline_and_rejects_late_reply(self):
+        websocket = mock.Mock()
+        now = 359.0
+        def receive():
+            nonlocal now
+            now = 360.0
+            return {"id": 1, "result": {"result": {"value": True}}}
+        websocket.receive_json.side_effect = receive
+        with mock.patch.object(ENROLLMENT, "WebSocket", return_value=websocket), \
+                mock.patch.object(ENROLLMENT.time, "monotonic", side_effect=lambda: now):
+            devtools = ENROLLMENT.DevTools(PAGE_URL)
+            with self.assertRaisesRegex(ENROLLMENT.EnrollmentUIError, "command timed out"):
+                devtools.evaluate("true", stage="enrollment_completion_status", deadline=360)
+        websocket.send_json.assert_called_once()
+        self.assertEqual(websocket.sock.settimeout.call_args_list, [mock.call(1), mock.call(1)])
+
     def test_slow_initial_navigation_completes_once_and_evaluation_keeps_ten_seconds(self):
         websocket = mock.Mock()
         now = 0.0
