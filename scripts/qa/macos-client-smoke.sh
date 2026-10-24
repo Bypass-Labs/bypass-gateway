@@ -353,6 +353,7 @@ enrollment_pid=""
 foreground_upgrade_pid=""
 launcher_open_pid=""
 install_transaction_monitor_pid=""
+install_transaction_monitor_control=""
 sudo_keepalive_pid=""
 sudo_keepalive_failed="$work_dir/sudo-keepalive.failed"
 watchdog_ready_file=""
@@ -566,14 +567,12 @@ assert_reconciled_install_transaction() {
     /usr/bin/sudo -n /bin/test ! -L "$install_request_root"
 }
 
-capture_install_transaction() {
+capture_install_transaction_once() {
   local output="$1"
   local operation="$2"
-  local deadline=$(( $(date +%s) + 60 ))
   local entries="$work_dir/install-transaction-$operation.entries"
   local first="$work_dir/install-transaction-$operation.first"
   local second="$work_dir/install-transaction-$operation.second"
-  while (( $(date +%s) < deadline )); do
     if /usr/bin/sudo -n /bin/test -d "$install_transaction_active" && \
        /usr/bin/sudo -n /bin/test ! -L "$install_transaction_active" && \
        [[ "$(/usr/bin/sudo -n /usr/bin/stat -f '%u:%Lp' "$install_transaction_root" 2>/dev/null)" == '0:700' ]] && \
@@ -774,9 +773,76 @@ PY
         fi
       fi
     fi
+  return 1
+}
+
+# The observer is armed before the one installer invocation and remains live
+# until it captures exact evidence or that invocation ends. The outer harness
+# already bounds the installation; there is no independent, earlier expiry.
+capture_install_transaction() {
+  local output="$1"
+  local operation="$2"
+  local control="$3"
+  : >"$control/ready" || return 1
+  while :; do
+    if capture_install_transaction_once "$output" "$operation"; then
+      return 0
+    fi
+    [[ ! -e "$control/stop" ]] || return 1
     sleep 0.05
   done
-  return 1
+}
+
+stop_install_transaction_monitor() {
+  local cancel="${1:-}"
+  local status=0
+  local child_status=0
+  [[ -n "$install_transaction_monitor_pid" ]] || return 0
+  : >"$install_transaction_monitor_control/stop" || status=1
+  if [[ "$cancel" == cancel ]] || ((status != 0)); then
+    # Bash tracks this child even after it exits. Avoid sending a signal to a
+    # completed observer's numeric PID, which could have been reused.
+    if jobs -pr | grep -Fxq -- "$install_transaction_monitor_pid"; then
+      kill -TERM "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
+    fi
+  fi
+  wait "$install_transaction_monitor_pid" || child_status=$?
+  install_transaction_monitor_pid=""
+  install_transaction_monitor_control=""
+  ((child_status == 0)) || return "$child_status"
+  return "$status"
+}
+
+record_install_observer() {
+  python3 - "$@" <<'OBSERVER_PY'
+import json
+import os
+import sys
+
+output, operation, phase, started, finished, installer_exit, observer_exit, reconciled = sys.argv[1:]
+if operation not in {"initial", "same-version", "foreground-active"} or phase not in {
+    "observer_failed", "installer_failed", "marker_missing", "reconciliation_failed", "complete",
+}:
+    raise SystemExit("invalid install observer evidence classification")
+started, finished, installer_exit, observer_exit = map(int, (started, finished, installer_exit, observer_exit))
+if started < 0 or finished < started or not -1 <= installer_exit <= 255 or not -1 <= observer_exit <= 255:
+    raise SystemExit("invalid install observer evidence values")
+if reconciled not in {"true", "false"}:
+    raise SystemExit("invalid install observer reconciliation state")
+payload = {
+    "qualification_contract": "macos_install_transaction_observer_v1",
+    "operation": operation, "phase": phase,
+    "package_verified_before_observer": True,
+    "observation_lifetime": "single_installer_invocation",
+    "installer_started_unix": started, "installer_finished_unix": finished,
+    "installer_exit": installer_exit, "observer_exit": observer_exit,
+    "marker_observed": observer_exit == 0, "reconciled": reconciled == "true",
+}
+descriptor = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+with os.fdopen(descriptor, "w") as stream:
+    json.dump(payload, stream, indent=2, sort_keys=True)
+    stream.write("\n")
+OBSERVER_PY
 }
 
 assert_root_object_acl_free() {
@@ -1511,10 +1577,28 @@ PY
   root_upstream_hits_ino=""
 }
 
+wait_for_install_reconciliation() {
+  local operation="$1"
+  local deadline=$((SECONDS + 15))
+  until assert_reconciled_install_transaction; do
+    if ((SECONDS >= deadline)); then
+      printf 'macos-client-smoke: timed out waiting for package lifecycle receipt reconciliation (%s)\n' \
+        "$operation" >&2
+      return 1
+    fi
+    sleep 1
+  done
+}
+
 install_exact_package_with_lifecycle_evidence() {
   local installer_log="$1"
   local lifecycle_evidence="$2"
   local operation="$3"
+  local observer_evidence="$evidence_dir/install-observer-$operation.json"
+  local installer_status=0
+  local observer_status=0
+  local installer_started=0
+  local installer_finished=0
   local system_installer_log="$evidence_dir/installer-system-$operation.log"
   local install_log_device=""
   local install_log_inode=""
@@ -1529,8 +1613,6 @@ install_exact_package_with_lifecycle_evidence() {
       /usr/bin/sudo -n /usr/bin/stat -f '%d %i %z' /var/log/install.log 2>/dev/null || true
     )
   fi
-  capture_install_transaction "$lifecycle_evidence" "$operation" &
-  install_transaction_monitor_pid=$!
   [[ -n "$root_package" && "$package" == "$root_package" ]] || \
     die 'package installation attempted outside the immutable root stage'
   assert_root_stage_identity
@@ -1538,8 +1620,27 @@ install_exact_package_with_lifecycle_evidence() {
     '0:0:444:1' ]] || die 'root-staged package metadata changed before installation'
   [[ "$(/usr/bin/sudo -n /usr/bin/shasum -a 256 "$root_package" | awk '{print $1}')" == \
     "$root_package_sha256" ]] || die 'root-staged package hash changed before installation'
-  if ! /usr/bin/sudo -n /usr/sbin/installer -verboseR -dumplog \
-      -pkg "$root_package" -target / >"$installer_log" 2>&1; then
+  install_transaction_monitor_control="$work_dir/install-transaction-$operation.control"
+  mkdir -m 700 "$install_transaction_monitor_control" || return 1
+  capture_install_transaction "$lifecycle_evidence" "$operation" "$install_transaction_monitor_control" &
+  install_transaction_monitor_pid=$!
+  while [[ ! -f "$install_transaction_monitor_control/ready" ]]; do
+    if ! kill -0 "$install_transaction_monitor_pid" >/dev/null 2>&1; then
+      stop_install_transaction_monitor || observer_status=$?
+      record_install_observer "$observer_evidence" "$operation" observer_failed 0 0 -1 "$observer_status" false || true
+      return 1
+    fi
+    sleep 0.05
+  done
+  installer_started="$(date +%s)"
+  /usr/bin/sudo -n /usr/sbin/installer -verboseR -dumplog \
+    -pkg "$root_package" -target / >"$installer_log" 2>&1 || installer_status=$?
+  installer_finished="$(date +%s)"
+  if ((installer_status == 0)); then
+    package_installed=1
+  fi
+  stop_install_transaction_monitor || observer_status=$?
+  if ((installer_status != 0)); then
     : >"$system_installer_log"
     if [[ "$install_log_size" =~ ^[0-9]+$ ]]; then
       read -r current_install_log_device current_install_log_inode current_install_log_size < <(
@@ -1570,19 +1671,22 @@ install_exact_package_with_lifecycle_evidence() {
       printf 'installer system log identity was unavailable before installation\n' \
         >"$system_installer_log"
     fi
-    kill -TERM "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
-    wait "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
-    install_transaction_monitor_pid=""
+    record_install_observer "$observer_evidence" "$operation" installer_failed \
+      "$installer_started" "$installer_finished" "$installer_status" "$observer_status" false || true
+    return "$installer_status"
+  fi
+  if ((observer_status != 0)); then
+    record_install_observer "$observer_evidence" "$operation" marker_missing \
+      "$installer_started" "$installer_finished" 0 "$observer_status" false || true
     return 1
   fi
-  package_installed=1
-  if ! wait "$install_transaction_monitor_pid"; then
-    install_transaction_monitor_pid=""
+  if ! wait_for_install_reconciliation "$operation"; then
+    record_install_observer "$observer_evidence" "$operation" reconciliation_failed \
+      "$installer_started" "$installer_finished" 0 0 false || true
     return 1
   fi
-  install_transaction_monitor_pid=""
-  wait_until "package lifecycle receipt reconciliation ($operation)" 15 \
-    assert_reconciled_install_transaction
+  record_install_observer "$observer_evidence" "$operation" complete \
+    "$installer_started" "$installer_finished" 0 0 true
 }
 
 force_pristine_routing() {
@@ -2081,9 +2185,7 @@ cleanup() {
       'macos-client-smoke: dashboard mutation completion is unproven; the watchdog will fail closed and destructive product cleanup is disabled' >&2
   fi
   if [[ -n "$install_transaction_monitor_pid" ]]; then
-    kill -TERM "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
-    wait "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
-    install_transaction_monitor_pid=""
+    stop_install_transaction_monitor cancel >/dev/null 2>&1 || true
   fi
   if [[ -n "$enrollment_pid" ]]; then
     kill "$enrollment_pid" >/dev/null 2>&1
