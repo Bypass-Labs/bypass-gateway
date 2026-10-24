@@ -997,6 +997,10 @@ func trustOperationFailure(err error, action string, trusted, cleanupObserved bo
 			approval + " was canceled. Routing remains off and no CA trust was installed.", false
 	}
 	if cleanupRequired {
+		if runtime.GOOS == "linux" {
+			return http.StatusConflict, caTrustCleanupRequiredCode,
+				dashboardTrustCleanupRequiredMessage("Routing is off"), true
+		}
 		cleanup := "Administrator cleanup is required."
 		if runtime.GOOS == "darwin" {
 			cleanup = "Keychain cleanup or administrator confirmation is required."
