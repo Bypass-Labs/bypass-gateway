@@ -13,6 +13,7 @@ class LinuxCIRunnerAuthorityTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.entrypoint = ENTRYPOINT.read_text(encoding="utf-8")
         cls.engine = ENGINE.read_text(encoding="utf-8")
+        cls.required_ci = cls.engine.split("\n  public-downloads:\n", 1)[0]
         cls.deploy = DEPLOY.read_text(encoding="utf-8")
 
     def test_entrypoint_is_the_only_general_event_surface(self) -> None:
@@ -36,25 +37,25 @@ class LinuxCIRunnerAuthorityTests(unittest.TestCase):
             "      group: webcook-ci-linux\n"
             "      labels: [self-hosted, Linux, X64, hetzner-ci]"
         )
-        self.assertEqual(self.engine.count(runner), 4)
+        self.assertEqual(self.engine.count(runner), 5)
         self.assertIn(runner, self.deploy)
         self.assertNotIn("ubuntu-latest", self.engine)
 
     def test_engine_rejects_unrelated_and_fork_callers_before_scheduling(self) -> None:
         self.assertEqual(
-            self.engine.count("github.repository == 'webcook-ai/walter'"),
+            self.required_ci.count("github.repository == 'webcook-ai/walter'"),
             4,
         )
         self.assertEqual(
-            self.engine.count("github.ref == 'refs/heads/main'"),
+            self.required_ci.count("github.ref == 'refs/heads/main'"),
             4,
         )
         self.assertEqual(
-            self.engine.count("github.ref == 'refs/heads/develop'"),
+            self.required_ci.count("github.ref == 'refs/heads/develop'"),
             4,
         )
         self.assertEqual(
-            self.engine.count(
+            self.required_ci.count(
                 "github.event.pull_request.head.repo.full_name "
                 "== github.repository"
             ),
@@ -62,8 +63,8 @@ class LinuxCIRunnerAuthorityTests(unittest.TestCase):
         )
 
     def test_untrusted_checkout_never_persists_credentials(self) -> None:
-        self.assertEqual(self.engine.count("uses: actions/checkout@"), 4)
-        self.assertEqual(self.engine.count("persist-credentials: false"), 4)
+        self.assertEqual(self.engine.count("uses: actions/checkout@"), 5)
+        self.assertEqual(self.engine.count("persist-credentials: false"), 5)
 
     def test_persistent_linux_jobs_do_not_round_trip_go_caches(self) -> None:
         setup = (
