@@ -476,6 +476,12 @@
 
 <!-- ═══════ VIEW: Main Dashboard ═══════ -->
 <div id="viewDashboard" class="wrap hidden">
+  <div id="sessionRecovery" class="card section hidden" role="alert">
+    <strong>Gateway sign-in required</strong>
+    <p>The gateway rejected this device session. Policy updates and Activity uploads are stopped. Cached protection may still be active. Sign in again to reconnect; your device identity is preserved.</p>
+    <button id="sessionLoginBtn" class="btn btn-primary" onclick="doOrgLogin('sessionLoginBtn', 'sessionAuthMsg')">Sign in via browser</button>
+    <div id="sessionAuthMsg" role="status" aria-live="polite"></div>
+  </div>
   <div id="updateBanner" class="card section hidden" style="border-left:3px solid var(--accent);display:flex;align-items:center;gap:12px;justify-content:space-between;">
     <span id="updateText" style="font-size:13px;"></span>
     <span style="display:flex;gap:8px;flex-shrink:0;">
@@ -814,7 +820,7 @@ function showOnly(id) {
 
 function resolveView(s) {
   if (!s.mode) return 'viewMode';
-  if (s.mode === 'guest') return 'viewDashboard';
+  if (s.mode === 'guest' || (s.mode === 'org' && s.enrolled && s.auth_rejected)) return 'viewDashboard';
   if (s.mode === 'selfserve' && !s.authenticated) return 'viewSelfserveAuth';
   if (s.mode === 'org' && !s.enrolled && !s.authenticated) return 'viewOrgSetup';
   if (s.mode === 'org' && s.enrolled && !s.authenticated) return 'viewOrgAuth';
@@ -957,12 +963,14 @@ function setStatusPill(element, tone, label) {
 }
 
 function renderDashboard(s) {
+  document.getElementById('sessionRecovery').classList.toggle('hidden', !s.auth_rejected);
   var routingActive = !!s.system_proxy_set || !!s.routing_partial;
   var routingError = s.routing_state === 'error';
   var routingMayBeActive = routingActive || routingError;
   var trustCleanupRequired = !!s.tls_trust_cleanup_required || s.tls_trust_state === 'cleanup_required';
   var meta = 'v' + s.version + ' \u00b7 ' + s.proxy_addr;
-  if (trustCleanupRequired) meta += ' \u00b7 ' + trustCleanupLabel(s);
+  if (s.auth_rejected) meta += ' · Gateway session rejected; sign in required';
+  else if (trustCleanupRequired) meta += ' \u00b7 ' + trustCleanupLabel(s);
   else if (s.routing_busy) meta += ' \u00b7 ' + routingOperationLabel(s.routing_operation, s);
   else if (s.enforcement_ready && s.policy_sync_error) meta += ' \u00b7 Organization protection active (policy refresh delayed)';
   else if (s.enforcement_ready) meta += ' \u00b7 Organization policy active';
@@ -1673,6 +1681,8 @@ function requestRow(e) {
 
   // Build detail tabs: Overview | Headers | Body
   var overview = [];
+  if (e.history_metadata_only) overview.push('Restored request metadata. Bodies, headers, and URL paths are not saved across restarts.');
+  if (e.policy_role) overview.push('<b>Policy role:</b> ' + esc(e.policy_role));
   if (e.full_url) overview.push('<b>URL:</b> ' + esc(e.full_url));
   if (e.method) overview.push('<b>Method:</b> ' + esc(e.method));
   if (e.http_version) overview.push('<b>Protocol:</b> ' + esc(e.http_version));
@@ -1685,13 +1695,13 @@ function requestRow(e) {
   if (e.tls_version) overview.push('<b>TLS:</b> ' + esc(e.tls_version) + (e.tls_cipher ? ' / ' + esc(e.tls_cipher) : ''));
   if (e.req_header_size || e.req_body_size) overview.push('<b>Request size:</b> ' + formatBytes(e.req_header_size) + ' headers + ' + formatBytes(e.req_body_size) + ' body');
   if (e.resp_header_size || e.resp_body_size) overview.push('<b>Response size:</b> ' + formatBytes(e.resp_header_size) + ' headers + ' + formatBytes(e.resp_body_size) + ' body' + (e.bytes_in !== e.resp_body_size ? ' (' + formatBytes(e.bytes_in) + ' compressed)' : ''));
-  if (e.detection) overview.push('<b>Policy result:</b> ' + esc(e.detection));
+  if (e.detection) overview.push('<b>Decision reason:</b> ' + esc(e.detection));
   if (e.content_handling === 'redacted') {
     var redactionDetail = e.redaction_count ? e.redaction_count.toLocaleString() + (e.redaction_count === 1 ? ' sensitive value' : ' sensitive values') : 'Sensitive values';
     if (e.redaction_categories && e.redaction_categories.length) redactionDetail += ' (' + e.redaction_categories.map(esc).join(', ') + ')';
     overview.push('<b>Content handling:</b> Redacted before forwarding — ' + redactionDetail);
   }
-  if (e.matched_rules && e.matched_rules.length) overview.push('<b>Rules:</b> ' + e.matched_rules.map(esc).join(', '));
+  if (e.matched_rules && e.matched_rules.length) overview.push('<b>Matched rule IDs:</b> ' + e.matched_rules.map(esc).join(', '));
   if (e.quota_role) overview.push('<b>Role budget:</b> ' + esc(e.quota_role));
   if (e.quota_tokens_charged) overview.push('<b>Budget tokens:</b> ' + e.quota_tokens_charged.toLocaleString() + (e.quota_tokens_estimated ? ' estimated' : ' provider reported'));
   if (e.quota_reason) overview.push('<b>Budget decision:</b> ' + esc(e.quota_reason));
@@ -1916,9 +1926,9 @@ async function doEnroll() {
   btn.removeAttribute('aria-busy');
 }
 
-async function doOrgLogin() {
-  var btn = document.getElementById('orgLoginBtn');
-  var msg = document.getElementById('orgAuthMsg');
+async function doOrgLogin(buttonId, messageId) {
+  var btn = document.getElementById(buttonId || 'orgLoginBtn');
+  var msg = document.getElementById(messageId || 'orgAuthMsg');
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
   msg.innerHTML = '';

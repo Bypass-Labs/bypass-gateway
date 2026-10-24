@@ -183,6 +183,37 @@ async function closeAuxiliaryPages(context: BrowserContext, primary: Page) {
 }
 
 test.describe('download-to-organization handoff', () => {
+  test('optional Windows EXE keeps published downloads usable and has a pinned checksum', async ({ page }) => {
+    const metadata = stablePublishedMetadataWithoutMacOS();
+    const exe = {
+      filename: 'wcf-client-windows-amd64.exe',
+      download_url: '/downloads/wcf-client-windows-amd64.exe?version=1.2.3',
+      sha256: 'b'.repeat(64),
+      signing_state: 'authenticode_verified',
+      native_validation_state: 'upgrade_smoke_passed',
+    };
+    metadata.artifacts.push(exe);
+    await serveDownloadPage(page, metadata);
+    for (const lang of ['en', 'ru', 'es', 'ar']) {
+      await page.goto(`/get-started?lang=${lang}`);
+      await expect(page.locator('[data-download-artifact="wcf-client-windows-amd64.msi"]')).toHaveAttribute('data-release-bound', 'true');
+      await page.locator('.dl-card').first().locator('summary').click();
+      await expect(page.locator('[data-download-windows-exe]')).toBeVisible();
+      await expect(page.locator('[data-download-windows-exe]')).toHaveAttribute('href', exe.download_url);
+      await expect(page.locator('[data-windows-exe-checksum]')).toHaveText(exe.sha256);
+    }
+    exe.download_url = 'https://untrusted.example/wcf-client.exe?version=1.2.3';
+    await serveDownloadPage(page, metadata);
+    await page.reload();
+    await expect(page.locator('[data-download-artifact="wcf-client-windows-amd64.msi"]')).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('[data-windows-exe-option]')).toBeHidden();
+    await expect(page.locator('[data-download-windows-exe]')).not.toHaveAttribute('href');
+    await serveDownloadPage(page, stablePublishedMetadataWithoutMacOS());
+    await page.reload();
+    await expect(page.locator('[data-download-artifact="wcf-client-windows-amd64.msi"]')).toHaveAttribute('data-release-bound', 'true');
+    await expect(page.locator('[data-windows-exe-option]')).toBeHidden();
+  });
+
   test('platform installation details expose checksums and guidance through keyboard-accessible disclosures', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await serveDownloadPage(page, packagedMacOSPublishedMetadata());
@@ -507,7 +538,8 @@ test.describe('download-to-organization handoff', () => {
     await expect(linuxPanel).toBeVisible();
     await expect(linuxPanel).toContainText('Native packages are recommended');
     await expect(linuxPanel).toContainText('sudo apt install ./wcf-client-linux-amd64.deb');
-    await expect(linuxPanel).toContainText('wcf-client --enroll-only');
+    await expect(linuxPanel).toContainText('Choose Join Organization at http://localhost:8401');
+    await expect(linuxPanel).not.toContainText('--app-id');
     await expect(linuxPanel).toContainText('manual, local-proxy-only evaluation');
   });
 

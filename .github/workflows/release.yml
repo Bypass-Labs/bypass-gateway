@@ -402,10 +402,6 @@ jobs:
             test "$(stat -c '%a' "wcf-client-linux-$arch.rpm")" = 644
             dpkg-deb --info "wcf-client-linux-$arch.deb" >/dev/null
             rpm -qpl "wcf-client-linux-$arch.rpm" >/dev/null
-            if [[ -n "$(rpm -qp --scripts "wcf-client-linux-$arch.rpm")" ]]; then
-              echo "Linux rpm for $arch unexpectedly contains lifecycle scripts" >&2
-              exit 1
-            fi
 
             deb_root="$smoke_root/deb-$arch"
             deb_control="$smoke_root/deb-control-$arch"
@@ -413,9 +409,9 @@ jobs:
             mkdir -p "$deb_root" "$deb_control" "$rpm_root"
             dpkg-deb --extract "wcf-client-linux-$arch.deb" "$deb_root"
             dpkg-deb --control "wcf-client-linux-$arch.deb" "$deb_control"
-            for script in preinst postinst prerm postrm; do
-              test ! -e "$deb_control/$script"
-            done
+            python3 scripts/qa/linux-package-reload-smoke.py \
+              --deb-control "$deb_control" \
+              --rpm-package "wcf-client-linux-$arch.rpm"
             (
               cd "$rpm_root"
               rpm2cpio "$GITHUB_WORKSPACE/wcf-client-linux-$arch.rpm" | cpio -idmu --quiet

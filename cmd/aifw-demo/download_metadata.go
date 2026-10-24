@@ -93,6 +93,7 @@ var releaseDownloadArtifactOrder = []string{
 
 var downloadArtifactRoutes = map[string]string{
 	"wcf-client-windows-amd64.msi": "/downloads/wcf-client.msi",
+	"wcf-client-windows-amd64.exe": "/downloads/wcf-client-windows-amd64.exe",
 	legacyMacOSArtifact:            "/downloads/wcf-client-macos",
 	macOSPackageArtifact:           "/downloads/wcf-client-macos",
 	"wcf-client-linux-amd64":       "/downloads/wcf-client-linux-amd64",
@@ -207,6 +208,11 @@ func fetchDownloadReleaseMetadata(ctx context.Context, client *http.Client, base
 		return downloadReleaseMetadata{}, errors.New("release manifest does not match the published checksum set")
 	}
 	artifactFilenames := releaseDownloadArtifactsForSchema(manifest.SchemaVersion)
+	// The standalone Windows executable is optional for older releases. Expose
+	// it only with the same checksum and assurance checks as installed packages.
+	if _, present := manifest.Artifacts["wcf-client-windows-amd64.exe"]; present {
+		artifactFilenames = append(artifactFilenames, "wcf-client-windows-amd64.exe")
+	}
 	artifacts := make([]downloadArtifactMetadata, 0, len(artifactFilenames))
 	for _, filename := range artifactFilenames {
 		checksum, hasChecksum := checksums[filename]
@@ -359,7 +365,7 @@ func immutableReleaseBase(latestBase, tag string) (string, error) {
 }
 
 func resolveReleaseDownloadURL(ctx context.Context, client *http.Client, latestBase, filename, requestedVersion string) (string, error) {
-	if filename != "checksums.txt" && filename != macOSDownloadAlias {
+	if filename != "checksums.txt" && filename != "version.json" && filename != macOSDownloadAlias {
 		if _, ok := downloadArtifactRoutes[filename]; !ok {
 			return "", errors.New("unknown release artifact")
 		}
@@ -391,7 +397,7 @@ func resolveReleaseDownloadURL(ctx context.Context, client *http.Client, latestB
 			return "", errReleaseArtifactUnpublished
 		}
 	}
-	if filename != "checksums.txt" && !downloadReleaseContainsArtifact(metadata, filename) {
+	if filename != "checksums.txt" && filename != "version.json" && !downloadReleaseContainsArtifact(metadata, filename) {
 		return "", errReleaseArtifactUnpublished
 	}
 	immutableBase, err := immutableReleaseBase(latestBase, metadata.releaseTag)
@@ -530,7 +536,7 @@ func normalizedSigningState(value string) (string, error) {
 
 func validProductionArtifactAssurance(filename, signing, validation string) bool {
 	switch filename {
-	case "wcf-client-windows-amd64.msi":
+	case "wcf-client-windows-amd64.msi", "wcf-client-windows-amd64.exe":
 		return signing == "authenticode_verified" &&
 			(validation == "passed" || validation == "enrollment_smoke_passed" || validation == "upgrade_smoke_passed")
 	case legacyMacOSArtifact:

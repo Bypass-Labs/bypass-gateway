@@ -973,3 +973,35 @@ func TestLinuxNSSRefusesRootBeforeCreatingBrowserDatabase(t *testing.T) {
 		t.Fatalf("root NSS rejection changed system trust: %v", statErr)
 	}
 }
+
+func TestLinuxNSSRepairsOwnedUmask0002Ancestors(t *testing.T) {
+	root := t.TempDir()
+	parent := filepath.Join(root, ".pki")
+	if err := os.Mkdir(parent, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(parent, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(parent, "nssdb")
+	if err := ensureLinuxNSSOwnedPath(root, target, os.Getuid()); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Fatalf("repaired mode = %o", info.Mode().Perm())
+	}
+	link := filepath.Join(root, "foreign-link")
+	if err := os.Symlink(parent, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureLinuxNSSOwnedPath(root, filepath.Join(link, "nssdb"), os.Getuid()); err == nil {
+		t.Fatal("followed symlink during repair")
+	}
+	if err := ensureLinuxNSSOwnedPath(root, target, os.Getuid()+1); err == nil {
+		t.Fatal("accepted foreign-owned directory")
+	}
+}

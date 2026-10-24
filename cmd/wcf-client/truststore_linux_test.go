@@ -956,3 +956,48 @@ func TestLinuxCATrustPkexecPathRunsBoundedHelper(t *testing.T) {
 		t.Fatal("pkexec helper did not install exact trust")
 	}
 }
+
+func TestLinuxStaleRootOwnershipCleanupUsesPrivilegedHelper(t *testing.T) {
+	env := newLinuxTrustTestEnv(t, "debian")
+	if err := installCATrust(env.ca.CertPath()); err != nil {
+		t.Fatal(err)
+	}
+	backend, err := linuxTrustBackendByID("debian")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Reproduce an administrator removing the certificate while leaving its
+	// protected ownership record behind. Routing is already conclusively off.
+	if err := os.Remove(linuxTrustPath(filepath.Join(backend.AnchorDir, linuxCATrustAnchorFileName))); err != nil {
+		t.Fatal(err)
+	}
+	linuxEffectiveUID = func() int { return 1000 }
+	calls := 0
+	linuxRunPrivilegedCommand = func(_ context.Context, name string, args ...string) error {
+		calls++
+		if name != "/fake/pkexec" || len(args) != 2 {
+			return errors.New("unexpected privilege request")
+		}
+		linuxEffectiveUID = func() int { return 0 }
+		defer func() { linuxEffectiveUID = func() int { return 1000 } }()
+		return runLinuxCATrustHelperMode(strings.TrimPrefix(args[1], "--linux-ca-trust-helper="))
+	}
+	host := newFakeLinuxRoutingHost("gsettings", "systemctl")
+	installLinuxRoutingTestHooks(t, host, "GNOME")
+	if err := clearSystemProxy("127.0.0.1:8400", "127.0.0.1:8401", env.ca.CertPath()); err != nil {
+		t.Fatal(err)
+	}
+	health := inspectSystemProxy("127.0.0.1:8400", "127.0.0.1:8401")
+	if !routingIsConclusiveWCFInactive(health) {
+		t.Fatalf("stale trust record concealed inactive routing: %+v", health)
+	}
+	if err := removeCATrust(env.ca.CertPath()); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("privileged cleanup calls = %d", calls)
+	}
+	if _, exists, err := loadLinuxCATrustOwnership(); err != nil || exists {
+		t.Fatalf("ownership residue: exists=%v err=%v", exists, err)
+	}
+}

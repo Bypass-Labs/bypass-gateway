@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -22,6 +23,7 @@ type Config struct {
 	DeviceID         string `json:"device_id"`   // stable random enrollment identity
 	AuthToken        string `json:"auth_token"`  // WCF auth token (org) or Firebase token (selfserve)
 	RefreshToken     string `json:"refresh_token"`
+	AuthRejected     bool   `json:"auth_rejected,omitempty"`
 	Email            string `json:"email"`
 	DismissedVersion string `json:"dismissed_version"`
 	// UpdateCheckDisabled is derived at runtime from environment or
@@ -106,9 +108,10 @@ func (c *Config) Enrolled() bool {
 	return c.Snapshot().Enrolled()
 }
 
-// Authenticated returns true when an auth token is present.
+// Authenticated reports a stored session that has not been rejected by the gateway.
 func (c *Config) Authenticated() bool {
-	return c.GetAuthToken() != ""
+	s := c.Snapshot()
+	return s.AuthToken != "" && !s.AuthRejected
 }
 
 // IsSelfServe returns true when the client is in self-serve mode.
@@ -189,6 +192,7 @@ func (c *Config) SelectMode(m string) {
 	defer c.mu.Unlock()
 	if c.Mode != m {
 		c.AuthToken = ""
+		c.AuthRejected = false
 		c.RefreshToken = ""
 		c.Email = ""
 		if m != "org" {
@@ -283,6 +287,7 @@ func (c *Config) CompleteOrgEnrollment(tenantURL, tenantID, appID, authToken, re
 	c.TenantID = tenantID
 	c.AppID = appID
 	c.AuthToken = authToken
+	c.AuthRejected = false
 	c.RefreshToken = refreshToken
 	c.Email = email
 	c.mu.Unlock()
@@ -306,6 +311,7 @@ func (c *Config) GetEmail() string {
 func (c *Config) SetAuth(token, refresh, email string) {
 	c.mu.Lock()
 	c.AuthToken = token
+	c.AuthRejected = false
 	c.RefreshToken = refresh
 	c.Email = email
 	c.mu.Unlock()
@@ -363,6 +369,7 @@ func (c *Config) SetAppID(appID string) {
 func (c *Config) SetAuthToken(token string) {
 	c.mu.Lock()
 	c.AuthToken = token
+	c.AuthRejected = false
 	c.mu.Unlock()
 }
 
@@ -422,6 +429,7 @@ func (c *Config) lockAuthRefresh() func() {
 func (c *Config) ClearSession() {
 	c.mu.Lock()
 	c.AuthToken = ""
+	c.AuthRejected = false
 	c.RefreshToken = ""
 	c.Email = ""
 	c.TenantURL = ""
@@ -442,6 +450,7 @@ type ConfigSnapshot struct {
 	DeviceID            string `json:"device_id"`
 	AuthToken           string `json:"auth_token"`
 	RefreshToken        string `json:"refresh_token"`
+	AuthRejected        bool   `json:"auth_rejected,omitempty"`
 	Email               string `json:"email"`
 	DismissedVersion    string `json:"dismissed_version"`
 	UpdateCheckDisabled bool   `json:"-"`
@@ -494,6 +503,7 @@ func (c *Config) Restore(snapshot ConfigSnapshot) {
 	c.AppID = snapshot.AppID
 	c.DeviceID = snapshot.DeviceID
 	c.AuthToken = snapshot.AuthToken
+	c.AuthRejected = snapshot.AuthRejected
 	c.RefreshToken = snapshot.RefreshToken
 	c.Email = snapshot.Email
 	c.DismissedVersion = snapshot.DismissedVersion
@@ -512,6 +522,7 @@ func (c *Config) snapshotLocked() ConfigSnapshot {
 		AppID:               c.AppID,
 		DeviceID:            c.DeviceID,
 		AuthToken:           c.AuthToken,
+		AuthRejected:        c.AuthRejected,
 		RefreshToken:        c.RefreshToken,
 		Email:               c.Email,
 		DismissedVersion:    c.DismissedVersion,
@@ -571,4 +582,35 @@ func (c *Config) ApplyDefaults() {
 	if c.GatewayURL == "" {
 		c.GatewayURL = "https://gateway.webcook.app"
 	}
+}
+
+// rejectAuth records a rejected credential without destroying enrollment or the
+// cached policy. A late response must never invalidate a newer session.
+func (c *Config) rejectAuth(token string) {
+	c.mu.Lock()
+	changed := c.AuthToken == token && !c.AuthRejected
+	if changed {
+		c.AuthRejected = true
+	}
+	c.mu.Unlock()
+	if changed {
+		if err := c.Save(); err != nil {
+			slog.Warn("auth_rejection_state_save_failed", "error", err)
+		}
+	}
+}
+
+func sameAuthEnrollment(a, b ConfigSnapshot) bool {
+	return a.Mode == b.Mode && a.TenantURL == b.TenantURL && a.TenantID == b.TenantID && a.AppID == b.AppID && a.DeviceID == b.DeviceID
+}
+
+func (c *Config) commitAuthRefresh(before ConfigSnapshot, token, refresh string) error {
+	c.mu.Lock()
+	if !sameAuthEnrollment(before, c.snapshotLocked()) || c.AuthToken != before.AuthToken || c.RefreshToken != before.RefreshToken {
+		c.mu.Unlock()
+		return fmt.Errorf("session changed while refreshing credentials; retry with the current organization")
+	}
+	c.AuthToken, c.RefreshToken, c.AuthRejected = token, refresh, false
+	c.mu.Unlock()
+	return c.Save()
 }

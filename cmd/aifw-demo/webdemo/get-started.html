@@ -379,6 +379,11 @@ code, pre, [data-release-checksum], .checksum-value {direction:ltr;unicode-bidi:
             <p class="release-assurance" data-release-signing data-i18n="release.checkingSigning">Checking signing attestation...</p>
             <p class="release-assurance" data-release-validation data-i18n="release.checkingNativeValidation">Checking native validation record...</p>
             <p class="dl-disclosure" data-i18n="dl.win.permissions">Administrator approval is required for the per-machine MSI. The installer adds a Start menu shortcut; it does not install a Windows service. The client runs in the signed-in user's session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the gateway’s local CA for all users on the device; routing remains scoped to the signed-in user.</p>
+            <div data-windows-exe-option hidden>
+              <a class="btn btn-sm" data-download-windows-exe data-join-after-download target="_blank" rel="noopener" aria-disabled="true" data-i18n="dl.win.exe">Download standalone Windows EXE</a>
+              <p data-i18n="dl.win.exe.note">Advanced: runs in your user session without installing the MSI or a Start menu shortcut.</p>
+              <p>SHA-256: <code class="release-checksum" data-windows-exe-checksum></code></p>
+            </div>
           </details>
         </div>
         <div class="dl-card" data-release-option>
@@ -637,7 +642,8 @@ code, pre, [data-release-checksum], .checksum-value {direction:ltr;unicode-bidi:
 &amp; "$env:ProgramFiles\WCF\wcf-client.exe" --mode selfserve
 
 <span class="comment"># Organization mode:</span>
-&amp; "$env:ProgramFiles\WCF\wcf-client.exe" --tenant-url https://wcf.company.com --app-id YOUR_APP_ID</pre></div>
+&amp; "$env:ProgramFiles\WCF\wcf-client.exe"
+<span class="comment"># Choose Join Organization in the local dashboard and enter the Tenant URL + App ID there.</span></pre></div>
           </div>
         </div>
         <div class="setup-block">
@@ -668,10 +674,10 @@ sudo dnf install ./wcf-client-linux-amd64.rpm</pre></div>
           <p data-i18n="setup.linux.2.desc">Run enrollment and service setup as the signed-in desktop user, never with sudo:</p>
           <div class="exhibit">
             <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
-            <div class="exhibit__body"><pre>wcf-client --enroll-only \
-  --tenant-url https://wcf.company.com \
-  --app-id YOUR_APP_ID
-wcf-client --install</pre></div>
+            <div class="exhibit__body"><pre>wcf-client
+<span class="comment"># Choose Join Organization at http://localhost:8401.
+# Enter the Tenant URL + App ID in the local form.
+# Enrollment starts the user service automatically.</span></pre></div>
           </div>
           <p class="note" data-i18n="setup.linux.2.note">The systemd user service starts the same enrolled user's protected /usr/bin/wcf-client binary.</p>
         </div>
@@ -802,6 +808,7 @@ var i18n = {
     'dl.eyebrow': 'Downloads', 'dl.h': 'Choose your platform', 'dl.lede': 'Install the endpoint client or browser sensor for your platform.',
     'dl.win.title': 'Windows', 'dl.win.desc': 'Install the client to connect this computer to your organization.',
     'dl.win.btn': 'Download for Windows', 'dl.win.reqs': 'Windows 10/11 &middot; x64 &middot; MSI installer',
+    'dl.win.exe': 'Download standalone Windows EXE', 'dl.win.exe.note': 'Advanced: runs in your user session without installing the MSI or a Start menu shortcut.',
     'dl.win.permissions': 'Administrator approval is required for the per-machine MSI. The installer adds a Start menu shortcut; it does not install a Windows service. The client runs in the signed-in user\'s session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the gateway’s local CA for all users on the device; routing remains scoped to the signed-in user.',
     'dl.mac.title': 'macOS', 'dl.mac.desc': 'Universal package for Intel and Apple silicon.',
     'dl.mac.btn': 'Download for macOS', 'dl.mac.reqs': 'macOS 12, 13, 14, 15, or 26 &middot; Intel or Apple silicon',
@@ -887,6 +894,7 @@ var i18n = {
     'dl.eyebrow': 'Загрузки', 'dl.h': 'Выберите платформу', 'dl.lede': 'Установите клиент для устройства или браузерный сенсор.',
     'dl.win.title': 'Windows', 'dl.win.desc': 'Установите клиент, чтобы подключить компьютер к вашей организации.',
     'dl.win.btn': 'Скачать для Windows', 'dl.win.reqs': 'Windows 10/11 &middot; x64 &middot; MSI-установщик',
+    'dl.win.exe': 'Скачать отдельный EXE для Windows', 'dl.win.exe.note': 'Для опытных пользователей: запускается в вашем сеансе без установки MSI и ярлыка в меню «Пуск».',
     'dl.win.permissions': 'Для установки MSI на компьютер нужно подтверждение администратора. Установщик добавляет ярлык в меню «Пуск», но не службу Windows. Клиент работает в сеансе вошедшего пользователя. Для автоматической TLS-инспекции требуется отдельное подтверждение администратора на установку локального корневого сертификата шлюза для всех пользователей устройства; маршрутизация остаётся в рамках текущего пользователя.',
     'dl.mac.title': 'macOS', 'dl.mac.desc': 'Универсальный пакет для Intel и Apple silicon.',
     'dl.mac.btn': 'Скачать для macOS', 'dl.mac.reqs': 'macOS 12, 13, 14, 15 или 26 &middot; Intel или Apple silicon',
@@ -1104,6 +1112,7 @@ var releaseMetadataRequest = 0;
 
 var releaseDownloadRoutes = Object.freeze({
   'wcf-client-windows-amd64.msi': '/downloads/wcf-client.msi',
+  'wcf-client-windows-amd64.exe': '/downloads/wcf-client-windows-amd64.exe',
   'wcf-client-macos-universal': '/downloads/wcf-client-macos',
   'wcf-client-macos-universal.pkg': '/downloads/wcf-client-macos',
   'wcf-client-linux-amd64': '/downloads/wcf-client-linux-amd64',
@@ -1146,9 +1155,9 @@ var schemaFourRequiredArtifacts = Object.freeze(schemaFourArtifacts.filter(funct
 var releaseDOMArtifactCount = schemaFourArtifacts.length;
 
 function expectedReleaseArtifacts(schemaVersion) {
-  if (schemaVersion === 2) return legacySchemaTwoArtifacts;
-  if (schemaVersion === 3) return schemaThreeArtifacts;
-  if (schemaVersion === 4) return schemaFourArtifacts;
+  if (schemaVersion === 2) return legacySchemaTwoArtifacts.concat('wcf-client-windows-amd64.exe');
+  if (schemaVersion === 3) return schemaThreeArtifacts.concat('wcf-client-windows-amd64.exe');
+  if (schemaVersion === 4) return schemaFourArtifacts.concat('wcf-client-windows-amd64.exe');
   return null;
 }
 
@@ -1440,6 +1449,12 @@ function setMachineReleaseMetadata(payload, copy) {
 
 function setReleaseMetadataUnavailable(copy) {
   setMachineReleaseMetadata(null, copy);
+  document.querySelector('[data-windows-exe-option]').hidden = true;
+  var windowsEXE = document.querySelector('[data-download-windows-exe]');
+  windowsEXE.removeAttribute('href');
+  windowsEXE.removeAttribute('data-release-bound');
+  windowsEXE.setAttribute('aria-disabled', 'true');
+  document.querySelector('[data-windows-exe-checksum]').textContent = '';
   document.querySelector('[data-linux-recommended-details]')?.replaceChildren();
   setPlatformState('macos', copy.macOSUnavailableGeneric, 'warning');
   document.querySelectorAll('[data-release-artifact]').forEach(function(card) {
@@ -1563,6 +1578,15 @@ async function loadReleaseMetadata() {
       link.setAttribute('data-release-bound', 'true');
       link.removeAttribute('aria-disabled');
     });
+    var windowsEXEArtifact = artifacts.get('wcf-client-windows-amd64.exe');
+    if (windowsEXEArtifact) {
+      var windowsEXELink = document.querySelector('[data-download-windows-exe]');
+      windowsEXELink.setAttribute('href', windowsEXEArtifact.download_url);
+      windowsEXELink.setAttribute('data-release-bound', 'true');
+      windowsEXELink.removeAttribute('aria-disabled');
+      document.querySelector('[data-windows-exe-checksum]').textContent = windowsEXEArtifact.sha256;
+      document.querySelector('[data-windows-exe-option]').hidden = false;
+    }
     await applyLinuxRecommendation(artifacts, copy, lang);
     var checksumsLink = document.querySelector('[data-download-checksums]');
     checksumsLink?.setAttribute('href', payload.checksums_url);
