@@ -86,12 +86,12 @@ class Driver:
         with self.direct_opener.open(request, timeout=5) as response:
             return json.load(response)
 
-    def dashboard_json(self, path):
+    def dashboard_json(self, path, timeout=5):
         request = urllib.request.Request(
             self.args.dashboard + path,
             headers={"X-WCF-CSRF": self.csrf, "Accept": "application/json"},
         )
-        with self.dashboard_opener.open(request, timeout=5) as response:
+        with self.dashboard_opener.open(request, timeout=timeout) as response:
             return json.load(response)
 
     def set_phase(self, phase):
@@ -123,6 +123,64 @@ class Driver:
         )
         return bundle
 
+    def qualification_status(self):
+        # Retry only the explicit nonblocking inspection collision, within the
+        # original single-request five-second budget. This does not authorize
+        # routing changes or relax the independent operator-safety watchdog.
+        deadline = time.monotonic() + 5
+        while True:
+            remaining = deadline - time.monotonic()
+            require(remaining > 0, "routing readiness observation timed out")
+            status = self.dashboard_json("/api/status", timeout=min(5, remaining))
+            require(time.monotonic() < deadline, "routing readiness observation timed out")
+            if status.get("routing_code") != "routing_inspection_busy":
+                require(self.qualification_ready(status), "routing readiness does not match qualification mode")
+                return status
+            require(
+                all(status.get(key) is True for key in (
+                    "authenticated", "enrolled", "policy_sync_ready", "process_enforcement_ready",
+                ))
+                and status.get("tls_trusted") is False
+                and status.get("routing_state") == "error"
+                and all(status.get(key) is False for key in (
+                    "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                    "system_proxy_set", "host_routing_ready", "enforcement_ready",
+                )),
+                "unsafe routing state during inspection contention",
+            )
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+
+    def require_isolation_preserved(self, status):
+        # Policy identity and process readiness may converge, but observing a
+        # native mutation or unsafe route must fail this isolated phase at once.
+        require(
+            (status.get("routing_state"), status.get("routing_code")) in (
+                ("inactive", "routing_inactive"), ("error", "routing_inspection_busy"),
+            )
+            and all(status.get(key) is False for key in (
+                "system_proxy_set", "host_routing_ready", "tls_trusted",
+                "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                "enforcement_ready",
+            )),
+            "isolated qualification observed unsafe native routing",
+        )
+
+    def qualification_ready(self, status):
+        if self.args.platform != "macos" or not self.args.macos_isolated:
+            return status.get("enforcement_ready") is True
+        return (
+            all(status.get(key) is True for key in (
+                "authenticated", "enrolled", "process_enforcement_ready", "policy_sync_ready",
+            ))
+            and status.get("routing_state") == "inactive"
+            and status.get("routing_code") == "routing_inactive"
+            and all(status.get(key) is False for key in (
+                "system_proxy_set", "host_routing_ready", "tls_trusted",
+                "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                "enforcement_ready",
+            ))
+        )
+
     def wait_for_bundle(self, policy_version, bundle_version):
         deadline = time.monotonic() + self.args.policy_timeout
         last_error = "policy cache was unavailable"
@@ -130,14 +188,20 @@ class Driver:
             try:
                 cache = read_json(self.args.policy_cache)
                 bundle = cache.get("bundle") or {}
-                status = self.dashboard_json("/api/status")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                status = self.dashboard_json("/api/status", timeout=min(5, remaining))
+                if self.args.platform == "macos" and self.args.macos_isolated:
+                    self.require_isolation_preserved(status)
                 if (
                     bundle.get("policy_version") == policy_version
                     and bundle.get("bundle_version") == bundle_version
                     and status.get("policy_version") == policy_version
                     and status.get("bundle_version") == bundle_version
                     and status.get("policy_sync_ready") is True
-                    and status.get("enforcement_ready") is True
+                    and self.qualification_ready(status)
+                    and time.monotonic() < deadline
                 ):
                     return bundle
                 last_error = (
@@ -146,7 +210,7 @@ class Driver:
                 )
             except (OSError, ValueError, urllib.error.URLError) as error:
                 last_error = str(error)
-            time.sleep(0.1)
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
         raise SmokeFailure(
             f"client did not activate phase bundle {policy_version}/{bundle_version}: {last_error}"
         )
@@ -366,6 +430,8 @@ class Driver:
         )
 
     def run(self):
+        if self.args.platform == "macos" and self.args.macos_isolated:
+            self.qualification_status()
         proxies = urllib.request.getproxies()
         if self.args.platform == "linux":
             require(proxies.get("https") == self.args.expected_proxy, "Python did not inherit the owned HTTPS proxy")
@@ -560,8 +626,11 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--policy-timeout", type=float, default=35.0)
     parser.add_argument("--platform", choices=("linux", "macos"), default="linux")
+    parser.add_argument("--macos-isolated", action="store_true")
     parser.add_argument("--ca-cert", default="")
     args = parser.parse_args()
+    require(not args.macos_isolated or args.platform == "macos",
+            "--macos-isolated requires --platform macos")
 
     if args.platform == "macos":
         require(args.ca_cert and pathlib.Path(args.ca_cert).is_file(),

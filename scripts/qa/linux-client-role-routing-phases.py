@@ -64,7 +64,8 @@ def sanitized_failure_status(status):
     result = {}
     for name in ("authenticated", "enrolled", "policy_sync_ready", "policy_ready", "enforcement_on",
                  "enforcement_ready", "routing_busy", "routing_partial", "system_proxy_set",
-                 "tls_trusted", "tls_trust_cleanup_required", "host_routing_ready"):
+                 "tls_trusted", "tls_trust_cleanup_required", "host_routing_ready",
+                 "process_enforcement_ready"):
         if isinstance(status.get(name), bool):
             result[name] = status[name]
     for name, allowed in {
@@ -215,17 +216,89 @@ class Driver:
         with self.direct_opener.open(request, timeout=5) as response:
             return json.load(response)
 
-    def dashboard_json(self, path):
+    def dashboard_json(self, path, timeout=5):
         request = urllib.request.Request(
             self.args.dashboard + path,
             headers={"X-WCF-CSRF": self.csrf, "Accept": "application/json"},
         )
-        with self.dashboard_opener.open(request, timeout=5) as response:
+        with self.dashboard_opener.open(request, timeout=timeout) as response:
             result = json.load(response)
         if path == "/api/status":
             self.last_dashboard_status = sanitized_failure_status(result)
             self.last_dashboard_status_at = time.time()
         return result
+
+    def require_isolation_preserved(self, status):
+        # Policy identity and process readiness may converge, but observing a
+        # native mutation or unsafe route must fail this isolated phase at once.
+        require(
+            (status.get("routing_state"), status.get("routing_code")) in (
+                ("inactive", "routing_inactive"), ("error", "routing_inspection_busy"),
+            )
+            and all(status.get(key) is False for key in (
+                "system_proxy_set", "host_routing_ready", "tls_trusted",
+                "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                "enforcement_ready",
+            )),
+            "isolated qualification observed unsafe native routing",
+        )
+
+    def qualification_ready(self, status):
+        if self.args.platform != "macos":
+            return status.get("enforcement_ready") is True
+        if self.args.macos_native_safe_only:
+            return (
+                all(status.get(key) is True for key in (
+                    "authenticated", "enrolled", "policy_sync_ready", "process_enforcement_ready",
+                    "enforcement_ready", "system_proxy_set", "host_routing_ready", "tls_trusted",
+                ))
+                and status.get("routing_state") == "ready"
+                and status.get("routing_code") == "routing_ready"
+                and all(status.get(key) is False for key in (
+                    "routing_partial", "routing_busy", "tls_trust_cleanup_required",
+                ))
+            )
+        # These macOS phases deliberately use explicit loopback transport and
+        # the private CA file while machine-wide routing/trust remain disabled.
+        return (
+            all(status.get(key) is True for key in (
+                "authenticated", "enrolled", "process_enforcement_ready", "policy_sync_ready",
+            ))
+            and status.get("routing_state") == "inactive"
+            and status.get("routing_code") == "routing_inactive"
+            and all(status.get(key) is False for key in (
+                "system_proxy_set", "host_routing_ready", "tls_trusted",
+                "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                "enforcement_ready",
+            ))
+        )
+
+    def qualification_status(self):
+        # Retry only the explicit nonblocking inspection collision, within the
+        # original single-request five-second budget. This does not authorize
+        # routing changes or relax the independent operator-safety watchdog.
+        deadline = time.monotonic() + 5
+        while True:
+            remaining = deadline - time.monotonic()
+            require(remaining > 0, "routing readiness observation timed out")
+            status = self.dashboard_json("/api/status", timeout=min(5, remaining))
+            require(time.monotonic() < deadline, "routing readiness observation timed out")
+            if status.get("routing_code") != "routing_inspection_busy":
+                require(self.qualification_ready(status), "routing readiness does not match qualification mode")
+                return status
+            require(
+                all(status.get(key) is True for key in (
+                    "authenticated", "enrolled", "policy_sync_ready", "process_enforcement_ready",
+                ))
+                and status.get("tls_trusted") is self.args.macos_native_safe_only
+                and status.get("routing_state") == "error"
+                and all(status.get(key) is False for key in (
+                    "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                    "system_proxy_set", "host_routing_ready", "enforcement_ready",
+                )),
+                "unsafe routing state during inspection contention",
+            )
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
 
     def capture_failure_diagnostics(self):
         # Read the last existing observation: an extra status request here could
@@ -400,14 +473,20 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             try:
                 cache = read_json(self.args.policy_cache)
                 bundle = cache.get("bundle") or {}
-                status = self.dashboard_json("/api/status")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                status = self.dashboard_json("/api/status", timeout=min(5, remaining))
+                if self.args.platform == "macos" and not self.args.macos_native_safe_only:
+                    self.require_isolation_preserved(status)
                 if (
                     bundle.get("policy_version") == policy_version
                     and bundle.get("bundle_version") == bundle_version
                     and status.get("policy_version") == policy_version
                     and status.get("bundle_version") == bundle_version
                     and status.get("policy_sync_ready") is True
-                    and status.get("enforcement_ready") is True
+                    and self.qualification_ready(status)
+                    and time.monotonic() < deadline
                 ):
                     return bundle, status
                 last_error = (
@@ -416,7 +495,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 )
             except (OSError, ValueError, urllib.error.URLError) as error:
                 last_error = str(error)
-            time.sleep(0.1)
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
         raise SmokeFailure(
             f"client did not activate phase bundle {policy_version}/{bundle_version}: {last_error}"
         )
@@ -1016,13 +1095,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
 
     def run_isolated_macos_broad(self):
         require(self.args.platform == "macos", "isolated broad routing is macOS-only")
-        status = self.dashboard_json("/api/status")
-        require(
-            not status.get("system_proxy_set")
-            and not status.get("tls_trusted")
-            and status.get("routing_state") == "inactive",
-            "isolated broad-mode qualification requires native routing and trust disabled",
-        )
+        self.qualification_status()
         self.set_phase("monitor")
         try:
             for mode in ("ai_only", "all"):
@@ -1036,13 +1109,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         finally:
             self.set_macos_routing("all_plus_exclusions", "initial")
         self.require_operator_safe_pac()
-        status = self.dashboard_json("/api/status")
-        require(
-            not status.get("system_proxy_set")
-            and not status.get("tls_trusted")
-            and status.get("routing_state") == "inactive",
-            "isolated broad-mode qualification unexpectedly activated native routing",
-        )
+        self.qualification_status()
         return {
             "ok": True,
             "qualification_contract": "macos_isolated_routing_modes_v1",
@@ -1066,13 +1133,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
 
     def run_native_macos_safe(self):
         require(self.args.platform == "macos", "native safe routing is macOS-only")
-        status = self.dashboard_json("/api/status")
-        require(
-            status.get("system_proxy_set")
-            and status.get("tls_trusted")
-            and status.get("routing_state") == "ready",
-            "native safe routing qualification requires active native routing and trust",
-        )
+        self.qualification_status()
         bundle, _ = self.set_macos_routing("all_plus_exclusions", "initial")
         self.require_operator_safe_pac()
         self.exercise_routing(
@@ -1131,13 +1192,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                     "macOS launchd CA identity differs from the explicit test root")
             for name in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"):
                 require(not os.environ.get(name), f"macOS must not replace public roots through {name}")
-            status = self.dashboard_json("/api/status")
-            require(
-                not status.get("system_proxy_set")
-                and not status.get("tls_trusted")
-                and status.get("routing_state") == "inactive",
-                "macOS policy/role phases require native routing disabled",
-            )
+            self.qualification_status()
 
         bundle, _ = self.set_phase("role-model-block")
         self.exercise_role({
@@ -1216,13 +1271,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 bundle, _ = self.set_phase(phase)
                 self.exercise_routing(phase, mode, bundle)
         else:
-            status = self.dashboard_json("/api/status")
-            require(
-                not status.get("system_proxy_set")
-                and not status.get("tls_trusted")
-                and status.get("routing_state") == "inactive",
-                "macOS role and broad-mode phases require native routing disabled",
-            )
+            self.qualification_status()
             # Return application/role state to neutral while routing is off,
             # then qualify broad modes with deterministic PAC execution and
             # explicit loopback transport rather than host PAC activation.
