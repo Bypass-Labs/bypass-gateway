@@ -4454,19 +4454,123 @@ func claimBrowser(_ candidates: [NSRunningApplication], preexisting: Bool,
     return (application, identity)
 }
 
-func quitBrowser(_ application: NSRunningApplication, identity: BrowserIdentity) throws {
-    if application.isTerminated { return }
+struct LauncherIdentity: Equatable {
+    let pid: Int32
+    let bundle: String
+    let executable: String
+    let identifier: String
+}
+
+// A successful AppKit callback is the authority for this single launch request.
+// A fast existing-client handoff can already have exited; do not require live
+// libproc metadata after that legitimate exit. Available identity metadata must
+// match the exact app; only the fully empty terminal sentinel below can use the
+// successful same-request completion without claiming a process identity.
+final class LauncherHandoff {
+    let deadline: Double
+    let bundle: String
+    let executable: String
+    let identifier: String
+    let previous: [NSRunningApplication]
+    private(set) var application: NSRunningApplication?
+    private(set) var completionSeen = false
+    private(set) var handoffObserved = false
+    private(set) var identityAuthority: String?
+    private(set) var failure: String?
+
+    init(deadline: Double, bundle: String, executable: String, identifier: String,
+         previous: [NSRunningApplication]) {
+        self.deadline = deadline; self.bundle = bundle; self.executable = executable
+        self.identifier = identifier; self.previous = previous
+    }
+
+    func complete(_ application: NSRunningApplication?, errorPresent: Bool) {
+        guard !completionSeen else {
+            failure = "LaunchServices returned a duplicate completion"; return
+        }
+        completionSeen = true
+        guard browserNow() < deadline else {
+            failure = "LaunchServices completion exceeded the handoff deadline"; return
+        }
+        guard !errorPresent, let application = application else {
+            failure = "installed application failed through LaunchServices"; return
+        }
+        guard !previous.contains(where: { $0.isEqual(application) }) else {
+            failure = "LaunchServices returned an unexpected application identity"; return
+        }
+        // AppKit can return this fully empty terminal object after a rapid exec
+        // and exit. Authority is the successful callback for our exact prevalidated
+        // bundle request, not a PID claim. Never signal this object.
+        if terminalLauncherSentinel(application) {
+            guard browserNow() < deadline else {
+                failure = "LaunchServices completion exceeded the handoff deadline"; return
+            }
+            self.application = application
+            identityAuthority = "successful_terminal_callback"
+            handoffObserved = true
+            return
+        }
+        guard let identity = launcherIdentity(application), identity.pid > 0,
+              identity.bundle == bundle, identity.executable == executable,
+              identity.identifier == identifier else {
+            failure = "LaunchServices returned an unexpected application identity"; return
+        }
+        self.application = application
+        let terminated = application.isTerminated
+        guard browserNow() < deadline else {
+            failure = "LaunchServices completion exceeded the handoff deadline"; return
+        }
+        identityAuthority = "exact_application_metadata"
+        handoffObserved = terminated
+    }
+
+    func observe() throws -> Bool {
+        if let failure = failure { throw BrowserFailure.refused(failure) }
+        if handoffObserved { return true }
+        guard browserNow() < deadline else {
+            throw BrowserFailure.refused("installed application did not complete its bounded existing-client LaunchServices handoff")
+        }
+        if let application = application, application.isTerminated {
+            guard browserNow() < deadline else {
+                throw BrowserFailure.refused("installed application did not complete its bounded existing-client LaunchServices handoff")
+            }
+            handoffObserved = true
+        }
+        return handoffObserved
+    }
+}
+
+func quitBrowser(_ application: NSRunningApplication, identity: BrowserIdentity,
+                 observe: ((String, Bool, String) -> Void)? = nil) throws {
+    func record(_ stage: String) {
+        if let observe = observe {
+            observe(stage, application.isTerminated, browserProcessState(identity))
+        }
+    }
+    if application.isTerminated { record("already_terminated"); return }
     guard let current = currentBrowser(identity.pid), application.isEqual(current),
           browserIdentity(current) == identity else {
         throw BrowserFailure.refused("owned browser identity changed; refusing termination")
     }
+    record("before_request")
     guard application.terminate() || application.isTerminated else {
+        record("request_refused")
         throw BrowserFailure.refused("owned browser refused normal termination")
     }
     let deadline = browserNow() + 15
-    while !application.isTerminated {
+    record("request_returned")
+    while true {
+        // A late exit must not convert a missed deadline into success.
         guard browserNow() < deadline else {
+            record("deadline")
             throw BrowserFailure.refused("owned browser did not exit after normal termination")
+        }
+        if application.isTerminated {
+            guard browserNow() < deadline else {
+                record("deadline")
+                throw BrowserFailure.refused("owned browser did not exit after normal termination")
+            }
+            record("exit_observed"); return
         }
         browserPump()
     }
@@ -4477,6 +4581,32 @@ func canonical(_ url: URL) -> String { url.resolvingSymlinksInPath().standardize
 func browserNow() -> Double { ProcessInfo.processInfo.systemUptime }
 func browserPump() { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05)) }
 func currentBrowser(_ pid: Int32) -> NSRunningApplication? { NSRunningApplication(processIdentifier: pid) }
+func launcherIdentity(_ application: NSRunningApplication) -> LauncherIdentity? {
+    guard let bundle = application.bundleURL, let executable = application.executableURL,
+          let identifier = application.bundleIdentifier else { return nil }
+    return LauncherIdentity(pid: application.processIdentifier, bundle: canonical(bundle),
+                           executable: canonical(executable), identifier: identifier)
+}
+func terminalLauncherSentinel(_ application: NSRunningApplication) -> Bool {
+    application.isTerminated && application.processIdentifier == -1 &&
+        application.bundleURL == nil && application.executableURL == nil &&
+        application.bundleIdentifier == nil
+}
+// Diagnostic only: absence must be an explicit kernel ESRCH, never unreadable
+// metadata. This snapshot does not authorize signalling or change pass/fail.
+func browserProcessState(_ identity: BrowserIdentity) -> String {
+    var info = proc_bsdinfo()
+    let size = MemoryLayout<proc_bsdinfo>.size
+    errno = 0
+    guard proc_pidinfo(identity.pid, PROC_PIDTBSDINFO, 0, &info, Int32(size)) == size else {
+        return errno == ESRCH ? "absent" : "unreadable"
+    }
+    let started = Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000
+    guard info.pbi_uid == identity.uid, started == identity.started else { return "changed" }
+    var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+    guard proc_pidpath(identity.pid, &path, UInt32(path.count)) > 0 else { return "unreadable" }
+    return canonical(URL(fileURLWithPath: String(cString: path))) == identity.executable ? "same" : "changed"
+}
 func browserIdentity(_ application: NSRunningApplication) -> BrowserIdentity? {
     guard let launched = application.launchDate, let bundle = application.bundleURL,
           let executable = application.executableURL, application.processIdentifier > 0 else { return nil }
@@ -4496,13 +4626,12 @@ guard CommandLine.arguments.count == 5 else {
     FileHandle.standardError.write(Data("launcher browser: invalid phase arguments\n".utf8))
     exit(1)
 }
-let open = Process()
+var handoff: LauncherHandoff?
 var owned: (NSRunningApplication, BrowserIdentity)?
 var failure: String?
 var interrupted = false
-var openStopRequested = false
 var result: [String: Any] = ["ok": false, "preexisting_browser_absent": false,
-    "normal_browser_exit_observed": false, "qualification_contract": "macos_launcher_browser_ownership_v1"]
+    "normal_browser_exit_observed": false, "qualification_contract": "macos_launcher_browser_ownership_v2"]
 // Receive cooperative harness cleanup on the run loop; never signal the browser by PID.
 let signals = [SIGTERM, SIGINT, SIGHUP].map { number -> DispatchSourceSignal in
     signal(number, SIG_IGN)
@@ -4536,13 +4665,29 @@ do {
     // Kernel process-start time establishes freshness. Keep the exact AppKit
     // launchDate as an additional identity field without assuming its precision.
     let started = Date().timeIntervalSince1970
-    // These are the original installed-app launch and canary arguments, unchanged.
-    open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-    open.arguments = ["-W", "-n", CommandLine.arguments[1], "--args", "ignored",
-                      "--tenant-url", "https://launcher.invalid", "--app-id", CommandLine.arguments[2]]
-    try open.run()
-    let openDeadline = browserNow() + 15
+    let launcherURL = URL(fileURLWithPath: CommandLine.arguments[1])
+    guard let launcherBundle = Bundle(url: launcherURL),
+          let launcherExecutable = launcherBundle.executableURL,
+          let launcherIdentifier = launcherBundle.bundleIdentifier else {
+        throw BrowserFailure.refused("installed application bundle identity could not be resolved")
+    }
+    let observer = LauncherHandoff(deadline: browserNow() + 15,
+        bundle: canonical(launcherURL), executable: canonical(launcherExecutable),
+        identifier: launcherIdentifier, previous: NSWorkspace.shared.runningApplications)
+    handoff = observer
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.createsNewApplicationInstance = true
+    // Preserve the original ignored/canary arguments. The production launcher
+    // must discard them; the post-launch assertions below still verify that.
+    configuration.arguments = ["ignored", "--tenant-url", "https://launcher.invalid",
+                               "--app-id", CommandLine.arguments[2]]
     let browserDeadline = browserNow() + 60
+    NSWorkspace.shared.openApplication(at: launcherURL, configuration: configuration) { application, error in
+        // AppKit's completion runs on a concurrent queue. All observer state and
+        // NSRunningApplication observations belong to the helper's main run loop.
+        DispatchQueue.main.async { observer.complete(application, errorPresent: error != nil) }
+    }
+    var handoffComplete = false
     repeat {
         browserPump()
         let observed = try claimBrowser(candidates(), preexisting: false, bundle: bundlePath,
@@ -4557,37 +4702,30 @@ do {
         if NSWorkspace.shared.urlForApplication(toOpen: dashboard).map(canonical) != bundlePath {
             failure = "default HTTP handler changed during application launch"
         }
-        if open.isRunning && browserNow() >= openDeadline {
-            failure = "installed application did not complete its bounded existing-client LaunchServices handoff"
+        if failure == nil {
+            do { handoffComplete = try observer.observe() }
+            catch BrowserFailure.refused(let message) { failure = message }
         }
-        if !open.isRunning && open.terminationStatus != 0 {
-            failure = failure ?? "installed application failed through LaunchServices"
-        }
-        // Even a failed handoff may already have queued the browser launch. Keep
-        // observing within the same bound so failure cleanup can bind it safely.
-        if failure != nil && open.isRunning && !openStopRequested {
-            openStopRequested = true
-            open.terminate()
-        }
+        // A failed handoff can already have queued a browser launch. Continue
+        // the same bounded observation so cleanup can bind only that new app.
         if owned?.0.isTerminated == true {
             throw BrowserFailure.refused("new default HTTP browser exited before launch completed")
         }
         guard browserNow() < browserDeadline else {
             throw BrowserFailure.refused("new default HTTP browser did not finish launching within 60 seconds")
         }
-    } while open.isRunning || owned?.0.isFinishedLaunching != true
-    result["launchservices_open_exit"] = open.terminationStatus
+    } while (failure == nil && !handoffComplete) || owned?.0.isFinishedLaunching != true
 } catch BrowserFailure.refused(let message) {
     failure = (failure.map { $0 + "; " } ?? "") + message
 } catch {
     failure = (failure.map { $0 + "; " } ?? "") + "LaunchServices phase failed (\(type(of: error)))"
 }
 // Both success and failure converge here before any later launcher assertions.
-if open.isRunning {
-    if !openStopRequested { open.terminate() }
-    let deadline = browserNow() + 5
-    while open.isRunning && browserNow() < deadline { browserPump() }
-    if open.isRunning { failure = (failure ?? "") + "; owned open process did not exit" }
+if let handoff = handoff {
+    result["launchservices_completion_observed"] = handoff.completionSeen
+    result["launchservices_handoff_observed"] = handoff.handoffObserved
+    if let authority = handoff.identityAuthority { result["launchservices_identity_authority"] = authority }
+    if failure == nil, let lateFailure = handoff.failure { failure = lateFailure }
 }
 if let (application, identity) = owned {
     result["pid"] = identity.pid
@@ -4595,7 +4733,14 @@ if let (application, identity) = owned {
     result["launch_time"] = identity.launched
     result["process_start_time"] = identity.started
     do {
-        try quitBrowser(application, identity: identity)
+        var quitObservations: [[String: Any]] = []
+        let quitStarted = browserNow()
+        defer { result["browser_quit_observations"] = quitObservations }
+        try quitBrowser(application, identity: identity) { stage, terminated, processState in
+            // At most four fixed-stage scalar snapshots; no paths or error text.
+            quitObservations.append(["stage": stage, "elapsed_seconds": browserNow() - quitStarted,
+                                     "appkit_terminated": terminated, "owned_process_state": processState])
+        }
         result["normal_browser_exit_observed"] = true
     } catch BrowserFailure.refused(let message) {
         failure = (failure.map { $0 + "; " } ?? "") + message
