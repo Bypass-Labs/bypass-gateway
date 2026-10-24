@@ -25,6 +25,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
 	"github.com/aifw/aifw/internal/detection/normalizer"
@@ -388,6 +390,7 @@ type smokeUsageEvent struct {
 	DeviceID                 string                        `json:"device_id"`
 	Hostname                 string                        `json:"hostname"`
 	Username                 string                        `json:"username"`
+	PolicyRole               string                        `json:"policy_role,omitempty"`
 	AppID                    string                        `json:"app_id"`
 	Source                   string                        `json:"source"`
 	Version                  string                        `json:"version"`
@@ -400,11 +403,22 @@ type smokeUsageEvent struct {
 	InputTokens              int                           `json:"input_tokens"`
 	OutputTokens             int                           `json:"output_tokens"`
 	TotalTokens              int                           `json:"total_tokens"`
+	TokenUsageEstimated      bool                          `json:"token_usage_estimated,omitempty"`
 	UserPrompt               string                        `json:"user_prompt"`
 	AIResponse               string                        `json:"ai_response"`
+	RequestBody              string                        `json:"request_body,omitempty"`
+	ResponseBody             string                        `json:"response_body,omitempty"`
+	RequestBodyTruncated     bool                          `json:"request_body_truncated,omitempty"`
+	ResponseBodyTruncated    bool                          `json:"response_body_truncated,omitempty"`
 	Streaming                bool                          `json:"streaming"`
+	CaptureProtocol          string                        `json:"capture_protocol,omitempty"`
+	CaptureRequestStatus     string                        `json:"capture_request_status,omitempty"`
+	CaptureResponseStatus    string                        `json:"capture_response_status,omitempty"`
 	Verdict                  string                        `json:"verdict"`
 	Detection                string                        `json:"detection"`
+	ContentHandling          string                        `json:"content_handling,omitempty"`
+	RedactionCount           int                           `json:"redaction_count,omitempty"`
+	RedactionCategories      []string                      `json:"redaction_categories,omitempty"`
 	MatchedRules             []string                      `json:"matched_rules"`
 	PolicyVersion            string                        `json:"policy_version"`
 	BundleVersion            string                        `json:"bundle_version"`
@@ -415,6 +429,17 @@ type smokeUsageEvent struct {
 	ApplicationReason        string                        `json:"application_reason"`
 	EvidenceProof            *smokeEvidenceProof           `json:"evidence_proof"`
 	RuleOutcomes             []smokeUsageRuleOutcome       `json:"rule_outcomes"`
+	RoleBudget               *smokeRoleBudgetEvidence      `json:"role_budget,omitempty"`
+	ShadowAI                 bool                          `json:"shadow_ai,omitempty"`
+	ShadowAIReason           string                        `json:"shadow_ai_reason,omitempty"`
+}
+
+type smokeRoleBudgetEvidence struct {
+	Role              string `json:"role"`
+	ReasonCode        string `json:"reason_code"`
+	RequestsPerMinute int    `json:"requests_per_minute,omitempty"`
+	TokensPerDay      int    `json:"tokens_per_day,omitempty"`
+	RetryAfterSeconds int64  `json:"retry_after_seconds,omitempty"`
 }
 
 // smokePolicyBundle mirrors the installed client's strict v2 wire contract.
@@ -822,6 +847,9 @@ func validateSmokeUsageEvidenceForSource(
 	if event.Source != expectedSource || event.Source == "" {
 		return errors.New("usage event has an unexpected source")
 	}
+	if err := validateSmokeCurrentUsageFields(event, bundle); err != nil {
+		return err
+	}
 	applicationDecision, err := applicationpolicy.Evaluate(bundle.ApplicationPolicy, event.Host)
 	if err != nil {
 		return errors.New("usage event application host is outside the signed policy")
@@ -972,6 +1000,127 @@ func validateSmokeUsageEvidenceForSource(
 	return nil
 }
 
+// Mirror the optional v2 fields emitted by proxy.reportUsageAsync and accepted
+// by aifw-demo's usage DTO. Older v2 producers may omit them; supplied policy
+// identities and quota limits must agree with the exact issued signed bundle.
+func validateSmokeCurrentUsageFields(event smokeUsageEvent, bundle smokePolicyBundle) error {
+	if event.PolicyRole != "" && (event.PolicyRole != bundle.AssignedRole || len(event.PolicyRole) > 128 ||
+		strings.IndexFunc(event.PolicyRole, unicode.IsControl) >= 0) {
+		return errors.New("usage policy role does not match the signed bundle")
+	}
+	if event.CaptureProtocol != "" || event.CaptureRequestStatus != "" || event.CaptureResponseStatus != "" {
+		if event.CaptureProtocol == "" || len(event.CaptureProtocol) > 64 ||
+			(event.CaptureRequestStatus != "parsed" && event.CaptureRequestStatus != "missing") ||
+			(event.CaptureResponseStatus != "parsed" && event.CaptureResponseStatus != "missing" && event.CaptureResponseStatus != "http_error") {
+			return errors.New("invalid capture health")
+		}
+		for _, char := range event.CaptureProtocol {
+			if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '_' {
+				return errors.New("invalid capture protocol")
+			}
+		}
+	}
+	hasRequest := strings.TrimSpace(event.RequestBody) != ""
+	hasResponse := strings.TrimSpace(event.ResponseBody) != ""
+	if (event.RequestBodyTruncated && !hasRequest) || (event.ResponseBodyTruncated && !hasResponse) ||
+		utf8.RuneCountInString(event.RequestBody) > 8192 || utf8.RuneCountInString(event.ResponseBody) > 8192 ||
+		(hasRequest && (strings.TrimSpace(event.UserPrompt) != "" || event.CaptureRequestStatus != "missing")) ||
+		(hasResponse && (strings.TrimSpace(event.AIResponse) != "" ||
+			(event.CaptureResponseStatus != "missing" && event.CaptureResponseStatus != "http_error"))) {
+		return errors.New("invalid fallback body evidence")
+	}
+	if event.ContentHandling != "" && event.ContentHandling != "redacted" {
+		return errors.New("invalid content handling")
+	}
+	if event.RedactionCount < 0 || event.RedactionCount > 10000 || len(event.RedactionCategories) > 16 ||
+		(event.ContentHandling == "redacted" && event.RedactionCount == 0) ||
+		(event.ContentHandling == "" && (event.RedactionCount != 0 || len(event.RedactionCategories) != 0)) {
+		return errors.New("invalid redaction evidence")
+	}
+	for _, category := range event.RedactionCategories {
+		if strings.TrimSpace(category) == "" || len(category) > 64 {
+			return errors.New("invalid redaction category")
+		}
+	}
+	if event.TokenUsageEstimated && (event.CaptureProtocol != "gemini_web" ||
+		(event.TotalTokens == 0 && event.InputTokens == 0 && event.OutputTokens == 0)) {
+		return errors.New("invalid estimated token evidence")
+	}
+	if !event.ShadowAI {
+		if event.ShadowAIReason != "" || strings.EqualFold(event.Provider, "Shadow AI") {
+			return errors.New("shadow AI requires explicit classification evidence")
+		}
+	} else {
+		if event.Source != smokeDesktopUsageSource() || event.Provider != "Shadow AI" ||
+			event.ShadowAIReason != "unregistered_ai_application" || event.ApplicationID != "" ||
+			event.CaptureRequestStatus != "parsed" || strings.TrimSpace(event.UserPrompt) == "" {
+			return errors.New("invalid shadow AI classification")
+		}
+		decision, err := applicationpolicy.Evaluate(bundle.ApplicationPolicy, event.Host)
+		if err != nil || decision.ServiceID != "" {
+			return errors.New("shadow AI host identifies a signed registered application")
+		}
+		switch event.CaptureProtocol {
+		case "openai_chat_completions", "openai_responses", "anthropic_messages",
+			"gemini_generate_content", "gemini_interactions", "perplexity_sonar", "generic_web_chat":
+		default:
+			return errors.New("shadow AI requires a recognized generation protocol")
+		}
+	}
+	return validateSmokeRoleBudgetEvidence(event, bundle)
+}
+
+func validateSmokeRoleBudgetEvidence(event smokeUsageEvent, bundle smokePolicyBundle) error {
+	evidence := event.RoleBudget
+	if evidence == nil {
+		return nil
+	}
+	if event.Source != smokeDesktopUsageSource() || event.Verdict != "block" ||
+		event.PolicyVersion == "" || event.BundleVersion == "" || event.Detection == "" ||
+		!smokeDesktopRoleTargetMatches(event) || evidence.Role == "" || evidence.Role != bundle.AssignedRole ||
+		len(evidence.Role) > 128 || strings.IndexFunc(evidence.Role, unicode.IsControl) >= 0 ||
+		evidence.RequestsPerMinute < 0 || evidence.RequestsPerMinute > 1_000_000 ||
+		evidence.TokensPerDay < 0 || evidence.TokensPerDay > 1_000_000_000 ||
+		evidence.RetryAfterSeconds < 0 || evidence.RetryAfterSeconds > 3600 {
+		return errors.New("invalid role budget evidence")
+	}
+	var role *smokeClientRole
+	for i := range bundle.Policies {
+		if bundle.Policies[i].Name == bundle.AssignedRole {
+			role = &bundle.Policies[i]
+			break
+		}
+	}
+	if role == nil || evidence.RequestsPerMinute != role.RPM || evidence.TokensPerDay != role.TokensDay {
+		return errors.New("role budget limits do not match the signed role")
+	}
+	switch evidence.ReasonCode {
+	case "role_rate_limit_exceeded":
+		unit := "seconds"
+		if evidence.RetryAfterSeconds == 1 {
+			unit = "second"
+		}
+		if event.StatusCode == http.StatusTooManyRequests && evidence.RetryAfterSeconds > 0 &&
+			smokeRPMDetectionMatches(event.Detection, role.Name, role.RPM) &&
+			strings.HasSuffix(event.Detection, fmt.Sprintf("retry in %d %s", evidence.RetryAfterSeconds, unit)) {
+			return nil
+		}
+	case "role_token_budget_exceeded":
+		if event.StatusCode == http.StatusTooManyRequests && evidence.RetryAfterSeconds == 0 &&
+			smokeTokenBudgetDetectionMatches(event.Detection, role.Name, role.TokensDay) {
+			return nil
+		}
+	case "role_quota_unavailable":
+		if event.StatusCode == http.StatusServiceUnavailable && evidence.RetryAfterSeconds == 0 &&
+			(role.RPM > 0 || role.TokensDay > 0) && event.Detection == smokeQuotaUnavailableDetection {
+			return nil
+		}
+	}
+	return errors.New("role budget reason does not match signed limits and observed status")
+}
+
+const smokeQuotaUnavailableDetection = "Role quota state is unavailable; request denied to prevent a budget bypass"
+
 type smokeDesktopRoleObservation struct {
 	active  bool
 	marker  string
@@ -1005,6 +1154,10 @@ func deriveSmokeDesktopRoleObservation(
 	}
 	if !smokeDesktopRoleTargetMatches(event) {
 		return smokeDesktopRoleObservation{}
+	}
+	if event.RoleBudget != nil && event.RoleBudget.ReasonCode == "role_quota_unavailable" &&
+		validateSmokeRoleBudgetEvidence(event, bundle) == nil {
+		return smokeDesktopRoleObservation{active: true, marker: role.Name, verdict: "block"}
 	}
 	verdictForMode := func(mode string) (string, bool) {
 		switch mode {
@@ -1241,6 +1394,13 @@ func sanitizedSmokeUsageEvent(event smokeUsageEvent) smokeUsageEvent {
 	event.RuleOutcomes = append([]smokeUsageRuleOutcome(nil), event.RuleOutcomes...)
 	event.UserPrompt = ""
 	event.AIResponse = ""
+	event.RequestBody = ""
+	event.ResponseBody = ""
+	event.RedactionCategories = append([]string(nil), event.RedactionCategories...)
+	if event.RoleBudget != nil {
+		budget := *event.RoleBudget
+		event.RoleBudget = &budget
+	}
 	if event.EvidenceProof != nil {
 		proof := *event.EvidenceProof
 		event.EvidenceProof = &proof
