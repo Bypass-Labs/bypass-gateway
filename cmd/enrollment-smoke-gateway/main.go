@@ -2256,8 +2256,12 @@ func newSmokePolicyBundlePhaseForClientWithDesktopTrafficRouting(
 	}
 	role := smokeClientRole{
 		Name: "release-smoke", ToolsAllow: []string{}, ToolsDeny: []string{},
-		ScopesAllow: []string{}, ScopesDeny: []string{}, TopicsDeny: []string{}, ModelsAllow: []string{},
-		PIIPolicy: "log", Mode: "monitor",
+		ScopesAllow: []string{}, ScopesDeny: []string{}, TopicsDeny: []string{},
+		// Empty model grants deny all conversation models. Keep ordinary rule,
+		// PII, quota and routing probes independent of model denial; the two
+		// dedicated model phases below replace this exact fixture-only grant.
+		ModelsAllow: []string{"claude-wcf-linux-smoke", "claude-wcf-macos-smoke", "claude-wcf-linux-allowed", "claude-smoke", "gemini-2.5-flash"},
+		PIIPolicy:   "log", Mode: "monitor",
 	}
 	var trafficModes map[string]string
 	var trafficExclusions map[string][]smokeTrafficExclusion

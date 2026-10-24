@@ -124,6 +124,10 @@ def routing_failure_events(path):
 
 
 class Driver:
+    FIXTURE_MODELS = [
+        "claude-wcf-linux-smoke", "claude-wcf-macos-smoke", "claude-wcf-linux-allowed",
+        "claude-smoke", "gemini-2.5-flash",
+    ]
     ROLE_PHASES = [
         "role-model-block",
         "role-model-monitor",
@@ -432,10 +436,10 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         expected = {
             "role-model-block": {"mode": "block", "models": ["claude-wcf-linux-allowed"], "pii": "log", "rpm": 0, "tokens": 0},
             "role-model-monitor": {"mode": "monitor", "models": ["claude-wcf-linux-allowed"], "pii": "log", "rpm": 0, "tokens": 0},
-            "role-pii-block": {"mode": "block", "models": [], "pii": "block", "rpm": 0, "tokens": 0},
-            "role-pii-monitor": {"mode": "monitor", "models": [], "pii": "block", "rpm": 0, "tokens": 0},
-            "role-rpm": {"mode": "monitor", "models": [], "pii": "log", "rpm": 1, "tokens": 0},
-            "role-token-budget": {"mode": "monitor", "models": [], "pii": "log", "rpm": 0, "tokens": 16},
+            "role-pii-block": {"mode": "block", "models": self.FIXTURE_MODELS, "pii": "block", "rpm": 0, "tokens": 0},
+            "role-pii-monitor": {"mode": "monitor", "models": self.FIXTURE_MODELS, "pii": "block", "rpm": 0, "tokens": 0},
+            "role-rpm": {"mode": "monitor", "models": self.FIXTURE_MODELS, "pii": "log", "rpm": 1, "tokens": 0},
+            "role-token-budget": {"mode": "monitor", "models": self.FIXTURE_MODELS, "pii": "log", "rpm": 0, "tokens": 16},
         }
         # Desktop phase controls mutate Linux routing alongside role policy.
         # Independent Windows/macOS controls remain in the same signed bundle
@@ -448,7 +452,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             require(application.get("mode") == "monitor_only",
                     "monitor reset restored the wrong application mode")
             require(role.get("mode") == "monitor" and role.get("pii_policy") == "log"
-                    and not (role.get("models_allow") or [])
+                    and role.get("models_allow") == self.FIXTURE_MODELS
                     and not (role.get("requests_per_minute") or 0)
                     and not (role.get("tokens_per_day") or 0),
                     "monitor reset retained a role restriction")
@@ -481,7 +485,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             )
             require(exclusions == expected_exclusions, f"{phase}: wrong signed traffic_exclusions")
             require(role.get("mode") == "monitor" and role.get("pii_policy") == "log"
-                    and not (role.get("models_allow") or [])
+                    and role.get("models_allow") == self.FIXTURE_MODELS
                     and not (role.get("requests_per_minute") or 0)
                     and not (role.get("tokens_per_day") or 0),
                     f"{phase}: routing phase retained a role restriction")
@@ -1306,7 +1310,7 @@ def run_self_test():
         "assigned_role": "release-smoke",
         "policies": [{
             "name": "release-smoke", "mode": "monitor", "pii_policy": "log",
-            "models_allow": [], "tools_allow": [], "tools_deny": [],
+            "models_allow": list(Driver.FIXTURE_MODELS), "tools_allow": [], "tools_deny": [],
             "scopes_allow": [], "scopes_deny": [], "topics_deny": [],
             "requests_per_minute": 0, "tokens_per_day": 0,
         }],

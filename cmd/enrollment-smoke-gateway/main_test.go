@@ -1086,6 +1086,31 @@ func TestSmokeGatewayDesktopPolicyPhasesAreEnrolledDeviceBoundAndUsageValidated(
 	}
 }
 
+func TestSmokeGatewayDesktopPhasesGrantOnlyTheirProbeModels(t *testing.T) {
+	for _, phase := range smokeDesktopPolicyPhases() {
+		t.Run(phase, func(t *testing.T) {
+			bundle, err := newSmokePolicyBundlePhase("tenant-new", "desktop-model-grants", true, phase)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wanted := []string{"claude-wcf-linux-smoke", "claude-wcf-macos-smoke", "claude-wcf-linux-allowed", "claude-smoke", "gemini-2.5-flash"}
+			if phase == "role-model-block" || phase == "role-model-monitor" {
+				wanted = []string{"claude-wcf-linux-allowed"}
+			}
+			if len(bundle.Policies) != 1 || strings.Join(bundle.Policies[0].ModelsAllow, "\x00") != strings.Join(wanted, "\x00") {
+				t.Fatalf("%s model grants = %+v, want %v", phase, bundle.Policies, wanted)
+			}
+			for _, model := range []string{"claude-wcf-linux-denied", "unrelated-production-model"} {
+				for _, grant := range bundle.Policies[0].ModelsAllow {
+					if smokeModelMatches(grant, model) {
+						t.Fatalf("%s unexpectedly granted %q", phase, model)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestSmokeGatewayDesktopRoleRoutingPhasesAreDeterministicAndExtensionIsolated(t *testing.T) {
 	gateway := newSmokeGateway("1.2.3", "build-abc")
 	desktop := enrollSmokeDesktop(t, gateway, "smoke-new-app", "desktop-role-routing", "1.2.3", "build-abc")
