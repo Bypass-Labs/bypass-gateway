@@ -465,6 +465,7 @@ type statusResponse struct {
 	Mode             string           `json:"mode"`
 	Enrolled         bool             `json:"enrolled"`
 	Authenticated    bool             `json:"authenticated"`
+	AuthRejected     bool             `json:"auth_rejected"`
 	Email            string           `json:"email,omitempty"`
 	TenantURL        string           `json:"tenant_url,omitempty"`
 	GatewayURL       string           `json:"gateway_url,omitempty"`
@@ -547,13 +548,14 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 	resp := statusResponse{
 		Mode:             snap.Mode,
 		Enrolled:         snap.Enrolled(),
-		Authenticated:    snap.AuthToken != "",
+		Authenticated:    snap.AuthToken != "" && !snap.AuthRejected,
+		AuthRejected:     snap.AuthRejected,
 		Email:            snap.Email,
 		TenantURL:        snap.TenantURL,
 		GatewayURL:       snap.GatewayURL,
 		ProxyAddr:        snap.ProxyAddr,
 		ProxyActive:      true,
-		GatewayConnected: snap.Mode == "org" && snap.AuthToken != "" && policySyncReady,
+		GatewayConnected: snap.Mode == "org" && snap.AuthToken != "" && !snap.AuthRejected && policySyncReady,
 		SystemProxySet:   systemProxySet,
 		SystemProxyAuto:  hooks.supported(),
 		RoutingState:     string(routing.State),
@@ -995,6 +997,10 @@ func trustOperationFailure(err error, action string, trusted, cleanupObserved bo
 			approval + " was canceled. Routing remains off and no CA trust was installed.", false
 	}
 	if cleanupRequired {
+		if runtime.GOOS == "linux" {
+			return http.StatusConflict, caTrustCleanupRequiredCode,
+				dashboardTrustCleanupRequiredMessage("Routing is off"), true
+		}
 		cleanup := "Administrator cleanup is required."
 		if runtime.GOOS == "darwin" {
 			cleanup = "Keychain cleanup or administrator confirmation is required."
@@ -1022,6 +1028,9 @@ func dashboardTrustCleanupRequiredMessage(prefix string) string {
 }
 
 func dashboardTrustCleanupRequiredMessageForPlatform(prefix, platform string) string {
+	if platform == "linux" {
+		return prefix + ", but client CA trust or its root-owned /var/lib/wcf-client/ca-trust-ownership.json record still requires cleanup. Choose Disable and approve the administrator (PolicyKit) prompt."
+	}
 	if platform == "darwin" {
 		return prefix + ", but client CA trust in the Keychain recorded by WCF still requires cleanup. Keychain or administrator confirmation may be required."
 	}

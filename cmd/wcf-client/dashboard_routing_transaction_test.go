@@ -614,6 +614,15 @@ func TestDashboardTrustCleanupCopyMatchesPlatformOwnership(t *testing.T) {
 		}
 		return
 	}
+	if runtime.GOOS == "linux" {
+		for _, value := range []string{message, failureMessage} {
+			if !strings.Contains(value, "/var/lib/wcf-client/ca-trust-ownership.json") ||
+				!strings.Contains(value, "PolicyKit") || !strings.Contains(value, "Choose Disable") {
+				t.Fatalf("Linux cleanup copy does not identify the protected record and approval: %q", value)
+			}
+		}
+		return
+	}
 	if !strings.Contains(message, "administrator cleanup") ||
 		!strings.Contains(dashboardRoutingAndTrustCleanupRequiredMessage(), "device CA trust") {
 		t.Fatalf("device-wide cleanup copy changed unexpectedly: %q", message)

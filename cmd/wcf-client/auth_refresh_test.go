@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -101,5 +102,81 @@ func TestClientRequestWithRefreshRetriesUnauthorized(t *testing.T) {
 	}
 	if got := cfg.GetAuthToken(); got != "new-token" {
 		t.Fatalf("auth token = %q, want new-token", got)
+	}
+}
+
+func TestRejectedRefreshPersistsRecoveryWithoutLosingIdentity(t *testing.T) {
+	var calls atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	cfg := testAuthConfig(t, srv.URL)
+	if err := RefreshAuthContext(t.Context(), cfg); err == nil {
+		t.Fatal("rejected refresh succeeded")
+	}
+	if cfg.Authenticated() || !cfg.Snapshot().AuthRejected {
+		t.Fatal("rejected credentials reported authenticated")
+	}
+	if err := RefreshAuthContext(t.Context(), cfg); err == nil {
+		t.Fatal("rejected session retried without sign-in")
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("refresh storm: %d calls", calls.Load())
+	}
+	data, err := os.ReadFile(cfg.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored Config
+	if err := json.Unmarshal(data, &restored); err != nil {
+		t.Fatal(err)
+	}
+	if restored.Authenticated() || restored.DeviceID != "device-123" || restored.RefreshToken != "refresh-1" || !restored.Enrolled() {
+		t.Fatal("restart lost the recovery state or enrollment identity")
+	}
+	restored.SetAuth("new-sign-in", "new-refresh", "user@example.com")
+	if !restored.Authenticated() || restored.Snapshot().AuthRejected {
+		t.Fatal("sign-in did not recover authentication")
+	}
+}
+
+func TestRefreshFailureDoesNotInvalidateSessionOnNetworkOrServerError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
+	defer srv.Close()
+	cfg := testAuthConfig(t, srv.URL)
+	if err := RefreshAuthContext(t.Context(), cfg); err == nil {
+		t.Fatal("expected server failure")
+	}
+	if !cfg.Authenticated() {
+		t.Fatal("transient outage incorrectly requires sign-in")
+	}
+}
+
+func TestLateUnauthorizedResponseDoesNotRotateNewSession(t *testing.T) {
+	var calls atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(http.StatusUnauthorized) }))
+	defer srv.Close()
+	cfg := testAuthConfig(t, srv.URL)
+	cfg.SetAuth("already-rotated", "new-refresh", "user@example.com")
+	if err := refreshAuthContext(t.Context(), cfg, "old-token"); err != nil {
+		t.Fatal(err)
+	}
+	cfg.rejectAuth("old-token")
+	if calls.Load() != 0 || !cfg.Authenticated() {
+		t.Fatal("late response invalidated the newer session")
+	}
+}
+
+func TestRefreshCannotOverwriteAChangedOrganization(t *testing.T) {
+	cfg := testAuthConfig(t, "https://original.example")
+	before := cfg.Snapshot()
+	cfg.CompleteOrgEnrollment("https://new.example", "new-tenant", "new-app", "new-access", "new-refresh", "new@example.com")
+	if err := cfg.commitAuthRefresh(before, "stale-access", "stale-refresh"); err == nil {
+		t.Fatal("stale refresh overwrote newer enrollment")
+	}
+	if cfg.GetAuthToken() != "new-access" || cfg.Snapshot().TenantID != "new-tenant" {
+		t.Fatal("new session corrupted")
 	}
 }

@@ -108,3 +108,25 @@ Diagnostics
 
        journalctl --user -u wcf-client.service
        curl --noproxy '*' http://127.0.0.1:8401/api/health
+
+Upgrade and local history
+-------------------------
+
+Package upgrades reload active systemd user managers so the next service start
+uses the updated unit. They do not restart or enable a user's client as root.
+
+Recent Requests retains up to 200 completed request metadata records for seven
+days across restarts and upgrades. Bodies, headers, URL paths, query strings,
+and detection excerpts are not written to this history. The dashboard identifies
+restored metadata; conversation details remain available only in the running
+process. History is bound to the signed-in identity, tenant, and device. It is
+written with user-only permissions (and Windows account ACLs on that platform).
+The client batches writes for one second and flushes during graceful shutdown;
+a forced termination can lose the final batch.
+
+A rejected gateway session is shown as sign-in required. The client preserves
+the device identity and cached policy, stops retrying rejected credentials, and
+keeps routing cleanup available. Sign in again from the dashboard to resume
+policy synchronization and Activity uploads. A network outage alone does not
+mark the session rejected. Cached protection is not proof of current gateway
+connectivity or delivery of telemetry.

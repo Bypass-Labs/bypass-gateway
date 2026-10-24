@@ -7638,7 +7638,11 @@ test.describe('presentation-safe controls', () => {
         await expect(linuxPanel).toContainText('sudo dnf install ./wcf-client-linux-amd64.rpm');
         await expect(linuxPanel.locator('pre').filter({ hasText: 'Debian / Ubuntu' })).toContainText('sha256sum --check --strict wcf-package-checksum.txt && sudo apt install ./wcf-client-linux-amd64.deb');
         await expect(linuxPanel.locator('pre').filter({ hasText: 'Fedora / RHEL' })).toContainText('sha256sum --check --strict wcf-package-checksum.txt && sudo dnf install ./wcf-client-linux-amd64.rpm');
-        await expect(linuxPanel).toContainText('wcf-client --enroll-only');
+        const enrollmentCommand = linuxPanel.locator('pre').filter({ hasText: 'http://localhost:8401' });
+        await expect(enrollmentCommand).toHaveText(/^wcf-client\s+#/);
+        await expect(enrollmentCommand).toContainText('Join Organization');
+        await expect(linuxPanel).not.toContainText('--app-id');
+        await expect(linuxPanel).not.toContainText('--enroll-only');
         await expect(linuxPanel).toContainText('KDE_SESSION_VERSION=5|6');
         await expect(linuxPanel).toContainText('kreadconfig5/kwriteconfig5');
         await expect(linuxPanel).toContainText('kreadconfig6/kwriteconfig6');

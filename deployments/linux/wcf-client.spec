@@ -31,6 +31,16 @@ install -D -m 0644 %{SOURCE1} %{buildroot}%{_prefix}/lib/systemd/user/wcf-client
 install -D -m 0644 %{SOURCE2} %{buildroot}%{_datadir}/applications/wcf-client.desktop
 install -D -m 0644 %{SOURCE3} %{buildroot}%{_docdir}/wcf-client/README.Linux
 
+%post
+# Reload existing user managers without enabling or restarting any service.
+if [ -x /usr/bin/systemctl ]; then
+  for unit in $(/usr/bin/systemctl list-units --state=running --no-legend --plain 'user@*.service' 2>/dev/null | awk '{print $1}'); do
+    uid=${unit#user@}; uid=${uid%.service}
+    case "$uid" in ''|*[!0-9]*) continue ;; esac
+    /usr/bin/systemctl --quiet --user --machine="$uid@.host" daemon-reload || :
+  done
+fi
+
 %files
 %{_bindir}/wcf-client
 %{_prefix}/lib/systemd/user/wcf-client.service

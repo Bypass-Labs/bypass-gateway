@@ -1824,6 +1824,8 @@ const state = {
   setupConversationId: null,
   downloadAvailability: {
     macos: 'unknown',
+    macosHref: '',
+    windowsHref: '',
     linux: { status: 'unknown', href: '', filename: '' },
   },
 };
@@ -2551,9 +2553,13 @@ function renderInstallReal() {
   const clientConnected = state.clientConnected || false;
   const connColor = clientConnected ? '#1D9E75' : '#888';
   const macOSAvailable = state.downloadAvailability?.macos === 'available';
-  const macOSHref = macOSAvailable ? '/downloads/wcf-client-macos' : window.BypassLocale.localize('/get-started#downloads', lang);
+  const macOSHref = macOSAvailable ? state.downloadAvailability.macosHref : window.BypassLocale.localize('/get-started#downloads', lang);
   const macOSCTA = macOSAvailable ? t('s2r.downloadBtn') : t('s2r.viewDownloads');
   const macOSSubcopy = macOSAvailable ? t('s2r.macos.pkg') : t('s2r.macos.details');
+  const windowsHref = state.downloadAvailability?.windowsHref || '';
+  const windowsLinkAttributes = windowsHref
+    ? `href="${escHtml(windowsHref)}" data-release-bound="true"`
+    : 'aria-disabled="true" tabindex="-1"';
   const linuxDownload = state.downloadAvailability?.linux || {};
   const linuxAvailable = linuxDownload.status === 'available' && linuxDownload.href;
   const linuxLinkAttributes = linuxAvailable
@@ -2627,7 +2633,7 @@ function renderInstallReal() {
       </div>
       <div class="ob-dl-grid">
         <!-- Windows -->
-        <a href="/downloads/wcf-client.msi" class="ob-dl-card">
+        <a ${windowsLinkAttributes} class="ob-dl-card">
           <span class="ob-dl-icon-wrap">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0h11.377v11.372H0zm12.623 0H24v11.372H12.623zM0 12.623h11.377V24H0zm12.623 0H24V24H12.623z"/></svg>
           </span>
@@ -2744,8 +2750,12 @@ function onboardingArtifactDownloadURL(artifact) {
   if (!artifact || typeof artifact.filename !== 'string') return '';
   try {
     const url = new URL(String(artifact.download_url || ''), location.origin);
-    if (url.origin !== location.origin || url.pathname !== '/downloads/' + artifact.filename) return '';
-    if (!url.searchParams.get('version')) return '';
+    const route = {
+      'wcf-client-windows-amd64.msi': '/downloads/wcf-client.msi',
+      'wcf-client-macos-universal.pkg': '/downloads/wcf-client-macos',
+    }[artifact.filename] || '/downloads/' + artifact.filename;
+    if (url.origin !== location.origin || url.pathname !== route) return '';
+    if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(url.searchParams.get('version') || '')) return '';
     return url.pathname + url.search;
   } catch (_) {
     return '';
@@ -2762,10 +2772,11 @@ async function loadDownloadAvailability() {
     if (!response.ok) throw new Error('download metadata unavailable');
     const payload = await response.json();
     const artifacts = Array.isArray(payload?.artifacts) ? payload.artifacts : [];
-    state.downloadAvailability.macos = artifacts.some(artifact =>
-      artifact &&
-      artifact.filename === 'wcf-client-macos-universal.pkg'
-    ) ? 'available' : 'unpublished';
+    state.downloadAvailability.windowsHref = onboardingArtifactDownloadURL(artifacts.find(artifact =>
+      artifact?.filename === 'wcf-client-windows-amd64.msi'));
+    state.downloadAvailability.macosHref = onboardingArtifactDownloadURL(artifacts.find(artifact =>
+      artifact?.filename === 'wcf-client-macos-universal.pkg'));
+    state.downloadAvailability.macos = state.downloadAvailability.macosHref ? 'available' : 'unpublished';
     const linuxContext = await detectOnboardingLinuxContext();
     const linuxArtifacts = new Map(artifacts
       .filter(artifact => artifact && typeof artifact.filename === 'string')
@@ -2777,6 +2788,8 @@ async function loadDownloadAvailability() {
       : { status: 'unpublished', href: '', filename: '' };
   } catch (_) {
     state.downloadAvailability.macos = 'unknown';
+    state.downloadAvailability.macosHref = '';
+    state.downloadAvailability.windowsHref = '';
     state.downloadAvailability.linux = { status: 'unknown', href: '', filename: '' };
   }
   if (!isDemo && steps()[currentStep] === 'install') renderInstallReal();

@@ -448,7 +448,7 @@ func TestEnrolledWebSocketMessagePolicySurfaces(t *testing.T) {
 				bundle.Policies[0].Mode = "block"
 				bundle.Policies[0].ModelsAllow = []string{"claude-approved"}
 			},
-			wantVerdict: "block", wantDetection: "analyst",
+			wantVerdict: "block", wantDetection: "Model denied",
 		},
 		{
 			name: "application", payload: map[string]any{"model": "claude-approved", "prompt": "ordinary question"}, wantBlocked: true,
@@ -1431,7 +1431,7 @@ func TestEnrolledRealtimeWebSocketWithoutQueryModelDefersUntilGeneration(t *test
 	default:
 	}
 	entry := awaitWebSocketMessageEntry(t, proxy, "blocked")
-	if entry.Model != "" || !strings.Contains(entry.Detection, "analyst") {
+	if entry.Model != "" || !strings.Contains(entry.Detection, "Model denied") || entry.PolicyRole != "analyst" {
 		t.Fatalf("undetermined generation Activity = %+v", entry)
 	}
 	for _, activity := range proxy.RecentRequests(20) {
@@ -2175,7 +2175,7 @@ func assertProtocolSwitchActivity(t *testing.T, entry RequestEntry, secure bool)
 
 func assertProtocolSwitchCounters(t *testing.T, proxy *Proxy) {
 	t.Helper()
-	if got := proxy.stats.Snapshot(); got.AIRequests != 1 || got.Direct != 1 ||
+	if got := proxy.stats.Snapshot(); got.AIRequests != 0 || got.Direct != 1 ||
 		got.Proxied != 0 || got.Blocked != 0 || got.Errors != 0 {
 		t.Fatalf("protocol switch counters = %+v", got)
 	}

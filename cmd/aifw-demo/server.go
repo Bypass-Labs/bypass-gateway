@@ -369,6 +369,9 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/productivity", s.handleProductivity)
 	mux.HandleFunc("/cost-savings", s.handleCostSavings)
 	mux.HandleFunc("/downloads/wcf-client.msi", s.handleMSIDownload)
+	mux.HandleFunc("/downloads/wcf-client-windows-amd64.msi", s.handleMSIDownload)
+	mux.HandleFunc("/downloads/wcf-client-windows-amd64.exe", s.handleWindowsEXEDownload)
+	mux.HandleFunc("/downloads/version.json", s.handleReleaseManifestDownload)
 	mux.HandleFunc("/downloads/wcf-client-macos", s.handleMacOSDownload)
 	mux.HandleFunc("/downloads/wcf-client-linux-amd64", s.handleLinuxAMD64Download)
 	mux.HandleFunc("/downloads/wcf-client-linux-arm64", s.handleLinuxARM64Download)
@@ -1251,6 +1254,14 @@ func (s *demoServer) handleMacOSDownload(w http.ResponseWriter, r *http.Request)
 
 func (s *demoServer) handleMSIDownload(w http.ResponseWriter, r *http.Request) {
 	s.redirectDownload(w, r, "wcf-client-windows-amd64.msi")
+}
+
+func (s *demoServer) handleWindowsEXEDownload(w http.ResponseWriter, r *http.Request) {
+	s.redirectDownload(w, r, "wcf-client-windows-amd64.exe")
+}
+
+func (s *demoServer) handleReleaseManifestDownload(w http.ResponseWriter, r *http.Request) {
+	s.redirectDownload(w, r, "version.json")
 }
 
 func (s *demoServer) handleLinuxAMD64Download(w http.ResponseWriter, r *http.Request) {

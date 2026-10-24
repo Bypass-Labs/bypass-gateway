@@ -566,6 +566,7 @@ func (s *ProxyStats) Snapshot() ProxySnapshot {
 
 // RequestEntry records a single proxied/direct request for the dashboard.
 type RequestEntry struct {
+	HistoryMetadataOnly      bool                 `json:"history_metadata_only,omitempty"`
 	logHandle                string               `json:"-"`
 	Timestamp                time.Time            `json:"timestamp"`
 	Host                     string               `json:"host"`
@@ -698,8 +699,13 @@ const maxRequestLog = 200
 
 // RequestLog is a thread-safe ring buffer of recent requests.
 type RequestLog struct {
-	mu      sync.Mutex
-	entries []RequestEntry
+	mu             sync.Mutex
+	entries        []RequestEntry
+	historyConfig  *Config
+	historyPath    string
+	historyScope   string
+	historyTimer   *time.Timer
+	historyWriteMu sync.Mutex
 }
 
 func (l *RequestLog) Add(e RequestEntry) {
@@ -709,6 +715,8 @@ func (l *RequestLog) Add(e RequestEntry) {
 }
 
 func (l *RequestLog) addLocked(e RequestEntry) {
+	l.syncHistoryScopeLocked()
+	l.scheduleHistoryLocked()
 	if len(l.entries) >= maxRequestLog {
 		l.entries = l.entries[1:]
 	}
@@ -719,10 +727,11 @@ func (l *RequestLog) addLocked(e RequestEntry) {
 // responses remain visible in the dashboard. The returned handle is local to
 // the process and is never exposed in request telemetry.
 func (l *RequestLog) Begin(e RequestEntry) string {
-	handle := uuid.NewString()
-	e.logHandle = handle
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.syncHistoryScopeLocked()
+	handle := l.historyScope + ":" + uuid.NewString()
+	e.logHandle = handle
 	l.addLocked(e)
 	return handle
 }
@@ -734,6 +743,11 @@ func (l *RequestLog) Complete(handle string, e RequestEntry) {
 	e.logHandle = handle
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.syncHistoryScopeLocked()
+	if l.historyConfig != nil && !strings.HasPrefix(handle, l.historyScope+":") {
+		return
+	}
+	l.scheduleHistoryLocked()
 	for i := len(l.entries) - 1; i >= 0; i-- {
 		if handle != "" && l.entries[i].logHandle == handle {
 			l.entries[i] = e
@@ -747,6 +761,7 @@ func (l *RequestLog) Complete(handle string, e RequestEntry) {
 func (l *RequestLog) Recent(n int) []RequestEntry {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.syncHistoryScopeLocked()
 	total := len(l.entries)
 	if n > total {
 		n = total
@@ -927,6 +942,10 @@ var directTransport = &http.Transport{
 func NewProxy(cfg *Config, ca *WFCA) *Proxy {
 	snap := cfg.Snapshot()
 	p := &Proxy{cfg: cfg, ca: ca, quota: newRoleQuotaManager(cfg.roleQuotaStatePath()), started: time.Now()}
+	p.reqLog.initHistory(cfg)
+	for _, entry := range p.reqLog.entries {
+		p.recordCompletedDashboardActivity(entry)
+	}
 	p.server = &http.Server{
 		Addr:              safeProxyListenAddr(snap.ProxyAddr),
 		Handler:           p,
@@ -1015,7 +1034,7 @@ func (p *Proxy) dashboardRequestRelevant(entry RequestEntry) bool {
 
 func (p *Proxy) recordCompletedDashboardActivity(entry RequestEntry) {
 	p.stats.Recorded.Add(1)
-	if strings.TrimSpace(entry.Provider) != "" {
+	if strings.TrimSpace(entry.Provider) != "" && usageReportRelevant(entry) {
 		p.stats.AIRequests.Add(1)
 	}
 	if usageReportRelevant(entry) && (strings.TrimSpace(entry.Verdict) != "" ||
@@ -1025,6 +1044,7 @@ func (p *Proxy) recordCompletedDashboardActivity(entry RequestEntry) {
 }
 
 func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
+	entry.MatchedRules = currentUsageMatchedRules(entry)
 	classifyShadowAIRequest(&entry)
 	if !p.dashboardRequestRelevant(entry) {
 		return
@@ -1035,6 +1055,7 @@ func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
 }
 
 func (p *Proxy) beginDashboardRequest(entry RequestEntry) string {
+	entry.MatchedRules = currentUsageMatchedRules(entry)
 	classifyShadowAIRequest(&entry)
 	if !p.dashboardRequestRelevant(entry) {
 		return ""
@@ -1044,6 +1065,7 @@ func (p *Proxy) beginDashboardRequest(entry RequestEntry) string {
 }
 
 func (p *Proxy) completeDashboardRequest(handle string, entry RequestEntry) {
+	entry.MatchedRules = currentUsageMatchedRules(entry)
 	classifyShadowAIRequest(&entry)
 	if handle == "" {
 		p.recordDashboardRequest(entry)
@@ -1084,7 +1106,8 @@ func (p *Proxy) serve(listener net.Listener) error {
 
 // Shutdown gracefully stops the proxy.
 func (p *Proxy) Shutdown(ctx context.Context) error {
-	return p.server.Shutdown(ctx)
+	err := p.server.Shutdown(ctx)
+	return errors.Join(err, p.reqLog.flushHistory())
 }
 
 // goSafe runs fn in a goroutine with panic recovery. Background goroutines run
