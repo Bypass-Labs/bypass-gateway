@@ -54,6 +54,17 @@ exists() {
   [ -e "$1" ] || [ -L "$1" ]
 }
 
+# Missing optional keys use the caller's defaults. Some Apple plutil versions
+# print extraction errors to stdout, so never treat failed output as a value.
+read_client_address() {
+  address_config_json="$(plutil -convert json -o - "$config" 2>/dev/null)" || return 1
+  case "$address_config_json" in \{*) ;; *) return 1 ;; esac
+  if address_type="$(plutil -type "$1" "$config" 2>/dev/null)"; then
+    [ "$address_type" = "string" ] || return 1
+    plutil -extract "$1" raw -o - "$config" 2>/dev/null
+  fi
+}
+
 process_executable_path() {
   # Tahoe reports dyld plus lazily mapped logging, ICU, and timezone data as
   # lsof txt entries. ps comm is the single kernel-reported executable path.
@@ -413,7 +424,8 @@ safe_root_directory "$install_dir"
 safe_root_directory /Library/LaunchDaemons
 safe_root_file "$uninstaller"
 command -v sudo >/dev/null 2>&1 || die "sudo is required to remove package-owned files"
-sudo -v
+# Command authorization can be passwordless even when validation-only sudo is not.
+sudo -n /usr/bin/true >/dev/null 2>&1 || sudo -v
 work="$(mktemp -d "${TMPDIR:-/tmp}/wcf-uninstall.XXXXXX")"
 cleanup() {
   cleanup_status=$?
@@ -649,7 +661,7 @@ if [ "$recovery" = "0" ]; then
   safe_root_file "$broker_mutator"
   [ "$(stat -f '%u:%Lp:%l' "$broker_mutator" 2>/dev/null || true)" = "0:700:1" ] || \
     die "routing broker mutator mode is unsafe"
-  /usr/bin/codesign --verify --strict --verbose=2 "$broker_mutator" >/dev/null 2>&1 || \
+  sudo /usr/bin/codesign --verify --strict --verbose=2 "$broker_mutator" >/dev/null 2>&1 || \
     die "routing broker mutator signature is invalid"
   safe_root_directory "$broker_runtime"
   [ "$(stat -f '%u:%Lp' "$broker_runtime" 2>/dev/null || true)" = "0:755" ] || \
@@ -768,8 +780,8 @@ if [ "$recovery" = "0" ]; then
     [ -f "$config" ] && [ ! -L "$config" ] && \
       [ "$(stat -f '%u:%Lp' "$config" 2>/dev/null || true)" = "$owner_uid:600" ] || \
       die "client configuration is unsafe"
-    configured_dashboard="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
-    configured_proxy="$(plutil -extract proxy_addr raw -o - "$config" 2>/dev/null || true)"
+    configured_dashboard="$(read_client_address dashboard_addr)" || die "client configuration is invalid or dashboard_addr is not a string"
+    configured_proxy="$(read_client_address proxy_addr)" || die "client configuration is invalid or proxy_addr is not a string"
     [ -z "$configured_dashboard" ] || dashboard_addr="$configured_dashboard"
     [ -z "$configured_proxy" ] || proxy_addr="$configured_proxy"
   fi

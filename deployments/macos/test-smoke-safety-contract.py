@@ -2,9 +2,16 @@
 """Static fail-closed assertions for destructive native-harness boundaries."""
 
 import ast
+import http.server
+import json
+import os
 import pathlib
 import re
 import subprocess
+import sys
+import tempfile
+import threading
+from unittest import mock
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -37,6 +44,110 @@ def require(condition, message):
     if not condition:
         raise SystemExit("test-smoke-safety-contract: " + message)
 
+
+# Exercise the exact inline ownership logic with disposable native API doubles.
+# The platform adapter is compiled separately; no test opens or quits an app.
+require("// BEGIN LAUNCHER BROWSER OWNERSHIP" in SMOKE,
+        "LaunchServices smoke does not own and normally close its new default browser")
+browser_swift = SMOKE.split("<<'LAUNCHER_SWIFT'\n", 1)[1].split("\nLAUNCHER_SWIFT\n", 1)[0]
+browser_core = browser_swift.split("// BEGIN LAUNCHER BROWSER OWNERSHIP\n", 1)[1].split(
+    "// END LAUNCHER BROWSER OWNERSHIP", 1)[0]
+require("forceTerminate" not in browser_swift and "kill(" not in browser_swift,
+        "browser ownership uses force termination or PID-only signalling")
+if sys.platform == "darwin":
+    subprocess.run([sys.executable, str(ROOT / "deployments/macos/test-routing-mutator-pac-url.py")],
+                   check=True, timeout=40)
+    with tempfile.TemporaryDirectory(prefix="wcf-browser-ownership-") as temporary:
+        directory = pathlib.Path(temporary)
+        (directory / "phase.swift").write_text(browser_swift, encoding="utf-8")
+        subprocess.run(["/usr/bin/xcrun", "swiftc", "-module-cache-path",
+                        str(directory / "modules"), str(directory / "phase.swift"),
+                        "-o", str(directory / "phase")], check=True)
+        fixture = r'''
+import Foundation
+var clock: Double = 100
+func browserNow() -> Double { clock }
+func browserPump() { clock += 1 }
+final class NSRunningApplication {
+    static var current: NSRunningApplication?
+    let processIdentifier: Int32 = 41
+    var record: BrowserIdentity?
+    var ended = false
+    var acceptsQuit = true
+    var exitAt: Double? = nil
+    var quitCalls = 0
+    var isTerminated: Bool { ended || (exitAt.map { clock >= $0 } ?? false) }
+    init() {}
+    convenience init?(processIdentifier: Int32) { return nil }
+    func isEqual(_ other: NSRunningApplication) -> Bool { self === other }
+    func terminate() -> Bool { quitCalls += 1; return acceptsQuit }
+}
+func currentBrowser(_ pid: Int32) -> NSRunningApplication? { NSRunningApplication.current }
+func browserIdentity(_ application: NSRunningApplication) -> BrowserIdentity? { application.record }
+func check(_ value: @autoclosure () -> Bool, _ message: String) {
+    if !value() { fatalError(message) }
+}
+func refuses(_ message: String, _ action: () throws -> Void) {
+    do { try action(); fatalError("accepted " + message) } catch BrowserFailure.refused(_) {} catch { fatalError("unexpected error") }
+}
+'''
+        cases = r'''
+let good = BrowserIdentity(pid: 41, uid: 502, launched: 95, started: 95,
+                           bundle: "/Browser.app", executable: "/Browser.app/Browser")
+func app(_ identity: BrowserIdentity? = good) -> NSRunningApplication {
+    let result = NSRunningApplication(); result.record = identity
+    NSRunningApplication.current = result; return result
+}
+func claim(_ candidates: [NSRunningApplication], prior: Bool = false) throws -> (NSRunningApplication, BrowserIdentity)? {
+    try claimBrowser(candidates, preexisting: prior, bundle: good.bundle, executable: good.executable,
+                     uid: 502, notBefore: 90)
+}
+let absent = try claim([])
+check(absent == nil, "no application is not a claimed application")
+refuses("preexisting", { _ = try claim([], prior: true) })
+let first = app()
+refuses("ambiguous", { _ = try claim([first, first]) })
+let claimed = try claim([first])
+check(claimed!.1 == good, "new matching app must be claimable")
+for invalid in [
+    BrowserIdentity(pid: 41, uid: 501, launched: 95, started: 95, bundle: good.bundle, executable: good.executable),
+    BrowserIdentity(pid: 41, uid: 502, launched: 0, started: 95, bundle: good.bundle, executable: good.executable),
+    BrowserIdentity(pid: 41, uid: 502, launched: 95, started: 89, bundle: good.bundle, executable: good.executable),
+    BrowserIdentity(pid: 41, uid: 502, launched: 95, started: 95, bundle: "/Other.app", executable: good.executable),
+    BrowserIdentity(pid: 41, uid: 502, launched: 95, started: 95, bundle: good.bundle, executable: "/Other")
+] { let candidate = app(invalid); refuses("foreign/stale identity", { _ = try claim([candidate]) }); check(candidate.quitCalls == 0, "unowned app was touched") }
+let unknown = app(nil)
+let unclaimed = try claim([unknown])
+check(unclaimed == nil && unknown.quitCalls == 0, "partial metadata must remain unclaimed")
+unknown.record = good
+let nowObservable = try claim([unknown])
+check(nowObservable!.1 == good, "newly observable metadata must permit binding")
+let original = app(); _ = app()
+refuses("PID reuse on claim", { _ = try claim([original]) })
+let replaced = app(); _ = app()
+refuses("PID reuse on cleanup", { try quitBrowser(replaced, identity: good) })
+check(replaced.quitCalls == 0, "replacement received quit")
+let changed = app(); changed.record = BrowserIdentity(pid: 41, uid: 501, launched: 95, started: 95, bundle: good.bundle, executable: good.executable)
+refuses("changed metadata", { try quitBrowser(changed, identity: good) })
+check(changed.quitCalls == 0, "changed identity received quit")
+let ended = app(); ended.ended = true
+try quitBrowser(ended, identity: good)
+check(ended.quitCalls == 0, "already terminated app was signalled")
+let refusing = app(); refusing.acceptsQuit = false
+refuses("quit refused", { try quitBrowser(refusing, identity: good) })
+check(refusing.quitCalls == 1, "normal quit was not requested exactly once")
+let delayed = app(); delayed.exitAt = clock + 3
+try quitBrowser(delayed, identity: good)
+check(delayed.quitCalls == 1 && delayed.isTerminated, "accepted request was mistaken for observed exit")
+let stuck = app(); let before = clock
+refuses("quit timeout", { try quitBrowser(stuck, identity: good) })
+check(stuck.quitCalls == 1 && clock - before == 15, "normal quit exceeded bound or was repeated")
+print("browser ownership: 18 behavior cases PASS")
+'''
+        (directory / "fixture.swift").write_text(fixture + browser_core + cases, encoding="utf-8")
+        subprocess.run(["/usr/bin/xcrun", "swiftc", "-module-cache-path", str(directory / "modules"),
+                        str(directory / "fixture.swift"), "-o", str(directory / "fixture")], check=True)
+        subprocess.run([str(directory / "fixture")], check=True, timeout=10)
 
 require("passwordless sudo" not in SMOKE, "obsolete passwordless-sudo contract remains")
 require(
@@ -77,12 +188,44 @@ require(
 require("pre-authorized non-interactive sudo" in SMOKE, "pre-authorized sudo contract is absent")
 require("/usr/bin/sudo -n /usr/bin/true" in SMOKE,
         "initial non-interactive sudo proof is absent")
-require("[sudo, \"-n\", \"-v\"]" in SMOKE and "timeout=10" in SMOKE,
-        "bounded non-interactive sudo keepalive is absent")
 require(SMOKE.index("/usr/bin/sudo -n /usr/bin/true") < SMOKE.index("start_sudo_keepalive\n"),
         "sudo keepalive starts before initial authorization proof")
 require("stop_sudo_keepalive\n  rm -rf \"$work_dir\"" in SMOKE,
         "cleanup does not stop the tracked sudo keepalive")
+# Run the exact embedded keepalive against an authorization boundary, without
+# real sudo or a 20-second wait. A command-scoped grant must work even though
+# validation-only sudo is denied; denial and timeout must retain the marker.
+keepalive = (
+    SMOKE.split("start_sudo_keepalive() {", 1)[1]
+    .split("<<'PY' &\n", 1)[1].split("\nPY\n", 1)[0]
+)
+with tempfile.TemporaryDirectory(prefix="wcf-keepalive-") as temporary:
+    for outcome in ("allowed", "denied", "timeout"):
+        marker = pathlib.Path(temporary) / outcome
+        namespace = {}
+        calls = []
+
+        def authorize(argv, **kwargs):
+            calls.append((argv, kwargs))
+            namespace["stopping"] = True  # Finish after this one iteration.
+            if outcome == "timeout":
+                raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+            permitted = outcome == "allowed" and argv == ["sudo-fixture", "-n", "/usr/bin/true"]
+            return subprocess.CompletedProcess(argv, 0 if permitted else 1)
+
+        with mock.patch("sys.argv", ["keepalive", "1", "sudo-fixture", str(marker)]), \
+                mock.patch("time.sleep"), mock.patch("signal.signal"), \
+                mock.patch("os.kill"), mock.patch("subprocess.run", side_effect=authorize):
+            try:
+                exec(compile(keepalive, "production-sudo-keepalive", "exec"), namespace)
+                exit_status = 0
+            except SystemExit as error:
+                exit_status = error.code
+        require(len(calls) == 1 and calls[0][1]["stdin"] == subprocess.DEVNULL
+                and calls[0][1]["timeout"] == 10, "keepalive lost its noninteractive bound")
+        require((exit_status == 0 and not marker.exists()) if outcome == "allowed"
+                else (exit_status == 1 and marker.is_file()),
+                f"keepalive mishandled {outcome} authorization")
 require(re.search(r"(?m)(?<![/\\w])sudo -n", SMOKE) is None and
         "$(command -v sudo)" not in SMOKE,
         "native smoke retains a PATH-resolved privileged sudo invocation")
@@ -148,12 +291,19 @@ require(
     '"tls_trust_state", "tls_trust_cleanup_required"' in SMOKE,
     "initial LaunchAgent policy failure does not retain a sanitized status snapshot",
 )
-enrollment_helper_call = SMOKE.index('"$dashboard_enrollment_helper"')
+enrollment_helper_invocation = '\n"$dashboard_enrollment_helper" \\\n'
+require(SMOKE.count(enrollment_helper_invocation) == 1,
+        "installed enrollment helper invocation is missing or ambiguous")
+enrollment_helper_call = SMOKE.index(enrollment_helper_invocation)
 post_enrollment_disable = SMOKE.index(
     """dashboard_post '/api/proxy-env' '{"enable":false}'""",
     enrollment_helper_call,
 )
 enrollment_client_kill = SMOKE.index('kill "$enrollment_pid"', post_enrollment_disable)
+require(
+    "--visible-browser" in SMOKE[enrollment_helper_call:post_enrollment_disable],
+    "installed enrollment does not exercise the dedicated QA desktop browser",
+)
 require(
     enrollment_helper_call < post_enrollment_disable < enrollment_client_kill and
     "post-enrollment routing and trust cleanup" in SMOKE and
@@ -439,6 +589,115 @@ require('local preserve_client_recovery="$dashboard_mutation_inflight"' in SMOKE
         "destructive product cleanup is disabled" in SMOKE and
         "retaining installed recovery assets" in SMOKE,
         "unproven dashboard mutation can race destructive EXIT cleanup")
+# Execute the real shell functions against a loopback HTTP server. Status is
+# deliberately unavailable; CSRF seeding must not depend on native inspections.
+def exercise_dashboard_csrf_seed(mode):
+    gets, posts = [], []
+
+    class Dashboard(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def respond(self, code, payload, cookie=None):
+            body = json.dumps(payload).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            if cookie is not None:
+                self.send_header("Set-Cookie", f"wcf_csrf={cookie}; Path=/; SameSite=Strict")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            gets.append(self.path)
+            if self.path != "/api/health":
+                self.respond(503, {"error": "native status inspection unavailable"})
+            elif mode == "health-error":
+                self.respond(503, {"error": "fixture-response-secret"})
+            elif mode == "health-transport":
+                self.close_connection = True
+            else:
+                cookie = None if mode == "no-cookie" else f"fixture-csrf-{len(gets)}"
+                self.respond(200, {"status": "ok"}, cookie)
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            token = f"fixture-csrf-{len(gets)}"
+            valid = (self.path == "/api/proxy-env" and json.loads(body) == {"enable": False}
+                     and self.headers.get("X-WCF-CSRF") == token
+                     and f"wcf_csrf={token}" in self.headers.get("Cookie", ""))
+            posts.append(valid)
+            if not valid:
+                self.respond(403, {"code": "invalid_csrf"})
+            elif mode == "routing-busy" and len(posts) == 1:
+                self.respond(409, {"code": "routing_operation_in_progress"})
+            elif mode == "wrong-conflict":
+                self.respond(409, {"code": "different_conflict", "error": "fixture-response-secret"})
+            else:
+                self.respond(200, {"ok": True})
+
+    status_function = SMOKE[SMOKE.index("dashboard_status() {"):
+                            SMOKE.index("dashboard_unavailable() {")]
+    mutation_functions = SMOKE[SMOKE.index("dashboard_response_code_is() {"):
+                               SMOKE.index("reset_managed_preferences_client_phase() {")]
+    with tempfile.TemporaryDirectory(prefix="wcf-csrf-health-") as temporary:
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Dashboard) as server:
+            thread = threading.Thread(target=server.serve_forever,
+                                      kwargs={"poll_interval": 0.05}, daemon=True)
+            thread.start()
+            script = """set -Eeuo pipefail
+work_dir=$1
+evidence_dir=$1
+cookie_jar=$1/cookies
+dashboard_url=$2
+dashboard_mutation_inflight=0
+die() { printf '%s\\n' "$*" >&2; exit 1; }
+""" + status_function + mutation_functions + """
+dashboard_post '/api/proxy-env' '{"enable":false}'
+printf 'POST_COMPLETED\\n'
+"""
+            try:
+                result = subprocess.run(
+                    ["/bin/bash", "-s", "--", temporary,
+                     f"http://127.0.0.1:{server.server_port}"], input=script,
+                    text=True, capture_output=True, timeout=15,
+                    env={"PATH": os.pathsep.join([str(pathlib.Path(sys.executable).parent),
+                                                 "/usr/bin", "/bin"]),
+                         "HOME": temporary, "LANG": "C", "LC_ALL": "C"})
+            finally:
+                server.shutdown()
+                thread.join(timeout=2)
+            require(not thread.is_alive(), "CSRF fixture server did not stop")
+        failure_path = pathlib.Path(temporary) / "dashboard-mutation-failure.json"
+        retained = json.loads(failure_path.read_text()) if failure_path.exists() else None
+    expected_posts = 2 if mode == "routing-busy" else 1 if mode in ("healthy", "wrong-conflict") else 0
+    success = mode in ("healthy", "routing-busy")
+    passed = (gets == ["/api/health"] * max(1, expected_posts)
+              and posts == [True] * expected_posts
+              and (result.returncode == 0) == success
+              and ("POST_COMPLETED" in result.stdout) == success)
+    if mode == "health-error":
+        passed = passed and "curl status 22" in result.stderr and "HTTP 503" in result.stderr
+    if mode == "health-transport":
+        passed = passed and re.search(r"curl status [1-9][0-9]*", result.stderr) is not None and "HTTP 000" in result.stderr
+    if mode == "no-cookie":
+        passed = passed and "dashboard did not issue a CSRF cookie" in result.stderr
+    if mode == "wrong-conflict":
+        passed = passed and retained is not None and retained["attempts"] == 1 and retained["response"]["code"] == "different_conflict"
+    else:
+        passed = passed and retained is None
+    passed = passed and all(secret not in result.stdout + result.stderr + json.dumps(retained)
+                            for secret in ("fixture-response-secret", "fixture-csrf-"))
+    print(f"dashboard CSRF health {mode}: {'PASS' if passed else 'FAIL'} "
+          f"exit={result.returncode} GET={gets} POST_count={len(posts)}")
+    return passed
+
+
+csrf_cases = [exercise_dashboard_csrf_seed(mode) for mode in (
+    "healthy", "health-error", "health-transport", "no-cookie", "routing-busy", "wrong-conflict")]
+require(all(csrf_cases), "dashboard CSRF health behavior failed")
+
+
 for managed_gate in (
     "Qualifying the fixed root-managed preferences domain through the installed LaunchAgent",
     "create_managed_preferences_fixture 0644 full",

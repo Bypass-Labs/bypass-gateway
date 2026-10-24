@@ -1,5 +1,12 @@
 # Lessons Log
 
+## Trace workflow test lists across languages
+Native workflow Python test lists also have exact-set Go contracts in
+`cmd/aifw-demo/release_workflow_test.go`. When adding a native module, update the
+reviewed expected list while preserving membership and count assertions, then
+run the Go contracts before publishing. Python tests and workflow lint alone do
+not verify that cross-language contract.
+
 ## Honor explicitly deferred infrastructure work
 When the user takes ownership of DNS and prioritizes bugs and stability, stop
 domain activation and its preparatory infrastructure lane. Preserve the work

@@ -54,15 +54,21 @@ type Dashboard struct {
 	serviceInstallOnce             sync.Once
 	autoInstallServiceOnEnrollment bool
 
-	csrfToken       string              // per-process double-submit CSRF token
-	stateMu         sync.Mutex          // guards authStates
-	authStates      map[string]struct{} // outstanding single-use login states
-	routingMu       sync.Mutex          // serializes proxy and trust-store mutations
-	routingStatusMu sync.RWMutex
-	routingStatus   dashboardRoutingStatus
-	routingHooks    *dashboardRoutingHooks
-	nativePolicyMu  sync.RWMutex
-	pendingPolicy   *systemProxyPolicy
+	csrfToken            string              // per-process double-submit CSRF token
+	stateMu              sync.Mutex          // guards authStates
+	authStates           map[string]struct{} // outstanding single-use login states
+	routingMu            sync.Mutex          // serializes proxy and trust-store mutations
+	routingStatusMu      sync.RWMutex
+	routingStatus        dashboardRoutingStatus
+	routingHooks         *dashboardRoutingHooks
+	nativePolicyMu       sync.RWMutex
+	pendingPolicy        *systemProxyPolicy
+	pacSnapshotMu        sync.RWMutex
+	pacSnapshots         map[string]string
+	pacSnapshotOrder     []string
+	pacCurrentRevision   string
+	pacCandidateRevision string
+	pacActiveRevision    string
 }
 
 const (
@@ -99,7 +105,9 @@ func (d *Dashboard) resolvedRoutingHooks() dashboardRoutingHooks {
 			return inspectSystemProxyForPolicy(proxyAddr, dashboardAddr, d.systemProxyPolicySnapshot())
 		},
 		setProxy: func(proxyAddr, dashboardAddr, certPath string) error {
-			return setSystemProxyForPolicy(proxyAddr, dashboardAddr, certPath, d.systemProxyPolicySnapshot())
+			return d.activatePACSnapshot(d.systemProxyPolicySnapshot(), func(policy systemProxyPolicy) error {
+				return setSystemProxyForPolicy(proxyAddr, dashboardAddr, certPath, policy)
+			})
 		},
 		clearProxy:   clearSystemProxy,
 		installTrust: installCATrust, removeTrust: removeCATrust,
@@ -140,6 +148,18 @@ func (d *Dashboard) caCertPath() string {
 		return d.proxy.ca.CertPath()
 	}
 	return localCACertPath()
+}
+
+// resolvedPolicyReconciliationHooks is used only while routingMu is held.
+// Keep ordinary dashboard polling on the nonblocking inspection path.
+func (d *Dashboard) resolvedPolicyReconciliationHooks() dashboardRoutingHooks {
+	hooks := d.resolvedRoutingHooks()
+	if d.routingHooks == nil || d.routingHooks.inspect == nil {
+		hooks.inspect = func(proxyAddr, dashboardAddr string) systemProxyHealth {
+			return inspectSystemProxyForPolicyMutation(proxyAddr, dashboardAddr, d.systemProxyPolicySnapshot())
+		}
+	}
+	return hooks
 }
 
 func (d *Dashboard) writeRoutingOperationInProgress(w http.ResponseWriter, snap ConfigSnapshot,
@@ -254,9 +274,9 @@ func (d *Dashboard) systemProxyPolicySnapshot() systemProxyPolicy {
 	}
 	d.nativePolicyMu.RUnlock()
 	if d.proxy == nil {
-		return systemProxyPolicy{TrafficMode: "ai_only"}
+		return d.stageCurrentPACPolicy(systemProxyPolicy{TrafficMode: "ai_only"})
 	}
-	return d.proxy.systemProxyPolicy()
+	return d.stageCurrentPACPolicy(d.proxy.systemProxyPolicy())
 }
 
 func (d *Dashboard) setPendingSystemProxyPolicy(policy *systemProxyPolicy) {
@@ -1411,6 +1431,22 @@ func writeJSONResponse(w http.ResponseWriter, status int, payload any) {
 func (d *Dashboard) handlePAC(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-ns-proxy-autoconfig")
 	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.RawQuery != "" || r.URL.ForceQuery {
+		revision, valid := pacRevisionQuery(r.URL.RawQuery)
+		if !valid || revision == "" {
+			http.Error(w, "invalid PAC revision", http.StatusBadRequest)
+			return
+		}
+		d.pacSnapshotMu.RLock()
+		script, exists := d.pacSnapshots[revision]
+		d.pacSnapshotMu.RUnlock()
+		if !exists {
+			http.Error(w, "PAC revision is unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		io.WriteString(w, script)
+		return
+	}
 	io.WriteString(w, pacScriptForRoutingPolicy(
 		d.cfg.GetProxyAddr(),
 		d.proxy.PolicyDomains(),

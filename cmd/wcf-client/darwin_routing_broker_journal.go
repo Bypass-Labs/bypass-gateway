@@ -124,8 +124,11 @@ func validateDarwinRoutingBrokerJournal(journal darwinRoutingBrokerJournal) erro
 			if service.PriorURL == "" {
 				return errors.New("routing broker journal cannot restore an empty PAC URL value")
 			}
-			if service.PriorURL != journal.PACURL {
+			if !sameDarwinRoutingBrokerPACEndpoint(service.PriorURL, journal.PACURL) {
 				return errors.New("routing broker journal contains a foreign prior PAC URL")
+			}
+			if service.PriorEnabled && service.PriorURL != journal.PACURL {
+				return errors.New("routing broker journal cannot adopt an enabled prior PAC revision")
 			}
 		}
 		if !service.PriorEnablePresent && service.PriorEnabled {

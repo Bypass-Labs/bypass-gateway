@@ -616,13 +616,18 @@ func (pe *PolicyEnforcer) TrafficExclusions() []clientTrafficExclusion {
 // adapters. Process proxy variables can represent only full coverage; host
 // bypasses are meaningful only in all_plus_exclusions.
 type systemProxyPolicy struct {
-	TrafficMode    string
-	HostExclusions []clientTrafficExclusion
-	FullCoverage   bool
+	TrafficMode        string
+	HostExclusions     []clientTrafficExclusion
+	FullCoverage       bool
+	ApplicationDomains []string
+	Exclusions         []clientTrafficExclusion
+	PACRevision        string
 }
 
 func (policy systemProxyPolicy) clone() systemProxyPolicy {
 	policy.HostExclusions = append([]clientTrafficExclusion(nil), policy.HostExclusions...)
+	policy.ApplicationDomains = append([]string(nil), policy.ApplicationDomains...)
+	policy.Exclusions = append([]clientTrafficExclusion(nil), policy.Exclusions...)
 	return policy
 }
 
@@ -636,7 +641,12 @@ func systemProxyPolicyForBundle(bundle clientPolicyBundleV2) systemProxyPolicy {
 		FullCoverage: bundle.ApplicationPolicy.Mode == applicationpolicy.ModeAllowlist ||
 			bundle.ApplicationPolicy.Mode == applicationpolicy.ModeMonitor,
 	}
+	for _, service := range bundle.ApplicationPolicy.Services {
+		policy.ApplicationDomains = append(policy.ApplicationDomains, service.Domain)
+		policy.ApplicationDomains = append(policy.ApplicationDomains, service.Aliases...)
+	}
 	if mode == "all_plus_exclusions" {
+		policy.Exclusions = append([]clientTrafficExclusion(nil), bundle.TrafficExclusions[clientTrafficOS()]...)
 		for _, exclusion := range bundle.TrafficExclusions[clientTrafficOS()] {
 			if exclusion.Type == "host" {
 				policy.HostExclusions = append(policy.HostExclusions, exclusion)
@@ -648,22 +658,22 @@ func systemProxyPolicyForBundle(bundle clientPolicyBundleV2) systemProxyPolicy {
 
 func (pe *PolicyEnforcer) SystemProxyPolicy() systemProxyPolicy {
 	pe.mu.RLock()
-	defer pe.mu.RUnlock()
-	mode := pe.trafficModes[clientTrafficOS()]
-	if mode != "all" && mode != "all_plus_exclusions" {
-		mode = "ai_only"
+	policy := systemProxyPolicyForBundle(clientPolicyBundleV2{
+		ApplicationPolicy: pe.applicationPolicy,
+		TrafficModes:      pe.trafficModes, TrafficExclusions: pe.trafficExclusions,
+	})
+	synced, hasApplicationPolicy := pe.synced, pe.hasApplicationPolicy
+	failOpenWithoutPolicy := pe.failOpenKnown && pe.failOpen
+	pe.mu.RUnlock()
+	if !hasApplicationPolicy {
+		policy.ApplicationDomains = nil
+		policy.FullCoverage = false
 	}
-	policy := systemProxyPolicy{
-		TrafficMode: mode,
-		FullCoverage: pe.hasApplicationPolicy &&
-			(pe.applicationPolicy.Mode == applicationpolicy.ModeAllowlist ||
-				pe.applicationPolicy.Mode == applicationpolicy.ModeMonitor),
-	}
-	if mode == "all_plus_exclusions" {
-		for _, exclusion := range pe.trafficExclusions[clientTrafficOS()] {
-			if exclusion.Type == "host" {
-				policy.HostExclusions = append(policy.HostExclusions, exclusion)
-			}
+	if !synced {
+		policy.FullCoverage = false
+		if !failOpenWithoutPolicy && pe.cfg != nil {
+			snapshot := pe.cfg.Snapshot()
+			policy.FullCoverage = snapshot.Mode == "org" && snapshot.Enrolled()
 		}
 	}
 	return policy

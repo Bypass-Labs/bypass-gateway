@@ -224,9 +224,15 @@ traffic except WCF infrastructure, and `all_plus_exclusions` applies `all` plus
 explicit direct-routing carve-outs. Exclusions are security-sensitive because
 matching traffic bypasses inspection.
 
-Host exclusions are canonical DNS names and include subdomains. `path` matches
-only the URL path (never its query or fragment), while `contains` and `regex`
-match the complete URL. Regex exclusions use a conservative syntax shared by
+Host exclusions are canonical DNS names and include subdomains. PAC rules match
+the URL supplied by the browser: `path` uses its path (never its query or
+fragment), while `contains` and `regex` use the supplied URL. Chrome removes
+paths and queries from HTTPS URLs before PAC evaluation, so use **host**
+exclusions for reliable HTTPS bypass. A path or URL rule cannot match a component
+the browser removes, and a full-URL JavaScript test does not establish native
+browser behavior. See [Chrome's PAC URL contract](https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md#Arguments-passed-to-FindProxyForURL-in-PAC-scripts).
+
+Regex exclusions use a conservative syntax shared by
 the admin gateway and native client: inline flags, named groups, Go-only
 anchors/quoting, POSIX or Unicode classes, and nested repetition are rejected.
 This keeps Go validation and the browser PAC's ECMAScript evaluation aligned

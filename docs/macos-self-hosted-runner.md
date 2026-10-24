@@ -22,8 +22,9 @@ Use one runner process per role and operating-system instance. Preflight checks
 the exact role-specific runner name, native Apple silicon, non-root
 `webcook-runner` account, home/workspace,
 a capable selected Apple toolchain/SDK, required tools, temporary storage and at least 20 GiB free. Only QA
-requires the active GUI account, identified Safari/Chrome installations and
-pre-authorized non-interactive sudo. The host build account has no admin or
+requires the active GUI account with admin membership in its runner process,
+identified Safari/Chrome installations and pre-authorized non-interactive sudo.
+The host build account has no admin or
 client-QA sudo grant and does not use the operator's account, keychain or profile.
 
 Keep both organization groups limited to `webcook-ai/walter`, with
@@ -42,7 +43,11 @@ and groups do not attest operating-system separation: provisioning review must
 record the host build account and the separate QA VM identity, disk and account.
 
 Protect `main` with required pull-request reviews, required status checks and
-administrator enforcement. Retain the active `macos-release-tags` ruleset for
+administrator enforcement. This protected-main requirement and the restricted
+groups above apply to every mode, including non-secret manual smoke.
+
+Before Developer ID signing or notarized production qualification, retain the
+active `macos-release-tags` ruleset for
 `refs/tags/v*`, restricting creation, update and deletion. Protect the
 `macos-production-qualification` environment with the nonempty
 `webcook-ai/release-maintainers` team as required reviewers, administrator bypass
@@ -119,7 +124,7 @@ This develop mode does **not** claim installed-client acceptance or publication.
 2. On the host create a dedicated non-admin `webcook-runner` build account with
    private home and runner directories; do not grant it sudo or access to the
    operator's credentials. In the QA VM create or reuse its separate non-root
-   `webcook-runner` account without replacing existing users or passwords. Install
+   `webcook-runner` administrator account without replacing existing users or passwords. Install
    current security updates and a compatible Apple Command Line Tools package
    or full Xcode, selected with `xcode-select`. Match the supported tool version
    to each machine's macOS version; do not copy the host's toolchain into the VM.
@@ -137,7 +142,10 @@ This develop mode does **not** claim installed-client acceptance or publication.
    Safari, current Chrome and its active account's GUI session. Native test
    tools are supplied by the pinned Go/Node setup actions where applicable.
 4. Grant non-interactive sudo only inside the isolated QA VM for the real
-   installation harness. Verify `sudo -n /usr/bin/true` there. Keep the build
+   installation harness. Verify `sudo -n /usr/bin/true` there. The native harness
+   also requires `admin` in the QA runner process's `id -Gn` output; sudo access
+   alone is insufficient. After changing membership, restart the QA runner
+   session and verify the new process groups before qualification. Keep the build
    runner free of this QA privilege and of installed client state.
 5. Create the two restricted organization runner groups above. From GitHub's
    New self-hosted runner page use the generated download/checksum commands.
@@ -168,14 +176,32 @@ This develop mode does **not** claim installed-client acceptance or publication.
    exact-head CI to pass before merging. Verify the merged main revision and
    its CI while keeping both runners offline. Merging configuration does not
    authorize runner activation or establish native acceptance.
-8. Before installing or starting either runner service, obtain the required
-   owner decisions and verify all trust controls above. This activation gate
-   applies to every macOS job, including manual preflight and develop smoke.
-   Cancel any queued jobs from the earlier combined-role workflow, then install
-   and start the prepared services. Run both manual preflight roles from main
-   and inspect the exact runner identities. No throwaway release tag is needed
-   for readiness. Use the next planned candidate for actual native acceptance,
-   signing, notarization and publication qualification.
+8. Before installing or starting either runner service, verify protected main
+   with the required reviews, checks and administrator enforcement; both exact
+   restricted runner groups, names, labels and separate OS roles; and the
+   reviewed current-main revision with passing CI. Confirm both local role
+   preflights pass and QA has its dedicated account's active GUI session.
+   Cancel stale or unrequested queued macOS jobs, including any from the earlier
+   combined-role workflow, before installing and starting the prepared services.
+   These common activation requirements apply to every macOS job.
+   Keep `APPLE_SIGNING_ENABLED=false` and `MACOS_RELEASE_ENABLED=false` during
+   readiness checks. Run both manual preflight roles from main and inspect the
+   exact runner identities. Manual preflight and the non-publishing develop
+   candidate do not require the production reviewer team, tag ruleset,
+   protected production environment, owner-authority token or Apple credentials.
+   No throwaway release tag is needed for readiness. A planned ad-hoc alpha
+   candidate may enable `MACOS_RELEASE_ENABLED` after readiness passes; it must
+   retain exact current-main/tag authority, artifact handoff, native acceptance
+   and truthful alpha publication evidence. Its reusable authority job still
+   names `macos-production-qualification` and must honor any protections already
+   configured on that environment.
+9. Before enabling Developer ID signing or notarized production qualification,
+   verify the signed-production tag/environment/group controls above, the
+   approved reviewer team and least-privilege authority credential, and the
+   approved Apple signing/notarization identities and secrets. Keep the full
+   production authority validator fail-closed. Use the next planned candidate
+   for actual signing, notarization, native qualification and exact-artifact
+   publication; successful smoke or ad-hoc alpha does not establish those claims.
 
 ## Operation and recovery
 

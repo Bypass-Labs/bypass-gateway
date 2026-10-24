@@ -13,3 +13,7 @@ func setSystemProxyForPolicy(proxyAddr, dashboardAddr, certPath string, _ system
 func inspectSystemProxyForPolicy(proxyAddr, dashboardAddr string, _ systemProxyPolicy) systemProxyHealth {
 	return inspectSystemProxy(proxyAddr, dashboardAddr)
 }
+
+func inspectSystemProxyForPolicyMutation(proxyAddr, dashboardAddr string, policy systemProxyPolicy) systemProxyHealth {
+	return inspectSystemProxyForPolicy(proxyAddr, dashboardAddr, policy)
+}

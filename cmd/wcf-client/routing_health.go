@@ -1,7 +1,10 @@
 package main
 
 import (
+	"net"
 	"net/url"
+	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -166,9 +169,26 @@ func expectedPACURL(dashboardAddr string) string {
 func isOwnedPACURL(raw, dashboardAddr string) bool {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || !strings.EqualFold(parsed.Scheme, "http") || parsed.User != nil ||
-		parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Path != "/proxy.pac" ||
+		parsed.ForceQuery || parsed.Fragment != "" || parsed.Path != "/proxy.pac" ||
 		!isLoopbackHostname(parsed.Hostname()) {
 		return false
+	}
+	if _, valid := pacRevisionQuery(parsed.RawQuery); !valid {
+		return false
+	}
+	if parsed.RawQuery != "" {
+		// Versioned PAC ownership is implemented only by the macOS broker.
+		// Other platform cleanup paths must retain their strict no-query rule.
+		if runtime.GOOS != "darwin" {
+			return false
+		}
+		host := parsed.Hostname()
+		port, portErr := strconv.Atoi(parsed.Port())
+		if portErr != nil || port < 1 || port > 65535 ||
+			(host != "127.0.0.1" && host != "localhost" && host != "::1") ||
+			raw != "http://"+net.JoinHostPort(host, strconv.Itoa(port))+"/proxy.pac?"+parsed.RawQuery {
+			return false
+		}
 	}
 	if dashboardAddr == "" {
 		return true

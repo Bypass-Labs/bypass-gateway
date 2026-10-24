@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import unittest
 import urllib.error
 import urllib.parse
@@ -44,6 +45,7 @@ EXPECTED_NO_PROXY = (
     "openai.com,.openai.com,chatgpt.com,.chatgpt.com,"
     "oaistatic.com,.oaistatic.com,oaiusercontent.com,.oaiusercontent.com"
 )
+FIXTURE_INITIAL_NO_PROXY = "excluded-ai.test,.excluded-ai.test," + EXPECTED_NO_PROXY
 PRODUCTION_URLS = [
     "https://openai.com/",
     "https://api.openai.com/v1/models",
@@ -59,7 +61,9 @@ PRODUCTION_URLS = [
 class Fixture:
     def __init__(self) -> None:
         self.safe = True
+        self.pac_reads = 0
         self.pac_override: str | None = None
+        self.pac_snapshots: dict[str, str] = {}
         self.dashboard_available = True
         self.control_paths: list[str] = []
         self.state_path: Path | None = None
@@ -105,14 +109,20 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(payload)
             return
-        if self.path != "/proxy.pac":
+        parsed = urllib.parse.urlsplit(self.path)
+        if parsed.path != "/proxy.pac":
             self.send_error(404)
             return
         with self.fixture.lock:
+            self.fixture.pac_reads += 1
             available = self.fixture.dashboard_available
             pac = self.fixture.pac_override
             if pac is None:
                 pac = SAFE_PAC if self.fixture.safe else UNSAFE_PAC
+            if parsed.query:
+                pac = self.fixture.pac_snapshots.get(parsed.query)
+                if pac is None:
+                    available = False
         if not available:
             self.send_error(503)
             return
@@ -163,6 +173,92 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
 
+class ProxyEnvironmentTimeoutTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        spec = importlib.util.spec_from_file_location("macos_watchdog_timeout_tested", SCRIPT)
+        assert spec is not None and spec.loader is not None
+        cls.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.module)
+
+    def test_launchctl_timeout_names_only_fixed_operation_and_budget(self) -> None:
+        watchdog = object.__new__(self.module.RoutingWatchdog)
+        watchdog.args = mock.Mock(launchctl="private-command")
+        watchdog.command = mock.Mock(side_effect=subprocess.TimeoutExpired(
+            ["private-command", "private-argument"], 3,
+            output="private-output", stderr="private-stderr",
+        ))
+        with self.assertRaises(self.module.WatchdogError) as raised:
+            watchdog.launchd_environment("NO_PROXY")
+        self.assertEqual(str(raised.exception),
+                         "launchd_environment_read timed out after 3 seconds")
+        watchdog.command.assert_called_once_with("private-command", "getenv", "NO_PROXY", timeout=3.0)
+        self.assertNotIn("private-", "".join(traceback.format_exception(
+            type(raised.exception), raised.exception, raised.exception.__traceback__,
+        )))
+
+    def test_probe_timeout_keeps_ten_seconds_and_omits_child_data(self) -> None:
+        watchdog = object.__new__(self.module.RoutingWatchdog)
+        watchdog.args = mock.Mock(mode="fixture", proxy_env_probe="private-command",
+                                 proxy_url="http://127.0.0.1:8400", proxy_env_probe_url=[])
+        watchdog.exact_proxy_environment_values = mock.Mock(return_value={
+            "HTTP_PROXY": "http://127.0.0.1:8400", "HTTPS_PROXY": "http://127.0.0.1:8400",
+            "NO_PROXY": FIXTURE_INITIAL_NO_PROXY,
+        })
+        watchdog.dashboard_requests = mock.Mock(return_value=[])
+        failure = subprocess.TimeoutExpired(["private-command", "private-argument"], 10,
+                                            output=b"private-output", stderr=b"private-stderr")
+
+        def expire_with_stage(*args, **kwargs):
+            descriptor, = kwargs["pass_fds"]
+            self.assertEqual(args[0][-2:], ["--diagnostic-fd", str(descriptor)])
+            os.write(descriptor, b'{"phase":"dns_start","index":0}\n')
+            raise failure
+
+        with mock.patch.object(self.module.subprocess, "run", side_effect=expire_with_stage) as run, \
+                self.assertRaises(self.module.WatchdogError) as raised:
+            watchdog.verify_proxy_environment()
+        self.assertEqual(str(raised.exception),
+                         "proxy_environment_probe timed out after 10 seconds")
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.kwargs["timeout"], 10)
+        self.assertEqual(watchdog.proxy_environment_probe_stage, {
+            "probe_phase_available": True, "probe_phase_valid": True,
+            "probe_phase_records": 1, "probe_phase": "dns_start", "probe_phase_index": 0,
+        })
+        self.assertNotIn("private-", "".join(traceback.format_exception(
+            type(raised.exception), raised.exception, raised.exception.__traceback__,
+        )))
+
+        watchdog.args.mode = "production"
+        with mock.patch.object(self.module.subprocess, "run", side_effect=failure) as run, \
+                mock.patch.object(self.module.tempfile, "TemporaryFile") as temporary_file, \
+                self.assertRaises(self.module.WatchdogError):
+            watchdog.verify_proxy_environment()
+        temporary_file.assert_not_called()
+        self.assertNotIn("pass_fds", run.call_args.kwargs)
+        self.assertNotIn("--diagnostic-fd", run.call_args.args[0])
+        self.assertEqual(watchdog.proxy_environment_probe_stage, {})
+
+    def test_probe_stage_rejects_incomplete_oversized_or_untrusted_records(self) -> None:
+        watchdog = object.__new__(self.module.RoutingWatchdog)
+        valid = b'{"phase":"dns_start","index":0}\n'
+        invalid = [
+            valid.rstrip(b"\n"), b" " * 4097,
+            b'{"phase":"private-child-output"}\n',
+            b'{"phase":"dns_start","index":true}\n',
+            b'{"phase":"dns_start","index":4}\n',
+            b'{"phase":"dns_start","url":"private-child-output"}\n',
+            b'[]\n', b'\xff\n', valid * 33,
+        ]
+        for payload in invalid:
+            with self.subTest(payload=payload[:80]):
+                watchdog.capture_proxy_probe_stage(io.BytesIO(payload))
+                self.assertEqual(watchdog.proxy_environment_probe_stage, {
+                    "probe_phase_available": False, "probe_phase_valid": False,
+                })
+
+
 class ProxyEnvironmentProbeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -171,6 +267,55 @@ class ProxyEnvironmentProbeTests(unittest.TestCase):
             raise RuntimeError("could not load macOS proxy environment probe")
         cls.probe = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.probe)
+
+    def test_stage_diagnostic_traces_actual_dns_once_and_restores_on_failure(self) -> None:
+        for failure in (False, True):
+            with self.subTest(failure=failure), tempfile.TemporaryFile(mode="w+b") as stream:
+                diagnostic = self.probe.StageDiagnostic(stream.fileno())
+                original = mock.Mock(return_value=["private-dns-result"])
+                if failure:
+                    original.side_effect = OSError("private-dns-error")
+                with mock.patch.object(self.probe.socket, "getaddrinfo", original):
+                    try:
+                        with diagnostic.trace_dns(2):
+                            result = self.probe.socket.getaddrinfo("private-host", 80)
+                    except OSError:
+                        self.assertTrue(failure)
+                    else:
+                        self.assertEqual(result, ["private-dns-result"])
+                    self.assertIs(self.probe.socket.getaddrinfo, original)
+                original.assert_called_once_with("private-host", 80)
+                stream.seek(0)
+                records = [json.loads(line) for line in stream]
+                self.assertEqual(records, [
+                    {"phase": "dns_start", "index": 2},
+                    {"phase": "dns_failed" if failure else "dns_done", "index": 2},
+                ])
+
+    def test_stage_diagnostic_requires_anonymous_private_file_and_bounded_records(self) -> None:
+        with tempfile.NamedTemporaryFile() as named:
+            with self.assertRaisesRegex(SystemExit, "not private and anonymous"):
+                self.probe.StageDiagnostic(named.fileno())
+        with tempfile.TemporaryFile(mode="w+b") as stream:
+            os.fchmod(stream.fileno(), 0o644)
+            with self.assertRaisesRegex(SystemExit, "not private and anonymous"):
+                self.probe.StageDiagnostic(stream.fileno())
+            os.fchmod(stream.fileno(), 0o600)
+            diagnostic = self.probe.StageDiagnostic(stream.fileno())
+            for _ in range(32):
+                diagnostic.emit("started")
+            before = os.fstat(stream.fileno()).st_size
+            with self.assertRaisesRegex(SystemExit, "count exceeded"):
+                diagnostic.emit("started")
+            self.assertEqual(os.fstat(stream.fileno()).st_size, before)
+
+    def test_production_rejects_diagnostic_descriptor_before_network(self) -> None:
+        with mock.patch.object(sys, "argv", [str(PROXY_PROBE), "--mode", "production",
+                                            "--diagnostic-fd", "3"]), \
+                mock.patch.object(self.probe.urllib.request, "build_opener") as build, \
+                self.assertRaisesRegex(SystemExit, "fixture-only"):
+            self.probe.main()
+        build.assert_not_called()
 
     def test_production_probe_uses_eight_logical_and_six_live_endpoints_without_network(self) -> None:
         environment = {
@@ -201,6 +346,72 @@ class ProxyEnvironmentProbeTests(unittest.TestCase):
         self.assertNotIn("cdn.chatgpt.com", live_hosts)
         self.assertNotIn("oaiusercontent.com", live_hosts)
 
+    def test_fixture_probe_accepts_initial_policy_and_probes_only_operator_hosts(self) -> None:
+        urls = [f"http://{host}/wcf-operator-no-proxy/test" for host in
+                ("openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com")]
+        arguments = [str(PROXY_PROBE), "--expected-proxy", "http://127.0.0.1:8400"]
+        for url in urls:
+            arguments.extend(("--url", url))
+        output = io.StringIO()
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.status = 200
+        response.read.return_value = b"WCF Linux browser upstream OK"
+        with (
+            tempfile.TemporaryFile(mode="w+b") as diagnostic,
+            mock.patch.object(sys, "argv", arguments),
+            mock.patch.dict(os.environ, {
+                "HTTP_PROXY": "http://127.0.0.1:8400",
+                "HTTPS_PROXY": "http://127.0.0.1:8400",
+                "NO_PROXY": FIXTURE_INITIAL_NO_PROXY,
+            }, clear=True),
+            mock.patch.object(self.probe.urllib.request, "build_opener") as build,
+            contextlib.redirect_stdout(output),
+        ):
+            arguments.extend(("--diagnostic-fd", str(diagnostic.fileno())))
+            build.return_value.open.return_value = response
+            self.probe.main()
+            diagnostic.seek(0)
+            stages = [json.loads(line) for line in diagnostic]
+        value = json.loads(output.getvalue())
+        self.assertEqual(value["direct_probe_count"], 4)
+        self.assertEqual([call.args[0] for call in build.return_value.open.call_args_list], urls)
+        self.assertEqual(build.call_args.args[0].proxies["no"], FIXTURE_INITIAL_NO_PROXY)
+        self.assertEqual(stages[0], {"phase": "started"})
+        self.assertEqual(stages[-1], {"phase": "complete"})
+        self.assertEqual([stage["index"] for stage in stages if stage["phase"] == "http_done"],
+                         [0, 1, 2, 3])
+        self.assertNotIn("phase", value)
+
+    def test_probe_rejects_wrong_phase_and_foreign_no_proxy_before_requests(self) -> None:
+        fixture_urls = [f"http://{host}/wcf-operator-no-proxy/test" for host in
+                        ("openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com")]
+        cases = [
+            ("fixture", EXPECTED_NO_PROXY),
+            ("fixture", "*"),
+            ("fixture", FIXTURE_INITIAL_NO_PROXY + ",foreign.example"),
+            ("fixture", FIXTURE_INITIAL_NO_PROXY.replace("excluded-ai.test", "notexcluded-ai.test")),
+            ("fixture", EXPECTED_NO_PROXY + ",excluded-ai.test,.excluded-ai.test"),
+            ("production", FIXTURE_INITIAL_NO_PROXY),
+        ]
+        for mode, no_proxy in cases:
+            with self.subTest(mode=mode, no_proxy=no_proxy):
+                arguments = [str(PROXY_PROBE), "--mode", mode, "--expected-proxy",
+                             "http://127.0.0.1:8400"]
+                for url in PRODUCTION_URLS if mode == "production" else fixture_urls:
+                    arguments.extend(("--url", url))
+                with (
+                    mock.patch.object(sys, "argv", arguments),
+                    mock.patch.dict(os.environ, {
+                        "HTTP_PROXY": "http://127.0.0.1:8400",
+                        "HTTPS_PROXY": "http://127.0.0.1:8400", "NO_PROXY": no_proxy,
+                    }, clear=True),
+                    mock.patch.object(self.probe.urllib.request, "build_opener") as build,
+                    self.assertRaisesRegex(SystemExit, "NO_PROXY readback is not exact"),
+                ):
+                    self.probe.main()
+                build.assert_not_called()
+
     def test_production_probe_rejects_substituted_real_endpoint(self) -> None:
         urls = list(PRODUCTION_URLS)
         urls[-1] = "https://attacker.example/"
@@ -225,6 +436,307 @@ class ProxyEnvironmentProbeTests(unittest.TestCase):
         headers = {name.lower(): value for name, value in opener.request.header_items()}
         self.assertNotIn("authorization", headers)
         self.assertNotIn("cookie", headers)
+
+
+class ProbeTimingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        for name, path in [("watchdog", SCRIPT), ("verifier", VERIFIER)]:
+            spec = importlib.util.spec_from_file_location("macos_timing_" + name, path)
+            assert spec is not None and spec.loader is not None
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            setattr(cls, name, module)
+
+    def records(self, production: bool):
+        verifier = self.verifier
+        contract = verifier.PRODUCTION_PROBE_CONTRACT if production else verifier.PROBE_CONTRACT
+        common = {"probe_contract": contract, "direct_host_families": verifier.DIRECT_HOST_FAMILIES}
+        if production:
+            common["mode"] = "production"
+        records = []
+        def add(event, at, **fields):
+            record = dict(event=event, monotonic_seconds=at, **fields)
+            if production:
+                record["tooling_contract"] = verifier.PRODUCTION_TOOLING_CONTRACT
+            records.append(record)
+        add("watchdog_started", 0, parent_pid=123, **common)
+        probe = dict(common)
+        if production:
+            probe.update(logical_direct_probe_count=8, live_https_response_count=6,
+                         boundary_probe_count=8, no_proxy_sha256=verifier.EXPECTED_NO_PROXY_SHA256,
+                         unauthenticated_https_probe_verified=True, activity_absence_verified=True)
+        else:
+            probe.update(direct_probe_count=4, no_proxy_sha256=verifier.FIXTURE_INITIAL_NO_PROXY_SHA256)
+        add("proxy_environment_probe", 1, **probe)
+        add("watchdog_ready", 2, **common)
+        # Synthetic replay of the observed timing, preserving the complete
+        # last-safe interval; this is not a rewrite of retained native evidence.
+        add("operator_safety_missing", 60.263934, reason="dashboard_unavailable",
+            interval_started_monotonic_seconds=58.260252,
+            probe_started_monotonic_seconds=59.260252)
+        add("operator_safety_recovered", 61.905835, **common)
+        completed = dict(probe_contract=contract, safe_probe_count=55, proxy_environment_probe_count=1)
+        if production:
+            add("production_cleanup_started", 80, reason="finish_requested")
+            add("production_client_quiesced", 81, client_kind="foreground")
+            add("production_cleanup_verified", 87, reason="finish_requested", client_quiesced=True,
+                pac_disabled=True, environment_cleared=True, dwell_seconds=3, final_safe=True)
+            completed.update(reason="production_finish_cleanup", mode="production", production_cleanup_verified=True)
+        else:
+            completed["reason"] = "exact_pac_no_longer_enabled"
+        add("watchdog_completed", 100, **completed)
+        return records
+
+    def verify_records(self, records, production):
+        text = "".join(json.dumps(record) + "\n" for record in records)
+        if production:
+            return self.verifier.verify_production_event_log(text, 20)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.jsonl"
+            path.write_text(text)
+            path.chmod(0o600)
+            return self.verifier.verify_event_log(path, 20)
+
+    def test_failed_probe_latency_is_included_in_both_verifier_modes(self):
+        for production in [False, True]:
+            with self.subTest(production=production):
+                summary = self.verify_records(self.records(production), production)
+                self.assertEqual(summary["unavailability_interval_count"], 1)
+                self.assertEqual(summary["max_unavailability_interval"], 3.645583)
+                self.assertEqual(summary["max_unsafe_interval"], 0)
+
+    def test_timing_boundaries_and_unproven_or_unsafe_intervals_are_rejected(self):
+        for production in [False, True]:
+            for case in ["report_at_20", "recover_at_20", "recover_after_20", "probe_before_anchor",
+                         "probe_after_report", "nonfinite", "missing_probe_start", "unrecovered",
+                         "unsafe_pac", "unknown_reason"]:
+                with self.subTest(production=production, case=case):
+                    records = self.records(production)
+                    missing, recovered = records[3], records[4]
+                    if case == "report_at_20":
+                        missing["monotonic_seconds"] = 78.260252
+                        recovered["monotonic_seconds"] = 79
+                    elif case.startswith("recover_"):
+                        recovered["monotonic_seconds"] = 78.260252 + (0.1 if case == "recover_after_20" else 0)
+                    elif case == "probe_before_anchor": missing["probe_started_monotonic_seconds"] = 58
+                    elif case == "probe_after_report": missing["probe_started_monotonic_seconds"] = 61
+                    elif case == "nonfinite": missing["probe_started_monotonic_seconds"] = float("nan")
+                    elif case == "missing_probe_start": del missing["probe_started_monotonic_seconds"]
+                    elif case == "unrecovered": del records[4]
+                    elif case == "unsafe_pac": missing["reason"] = "unsafe_pac"
+                    elif case == "unknown_reason": missing["reason"] = "unknown"
+                    with self.assertRaises(self.verifier.EvidenceError):
+                        self.verify_records(records, production)
+
+    def test_slow_inspection_keeps_original_anchor_and_remaining_deadline(self):
+        watchdog = object.__new__(self.watchdog.RoutingWatchdog)
+        watchdog.args = mock.Mock(timeout_seconds=20)
+        watchdog.safe_probe_count = 1
+        watchdog.last_safe_probe = 100
+        self.assertEqual(watchdog.safety_probe_window(118, None), (100, 2))
+        self.assertEqual(watchdog.safety_probe_window(119, 100), (100, 1))
+        self.assertEqual(watchdog.safety_probe_window(120, None), (100, 0))
+        self.assertEqual(watchdog.safety_probe_window(125, 100), (100, 0))
+
+    def test_native_probe_cannot_restart_timeout_and_cleanup_keeps_own_budget(self):
+        watchdog = object.__new__(self.watchdog.RoutingWatchdog)
+        watchdog.safety_probe_deadline = 120
+        watchdog.clean_subprocess_environment = lambda: {}
+        with mock.patch.object(self.watchdog.time, "monotonic", return_value=119.75), mock.patch.object(self.watchdog.subprocess, "run") as run:
+            watchdog.command("fake-native-command", timeout=3)
+            self.assertEqual(run.call_args.kwargs["timeout"], 0.25)
+        with mock.patch.object(self.watchdog.time, "monotonic", return_value=120), mock.patch.object(self.watchdog.subprocess, "run") as run:
+            with self.assertRaises(self.watchdog.WatchdogError): watchdog.command("fake-native-command")
+            run.assert_not_called()
+        watchdog.args = mock.Mock(mode="fixture")
+        watchdog.safe_log = mock.Mock()
+        watchdog.evidence_failed = False
+        watchdog.disable_exact_pac = lambda: watchdog.bounded_probe_timeout(3) == 3
+        watchdog.clear_exact_environment = lambda: True
+        watchdog.restore_fixture_safety = lambda: True
+        self.assertTrue(watchdog.trip("routing_inspection_unavailable_timeout"))
+        self.assertIsNone(watchdog.safety_probe_deadline)
+
+    def test_identity_failures_keep_known_timeout_reason_only_after_deadline(self):
+        watchdog = object.__new__(self.watchdog.RoutingWatchdog)
+        watchdog.safety_probe_deadline = 120
+        with mock.patch.object(self.watchdog.time, "monotonic", return_value=119):
+            self.assertEqual(watchdog.production_identity_failure_reason("dashboard_unavailable"),
+                             "production_owner_identity_lost")
+        with mock.patch.object(self.watchdog.time, "monotonic", return_value=120):
+            self.assertEqual(watchdog.production_identity_failure_reason("dashboard_unavailable"),
+                             "dashboard_unavailable_timeout")
+            self.assertEqual(watchdog.production_identity_failure_reason("routing_inspection_unavailable"),
+                             "routing_inspection_unavailable_timeout")
+
+    def run_loop_fixture(self, clock):
+        watchdog = object.__new__(self.watchdog.RoutingWatchdog)
+        watchdog.args = mock.Mock(mode="fixture", parent_pid=123, timeout_seconds=20, poll_seconds=1)
+        watchdog.last_safe_probe = 100
+        watchdog.safe_probe_count = 1
+        watchdog.proxy_environment_probe_count = 1
+        watchdog.observed_enabled = True
+        watchdog.stop_reason = ""
+        watchdog.probe_contract = self.verifier.PROBE_CONTRACT
+        watchdog.active_pac_urls = [EXACT_PAC]
+        watchdog.ensure_event_log_bound = lambda: None
+        watchdog.parent_alive = lambda: True
+        watchdog.finish_requested = lambda: False
+        watchdog.exact_enabled_services = lambda: ["Wi-Fi"]
+        watchdog.fetch_pac = mock.Mock(return_value=SAFE_PAC)
+        watchdog.pac_operator_safety = mock.Mock(return_value="safe")
+        watchdog.trip = mock.Mock(return_value=True)
+        watchdog.mark_ready = mock.Mock()
+        records = []
+        watchdog.log = lambda event, **fields: records.append(dict(event=event, monotonic_seconds=clock[0], **fields))
+        return watchdog, records
+
+    def test_run_loop_refuses_slow_inspection_before_starting_a_new_probe(self):
+        clock = [119.5]
+        watchdog, _ = self.run_loop_fixture(clock)
+        def inspect():
+            clock[0] += 1
+            return ["Wi-Fi"]
+        watchdog.exact_enabled_services = inspect
+        with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]):
+            self.assertEqual(watchdog.run(), 70)
+        watchdog.fetch_pac.assert_not_called()
+        watchdog.trip.assert_called_once_with("routing_inspection_unavailable_timeout")
+
+    def test_run_loop_never_counts_a_late_safe_result_as_recovery(self):
+        clock = [119.0]
+        watchdog, records = self.run_loop_fixture(clock)
+        def evaluate(*args):
+            clock[0] = 120
+            return "safe"
+        watchdog.pac_operator_safety.side_effect = evaluate
+        with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]):
+            self.assertEqual(watchdog.run(), 70)
+        watchdog.mark_ready.assert_not_called()
+        self.assertFalse(any(row["event"] == "operator_safety_recovered" for row in records))
+        watchdog.trip.assert_called_once_with("routing_inspection_unavailable_timeout")
+
+    def test_run_loop_reports_failed_read_without_clipping_inspection_time(self):
+        clock = [102.0]
+        watchdog, records = self.run_loop_fixture(clock)
+        def inspect():
+            clock[0] += 1
+            return ["Wi-Fi"]
+        def fetch(*args):
+            clock[0] += 1
+            raise urllib.error.URLError("simulated timeout")
+        watchdog.exact_enabled_services = inspect
+        watchdog.fetch_pac.side_effect = fetch
+        class StopLoop(Exception): pass
+        with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]), mock.patch.object(self.watchdog.time, "sleep", side_effect=StopLoop):
+            with self.assertRaises(StopLoop): watchdog.run()
+        missing = next(row for row in records if row["event"] == "operator_safety_missing")
+        self.assertEqual(missing["interval_started_monotonic_seconds"], 100)
+        self.assertEqual(missing["probe_started_monotonic_seconds"], 103)
+        self.assertEqual(missing["monotonic_seconds"], 104)
+
+    def test_initial_readiness_requires_fresh_pac_after_environment_bootstrap(self):
+        for fresh_safety in ["safe", "unsafe", "unavailable"]:
+            with self.subTest(fresh_safety=fresh_safety):
+                clock = [100.0]
+                watchdog, _ = self.run_loop_fixture(clock)
+                watchdog.safe_probe_count = 0
+                watchdog.proxy_environment_probe_count = 0
+                def verify_environment():
+                    clock[0] += 3
+                    watchdog.proxy_environment_probe_count = 1
+                watchdog.verify_proxy_environment = verify_environment
+                watchdog.pac_operator_safety.side_effect = ["safe", fresh_safety]
+                class Ready(Exception): pass
+                watchdog.mark_ready.side_effect = Ready
+                with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]):
+                    if fresh_safety == "safe":
+                        with self.assertRaises(Ready): watchdog.run()
+                        self.assertEqual(watchdog.last_safe_probe, 103)
+                    else:
+                        self.assertEqual(watchdog.run(), 70)
+                        watchdog.mark_ready.assert_not_called()
+                        self.assertEqual(watchdog.last_safe_probe, 100)
+                self.assertEqual(watchdog.fetch_pac.call_count, 2)
+                self.assertEqual(watchdog.pac_operator_safety.call_count, 2)
+
+
+class PACRevisionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        spec = importlib.util.spec_from_file_location("macos_watchdog_revision_tested", SCRIPT)
+        assert spec is not None and spec.loader is not None
+        cls.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.module)
+
+    def watchdog(self, body: str = SAFE_PAC):
+        watchdog = object.__new__(self.module.RoutingWatchdog)
+        watchdog.args = mock.Mock(mode="fixture", pac_url=EXACT_PAC,
+                                 dashboard_url="http://127.0.0.1:18401", networksetup="fake-networksetup", sudo="fake-sudo")
+        watchdog.expected_pac = self.module.canonical_pac_identity(EXACT_PAC)
+        watchdog.verified_pac_versions = set()
+        watchdog.active_pac_urls = []
+        watchdog.safe_log = mock.Mock()
+        response = mock.MagicMock(status=200)
+        response.read.return_value = body.encode()
+        response.__enter__.return_value = response
+        watchdog.opener = mock.Mock()
+        watchdog.opener.open.return_value = response
+        return watchdog
+
+    def test_revision_identity_requires_exact_canonical_query(self) -> None:
+        canonical = self.module.canonical_pac_identity
+        version = EXACT_PAC + "?v=" + hashlib.sha256(SAFE_PAC.encode()).hexdigest()
+        self.assertEqual(canonical(version), canonical(EXACT_PAC))
+        for value in [EXACT_PAC + "?", EXACT_PAC + "?v=", EXACT_PAC + "?v=" + "A" * 64,
+                      version + "&other=1", version + "#", " " + version,
+                      EXACT_PAC + "?v=" + "%61" * 64]:
+            self.assertIsNone(canonical(value), value)
+
+    def test_revision_body_is_verified_through_bound_dashboard_transport(self) -> None:
+        watchdog = self.watchdog()
+        version = EXACT_PAC + "?v=" + hashlib.sha256(SAFE_PAC.encode()).hexdigest()
+        self.assertTrue(watchdog.owns_pac_url(version))
+        request = watchdog.opener.open.call_args.args[0]
+        self.assertEqual(request.full_url, version.replace(":8401/", ":18401/"))
+        self.assertIn(version, watchdog.verified_pac_versions)
+        watchdog.opener.open.side_effect = urllib.error.URLError("dashboard gone")
+        self.assertTrue(watchdog.owns_pac_url(version))
+
+    def test_unverified_dead_or_mismatched_revision_is_never_disabled(self) -> None:
+        for failure in ["dead", "mismatch"]:
+            watchdog = self.watchdog()
+            version = EXACT_PAC + "?v=" + "a" * 64
+            if failure == "dead":
+                watchdog.opener.open.side_effect = urllib.error.URLError("dashboard gone")
+            watchdog.services = lambda: ["Wi-Fi"]
+            watchdog.pac_state = lambda service: (version, True)
+            watchdog.command = mock.Mock()
+            self.assertFalse(watchdog.disable_exact_pac())
+            watchdog.command.assert_not_called()
+            self.assertEqual(watchdog.verified_pac_versions, set())
+
+    def test_verified_revision_cleanup_survives_dashboard_loss_and_preserves_replacement(self) -> None:
+        for replace_during_failure in [False, True]:
+            watchdog = self.watchdog()
+            version = EXACT_PAC + "?v=" + hashlib.sha256(SAFE_PAC.encode()).hexdigest()
+            self.assertTrue(watchdog.owns_pac_url(version))
+            watchdog.opener.open.side_effect = urllib.error.URLError("dashboard gone")
+            state = [version, True]
+            watchdog.services = lambda: ["Wi-Fi"]
+            watchdog.pac_state = lambda service: tuple(state)
+            def mutate(*args):
+                self.assertEqual(args, ("fake-networksetup", "-setautoproxystate", "Wi-Fi", "off"))
+                if replace_during_failure:
+                    state[0] = EXACT_PAC + "?v=" + "b" * 64
+                    return mock.Mock(returncode=1)
+                state[1] = False
+                return mock.Mock(returncode=0)
+            watchdog.command = mock.Mock(side_effect=mutate)
+            self.assertTrue(watchdog.disable_exact_pac())
+            self.assertEqual(watchdog.command.call_count, 1)
+            self.assertEqual(state[1], replace_during_failure)
 
 
 class WatchdogTests(unittest.TestCase):
@@ -329,6 +841,10 @@ class WatchdogTests(unittest.TestCase):
             "    value = state.get('environment', {}).get(sys.argv[2], '')\n"
             "    if value: print(value)\n"
             "    raise SystemExit(0 if value else 1)\n"
+            "if len(sys.argv) == 4 and sys.argv[1] == 'setenv':\n"
+            "    state['environment'][sys.argv[2]] = sys.argv[3]\n"
+            "    save_state()\n"
+            "    raise SystemExit(0)\n"
             "if len(sys.argv) == 3 and sys.argv[1] == 'unsetenv':\n"
             "    state.get('environment', {}).pop(sys.argv[2], None)\n"
             "    save_state()\n"
@@ -408,12 +924,12 @@ class WatchdogTests(unittest.TestCase):
             "#!/usr/bin/env python3\n"
             "import json, os, sys, urllib.request\n"
             + state_prelude +
-            f"expected_no_proxy = {EXPECTED_NO_PROXY!r}\n"
+            "production = '--mode' in sys.argv and sys.argv[sys.argv.index('--mode') + 1] == 'production'\n"
+            f"expected_no_proxy = {EXPECTED_NO_PROXY!r} if production else {FIXTURE_INITIAL_NO_PROXY!r}\n"
             "if os.environ.get('HTTP_PROXY') != 'http://127.0.0.1:8400': raise SystemExit(2)\n"
             "if os.environ.get('HTTPS_PROXY') != 'http://127.0.0.1:8400': raise SystemExit(3)\n"
             "if os.environ.get('NO_PROXY') != expected_no_proxy: raise SystemExit(4)\n"
             "urls = [sys.argv[index + 1] for index, value in enumerate(sys.argv[:-1]) if value == '--url']\n"
-            "production = '--mode' in sys.argv and sys.argv[sys.argv.index('--mode') + 1] == 'production'\n"
             "expected_urls = ['https://openai.com/', 'https://api.openai.com/v1/models', "
             "'https://chatgpt.com/', 'https://cdn.chatgpt.com/', 'https://oaistatic.com/', "
             "'https://cdn.oaistatic.com/', 'https://oaiusercontent.com/', "
@@ -441,6 +957,7 @@ class WatchdogTests(unittest.TestCase):
         self.proxy_env_probe.chmod(0o755)
 
     def reset_network(self) -> None:
+        self.expected_no_proxy = FIXTURE_INITIAL_NO_PROXY
         self.state_path.write_text(
             json.dumps(
                 {
@@ -467,7 +984,7 @@ class WatchdogTests(unittest.TestCase):
                     "environment": {
                         "HTTP_PROXY": "http://127.0.0.1:8400",
                         "HTTPS_PROXY": "http://127.0.0.1:8400",
-                        "NO_PROXY": EXPECTED_NO_PROXY,
+                        "NO_PROXY": FIXTURE_INITIAL_NO_PROXY,
                         "NODE_EXTRA_CA_CERTS": str(self.root / "ca" / "wfca.crt"),
                     },
                 }
@@ -479,6 +996,7 @@ class WatchdogTests(unittest.TestCase):
             self.fixture.dashboard_available = True
             self.fixture.safe = True
             self.fixture.pac_override = None
+            self.fixture.pac_snapshots.clear()
             self.fixture.shutdown_refused = False
             self.fixture.shutdown_requests = 0
 
@@ -539,6 +1057,7 @@ class WatchdogTests(unittest.TestCase):
         )
 
     def start_production_client(self) -> subprocess.Popen[bytes]:
+        self.expected_no_proxy = EXPECTED_NO_PROXY
         client = subprocess.Popen([
             "/usr/bin/python3",
             "-c",
@@ -566,6 +1085,7 @@ class WatchdogTests(unittest.TestCase):
         )
         self.production_plist.chmod(0o600)
         state = self.state()
+        state["environment"]["NO_PROXY"] = EXPECTED_NO_PROXY
         state.update({
             "client_pid": client.pid,
             "client_executable": "/usr/bin/python3",
@@ -578,9 +1098,11 @@ class WatchdogTests(unittest.TestCase):
         return client
 
     def production_command(
-        self, name: str, parent_pid: int, client_pid: int, timeout: float = 0.5,
+        self, name: str, parent_pid: int, client_pid: int, timeout: float = 2.0,
         cleanup_dwell: float = 0.3,
     ) -> tuple[list[str], Path, Path, Path, dict[str, str]]:
+        # The production-path subprocess doubles perform real identity reads;
+        # their normal observation budget includes that work, unlike cleanup dwell.
         event_log = self.root / f"{name}.jsonl"
         ready_file = self.root / f"{name}.ready"
         finish_file = self.root / f"{name}.finish"
@@ -701,7 +1223,7 @@ class WatchdogTests(unittest.TestCase):
         environment = self.state()["environment"]
         self.assertNotEqual(environment.get("HTTP_PROXY"), "http://127.0.0.1:8400")
         self.assertNotEqual(environment.get("HTTPS_PROXY"), "http://127.0.0.1:8400")
-        self.assertNotEqual(environment.get("NO_PROXY"), EXPECTED_NO_PROXY)
+        self.assertNotEqual(environment.get("NO_PROXY"), self.expected_no_proxy)
         self.assertNotEqual(
             environment.get("NODE_EXTRA_CA_CERTS"), str(self.root / "ca" / "wfca.crt")
         )
@@ -774,6 +1296,7 @@ class WatchdogTests(unittest.TestCase):
                 "monotonic_seconds": recovered_at,
                 "reason": "unsafe_pac",
                 "interval_started_monotonic_seconds": recovered_at,
+                "probe_started_monotonic_seconds": recovered_at,
             },
             {
                 "event": "operator_safety_recovered",
@@ -794,6 +1317,120 @@ class WatchdogTests(unittest.TestCase):
         rejected = self.verify(tampered_log, rejected_summary)
         self.assertNotEqual(rejected.returncode, 0)
         self.assertFalse(rejected_summary.exists())
+
+    def test_production_rejects_and_preserves_fixture_initial_no_proxy(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        subprocess.run([str(self.launchctl), "setenv", "NO_PROXY", FIXTURE_INITIAL_NO_PROXY], check=True)
+        command, event_log, ready_file, _, environment = self.production_command(
+            "production-fixture-env", os.getpid(), client.pid
+        )
+        completed = subprocess.run(command, env=environment, check=False, timeout=8)
+        self.assertEqual(completed.returncode, 70)
+        self.assertFalse(ready_file.exists())
+        self.assertIsNotNone(client.poll())
+        self.assert_only_exact_pac_disabled()
+        self.assertEqual(self.state()["environment"]["NO_PROXY"], FIXTURE_INITIAL_NO_PROXY)
+        self.assertFalse(any(item["event"] == "proxy_environment_probe" for item in self.events(event_log)))
+
+    def test_fixture_startup_rejects_wrong_stage_and_foreign_no_proxy(self) -> None:
+        for index, no_proxy in enumerate((
+            EXPECTED_NO_PROXY, "*", FIXTURE_INITIAL_NO_PROXY + ",foreign.example",
+            FIXTURE_INITIAL_NO_PROXY.replace("openai.com", "openai.com.invalid"),
+        )):
+            with self.subTest(no_proxy=no_proxy):
+                self.reset_network()
+                subprocess.run([str(self.launchctl), "setenv", "NO_PROXY", no_proxy], check=True)
+                command, event_log, ready_file, _ = self.command(f"wrong-stage-{index}", os.getpid())
+                completed = subprocess.run(command, check=False, timeout=8)
+                self.assertEqual(completed.returncode, 70)
+                self.assertFalse(ready_file.exists())
+                self.assertEqual(self.state()["environment"].get("NO_PROXY"), no_proxy)
+                self.assert_only_exact_pac_disabled()
+                events = self.events(event_log)
+                self.assertFalse(any(item["event"] == "proxy_environment_probe" for item in events))
+                self.assertEqual([item["reason"] for item in events if item["event"] == "watchdog_tripped"],
+                                 ["unsafe_proxy_environment"])
+                failures = [item for item in events if item["event"] == "proxy_environment_failed"]
+                self.assertEqual(len(failures), 1)
+                self.assertEqual(failures[0]["error_type"], "WatchdogError")
+                self.assertEqual(failures[0]["detail"],
+                                 "launchd NO_PROXY does not match the exact startup exclusion policy")
+                self.assertNotIn(no_proxy, failures[0]["detail"])
+
+    def test_fixture_probe_failure_retains_exit_status_without_child_output(self) -> None:
+        self.reset_network()
+        self.proxy_env_probe.write_text(
+            "#!/usr/bin/env python3\nimport sys\n"
+            "print('private-probe-output')\n"
+            "print('private-probe-error', file=sys.stderr)\nraise SystemExit(23)\n",
+            encoding="utf-8",
+        )
+        command, event_log, ready_file, _ = self.command("failed-probe", os.getpid())
+        completed = subprocess.run(command, check=False, timeout=8, capture_output=True)
+        self.assertEqual(completed.returncode, 70)
+        self.assertFalse(ready_file.exists())
+        self.assert_only_exact_pac_disabled()
+        failures = [item for item in self.events(event_log)
+                    if item["event"] == "proxy_environment_failed"]
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0]["detail"], "proxy-environment probe exited with status 23")
+        self.assertNotIn("private-probe-", event_log.read_text(encoding="utf-8"))
+        self.assertNotIn(b"private-probe-", completed.stdout + completed.stderr)
+
+    def test_fixture_policy_phases_do_not_revalidate_startup_environment(self) -> None:
+        self.reset_network()
+        command, event_log, ready_file, finish_file = self.command("policy-phases", os.getpid())
+        watchdog = subprocess.Popen(command)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
+        # Replacement and removal both retain the four operator host exclusions.
+        for stage in ("replacement", "removed", "initial"):
+            no_proxy = FIXTURE_INITIAL_NO_PROXY if stage == "initial" else EXPECTED_NO_PROXY
+            subprocess.run([str(self.launchctl), "setenv", "NO_PROXY", no_proxy], check=True)
+            reads = self.fixture.pac_reads
+            self.wait_for(lambda: self.fixture.pac_reads >= reads + 2, timeout=8)
+            self.assertIsNone(watchdog.poll(), stage)
+        subprocess.run([str(self.networksetup), "-setautoproxystate", "Wi-Fi", "off"], check=True)
+        self.request_finish(finish_file)
+        self.assertEqual(watchdog.wait(timeout=3), 0)
+        self.assertEqual(self.state()["environment"]["NO_PROXY"], FIXTURE_INITIAL_NO_PROXY)
+        records = self.events(event_log)
+        probes = [item for item in records if item["event"] == "proxy_environment_probe"]
+        self.assertEqual(len(probes), 1)
+        self.assertEqual(probes[0]["no_proxy_sha256"],
+                         hashlib.sha256(FIXTURE_INITIAL_NO_PROXY.encode("ascii")).hexdigest())
+        self.assertEqual(probes[0]["direct_probe_count"], 4)
+        verified = self.verify(event_log, self.root / "policy-phases-summary.json")
+        self.assertEqual(verified.returncode, 0, verified.stderr.decode())
+        # Evidence from the later phase, or an arbitrary identity, cannot qualify startup.
+        for index, no_proxy in enumerate((EXPECTED_NO_PROXY, "foreign.example")):
+            probes[0]["no_proxy_sha256"] = hashlib.sha256(no_proxy.encode("ascii")).hexdigest()
+            invalid = self.root / f"wrong-phase-evidence-{index}.jsonl"
+            invalid.write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
+            invalid.chmod(0o600)
+            rejected = self.verify(invalid, self.root / f"wrong-phase-summary-{index}.json")
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn(b"NO_PROXY identity is invalid", rejected.stderr)
+
+    def test_fixture_failure_preserves_later_phase_environment_for_owner_cleanup(self) -> None:
+        self.reset_network()
+        command, event_log, ready_file, _ = self.command("phase-failure", os.getpid())
+        watchdog = subprocess.Popen(command)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
+        subprocess.run([str(self.launchctl), "setenv", "NO_PROXY", EXPECTED_NO_PROXY], check=True)
+        with self.fixture.lock:
+            self.fixture.safe = False
+        self.assertEqual(watchdog.wait(timeout=8), 70)
+        self.assert_only_exact_pac_disabled()
+        self.assertEqual(self.state()["environment"]["NO_PROXY"], EXPECTED_NO_PROXY)
+        self.assert_fixture_restore_requested()
+        events = self.events(event_log)
+        self.assertFalse(any(item["event"] == "exact_environment_cleared" and item["name"] == "NO_PROXY"
+                             for item in events))
+        self.assertEqual([item["reason"] for item in events if item["event"] == "watchdog_tripped"],
+                         ["unsafe_pac"])
 
     def test_foreign_no_proxy_trips_before_ready_and_disables_exact_pac(self) -> None:
         self.reset_network()
@@ -908,6 +1545,38 @@ class WatchdogTests(unittest.TestCase):
         self.assert_fixture_restore_requested()
         trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
         self.assertEqual([item["reason"] for item in trips], ["dashboard_unavailable_timeout"])
+
+    def test_versioned_active_pac_is_checked_and_cleaned_after_dashboard_loss(self) -> None:
+        self.reset_network()
+        query = "v=" + hashlib.sha256(SAFE_PAC.encode()).hexdigest()
+        with self.fixture.lock:
+            self.fixture.pac_snapshots[query] = SAFE_PAC
+        state = self.state()
+        state["services"]["Wi-Fi"]["url"] = EXACT_PAC + "?" + query
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        command, _, ready_file, _ = self.command("versioned-dashboard", os.getpid())
+        watchdog = subprocess.Popen(command)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for_watchdog_ready(watchdog, ready_file)
+        with self.fixture.lock:
+            self.fixture.dashboard_available = False
+        self.wait_for(lambda: not self.state()["services"]["Wi-Fi"]["enabled"], timeout=2)
+        self.assertEqual(watchdog.wait(timeout=8), 71)
+        self.assert_only_exact_pac_disabled()
+
+    def test_unsafe_version_is_rejected_even_when_base_pac_is_safe(self) -> None:
+        self.reset_network()
+        query = "v=" + hashlib.sha256(UNSAFE_PAC.encode()).hexdigest()
+        with self.fixture.lock:
+            self.fixture.pac_snapshots[query] = UNSAFE_PAC
+        state = self.state()
+        state["services"]["Wi-Fi"]["url"] = EXACT_PAC + "?" + query
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        command, event_log, _, _ = self.command("unsafe-version", os.getpid(), timeout=10.0)
+        self.assertEqual(subprocess.run(command, check=False, timeout=8).returncode, 70)
+        self.assert_only_exact_pac_disabled()
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["unsafe_pac"])
 
     def test_production_finish_quiesces_client_without_fixture_restore(self) -> None:
         self.reset_network()
@@ -1416,8 +2085,10 @@ class WatchdogTests(unittest.TestCase):
     def test_production_dashboard_unavailability_is_bounded_and_cleans(self) -> None:
         self.reset_network()
         client = self.start_production_client()
+        # Native identity inspection now shares the observation deadline; leave
+        # enough fixture time to reach the intended post-ready failed PAC read.
         command, event_log, ready_file, _, environment = self.production_command(
-            "production-unavailable", os.getpid(), client.pid, timeout=0.3
+            "production-unavailable", os.getpid(), client.pid, timeout=1.0
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)

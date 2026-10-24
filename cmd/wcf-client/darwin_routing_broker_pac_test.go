@@ -347,6 +347,74 @@ func TestDarwinRoutingBrokerPACControllerRestoresPriorDisabledWCFMetadata(t *tes
 	}
 }
 
+func TestDarwinRoutingBrokerPACRevisionRestoresExactDisabledPriorRevision(t *testing.T) {
+	for _, prior := range []string{"http://localhost:18401/proxy.pac", "http://localhost:18401/proxy.pac?v=" + strings.Repeat("a", 64)} {
+		for _, enablePresent := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/enable_present_%v", prior, enablePresent), func(t *testing.T) {
+				controller, runner := newDarwinRoutingBrokerFakeController()
+				service, _ := runner.serviceByID(darwinRoutingBrokerTestWiFiID)
+				proxies, _ := darwinRoutingBrokerJSONObject(service["Proxies"])
+				proxies["ProxyAutoConfigURLString"] = prior
+				if enablePresent {
+					proxies["ProxyAutoConfigEnable"] = json.Number("0")
+				}
+				pacURL := "http://localhost:18401/proxy.pac?v=" + strings.Repeat("b", 64)
+				snapshots, err := controller.Prepare(context.Background(), pacURL)
+				if err != nil {
+					t.Fatal(err)
+				}
+				journal := darwinRoutingBrokerTestJournalForServices(snapshots, pacURL)
+				if err := validateDarwinRoutingBrokerJournal(journal); err != nil {
+					t.Fatal(err)
+				}
+				if err := controller.Activate(context.Background(), journal); err != nil {
+					t.Fatal(err)
+				}
+				if err := controller.VerifyActive(context.Background(), journal); err != nil {
+					t.Fatal(err)
+				}
+				if err := controller.Restore(context.Background(), journal); err != nil {
+					t.Fatal(err)
+				}
+				mutations := runner.mutationCount
+				if err := controller.Restore(context.Background(), journal); err != nil {
+					t.Fatal(err)
+				}
+				if runner.mutationCount != mutations {
+					t.Fatal("idempotent revision restore mutated native state")
+				}
+				if proxies["ProxyAutoConfigURLString"] != prior {
+					t.Fatal("prior PAC revision changed during restore")
+				}
+				value, present := proxies["ProxyAutoConfigEnable"]
+				if present != enablePresent || (present && value != json.Number("0")) {
+					t.Fatal("prior disabled enable metadata changed")
+				}
+			})
+		}
+	}
+}
+
+func TestDarwinRoutingBrokerPACRevisionPreservesForeignPriorEndpoints(t *testing.T) {
+	base := "http://127.0.0.1:8401/proxy.pac"
+	for _, prior := range []string{
+		"http://localhost:8401/proxy.pac?v=" + strings.Repeat("a", 64),
+		"http://127.0.0.1:9401/proxy.pac?v=" + strings.Repeat("a", 64),
+		base + "?unowned=1", base + "?v=" + strings.Repeat("A", 64),
+	} {
+		controller, runner := newDarwinRoutingBrokerFakeController()
+		service, _ := runner.serviceByID(darwinRoutingBrokerTestWiFiID)
+		proxies, _ := darwinRoutingBrokerJSONObject(service["Proxies"])
+		proxies["ProxyAutoConfigURLString"] = prior
+		if _, err := controller.Prepare(context.Background(), base+"?v="+strings.Repeat("b", 64)); err == nil {
+			t.Fatalf("accepted foreign prior endpoint %q", prior)
+		}
+		if runner.mutationCount != 0 || proxies["ProxyAutoConfigURLString"] != prior {
+			t.Fatal("foreign prior PAC was mutated")
+		}
+	}
+}
+
 func TestDarwinRoutingBrokerPACControllerRefusesForeignRoutingBeforeMutation(t *testing.T) {
 	tests := map[string]func(map[string]any){
 		"foreign pac": func(proxies map[string]any) {

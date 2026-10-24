@@ -538,9 +538,18 @@ query values are excluded from WebSocket Activity. Server frames are
 structurally validated and bounded, but server-to-client payload content is not
 policy-inspected.
 
-Host exclusions match a canonical DNS name and its subdomains. A `path`
-exclusion evaluates only the URL path, never its query or fragment. `contains`
-and `regex` evaluate the complete URL. Regex syntax is restricted to the safe
+Host exclusions match a canonical DNS name and its subdomains. PAC rules use
+the URL supplied by the networking stack. A `path` exclusion evaluates its
+path, never its query or fragment; `contains` and `regex` evaluate that supplied
+URL. Native CFNetwork on macOS 15.2 supplies only the origin, even when its
+explicit PAC evaluator receives a full HTTP or HTTPS URL. Chrome also strips
+the path and query from HTTPS URLs before PAC evaluation. Use **host** exclusions
+when traffic must reliably bypass the proxy across native apps and browsers;
+path and URL rules cannot match components the caller removes. A full-URL
+JavaScript test alone is not proof of native routing behavior.
+See [Chrome's PAC URL contract](https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md#Arguments-passed-to-FindProxyForURL-in-PAC-scripts).
+
+Regex syntax is restricted to the safe
 intersection accepted by the gateway, Go client, and PAC JavaScript runtime.
 Malformed exclusions are rejected before publication and again before client
 activation. A failed exclusion match construction does not become a bypass;

@@ -73,6 +73,17 @@ exists() {
   [ -e "$1" ] || [ -L "$1" ]
 }
 
+# Missing optional keys use the caller's defaults. Some Apple plutil versions
+# print extraction errors to stdout, so never treat failed output as a value.
+read_client_address() {
+  address_config_json="$(plutil -convert json -o - "$config" 2>/dev/null)" || return 1
+  case "$address_config_json" in \{*) ;; *) return 1 ;; esac
+  if address_type="$(plutil -type "$1" "$config" 2>/dev/null)"; then
+    [ "$address_type" = "string" ] || return 1
+    plutil -extract "$1" raw -o - "$config" 2>/dev/null
+  fi
+}
+
 safe_root_directory() {
   path="$1"
   [ -d "$path" ] && [ ! -L "$path" ] || die "reserved parent is not a real directory: $path"
@@ -1145,15 +1156,6 @@ safe_root_directory /private/var/db
 
 validate_candidate_identity
 work="$(mktemp -d "${TMPDIR:-/tmp}/wcf-preinstall.XXXXXX")"
-if ! exists "$transaction_dir"; then
-  if mkdir -m 0700 "$transaction_dir" 2>/dev/null; then
-    chown 0:0 "$transaction_dir"
-  fi
-fi
-[ -d "$transaction_dir" ] && [ ! -L "$transaction_dir" ] && \
-  [ "$(stat -f '%u:%Lp' "$transaction_dir" 2>/dev/null || true)" = "0:700" ] || \
-  die "install transaction directory is unsafe"
-acquire_lifecycle_lock
 transaction_active_created=0
 early_transaction_cleanup() {
   early_status=$?
@@ -1171,6 +1173,15 @@ early_transaction_cleanup() {
 }
 trap early_transaction_cleanup EXIT
 trap 'exit 130' HUP INT TERM
+if ! exists "$transaction_dir"; then
+  if mkdir -m 0700 "$transaction_dir" 2>/dev/null; then
+    chown 0:0 "$transaction_dir"
+  fi
+fi
+[ -d "$transaction_dir" ] && [ ! -L "$transaction_dir" ] && \
+  [ "$(stat -f '%u:%Lp' "$transaction_dir" 2>/dev/null || true)" = "0:700" ] || \
+  die "install transaction directory is unsafe"
+acquire_lifecycle_lock
 transaction_present=0
 transaction_preexisted=0
 transaction_finalize_pending=0
@@ -1414,7 +1425,7 @@ validate_restarted_client_snapshot() {
     [ "$(/usr/sbin/lsof -t "$restart_lock" 2>/dev/null | sort -u || true)" = "$restart_pid" ] || return 1
   restart_dashboard="127.0.0.1:8401"
   if [ -f "$config" ] && [ ! -L "$config" ]; then
-    restart_configured_dashboard="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
+    restart_configured_dashboard="$(read_client_address dashboard_addr)" || return 1
     [ -z "$restart_configured_dashboard" ] || restart_dashboard="$restart_configured_dashboard"
   fi
   case "$restart_dashboard" in localhost:[0-9]*|127.0.0.1:[0-9]*|'[::1]:'[0-9]*) ;; *) return 1 ;; esac
@@ -1901,8 +1912,8 @@ validate_owned_runtime_pid() {
 dashboard_addr="127.0.0.1:8401"
 proxy_addr="127.0.0.1:8400"
 if exists "$config"; then
-  configured_dashboard="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
-  configured_proxy="$(plutil -extract proxy_addr raw -o - "$config" 2>/dev/null || true)"
+  configured_dashboard="$(read_client_address dashboard_addr)" || die "client configuration is invalid or dashboard_addr is not a string"
+  configured_proxy="$(read_client_address proxy_addr)" || die "client configuration is invalid or proxy_addr is not a string"
   [ -z "$configured_dashboard" ] || dashboard_addr="$configured_dashboard"
   [ -z "$configured_proxy" ] || proxy_addr="$configured_proxy"
 fi

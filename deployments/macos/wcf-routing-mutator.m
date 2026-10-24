@@ -91,7 +91,7 @@ static BOOL WCFCanonicalPACURL(NSString *value) {
     }
     NSError *error = nil;
     NSRegularExpression *expression = [NSRegularExpression
-        regularExpressionWithPattern:@"^http://(127\\.0\\.0\\.1|localhost|\\[::1\\]):([1-9][0-9]{0,4})/proxy\\.pac$"
+        regularExpressionWithPattern:@"^http://(127\\.0\\.0\\.1|localhost|\\[::1\\]):([1-9][0-9]{0,4})/proxy\\.pac(\\?v=[0-9a-f]{64})?\\z"
         options:0 error:&error];
     if (error != nil || [expression numberOfMatchesInString:value options:0
                                                       range:NSMakeRange(0, value.length)] != 1) {

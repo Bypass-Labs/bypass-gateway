@@ -335,7 +335,7 @@ dashboard_url='http://127.0.0.1:8401'
 gateway_url='http://127.0.0.1:18431'
 proxy_url='http://127.0.0.1:8400'
 pac_url='http://127.0.0.1:8401/proxy.pac'
-operator_no_proxy='openai.com,.openai.com,chatgpt.com,.chatgpt.com,oaistatic.com,.oaistatic.com,oaiusercontent.com,.oaiusercontent.com'
+fixture_initial_no_proxy='excluded-ai.test,.excluded-ai.test,openai.com,.openai.com,chatgpt.com,.chatgpt.com,oaistatic.com,.oaistatic.com,oaiusercontent.com,.oaiusercontent.com'
 gateway_binary=""
 chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 cookie_jar="$work_dir/dashboard.cookies"
@@ -353,6 +353,7 @@ enrollment_pid=""
 foreground_upgrade_pid=""
 launcher_open_pid=""
 install_transaction_monitor_pid=""
+install_transaction_monitor_control=""
 sudo_keepalive_pid=""
 sudo_keepalive_failed="$work_dir/sudo-keepalive.failed"
 watchdog_ready_file=""
@@ -566,14 +567,12 @@ assert_reconciled_install_transaction() {
     /usr/bin/sudo -n /bin/test ! -L "$install_request_root"
 }
 
-capture_install_transaction() {
+capture_install_transaction_once() {
   local output="$1"
   local operation="$2"
-  local deadline=$(( $(date +%s) + 60 ))
   local entries="$work_dir/install-transaction-$operation.entries"
   local first="$work_dir/install-transaction-$operation.first"
   local second="$work_dir/install-transaction-$operation.second"
-  while (( $(date +%s) < deadline )); do
     if /usr/bin/sudo -n /bin/test -d "$install_transaction_active" && \
        /usr/bin/sudo -n /bin/test ! -L "$install_transaction_active" && \
        [[ "$(/usr/bin/sudo -n /usr/bin/stat -f '%u:%Lp' "$install_transaction_root" 2>/dev/null)" == '0:700' ]] && \
@@ -774,9 +773,76 @@ PY
         fi
       fi
     fi
+  return 1
+}
+
+# The observer is armed before the one installer invocation and remains live
+# until it captures exact evidence or that invocation ends. The outer harness
+# already bounds the installation; there is no independent, earlier expiry.
+capture_install_transaction() {
+  local output="$1"
+  local operation="$2"
+  local control="$3"
+  : >"$control/ready" || return 1
+  while :; do
+    if capture_install_transaction_once "$output" "$operation"; then
+      return 0
+    fi
+    [[ ! -e "$control/stop" ]] || return 1
     sleep 0.05
   done
-  return 1
+}
+
+stop_install_transaction_monitor() {
+  local cancel="${1:-}"
+  local status=0
+  local child_status=0
+  [[ -n "$install_transaction_monitor_pid" ]] || return 0
+  : >"$install_transaction_monitor_control/stop" || status=1
+  if [[ "$cancel" == cancel ]] || ((status != 0)); then
+    # Bash tracks this child even after it exits. Avoid sending a signal to a
+    # completed observer's numeric PID, which could have been reused.
+    if jobs -pr | grep -Fxq -- "$install_transaction_monitor_pid"; then
+      kill -TERM "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
+    fi
+  fi
+  wait "$install_transaction_monitor_pid" || child_status=$?
+  install_transaction_monitor_pid=""
+  install_transaction_monitor_control=""
+  ((child_status == 0)) || return "$child_status"
+  return "$status"
+}
+
+record_install_observer() {
+  python3 - "$@" <<'OBSERVER_PY'
+import json
+import os
+import sys
+
+output, operation, phase, started, finished, installer_exit, observer_exit, reconciled = sys.argv[1:]
+if operation not in {"initial", "same-version", "foreground-active"} or phase not in {
+    "observer_failed", "installer_failed", "marker_missing", "reconciliation_failed", "complete",
+}:
+    raise SystemExit("invalid install observer evidence classification")
+started, finished, installer_exit, observer_exit = map(int, (started, finished, installer_exit, observer_exit))
+if started < 0 or finished < started or not -1 <= installer_exit <= 255 or not -1 <= observer_exit <= 255:
+    raise SystemExit("invalid install observer evidence values")
+if reconciled not in {"true", "false"}:
+    raise SystemExit("invalid install observer reconciliation state")
+payload = {
+    "qualification_contract": "macos_install_transaction_observer_v1",
+    "operation": operation, "phase": phase,
+    "package_verified_before_observer": True,
+    "observation_lifetime": "single_installer_invocation",
+    "installer_started_unix": started, "installer_finished_unix": finished,
+    "installer_exit": installer_exit, "observer_exit": observer_exit,
+    "marker_observed": observer_exit == 0, "reconciled": reconciled == "true",
+}
+descriptor = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+with os.fdopen(descriptor, "w") as stream:
+    json.dump(payload, stream, indent=2, sort_keys=True)
+    stream.write("\n")
+OBSERVER_PY
 }
 
 assert_root_object_acl_free() {
@@ -1511,10 +1577,28 @@ PY
   root_upstream_hits_ino=""
 }
 
+wait_for_install_reconciliation() {
+  local operation="$1"
+  local deadline=$((SECONDS + 15))
+  until assert_reconciled_install_transaction; do
+    if ((SECONDS >= deadline)); then
+      printf 'macos-client-smoke: timed out waiting for package lifecycle receipt reconciliation (%s)\n' \
+        "$operation" >&2
+      return 1
+    fi
+    sleep 1
+  done
+}
+
 install_exact_package_with_lifecycle_evidence() {
   local installer_log="$1"
   local lifecycle_evidence="$2"
   local operation="$3"
+  local observer_evidence="$evidence_dir/install-observer-$operation.json"
+  local installer_status=0
+  local observer_status=0
+  local installer_started=0
+  local installer_finished=0
   local system_installer_log="$evidence_dir/installer-system-$operation.log"
   local install_log_device=""
   local install_log_inode=""
@@ -1529,8 +1613,6 @@ install_exact_package_with_lifecycle_evidence() {
       /usr/bin/sudo -n /usr/bin/stat -f '%d %i %z' /var/log/install.log 2>/dev/null || true
     )
   fi
-  capture_install_transaction "$lifecycle_evidence" "$operation" &
-  install_transaction_monitor_pid=$!
   [[ -n "$root_package" && "$package" == "$root_package" ]] || \
     die 'package installation attempted outside the immutable root stage'
   assert_root_stage_identity
@@ -1538,8 +1620,27 @@ install_exact_package_with_lifecycle_evidence() {
     '0:0:444:1' ]] || die 'root-staged package metadata changed before installation'
   [[ "$(/usr/bin/sudo -n /usr/bin/shasum -a 256 "$root_package" | awk '{print $1}')" == \
     "$root_package_sha256" ]] || die 'root-staged package hash changed before installation'
-  if ! /usr/bin/sudo -n /usr/sbin/installer -verboseR -dumplog \
-      -pkg "$root_package" -target / >"$installer_log" 2>&1; then
+  install_transaction_monitor_control="$work_dir/install-transaction-$operation.control"
+  mkdir -m 700 "$install_transaction_monitor_control" || return 1
+  capture_install_transaction "$lifecycle_evidence" "$operation" "$install_transaction_monitor_control" &
+  install_transaction_monitor_pid=$!
+  while [[ ! -f "$install_transaction_monitor_control/ready" ]]; do
+    if ! kill -0 "$install_transaction_monitor_pid" >/dev/null 2>&1; then
+      stop_install_transaction_monitor || observer_status=$?
+      record_install_observer "$observer_evidence" "$operation" observer_failed 0 0 -1 "$observer_status" false || true
+      return 1
+    fi
+    sleep 0.05
+  done
+  installer_started="$(date +%s)"
+  /usr/bin/sudo -n /usr/sbin/installer -verboseR -dumplog \
+    -pkg "$root_package" -target / >"$installer_log" 2>&1 || installer_status=$?
+  installer_finished="$(date +%s)"
+  if ((installer_status == 0)); then
+    package_installed=1
+  fi
+  stop_install_transaction_monitor || observer_status=$?
+  if ((installer_status != 0)); then
     : >"$system_installer_log"
     if [[ "$install_log_size" =~ ^[0-9]+$ ]]; then
       read -r current_install_log_device current_install_log_inode current_install_log_size < <(
@@ -1570,19 +1671,22 @@ install_exact_package_with_lifecycle_evidence() {
       printf 'installer system log identity was unavailable before installation\n' \
         >"$system_installer_log"
     fi
-    kill -TERM "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
-    wait "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
-    install_transaction_monitor_pid=""
+    record_install_observer "$observer_evidence" "$operation" installer_failed \
+      "$installer_started" "$installer_finished" "$installer_status" "$observer_status" false || true
+    return "$installer_status"
+  fi
+  if ((observer_status != 0)); then
+    record_install_observer "$observer_evidence" "$operation" marker_missing \
+      "$installer_started" "$installer_finished" 0 "$observer_status" false || true
     return 1
   fi
-  package_installed=1
-  if ! wait "$install_transaction_monitor_pid"; then
-    install_transaction_monitor_pid=""
+  if ! wait_for_install_reconciliation "$operation"; then
+    record_install_observer "$observer_evidence" "$operation" reconciliation_failed \
+      "$installer_started" "$installer_finished" 0 0 false || true
     return 1
   fi
-  install_transaction_monitor_pid=""
-  wait_until "package lifecycle receipt reconciliation ($operation)" 15 \
-    assert_reconciled_install_transaction
+  record_install_observer "$observer_evidence" "$operation" complete \
+    "$installer_started" "$installer_finished" 0 0 true
 }
 
 force_pristine_routing() {
@@ -1677,7 +1781,7 @@ while not stopping:
     try:
         os.kill(parent_pid, 0)
         completed = subprocess.run(
-            [sudo, "-n", "-v"], stdin=subprocess.DEVNULL,
+            [sudo, "-n", "/usr/bin/true"], stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             timeout=10, check=False,
         )
@@ -2081,16 +2185,7 @@ cleanup() {
       'macos-client-smoke: dashboard mutation completion is unproven; the watchdog will fail closed and destructive product cleanup is disabled' >&2
   fi
   if [[ -n "$install_transaction_monitor_pid" ]]; then
-    kill -TERM "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
-    wait "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
-    install_transaction_monitor_pid=""
-  fi
-  if [[ -n "$watchdog_pid" ]]; then
-    if kill -0 "$watchdog_pid" >/dev/null 2>&1; then
-      kill -TERM "$watchdog_pid" >/dev/null 2>&1
-    fi
-    wait "$watchdog_pid" >/dev/null 2>&1 || cleanup_failed=1
-    watchdog_pid=""
+    stop_install_transaction_monitor cancel >/dev/null 2>&1 || true
   fi
   if [[ -n "$enrollment_pid" ]]; then
     kill "$enrollment_pid" >/dev/null 2>&1
@@ -2106,25 +2201,6 @@ cleanup() {
     kill "$launcher_open_pid" >/dev/null 2>&1
     wait "$launcher_open_pid" >/dev/null 2>&1
     launcher_open_pid=""
-  fi
-  if [[ -n "$gateway_pid" ]]; then
-    kill "$gateway_pid" >/dev/null 2>&1
-    wait "$gateway_pid" >/dev/null 2>&1
-    gateway_pid=""
-  fi
-  if [[ -n "$upstream_pid" ]]; then
-    /usr/bin/sudo -n /bin/kill "$upstream_pid" >/dev/null 2>&1
-    wait "$upstream_pid" >/dev/null 2>&1
-    upstream_pid=""
-  fi
-  if [[ -n "$upstream_http_pid" ]]; then
-    /usr/bin/sudo -n /bin/kill "$upstream_http_pid" >/dev/null 2>&1
-    wait "$upstream_http_pid" >/dev/null 2>&1
-    upstream_http_pid=""
-  fi
-  if [[ -n "$root_upstream_hits" && ! -e "$retained_upstream_hits" && \
-    ! -L "$retained_upstream_hits" ]]; then
-    retain_upstream_hits || cleanup_failed=1
   fi
   if ((managed_update_env_owned == 1)); then
     if launchctl unsetenv WCF_DISABLE_UPDATE_CHECK; then
@@ -2154,11 +2230,57 @@ cleanup() {
     printf '%s\n' \
       'macos-client-smoke: could not safely remove the empty package lifecycle transaction root' >&2
   fi
+  # The fixture watchdog needs the live client's PAC endpoint to verify its
+  # shutdown. Disable routing through the owning client first, then finish the
+  # watchdog before --remove can take that endpoint away. An unproven mutation
+  # or shutdown must preserve recovery assets and retain emergency cleanup.
+  if ((preserve_client_recovery == 0)) && [[ -n "$watchdog_pid" && -x "$installed_binary" ]] && \
+      kill -0 "$watchdog_pid" >/dev/null 2>&1; then
+    if ! (dashboard_post '/api/proxy-env' '{"enable":false}' &&
+          wait_until 'routing disabled during cleanup' 45 routing_disabled); then
+      cleanup_failed=1
+      preserve_client_recovery=1
+    elif ! finish_routing_watchdog cleanup-safe; then
+      cleanup_failed=1
+      preserve_client_recovery=1
+    fi
+  fi
+  # Quiesce launchd KeepAlive before fixture teardown, so it cannot restart
+  # the client and reactivate cached routing during cleanup. All preservation
+  # guards above must continue to veto this mutation when proof is missing.
   if ((preserve_client_recovery == 0)) && [[ -x "$installed_binary" ]]; then
     if ! "$installed_binary" --remove >/dev/null 2>&1; then
       cleanup_failed=1
       preserve_client_recovery=1
     fi
+  fi
+  if [[ -n "$watchdog_pid" ]]; then
+    if kill -0 "$watchdog_pid" >/dev/null 2>&1; then
+      kill -TERM "$watchdog_pid" >/dev/null 2>&1
+    fi
+    wait "$watchdog_pid" >/dev/null 2>&1 || cleanup_failed=1
+    watchdog_pid=""
+  fi
+  if [[ -n "$gateway_pid" ]]; then
+    kill "$gateway_pid" >/dev/null 2>&1
+    wait "$gateway_pid" >/dev/null 2>&1
+    gateway_pid=""
+  fi
+  if [[ -n "$upstream_pid" ]]; then
+    /usr/bin/sudo -n /bin/kill "$upstream_pid" >/dev/null 2>&1
+    wait "$upstream_pid" >/dev/null 2>&1
+    upstream_pid=""
+  fi
+  if [[ -n "$upstream_http_pid" ]]; then
+    /usr/bin/sudo -n /bin/kill "$upstream_http_pid" >/dev/null 2>&1
+    wait "$upstream_http_pid" >/dev/null 2>&1
+    upstream_http_pid=""
+  fi
+  if [[ -n "$root_upstream_hits" && ! -e "$retained_upstream_hits" && \
+    ! -L "$retained_upstream_hits" ]]; then
+    retain_upstream_hits || cleanup_failed=1
+  fi
+  if ((preserve_client_recovery == 0)) && [[ -x "$installed_binary" ]]; then
     if ! "$installed_binary" --uninstall-cleanup >/dev/null 2>&1; then
       cleanup_failed=1
       preserve_client_recovery=1
@@ -2239,16 +2361,24 @@ broker_pid() {
 
 broker_ready() {
   local state="$work_dir/broker-state.txt"
+  broker_readiness_stage=launchd_service
   launchctl print "$broker_target" >"$state" 2>&1 || return 1
+  broker_readiness_stage=launchd_plist
   [[ "$(sed -n 's/^[[:space:]]*path = //p' "$state")" == "$broker_plist" ]] || return 1
+  broker_readiness_stage=launchd_program
   [[ "$(sed -n 's/^[[:space:]]*program = //p' "$state")" == "$installed_binary" ]] || return 1
   local pid
+  broker_readiness_stage=launchd_pid
   pid="$(sed -n 's/^[[:space:]]*pid = //p' "$state")"
   [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  broker_readiness_stage=process_owner
   [[ "$(ps -p "$pid" -o uid= 2>/dev/null | tr -d ' ')" == 0 ]] || return 1
+  broker_readiness_stage=process_executable
   [[ "$(/usr/bin/sudo -n /usr/sbin/lsof -a -p "$pid" -d txt -Fn 2>/dev/null | \
     sed -n 's/^n//p' | sed '\|^/usr/lib/dyld$|d')" == "$installed_binary" ]] || return 1
-  [[ -S "$broker_socket" && "$(stat -f '%u:%Lp' "$broker_socket" 2>/dev/null)" == "$(id -u):600" ]]
+  broker_readiness_stage=socket_identity
+  [[ -S "$broker_socket" && "$(stat -f '%u:%Lp' "$broker_socket" 2>/dev/null)" == "$(id -u):600" ]] || return 1
+  broker_readiness_stage=ready
 }
 
 broker_journal_present() {
@@ -2493,21 +2623,30 @@ start_routing_watchdog() {
 finish_routing_watchdog() {
   local label="$1"
   local summary="$evidence_dir/routing-watchdog-$watchdog_sequence-$label-summary.json"
-  [[ -n "$watchdog_pid" && -n "$watchdog_finish_file" && -n "$watchdog_event_log" ]] ||
-    die 'routing watchdog is not active'
-  python3 - "$watchdog_finish_file" <<'PY'
+  if [[ -z "$watchdog_pid" || -z "$watchdog_finish_file" || -z "$watchdog_event_log" ]]; then
+    printf 'macos-client-smoke: routing watchdog is not active\n' >&2
+    return 1
+  fi
+  python3 - "$watchdog_finish_file" <<'PY' || return 1
 import os, sys
 descriptor = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 with os.fdopen(descriptor, "wb") as stream:
     stream.write(b"finish\n")
 PY
-  wait_until 'routing watchdog authenticated shutdown' 10 routing_watchdog_stopped
-  wait "$watchdog_pid" || die 'routing watchdog reported an unsafe native PAC interval'
-  watchdog_pid=""
-  "$watchdog_verifier" \
+  # Return failures to cleanup instead of exiting before its emergency path.
+  (wait_until 'routing watchdog authenticated shutdown' 10 routing_watchdog_stopped) || return 1
+  if ! wait "$watchdog_pid"; then
+    printf 'macos-client-smoke: routing watchdog reported an unsafe native PAC interval\n' >&2
+    return 1
+  fi
+  if ! "$watchdog_verifier" \
     --event-log "$watchdog_event_log" \
     --summary "$summary" \
-    --max-unsafe-seconds 20 || die 'routing watchdog evidence did not prove four-family DIRECT protection'
+    --max-unsafe-seconds 20; then
+    printf 'macos-client-smoke: routing watchdog evidence did not prove four-family DIRECT protection\n' >&2
+    return 1
+  fi
+  watchdog_pid=""
   watchdog_summaries+=("$summary")
   watchdog_ready_file=""
   watchdog_finish_file=""
@@ -2606,7 +2745,13 @@ dashboard_post() {
   # code. Retry only that documented transient conflict; every other response
   # remains fail-closed and is retained without error/detail or tenant values.
   while true; do
-    dashboard_status || die 'dashboard was unavailable while seeding CSRF state'
+    # Health seeds the same CSRF cookie without inspecting native routing/trust.
+    # The phase-specific status checks still verify those native postconditions.
+    code="$(curl --noproxy '*' -fsS --max-time 3 -o /dev/null -w '%{http_code}' \
+      -b "$cookie_jar" -c "$cookie_jar" "$dashboard_url/api/health" 2>/dev/null)" || {
+      curl_status=$?
+      die "dashboard health request failed while seeding CSRF state (curl status $curl_status, HTTP $code)"
+    }
     local csrf
     csrf="$(awk '$6 == "wcf_csrf" {value=$7} END {print value}' "$cookie_jar")"
     [[ -n "$csrf" ]] || die 'dashboard did not issue a CSRF cookie'
@@ -2687,7 +2832,7 @@ PY
   [[ -z "$(security find-certificate -a -c 'WebCook Firewall CA' \
     "$login_keychain" 2>/dev/null)" ]] || \
     die "managed-preferences $label phase changed login-Keychain trust"
-  broker_clean_ready || die "managed-preferences $label phase changed broker recovery state"
+  assert_managed_broker_clean "$label" stopped
   [[ -d "$wcf_dir" && ! -L "$wcf_dir" && \
     "$(stat -f '%u:%Lp' "$wcf_dir")" == "$(id -u):700" ]] || \
     die "managed-preferences $label profile directory is unsafe"
@@ -2795,6 +2940,85 @@ PY
   esac
 }
 
+# Preserve the first failed predicate before cleanup removes transient logs.
+# A refused probe alone does not establish that native routing changed: the
+# broker serializes maintenance requests through the same claim as active leases.
+# Keep this assertion single-shot, including lease_busy and transport failures.
+assert_managed_broker_clean() {
+  local label="$1" phase="$2" stage=service_identity status=0
+  local stdout="$work_dir/managed-$label-$phase-broker.stdout.log"
+  local stderr="$work_dir/managed-$label-$phase-broker.stderr.log"
+  if broker_ready; then
+    stage=journal_absence
+    if broker_journal_absent; then
+      stage=probe
+      if "$installed_binary" --darwin-routing-broker-probe >"$stdout" 2>"$stderr"; then
+        return 0
+      else
+        status=$?
+      fi
+    fi
+  else
+    stage="${broker_readiness_stage:-service_identity}"
+  fi
+  python3 - "$label" "$phase" "$stage" "$status" "$stdout" "$stderr" \
+    "$managed_sensitive_patterns" "$evidence_dir/managed-$label-$phase-broker-failure.json" <<'PYTHON' || true
+import hashlib
+import json
+import os
+import re
+import stat
+import sys
+
+label, phase, stage, status, stdout, stderr, patterns, output = sys.argv[1:]
+if not re.fullmatch(r"[a-z-]{1,64}", label) or phase not in {"live", "stopped"}:
+    raise SystemExit("invalid managed broker diagnostic context")
+if stage not in {"service_identity", "launchd_service", "launchd_plist", "launchd_program",
+                 "launchd_pid", "process_owner", "process_executable", "socket_identity",
+                 "journal_absence", "probe"}:
+    raise SystemExit("invalid managed broker diagnostic predicate")
+
+def read_private(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        view = os.fstat(descriptor)
+        if not stat.S_ISREG(view.st_mode) or view.st_uid != os.geteuid() or view.st_size > 65536:
+            raise ValueError("unsafe diagnostic input")
+        data = os.read(descriptor, 65537)
+        if len(data) > 65536:
+            raise ValueError("diagnostic input grew")
+        return data
+    finally:
+        os.close(descriptor)
+
+record = {"qualification_contract": "macos_managed_broker_failure_v1", "ok": False,
+          "label": label, "phase": phase, "failed_predicate": stage,
+          "probe_attempted": stage == "probe", "probe_exit": int(status) if stage == "probe" else None}
+if stage == "probe":
+    try:
+        secrets = [value for value in read_private(patterns).splitlines() if value]
+        if not secrets:
+            raise ValueError("missing privacy patterns")
+        for name, path in (("stdout", stdout), ("stderr", stderr)):
+            raw = read_private(path)
+            redacted = raw
+            for value in sorted(secrets, key=len, reverse=True):
+                redacted = redacted.replace(value, b"[REDACTED]")
+            record[name] = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+                            "redacted_text": redacted.decode("utf-8", errors="replace")}
+        record["probe_output_available"] = True
+    except (OSError, ValueError):
+        record.pop("stdout", None)
+        record.pop("stderr", None)
+        record["probe_output_available"] = False
+fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as stream:
+    json.dump(record, stream, indent=2, sort_keys=True)
+    stream.write("\n")
+PYTHON
+  die "managed-preferences $label $phase broker readiness failed at $stage"
+}
+
 assert_managed_preferences_live_isolation() {
   local label="$1"
   local routing_snapshot="$work_dir/managed-$label-live-routing.json"
@@ -2812,7 +3036,7 @@ PY
   [[ -z "$(security find-certificate -a -c 'WebCook Firewall CA' \
     "$login_keychain" 2>/dev/null)" ]] || \
     die "managed-preferences $label phase changed login-Keychain trust while running"
-  broker_clean_ready || die "managed-preferences $label phase changed broker recovery state while running"
+  assert_managed_broker_clean "$label" live
 }
 
 assert_managed_runtime_privacy() {
@@ -3089,6 +3313,115 @@ with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
 PY
 }
 
+retain_managed_startup_failure() {
+  python3 - "$1" "$2" "$work_dir/status.json" \
+    "$wcf_dir/logs/wcf-client.err" "$evidence_dir/managed-explicit-$1-startup-failure.json" <<'PY'
+import datetime
+import json
+import os
+import re
+import stat
+import sys
+
+mode, baseline, status_path, log_path, output = sys.argv[1:]
+if mode not in {"guest", "selfserve"} or not baseline.isdecimal():
+    raise SystemExit("managed startup diagnostic arguments are invalid")
+
+def bounded_read(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        view = os.fstat(descriptor)
+        if not stat.S_ISREG(view.st_mode) or view.st_uid != os.geteuid() or view.st_size > 1024 * 1024:
+            raise ValueError("unsafe diagnostic input")
+        payload = os.read(descriptor, 1024 * 1024 + 1)
+        if len(payload) > 1024 * 1024:
+            raise ValueError("diagnostic input grew")
+        return payload.decode("utf-8")
+    finally:
+        os.close(descriptor)
+
+payload = {
+    "qualification_contract": "macos_managed_startup_failure_v1",
+    "ok": False,
+    "mode": mode,
+    "expected_event": "update_check_disabled",
+    "disabled_count_before": int(baseline),
+    "captured_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    "status_source": "last_successful_dashboard_read",
+    "status": {},
+    "events": [],
+}
+try:
+    status = json.loads(bounded_read(status_path))
+    if not isinstance(status, dict):
+        raise ValueError("invalid status")
+    for name in ("authenticated", "enrolled", "routing_busy", "routing_partial",
+                 "system_proxy_set", "tls_trusted", "tls_trust_cleanup_required",
+                 "enforcement_ready"):
+        if isinstance(status.get(name), bool):
+            payload["status"][name] = status[name]
+    for name, allowed in {
+        "mode": {"guest", "selfserve", "org"},
+        "routing_state": {"inactive", "ready", "partial", "error", "deployment_blocked", "unsupported"},
+        "routing_operation": {"", "activating_startup_routing", "reconciling_policy_routing"},
+    }.items():
+        value = status.get(name)
+        if isinstance(value, str) and value in allowed:
+            payload["status"][name] = value
+    payload["status_available"] = True
+except (OSError, ValueError, UnicodeError):
+    payload["status_available"] = False
+
+allowed_events = {
+    "wcf_client_starting", "ca_trust_check_failed", "ca_trust_cleanup_marker_invalid",
+    "ca_trust_ownership_invalid", "ca_trust_certificate_invalid",
+    "managed_preferences_ignored", "update_check_disabled", "update_check_enabled",
+    "proxy_listening", "dashboard_listening", "auto_proxy_setup_failed",
+    "auto_proxy_enabled", "auto_proxy_skipped", "wcf_client_up", "shutting_down",
+}
+try:
+    for line in bounded_read(log_path).splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            # The native client currently uses slog's text handler. Parse only
+            # its leading timestamp/level/message; never copy arbitrary fields.
+            match = re.match(r'^time=(\S+) level=\S+ msg=(?:"([^"]*)"|(\S+))(?: |$)', line)
+            if match is None:
+                continue
+            event = {"time": match[1], "msg": match[2] or match[3]}
+        if not isinstance(event, dict) or not isinstance(event.get("msg"), str) or event["msg"] not in allowed_events:
+            continue
+        entry = {"event": event["msg"]}
+        timestamp = event.get("time")
+        if isinstance(timestamp, str) and re.fullmatch(r"[0-9T:.+Z-]{10,40}", timestamp):
+            entry["time"] = timestamp
+        payload["events"].append(entry)
+    payload["events"] = payload["events"][-64:]
+    payload["runtime_log_available"] = True
+except (OSError, ValueError, UnicodeError, TypeError):
+    payload["runtime_log_available"] = False
+
+descriptor = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+    json.dump(payload, stream, indent=2, sort_keys=True)
+    stream.write("\n")
+PY
+}
+
+wait_for_managed_explicit_mode_opt_out() {
+  local mode="$1"
+  local baseline="$2"
+  local deadline=$((SECONDS + 15))
+  until managed_log_event_count_greater_than update_check_disabled "$baseline"; do
+    if ((SECONDS >= deadline)); then
+      retain_managed_startup_failure "$mode" "$baseline" || true
+      die "timed out waiting for managed explicit-mode $mode UpdateCheck opt-out"
+    fi
+    sleep 1
+  done
+}
+
 qualify_managed_preferences_explicit_mode_phase() {
   local mode="$1"
   local label="explicit-$mode"
@@ -3103,8 +3436,7 @@ qualify_managed_preferences_explicit_mode_phase() {
   disabled_before="$(managed_log_event_count update_check_disabled)"
   start_managed_preferences_launchagent "$label" "$phase_stdout" "$phase_stderr"
   wait_until "managed explicit-mode $mode dashboard" 30 dashboard_status
-  wait_until "managed explicit-mode $mode UpdateCheck opt-out" 15 \
-    managed_log_event_count_greater_than update_check_disabled "$disabled_before"
+  wait_for_managed_explicit_mode_opt_out "$mode" "$disabled_before"
   managed_log_event_count_delta_is update_check_disabled "$disabled_before" 1 || \
     die "managed explicit-mode $mode opt-out count is not exact"
   [[ -f "$client_config" && ! -L "$client_config" && \
@@ -4003,8 +4335,11 @@ with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
     json.dump({"tenant_url": sys.argv[2], "app_id": app_id}, stream, separators=(",", ":"))
     stream.write("\n")
 PY
+# This native gate already requires the dedicated QA desktop. Exercise its
+# visible browser renderer; headless navigation can stall in the macOS VM.
 "$dashboard_enrollment_helper" \
   --chrome "$chrome" \
+  --visible-browser \
   --dashboard "$dashboard_url" \
   --profile-dir "$work_dir/chrome-enrollment-profile" \
   --secret-file "$enrollment_secret" \
@@ -4080,23 +4415,213 @@ launcher_config_before="$(shasum -a 256 "$client_config" | awk '{print $1}')"
 capture_routing "$work_dir/launcher-routing-before.json"
 pgrep -x wcf-client | LC_ALL=C sort -n >"$work_dir/launcher-processes-before.txt"
 launcher_canary="launcher-argument-must-not-arrive-$(openssl rand -hex 8)"
-/usr/bin/open -W -n "$installed_launcher_app" --args ignored \
-  --tenant-url https://launcher.invalid --app-id "$launcher_canary" \
+# The launcher opens the real default HTTP browser. Bind and normally close only
+# that new application, including failed handoffs, before continuing qualification.
+cat >"$work_dir/launcher-browser.swift" <<'LAUNCHER_SWIFT'
+import AppKit
+import Darwin
+import Foundation
+
+// BEGIN LAUNCHER BROWSER OWNERSHIP
+struct BrowserIdentity: Equatable {
+    let pid: Int32
+    let uid: UInt32
+    let launched: Double
+    let started: Double
+    let bundle: String
+    let executable: String
+}
+enum BrowserFailure: Error { case refused(String) }
+
+func claimBrowser(_ candidates: [NSRunningApplication], preexisting: Bool,
+                  bundle: String, executable: String, uid: UInt32,
+                  notBefore: Double) throws -> (NSRunningApplication, BrowserIdentity)? {
+    guard !preexisting else { throw BrowserFailure.refused("default HTTP browser was already running") }
+    guard candidates.count <= 1 else { throw BrowserFailure.refused("default HTTP browser identity is ambiguous") }
+    guard let application = candidates.first else { return nil }
+    // LaunchServices may publish the app before launchDate/executable/libproc
+    // metadata is available. Leave it unclaimed until the bounded observer retries.
+    guard let identity = browserIdentity(application) else { return nil }
+    guard identity.uid == uid,
+          identity.bundle == bundle, identity.executable == executable,
+          identity.launched.isFinite, identity.launched > 0, identity.started >= notBefore,
+          let current = currentBrowser(identity.pid), application.isEqual(current) else {
+        throw BrowserFailure.refused("new default HTTP browser identity could not be bound")
+    }
+    return (application, identity)
+}
+
+func quitBrowser(_ application: NSRunningApplication, identity: BrowserIdentity) throws {
+    if application.isTerminated { return }
+    guard let current = currentBrowser(identity.pid), application.isEqual(current),
+          browserIdentity(current) == identity else {
+        throw BrowserFailure.refused("owned browser identity changed; refusing termination")
+    }
+    guard application.terminate() || application.isTerminated else {
+        throw BrowserFailure.refused("owned browser refused normal termination")
+    }
+    let deadline = browserNow() + 15
+    while !application.isTerminated {
+        guard browserNow() < deadline else {
+            throw BrowserFailure.refused("owned browser did not exit after normal termination")
+        }
+        browserPump()
+    }
+}
+// END LAUNCHER BROWSER OWNERSHIP
+
+func canonical(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
+func browserNow() -> Double { ProcessInfo.processInfo.systemUptime }
+func browserPump() { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05)) }
+func currentBrowser(_ pid: Int32) -> NSRunningApplication? { NSRunningApplication(processIdentifier: pid) }
+func browserIdentity(_ application: NSRunningApplication) -> BrowserIdentity? {
+    guard let launched = application.launchDate, let bundle = application.bundleURL,
+          let executable = application.executableURL, application.processIdentifier > 0 else { return nil }
+    var info = proc_bsdinfo()
+    let size = MemoryLayout<proc_bsdinfo>.size
+    guard proc_pidinfo(application.processIdentifier, PROC_PIDTBSDINFO, 0, &info, Int32(size)) == size else { return nil }
+    var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+    guard proc_pidpath(application.processIdentifier, &path, UInt32(path.count)) > 0,
+          canonical(URL(fileURLWithPath: String(cString: path))) == canonical(executable) else { return nil }
+    return BrowserIdentity(pid: application.processIdentifier, uid: info.pbi_uid,
+        launched: launched.timeIntervalSince1970,
+        started: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000,
+        bundle: canonical(bundle), executable: canonical(executable))
+}
+
+guard CommandLine.arguments.count == 5 else {
+    FileHandle.standardError.write(Data("launcher browser: invalid phase arguments\n".utf8))
+    exit(1)
+}
+let open = Process()
+var owned: (NSRunningApplication, BrowserIdentity)?
+var failure: String?
+var interrupted = false
+var openStopRequested = false
+var result: [String: Any] = ["ok": false, "preexisting_browser_absent": false,
+    "normal_browser_exit_observed": false, "qualification_contract": "macos_launcher_browser_ownership_v1"]
+// Receive cooperative harness cleanup on the run loop; never signal the browser by PID.
+let signals = [SIGTERM, SIGINT, SIGHUP].map { number -> DispatchSourceSignal in
+    signal(number, SIG_IGN)
+    let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+    source.setEventHandler { interrupted = true }
+    source.resume()
+    return source
+}
+
+do {
+    guard let dashboard = URL(string: CommandLine.arguments[3]), dashboard.scheme == "http",
+          dashboard.host == "127.0.0.1",
+          let handler = NSWorkspace.shared.urlForApplication(toOpen: dashboard),
+          let bundle = Bundle(url: handler), let identifier = bundle.bundleIdentifier,
+          let executable = bundle.executableURL else {
+        throw BrowserFailure.refused("default HTTP browser could not be resolved")
+    }
+    let bundlePath = canonical(handler), executablePath = canonical(executable)
+    func candidates() -> [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter {
+            $0.bundleIdentifier == identifier || $0.bundleURL.map(canonical) == bundlePath ||
+                $0.executableURL.map(canonical) == executablePath
+        }
+    }
+    _ = try claimBrowser([], preexisting: !candidates().isEmpty, bundle: bundlePath,
+                         executable: executablePath, uid: getuid(), notBefore: 0)
+    result["preexisting_browser_absent"] = true
+    result["default_http_bundle"] = bundlePath
+    result["default_http_executable"] = executablePath
+    result["default_http_identifier"] = identifier
+    // Kernel process-start time establishes freshness. Keep the exact AppKit
+    // launchDate as an additional identity field without assuming its precision.
+    let started = Date().timeIntervalSince1970
+    // These are the original installed-app launch and canary arguments, unchanged.
+    open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+    open.arguments = ["-W", "-n", CommandLine.arguments[1], "--args", "ignored",
+                      "--tenant-url", "https://launcher.invalid", "--app-id", CommandLine.arguments[2]]
+    try open.run()
+    let openDeadline = browserNow() + 15
+    let browserDeadline = browserNow() + 60
+    repeat {
+        browserPump()
+        let observed = try claimBrowser(candidates(), preexisting: false, bundle: bundlePath,
+            executable: executablePath, uid: getuid(), notBefore: started)
+        if let previous = owned, let observed = observed {
+            guard previous.0.isEqual(observed.0), previous.1 == observed.1 else {
+                throw BrowserFailure.refused("default HTTP browser changed during application launch")
+            }
+        }
+        if owned == nil { owned = observed }
+        if interrupted { failure = "LaunchServices phase interrupted" }
+        if NSWorkspace.shared.urlForApplication(toOpen: dashboard).map(canonical) != bundlePath {
+            failure = "default HTTP handler changed during application launch"
+        }
+        if open.isRunning && browserNow() >= openDeadline {
+            failure = "installed application did not complete its bounded existing-client LaunchServices handoff"
+        }
+        if !open.isRunning && open.terminationStatus != 0 {
+            failure = failure ?? "installed application failed through LaunchServices"
+        }
+        // Even a failed handoff may already have queued the browser launch. Keep
+        // observing within the same bound so failure cleanup can bind it safely.
+        if failure != nil && open.isRunning && !openStopRequested {
+            openStopRequested = true
+            open.terminate()
+        }
+        if owned?.0.isTerminated == true {
+            throw BrowserFailure.refused("new default HTTP browser exited before launch completed")
+        }
+        guard browserNow() < browserDeadline else {
+            throw BrowserFailure.refused("new default HTTP browser did not finish launching within 60 seconds")
+        }
+    } while open.isRunning || owned?.0.isFinishedLaunching != true
+    result["launchservices_open_exit"] = open.terminationStatus
+} catch BrowserFailure.refused(let message) {
+    failure = (failure.map { $0 + "; " } ?? "") + message
+} catch {
+    failure = (failure.map { $0 + "; " } ?? "") + "LaunchServices phase failed (\(type(of: error)))"
+}
+// Both success and failure converge here before any later launcher assertions.
+if open.isRunning {
+    if !openStopRequested { open.terminate() }
+    let deadline = browserNow() + 5
+    while open.isRunning && browserNow() < deadline { browserPump() }
+    if open.isRunning { failure = (failure ?? "") + "; owned open process did not exit" }
+}
+if let (application, identity) = owned {
+    result["pid"] = identity.pid
+    result["uid"] = identity.uid
+    result["launch_time"] = identity.launched
+    result["process_start_time"] = identity.started
+    do {
+        try quitBrowser(application, identity: identity)
+        result["normal_browser_exit_observed"] = true
+    } catch BrowserFailure.refused(let message) {
+        failure = (failure.map { $0 + "; " } ?? "") + message
+    } catch { failure = "owned browser cleanup failed" }
+}
+result["ok"] = failure == nil
+if let failure = failure {
+    result["failure"] = failure
+    FileHandle.standardError.write(Data(("launcher browser: " + failure + "\n").utf8))
+}
+do {
+    let data = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
+    try data.write(to: URL(fileURLWithPath: CommandLine.arguments[4]), options: .withoutOverwriting)
+} catch {
+    FileHandle.standardError.write(Data("launcher browser: could not retain ownership evidence\n".utf8))
+    exit(1)
+}
+withExtendedLifetime(signals) {}
+exit(failure == nil ? 0 : 1)
+LAUNCHER_SWIFT
+xcrun swiftc -module-cache-path "$work_dir/launcher-swift-modules" \
+  "$work_dir/launcher-browser.swift" -o "$work_dir/launcher-browser"
+"$work_dir/launcher-browser" "$installed_launcher_app" "$launcher_canary" "$dashboard_url" \
+  "$evidence_dir/launcher-browser.json" \
   >"$evidence_dir/launcher-open.stdout.log" 2>"$evidence_dir/launcher-open.stderr.log" &
 launcher_open_pid=$!
-launcher_open_deadline=$(( $(date +%s) + 15 ))
-while kill -0 "$launcher_open_pid" >/dev/null 2>&1; do
-  if (( $(date +%s) >= launcher_open_deadline )); then
-    kill "$launcher_open_pid" >/dev/null 2>&1 || true
-    wait "$launcher_open_pid" >/dev/null 2>&1 || true
-    launcher_open_pid=""
-    die 'installed application did not complete its bounded existing-client LaunchServices handoff'
-  fi
-  sleep 0.1
-done
 if ! wait "$launcher_open_pid"; then
   launcher_open_pid=""
-  die 'installed application failed through LaunchServices'
+  die 'installed application LaunchServices/browser ownership phase failed; inspect launcher-browser.json'
 fi
 launcher_open_pid=""
 wait_until 'dashboard after installed application launch' 10 dashboard_status
@@ -4251,10 +4776,39 @@ for (const pair of [
   ["https://oaiusercontent.com/", "oaiusercontent.com"],
   ["https://files.oaiusercontent.com/", "files.oaiusercontent.com"],
 ]) {
-  if (FindProxyForURL(pair[0], pair[1]) !== "DIRECT") process.exit(41);
+  if (FindProxyForURL(pair[0], pair[1]) !== "DIRECT") throw "OPERATOR_ROUTE_NOT_DIRECT";
 }
 """
-subprocess.run(["node", "-e", script], check=True, timeout=5)
+bootstrap = r"""
+const vm = require("node:vm");
+const program = require("node:fs").readFileSync(0, "utf8");
+process.stdout.write("PAC_NODE_READY\n");
+try {
+  vm.runInNewContext(program, Object.create(null), {
+    timeout: 5000, microtaskMode: "afterEvaluate",
+  });
+} catch (error) {
+  process.exit(error === "OPERATOR_ROUTE_NOT_DIRECT" ? 41 :
+    error && error.code === "ERR_SCRIPT_EXECUTION_TIMEOUT" ? 42 : 43);
+}
+"""
+try:
+    # The total allowance includes cold Node startup, compilation and IPC; JS gets only 5000ms.
+    result = subprocess.run(["node", "-e", bootstrap], input=script, text=True,
+                            capture_output=True, timeout=30)
+except subprocess.TimeoutExpired as error:
+    stage = ("Node ready marker observed" if b"PAC_NODE_READY\n" in (error.stdout or b"")
+             else "Node ready marker absent")
+    raise SystemExit("operator-safety PAC Node process exceeded 30s total budget (" + stage + ")") from None
+except OSError:
+    raise SystemExit("operator-safety PAC Node process could not start") from None
+if result.returncode:
+    raise SystemExit({
+        41: "operator-safety PAC route is not DIRECT",
+        42: "operator-safety PAC JavaScript exceeded 5000ms",
+    }.get(result.returncode, "operator-safety PAC evaluation failed"))
+if result.stdout != "PAC_NODE_READY\n":
+    raise SystemExit("operator-safety PAC Node readiness marker missing")
 PY
 start_routing_watchdog initial-safe
 dashboard_post '/api/proxy-env' '{"enable":true}'
@@ -4262,8 +4816,8 @@ wait_until 'CA trust, PAC, and complete enforcement' 60 enforcement_ready
 wait_until 'independent routing watchdog' 10 routing_watchdog_ready
 [[ "$(launchctl getenv HTTP_PROXY)" == "$proxy_url" ]] || die 'launchd HTTP_PROXY is not exact'
 [[ "$(launchctl getenv HTTPS_PROXY)" == "$proxy_url" ]] || die 'launchd HTTPS_PROXY is not exact'
-[[ "$(launchctl getenv NO_PROXY)" == "$operator_no_proxy" ]] || \
-  die 'launchd NO_PROXY does not protect the four operator-safety families'
+[[ "$(launchctl getenv NO_PROXY)" == "$fixture_initial_no_proxy" ]] || \
+  die 'launchd NO_PROXY does not match the initial signed fixture exclusions'
 [[ "$(launchctl getenv NODE_EXTRA_CA_CERTS)" == "$ca_cert" ]] || die 'launchd CA identity is not exact'
 for name in http_proxy https_proxy ALL_PROXY all_proxy no_proxy REQUESTS_CA_BUNDLE \
   SSL_CERT_FILE CURL_CA_BUNDLE GIT_SSL_CAINFO AWS_CA_BUNDLE; do
@@ -4294,7 +4848,10 @@ helper_env=(
   HTTP_PROXY="$proxy_url" HTTPS_PROXY="$proxy_url" NODE_EXTRA_CA_CERTS="$ca_cert"
 )
 printf '==> Qualifying signed all_plus_exclusions through native macOS routing\n'
+# Observe policy convergence for 15s polling + four 75s routing lifecycle
+# operations + 10s postcheck + 35s native IPC margin. Watchdog safety bounds stay unchanged.
 "${helper_env[@]}" python3 "$role_routing_helper" --platform macos --ca-cert "$ca_cert" \
+  --policy-timeout 360 \
   --macos-native-safe-only --dashboard "$dashboard_url" --gateway-url "$gateway_url" \
   --listed-url 'https://claude.ai/v1/messages' --unlisted-url 'https://unlisted-ai.test' \
   --excluded-url 'https://excluded-ai.test' --expected-proxy "$proxy_url" \
@@ -4315,21 +4872,24 @@ PY
 printf '==> Disabling host routing before mutable policy and isolated broad-mode qualification\n'
 dashboard_post '/api/proxy-env' '{"enable":false}'
 wait_until 'routing disabled for isolated policy qualification' 45 routing_disabled
-finish_routing_watchdog pre-isolation-safe
+finish_routing_watchdog pre-isolation-safe || die 'routing watchdog shutdown failed before isolation'
 
 printf '==> Exercising every managed/custom rule, policy phase, role, quota, and isolated broad mode\n'
 "${helper_env[@]}" python3 "$traffic_helper" --platform macos --ca-cert "$ca_cert" \
+  --macos-isolated \
   --verify-gateway-activity --gateway-url "$gateway_url" --client-config "$client_config" \
   --expected-version "$expected_version" --dashboard "$dashboard_url" --ai-url 'https://claude.ai/v1/messages' \
   --expected-proxy "$proxy_url" --corpus "$corpus" --policy-cache "$policy_cache" \
   --upstream-hits "$upstream_hits" --output "$evidence_dir/all-rules.json"
 "${helper_env[@]}" python3 "$policy_helper" --platform macos --ca-cert "$ca_cert" \
+  --macos-isolated \
   --dashboard "$dashboard_url" --gateway-url "$gateway_url" --listed-url 'https://claude.ai/v1/messages' \
   --expected-proxy "$proxy_url" --expected-version "$expected_version" --client-config "$client_config" \
   --policy-cache "$policy_cache" --corpus "$corpus" --upstream-hits "$upstream_hits" \
   --output "$evidence_dir/policy-phases.json"
 rm -f "$quota_state"
 "${helper_env[@]}" python3 "$role_routing_helper" --platform macos --ca-cert "$ca_cert" \
+  --policy-timeout 360 \
   --dashboard "$dashboard_url" --gateway-url "$gateway_url" --listed-url 'https://claude.ai/v1/messages' \
   --unlisted-url 'https://unlisted-ai.test' --excluded-url 'https://excluded-ai.test' \
   --expected-proxy "$proxy_url" --expected-version "$expected_version" --client-config "$client_config" \
@@ -4369,7 +4929,10 @@ assert all(r["routing_qualification"] == "isolated_pac_and_explicit_transport"
 assert any(r["id"] == "macos-routing-exclusion-lifecycle" and r["initial_types_executed"] ==
            ["host", "path", "contains", "regex"] and r["replacement_executed"] and r["removal_executed"]
            and r["operator_safety_exclusions_verified"] and r["native_system_routing_verified"]
+           and r["native_exclusion_type"] == "host"
+           and r["url_exclusion_qualification"] == "explicit_full_url_pac_evaluation"
            and r["replacement_native_proxy_direct_delta"] == 0
+           and r["withdrawn_native_proxy_direct_delta"] == 1
            and r["removed_native_proxy_direct_delta"] == 1
            for r in native["routing_results"])
 PY
@@ -5197,7 +5760,7 @@ enforcement_ready || die 'packaged uninstaller qualification did not begin from 
 routing_watchdog_ready || die 'packaged uninstaller qualification has no active routing watchdog'
 "$installed_uninstall_link" >"$evidence_dir/uninstall.stdout.log" 2>"$evidence_dir/uninstall.stderr.log"
 package_installed=0
-finish_routing_watchdog final-safe
+finish_routing_watchdog final-safe || die 'routing watchdog shutdown failed after uninstall'
 [[ ! -e "$installed_binary" && ! -L "$installed_link" && ! -e "$installed_uninstaller" && \
   ! -L "$installed_uninstall_link" && ! -e "$installed_launcher_app" && \
   ! -L "$installed_launcher_app" ]] || die 'uninstall left package files or the application launcher'
