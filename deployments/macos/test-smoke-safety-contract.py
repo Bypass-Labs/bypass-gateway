@@ -52,8 +52,25 @@ require("// BEGIN LAUNCHER BROWSER OWNERSHIP" in SMOKE,
 browser_swift = SMOKE.split("<<'LAUNCHER_SWIFT'\n", 1)[1].split("\nLAUNCHER_SWIFT\n", 1)[0]
 browser_core = browser_swift.split("// BEGIN LAUNCHER BROWSER OWNERSHIP\n", 1)[1].split(
     "// END LAUNCHER BROWSER OWNERSHIP", 1)[0]
+terminal_adapter = "func terminalLauncherSentinel(" + browser_swift.split(
+    "func terminalLauncherSentinel(", 1)[1].split("// Diagnostic only:", 1)[0]
 require("forceTerminate" not in browser_swift and "kill(" not in browser_swift,
         "browser ownership uses force termination or PID-only signalling")
+require("NSWorkspace.shared.openApplication(at: launcherURL, configuration: configuration)" in browser_swift
+        and "configuration.createsNewApplicationInstance = true" in browser_swift
+        and "DispatchQueue.main.async { observer.complete(application, errorPresent: error != nil) }" in browser_swift,
+        "LaunchServices callback does not preserve a new instance and main-runloop observation")
+require('"/usr/bin/open"' not in browser_swift and "open.terminationStatus" not in browser_swift,
+        "LaunchServices observer still depends on the open -W process-wait race")
+require('configuration.arguments = ["ignored", "--tenant-url", "https://launcher.invalid",' in browser_swift
+        and '"--app-id", CommandLine.arguments[2]]' in browser_swift,
+        "LaunchServices observer changed the launcher canary arguments")
+require("LauncherHandoff(deadline: browserNow() + 15" in browser_swift
+        and "let browserDeadline = browserNow() + 60" in browser_swift
+        and "let deadline = browserNow() + 15" in browser_core,
+        "LaunchServices observer changed the handoff, browser or normal-quit deadline")
+require('return errno == ESRCH ? "absent" : "unreadable"' in browser_swift,
+        "browser diagnostic confuses unreadable process identity with absence")
 if sys.platform == "darwin":
     subprocess.run([sys.executable, str(ROOT / "deployments/macos/test-routing-mutator-pac-url.py")],
                    check=True, timeout=40)
@@ -66,17 +83,28 @@ if sys.platform == "darwin":
         fixture = r'''
 import Foundation
 var clock: Double = 100
+var checks = 0
+var processState = "same"
+var launcherIdentityDelay: Double = 0
 func browserNow() -> Double { clock }
 func browserPump() { clock += 1 }
 final class NSRunningApplication {
     static var current: NSRunningApplication?
-    let processIdentifier: Int32 = 41
+    var processIdentifier: Int32 = 41
     var record: BrowserIdentity?
+    var launchRecord: LauncherIdentity?
+    var bundleURL: URL?
+    var executableURL: URL?
+    var bundleIdentifier: String?
     var ended = false
     var acceptsQuit = true
     var exitAt: Double? = nil
     var quitCalls = 0
-    var isTerminated: Bool { ended || (exitAt.map { clock >= $0 } ?? false) }
+    var terminationReadDelay: Double = 0
+    var isTerminated: Bool {
+        clock += terminationReadDelay
+        return ended || (exitAt.map { clock >= $0 } ?? false)
+    }
     init() {}
     convenience init?(processIdentifier: Int32) { return nil }
     func isEqual(_ other: NSRunningApplication) -> Bool { self === other }
@@ -84,10 +112,17 @@ final class NSRunningApplication {
 }
 func currentBrowser(_ pid: Int32) -> NSRunningApplication? { NSRunningApplication.current }
 func browserIdentity(_ application: NSRunningApplication) -> BrowserIdentity? { application.record }
+func launcherIdentity(_ application: NSRunningApplication) -> LauncherIdentity? {
+    clock += launcherIdentityDelay
+    return application.launchRecord
+}
+func browserProcessState(_ identity: BrowserIdentity) -> String { processState }
 func check(_ value: @autoclosure () -> Bool, _ message: String) {
+    checks += 1
     if !value() { fatalError(message) }
 }
 func refuses(_ message: String, _ action: () throws -> Void) {
+    checks += 1
     do { try action(); fatalError("accepted " + message) } catch BrowserFailure.refused(_) {} catch { fatalError("unexpected error") }
 }
 '''
@@ -142,9 +177,128 @@ check(delayed.quitCalls == 1 && delayed.isTerminated, "accepted request was mist
 let stuck = app(); let before = clock
 refuses("quit timeout", { try quitBrowser(stuck, identity: good) })
 check(stuck.quitCalls == 1 && clock - before == 15, "normal quit exceeded bound or was repeated")
-print("browser ownership: 18 behavior cases PASS")
+let exactDeadline = app(); let exactStarted = clock; exactDeadline.exitAt = clock + 15
+refuses("quit at exact deadline", { try quitBrowser(exactDeadline, identity: good) })
+check(clock - exactStarted == 15 && exactDeadline.quitCalls == 1, "late exit bypassed the original quit deadline")
+var stages: [String] = []
+processState = "unreadable"
+let diagnosed = app(); diagnosed.exitAt = clock + 2
+try quitBrowser(diagnosed, identity: good) { stage, terminated, state in
+    stages.append(stage)
+    check(state == "unreadable", "diagnostic changed unreadable identity")
+}
+check(stages == ["before_request", "request_returned", "exit_observed"], "quit snapshots changed lifecycle")
+processState = "absent"; stages = []
+let staleAppKit = app()
+refuses("diagnostic absence is not a quit-success bypass", {
+    try quitBrowser(staleAppKit, identity: good) { stage, _, _ in stages.append(stage) }
+})
+check(stages == ["before_request", "request_returned", "deadline"], "timeout snapshot was not retained")
+
+let expectedLauncher = LauncherIdentity(pid: 51, bundle: "/Launcher.app",
+    executable: "/Launcher.app/Launcher", identifier: "test.launcher")
+func launchApp(_ identity: LauncherIdentity? = expectedLauncher, ended: Bool = false) -> NSRunningApplication {
+    let result = NSRunningApplication(); result.launchRecord = identity; result.ended = ended
+    result.processIdentifier = identity?.pid ?? -1
+    result.bundleURL = identity.map { URL(fileURLWithPath: $0.bundle) }
+    result.executableURL = identity.map { URL(fileURLWithPath: $0.executable) }
+    result.bundleIdentifier = identity?.identifier
+    // No live libproc/browser identity exists for a short-lived launcher.
+    result.record = nil
+    return result
+}
+func observer(_ previous: [NSRunningApplication] = []) -> LauncherHandoff {
+    LauncherHandoff(deadline: clock + 15, bundle: expectedLauncher.bundle,
+        executable: expectedLauncher.executable, identifier: expectedLauncher.identifier, previous: previous)
+}
+let noCallback = observer()
+let initiallyPending = try noCallback.observe()
+check(!initiallyPending, "missing callback became successful")
+clock += 15
+refuses("missing callback deadline", { _ = try noCallback.observe() })
+for (candidate, error) in [(launchApp(), true), (nil, false), (launchApp(nil), false)] {
+    let item = observer(); item.complete(candidate, errorPresent: error)
+    refuses("invalid callback", { _ = try item.observe() })
+}
+for invalid in [
+    LauncherIdentity(pid: 0, bundle: expectedLauncher.bundle, executable: expectedLauncher.executable, identifier: expectedLauncher.identifier),
+    LauncherIdentity(pid: 51, bundle: "/Other.app", executable: expectedLauncher.executable, identifier: expectedLauncher.identifier),
+    LauncherIdentity(pid: 51, bundle: expectedLauncher.bundle, executable: "/Other", identifier: expectedLauncher.identifier),
+    LauncherIdentity(pid: 51, bundle: expectedLauncher.bundle, executable: expectedLauncher.executable, identifier: "other")
+] {
+    let item = observer(); let candidate = launchApp(invalid, ended: true)
+    item.complete(candidate, errorPresent: false)
+    refuses("foreign already-terminated launcher", { _ = try item.observe() })
+    check(candidate.quitCalls == 0, "unowned launcher was touched")
+}
+let previousLauncher = launchApp(ended: true)
+let reused = observer([previousLauncher]); reused.complete(previousLauncher, errorPresent: false)
+refuses("preexisting API object", { _ = try reused.observe() })
+let shortLived = launchApp(ended: true)
+let fast = observer(); fast.complete(shortLived, errorPresent: false)
+let fastPassed = try fast.observe()
+check(fastPassed && fast.handoffObserved && shortLived.quitCalls == 0, "valid short-lived launcher required live process metadata")
+clock += 20
+let stillPassed = try fast.observe()
+check(stillPassed, "timely observed handoff expired during the separate browser startup bound")
+let running = launchApp(); let eventual = observer(); eventual.complete(running, errorPresent: false)
+let pending = try eventual.observe()
+check(!pending, "launch callback was confused with completed existing-client handoff")
+clock += 2; running.ended = true
+let handedOff = try eventual.observe()
+check(handedOff, "timely launcher exit not observed")
+let late = observer(); clock += 15; late.complete(launchApp(ended: true), errorPresent: false)
+refuses("late callback despite prior app exit", { _ = try late.observe() })
+let lingering = launchApp(); let timedOut = observer(); timedOut.complete(lingering, errorPresent: false)
+clock += 15; lingering.ended = true
+refuses("launcher exited only at deadline", { _ = try timedOut.observe() })
+let duplicate = observer(); duplicate.complete(launchApp(ended: true), errorPresent: false)
+duplicate.complete(launchApp(ended: true), errorPresent: false)
+refuses("duplicate completion", { _ = try duplicate.observe() })
+let slowIdentity = observer(); launcherIdentityDelay = 15
+slowIdentity.complete(launchApp(ended: true), errorPresent: false)
+launcherIdentityDelay = 0
+refuses("callback identity read crossed deadline", { _ = try slowIdentity.observe() })
+let slowCallbackApp = launchApp(ended: true); slowCallbackApp.terminationReadDelay = 15
+let slowCallback = observer(); slowCallback.complete(slowCallbackApp, errorPresent: false)
+refuses("callback termination read crossed deadline", { _ = try slowCallback.observe() })
+let slowObservedApp = launchApp(); let slowObserved = observer()
+slowObserved.complete(slowObservedApp, errorPresent: false)
+slowObservedApp.ended = true; slowObservedApp.terminationReadDelay = 15
+refuses("handoff observation crossed deadline", { _ = try slowObserved.observe() })
+let terminal = launchApp(nil, ended: true); let terminalResult = observer()
+terminalResult.complete(terminal, errorPresent: false)
+let terminalPassed = try terminalResult.observe()
+check(terminalPassed && terminalResult.identityAuthority == "successful_terminal_callback"
+      && terminal.quitCalls == 0, "exact terminal sentinel was not accepted without signalling")
+check(fast.identityAuthority == "exact_application_metadata", "ordinary path lost strict metadata authority")
+for mutate in [
+    { (app: NSRunningApplication) in app.ended = false },
+    { (app: NSRunningApplication) in app.processIdentifier = 0 },
+    { (app: NSRunningApplication) in app.processIdentifier = 51 },
+    { (app: NSRunningApplication) in app.bundleURL = URL(fileURLWithPath: "/Other.app") },
+    { (app: NSRunningApplication) in app.executableURL = URL(fileURLWithPath: "/Other") },
+    { (app: NSRunningApplication) in app.bundleIdentifier = "other" }
+] {
+    let candidate = launchApp(nil, ended: true); mutate(candidate)
+    let item = observer(); item.complete(candidate, errorPresent: false)
+    refuses("partial/live/foreign terminal state", { _ = try item.observe() })
+    check(candidate.quitCalls == 0 && item.identityAuthority == nil, "invalid terminal state gained authority")
+}
+let oldTerminal = launchApp(nil, ended: true); let oldTerminalResult = observer([oldTerminal])
+oldTerminalResult.complete(oldTerminal, errorPresent: false)
+refuses("preexisting terminal object", { _ = try oldTerminalResult.observe() })
+let errorTerminal = observer(); errorTerminal.complete(launchApp(nil, ended: true), errorPresent: true)
+refuses("errored terminal callback", { _ = try errorTerminal.observe() })
+let lateTerminal = observer(); clock += 15
+lateTerminal.complete(launchApp(nil, ended: true), errorPresent: false)
+refuses("late terminal callback", { _ = try lateTerminal.observe() })
+let slowTerminalApp = launchApp(nil, ended: true); slowTerminalApp.terminationReadDelay = 15
+let slowTerminal = observer(); slowTerminal.complete(slowTerminalApp, errorPresent: false)
+refuses("terminal sentinel read crossed deadline", { _ = try slowTerminal.observe() })
+print("browser ownership and launcher callback/lifetime: \(checks) assertions PASS")
 '''
-        (directory / "fixture.swift").write_text(fixture + browser_core + cases, encoding="utf-8")
+        (directory / "fixture.swift").write_text(fixture + browser_core + terminal_adapter + cases, encoding="utf-8")
         subprocess.run(["/usr/bin/xcrun", "swiftc", "-module-cache-path", str(directory / "modules"),
                         str(directory / "fixture.swift"), "-o", str(directory / "fixture")], check=True)
         subprocess.run([str(directory / "fixture")], check=True, timeout=10)
