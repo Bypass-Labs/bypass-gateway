@@ -17,7 +17,7 @@ function downloadsSource(source: Buffer, language: string) {
 }
 // Published object types, including the release workflow's explicit macOS type.
 const contentTypes: Record<string, string> = {
-  '.msi': 'application/x-cfb', '.zip': 'application/zip',
+  '.msi': 'application/x-cfb', '.exe': 'application/x-msdownload', '.zip': 'application/zip',
   '.deb': 'application/x-deb', '.rpm': 'application/x-rpm',
   '.pkg': 'application/x-xar', '': 'application/x-elf',
 };
@@ -43,7 +43,7 @@ async function verifyDownloads(browser: Browser, origin: string, info: TestInfo)
   const page = await context.newPage();
   const source = await readFile(sourcePath);
   let artifacts: Artifact[] = [];
-  const enabled = '[data-download-artifact][data-release-bound="true"], [data-linux-recommended-download][data-release-bound="true"]';
+  const enabled = '[data-download-artifact][data-release-bound="true"], [data-download-windows-exe][data-release-bound="true"], [data-linux-recommended-download][data-release-bound="true"]';
 
   try {
     for (const width of [1440, 390]) {
@@ -111,6 +111,10 @@ async function verifyDownloads(browser: Browser, origin: string, info: TestInfo)
       await expect(page.locator(enabled)).toHaveCount(count);
       await page.locator('[data-linux-other-toggle]').click();
       const link = page.locator(enabled).nth(index);
+      const disclosure = link.locator('xpath=ancestor::details[1]');
+      if (await disclosure.count() && !await disclosure.evaluate(node => (node as HTMLDetailsElement).open)) {
+        await disclosure.locator(':scope > summary').click();
+      }
       const href = new URL((await link.getAttribute('href'))!, origin).href;
       const artifact = artifacts.find(item => new URL(item.download_url, origin).href === href);
       expect(artifact, 'every enabled CTA must match immutable metadata').toBeDefined();
@@ -162,7 +166,7 @@ test.describe('public download gate contract', () => {
       for (const path of ['assets/locale.js', 'locales/get-started.js']) {
         localeScripts.set('/' + path, await readFile(join(webdemoDir, path)));
       }
-      const filenames = ['wcf-client-windows-amd64.msi', 'wcf-sensor-chrome.zip', ...['amd64', 'arm64'].flatMap(arch => ['', '.deb', '.rpm'].map(ext => `wcf-client-linux-${arch}${ext}`))];
+      const filenames = ['wcf-client-windows-amd64.msi', 'wcf-client-windows-amd64.exe', 'wcf-sensor-chrome.zip', ...['amd64', 'arm64'].flatMap(arch => ['', '.deb', '.rpm'].map(ext => `wcf-client-linux-${arch}${ext}`))];
       const bytes = Buffer.from('download gate fixture\n');
       const artifacts = filenames.map(filename => ({ filename, download_url: `/downloads/${filename === 'wcf-client-windows-amd64.msi' ? 'wcf-client.msi' : filename}?version=1.2.3`, sha256: sum(bytes), signing_state: filename.endsWith('.msi') ? 'authenticode_verified' : 'unsigned', native_validation_state: 'not_run' }));
       const server = createServer((request, response) => {
