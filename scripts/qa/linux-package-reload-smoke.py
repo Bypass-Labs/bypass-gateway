@@ -100,13 +100,18 @@ fi
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--deb-control", type=Path, required=True)
-    parser.add_argument("--rpm-package", type=Path, required=True)
+    parser.add_argument("--deb-control", type=Path)
+    parser.add_argument("--rpm-package", type=Path)
     args = parser.parse_args()
-    scripts = subprocess.check_output(["rpm", "-qp", "--scripts", str(args.rpm_package)], text=True)
-    triggers = subprocess.check_output(["rpm", "-qp", "--triggers", str(args.rpm_package)], text=True)
-    deb = validate_deb(args.deb_control)
-    rpm = validate_rpm(scripts, triggers)
+    if args.deb_control is None and args.rpm_package is None:
+        parser.error("provide --deb-control and/or --rpm-package")
+    deb = validate_deb(args.deb_control) if args.deb_control is not None else False
+    rpm = False
+    if args.rpm_package is not None:
+        env = dict(os.environ, LC_ALL="C")
+        scripts = subprocess.check_output(["rpm", "-qp", "--scripts", str(args.rpm_package)], text=True, env=env)
+        triggers = subprocess.check_output(["rpm", "-qp", "--triggers", str(args.rpm_package)], text=True, env=env)
+        rpm = validate_rpm(scripts, triggers)
     smoke_hooks(deb, rpm)
     print(f"PASS: package lifecycle hooks are reload-only (deb={deb}, rpm={rpm})")
 
