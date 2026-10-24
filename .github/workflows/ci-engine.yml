@@ -121,10 +121,6 @@ jobs:
             rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' \
               "bin/packages/wcf-client-linux-$arch.rpm" \
               | grep -Fxq 'drwxr-xr-x /usr/share/doc/wcf-client'
-            if [[ -n "$(rpm -qp --scripts "bin/packages/wcf-client-linux-$arch.rpm")" ]]; then
-              echo "Linux rpm for $arch unexpectedly contains lifecycle scripts" >&2
-              exit 1
-            fi
           done
 
           smoke_root="$(mktemp -d)"
@@ -136,9 +132,9 @@ jobs:
             mkdir -p "$deb_root" "$deb_control" "$rpm_root"
             dpkg-deb --extract "bin/packages/wcf-client-linux-$arch.deb" "$deb_root"
             dpkg-deb --control "bin/packages/wcf-client-linux-$arch.deb" "$deb_control"
-            for script in preinst postinst prerm postrm; do
-              test ! -e "$deb_control/$script"
-            done
+            python3 scripts/qa/linux-package-reload-smoke.py \
+              --deb-control "$deb_control" \
+              --rpm-package "bin/packages/wcf-client-linux-$arch.rpm"
             (
               cd "$rpm_root"
               rpm2cpio "$GITHUB_WORKSPACE/bin/packages/wcf-client-linux-$arch.rpm" | cpio -idmu --quiet
