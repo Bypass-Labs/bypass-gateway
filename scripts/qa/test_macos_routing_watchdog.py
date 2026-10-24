@@ -661,6 +661,91 @@ class ProbeTimingTests(unittest.TestCase):
                 self.assertEqual(watchdog.fetch_pac.call_count, 2)
                 self.assertEqual(watchdog.pac_operator_safety.call_count, 2)
 
+    def test_initial_reproof_diagnostics_keep_exception_branches_and_cleanup_results(self):
+        cases = [
+            (OSError("PRIVATE-path"), "OSError", "os_error", "dashboard_unavailable_unproven"),
+            (urllib.error.URLError("PRIVATE-url"), "URLError", "transport_error", "dashboard_unavailable_unproven"),
+            (subprocess.TimeoutExpired(["PRIVATE-command"], 1, output=b"PRIVATE-output"), "TimeoutExpired", "command_timeout", "routing_inspection_unproven"),
+            (UnicodeDecodeError("utf8", b"PRIVATE-response", 0, 1, "PRIVATE-reason"), "UnicodeError", "invalid_pac_text", "routing_inspection_unproven"),
+            (self.watchdog.WatchdogError("active PAC safety proof deadline elapsed"), "WatchdogError", "pac_proof_deadline", "routing_inspection_unproven"),
+            (self.watchdog.WatchdogError("PAC revision does not identify the served body"), "WatchdogError", "pac_revision_mismatch", "routing_inspection_unproven"),
+            (self.watchdog.WatchdogError("networksetup could not inspect PRIVATE-service"), "WatchdogError", "native_pac_inspection_failed", "routing_inspection_unproven"),
+            (self.watchdog.WatchdogError("PRIVATE-unrecognized"), "WatchdogError", "validation_failed", "routing_inspection_unproven"),
+        ]
+        for stage in ["native_services", "pac_proof"]:
+            for error, error_type, category, trip_reason in cases:
+                for cleanup_ok in [True, False]:
+                    with self.subTest(stage=stage, error_type=error_type, category=category, cleanup_ok=cleanup_ok):
+                        clock = [100.0]
+                        watchdog, records = self.run_loop_fixture(clock)
+                        watchdog.safe_probe_count = watchdog.proxy_environment_probe_count = 0
+                        watchdog.verify_proxy_environment = mock.Mock()
+                        watchdog.trip.return_value = cleanup_ok
+                        if stage == "native_services":
+                            watchdog.exact_enabled_services = mock.Mock(side_effect=[["Wi-Fi"], error])
+                        else:
+                            watchdog.active_pac_operator_safety = mock.Mock(side_effect=["safe", error])
+                        with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]):
+                            self.assertEqual(watchdog.run(), 70 if cleanup_ok else 71)
+                        watchdog.verify_proxy_environment.assert_called_once_with()
+                        watchdog.trip.assert_called_once_with(trip_reason)
+                        watchdog.mark_ready.assert_not_called()
+                        self.assertEqual(watchdog.last_safe_probe, 100)
+                        self.assertEqual(watchdog.safe_probe_count, 0)
+                        diagnostics = [row for row in records if row["event"] == "initial_routing_proof_failed"]
+                        self.assertEqual(diagnostics, [{"event": "initial_routing_proof_failed", "monotonic_seconds": 100.0,
+                                                       "stage": stage, "error_type": error_type, "failure_category": category}])
+                        self.assertNotIn("PRIVATE-", json.dumps(records))
+
+    def test_initial_reproof_records_native_service_identity_change(self):
+        watchdog, records = self.run_loop_fixture([100.0])
+        watchdog.safe_probe_count = watchdog.proxy_environment_probe_count = 0
+        watchdog.verify_proxy_environment = mock.Mock()
+        watchdog.exact_enabled_services = mock.Mock(side_effect=[["Wi-Fi"], ["PRIVATE-other-service"]])
+        with mock.patch.object(self.watchdog.time, "monotonic", return_value=100):
+            self.assertEqual(watchdog.run(), 70)
+        watchdog.trip.assert_called_once_with("routing_inspection_unproven")
+        self.assertEqual(watchdog.fetch_pac.call_count, 1)
+        self.assertEqual(records[-1]["stage"], "native_services")
+        self.assertEqual(records[-1]["failure_category"], "native_services_changed")
+        self.assertNotIn("PRIVATE-", json.dumps(records))
+        watchdog.mark_ready.assert_not_called()
+
+    def test_initial_reproof_result_diagnostics_do_not_change_readiness(self):
+        for fresh_safety in ["safe", "unsafe", "unavailable"]:
+            with self.subTest(fresh_safety=fresh_safety):
+                watchdog, records = self.run_loop_fixture([100.0])
+                watchdog.safe_probe_count = watchdog.proxy_environment_probe_count = 0
+                watchdog.verify_proxy_environment = mock.Mock()
+                watchdog.pac_operator_safety.side_effect = ["safe", fresh_safety]
+                class Ready(Exception): pass
+                watchdog.mark_ready.side_effect = Ready
+                with mock.patch.object(self.watchdog.time, "monotonic", return_value=100):
+                    if fresh_safety == "safe":
+                        with self.assertRaises(Ready): watchdog.run()
+                        watchdog.trip.assert_not_called()
+                    else:
+                        self.assertEqual(watchdog.run(), 70)
+                        watchdog.trip.assert_called_once_with("unsafe_pac" if fresh_safety == "unsafe" else "dashboard_unavailable_unproven")
+                        watchdog.mark_ready.assert_not_called()
+                diagnostics = [row for row in records if row["event"] == "initial_routing_proof_failed"]
+                if fresh_safety == "safe":
+                    self.assertEqual(diagnostics, [])
+                else:
+                    self.assertEqual(diagnostics[0]["stage"], "pac_proof")
+                    self.assertEqual(diagnostics[0]["error_type"], "none")
+                    self.assertEqual(diagnostics[0]["failure_category"], "unsafe_pac" if fresh_safety == "unsafe" else "pac_unavailable")
+
+    def test_initial_reproof_diagnostics_cannot_log_unrecognized_text(self):
+        watchdog, records = self.run_loop_fixture([100.0])
+        class PrivateException(Exception): pass
+        watchdog.log_initial_routing_proof_failure("PRIVATE-stage", PrivateException("PRIVATE-value"))
+        watchdog.log_initial_routing_proof_failure("pac_proof", safety="PRIVATE-result")
+        self.assertEqual(records[0]["stage"], "unknown")
+        self.assertEqual(records[0]["error_type"], "other")
+        self.assertEqual(records[1]["failure_category"], "unexpected_proof_result")
+        self.assertNotIn("PRIVATE-", json.dumps(records))
+
 
 class PACRevisionTests(unittest.TestCase):
     @classmethod

@@ -1311,6 +1311,58 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                 return safety
         return "safe"
 
+    def log_initial_routing_proof_failure(
+        self, stage: str, error: Exception | None = None, safety: str = "",
+    ) -> None:
+        # Native errors can contain service names, endpoints, child command
+        # lines or response data. Emit only fixed categories, never their text.
+        category = "validation_failed"
+        error_type = "none"
+        if isinstance(error, WatchdogError):
+            error_type = "WatchdogError"
+            message = error.args[0] if len(error.args) == 1 and isinstance(error.args[0], str) else ""
+            category = {
+                "native PAC services changed during initial environment proof": "native_services_changed",
+                "networksetup could not list services": "native_service_list_failed",
+                "invalid network service list": "native_service_list_invalid",
+                "networksetup returned no active services": "native_service_list_empty",
+                "duplicate PAC URL field": "native_pac_state_invalid",
+                "duplicate PAC enabled field": "native_pac_state_invalid",
+                "invalid PAC enabled field": "native_pac_state_invalid",
+                "incomplete PAC state": "native_pac_state_invalid",
+                "invalid PAC URL": "native_pac_state_invalid",
+                "PAC revision proof deadline elapsed": "revision_proof_deadline",
+                "PAC revision body is not UTF-8": "invalid_pac_text",
+                "active PAC safety proof has no bound URL": "no_bound_pac",
+                "active PAC safety proof deadline elapsed": "pac_proof_deadline",
+                "PAC read deadline elapsed": "pac_read_deadline",
+                "PAC revision does not identify the served body": "pac_revision_mismatch",
+                "dashboard PAC exceeded 64 KiB": "pac_body_too_large",
+                "PAC read left the bound local endpoint": "pac_endpoint_mismatch",
+            }.get(message, "validation_failed")
+            if message.startswith("networksetup could not inspect "):
+                category = "native_pac_inspection_failed"
+            elif message.startswith("dashboard returned HTTP "):
+                category = "unexpected_http_status"
+        elif isinstance(error, subprocess.TimeoutExpired):
+            error_type, category = "TimeoutExpired", "command_timeout"
+        elif isinstance(error, urllib.error.URLError):
+            error_type, category = "URLError", "transport_error"
+        elif isinstance(error, OSError):
+            error_type, category = "OSError", "os_error"
+        elif isinstance(error, UnicodeError):
+            error_type, category = "UnicodeError", "invalid_pac_text"
+        elif error is not None:
+            error_type = "other"
+        elif safety:
+            category = {"unsafe": "unsafe_pac", "unavailable": "pac_unavailable"}.get(safety, "unexpected_proof_result")
+        self.safe_log(
+            "initial_routing_proof_failed",
+            stage=stage if stage in {"native_services", "pac_proof"} else "unknown",
+            error_type=error_type,
+            failure_category=category,
+        )
+
     def run(self) -> int:
         unsafe_since: float | None = None
         unsafe_reason = ""
@@ -1470,16 +1522,21 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                     # The one-time environment proof can take longer than a
                     # polling interval. Establish a fresh native PAC proof before
                     # declaring readiness; never refresh the clock without proof.
+                    proof_stage = "native_services"
                     try:
                         require(self.exact_enabled_services() == exact_enabled,
                                 "native PAC services changed during initial environment proof")
+                        proof_stage = "pac_proof"
                         probe_started = time.monotonic()
                         fresh_safety = self.active_pac_operator_safety(self.args.timeout_seconds)
-                    except (OSError, urllib.error.URLError):
+                    except (OSError, urllib.error.URLError) as error:
+                        self.log_initial_routing_proof_failure(proof_stage, error)
                         return 70 if self.trip("dashboard_unavailable_unproven") else 71
-                    except (UnicodeError, subprocess.TimeoutExpired, WatchdogError):
+                    except (UnicodeError, subprocess.TimeoutExpired, WatchdogError) as error:
+                        self.log_initial_routing_proof_failure(proof_stage, error)
                         return 70 if self.trip("routing_inspection_unproven") else 71
                     if fresh_safety != "safe":
+                        self.log_initial_routing_proof_failure(proof_stage, safety=fresh_safety)
                         return 70 if self.trip("unsafe_pac" if fresh_safety == "unsafe"
                                                else "dashboard_unavailable_unproven") else 71
                 if self.args.mode == "production":
