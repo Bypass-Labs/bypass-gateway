@@ -36,6 +36,33 @@ this work was v1.0.267. WCG-WIN-001 is excluded at the owner's request.
   XFCE automatic-routing boundary. It is closed as a support-boundary decision,
   not a claim that XFCE routing was implemented.
 
+## Retrieved incident evidence
+
+The retained deployment records narrow the rollout hypothesis:
+
+- The [6b081f8 deployment](https://github.com/webcook-ai/walter/actions/runs/31043282034)
+  ran its build/restart step on 5 August from **20:26:35 to 20:26:55 UTC**.
+- The [f75d151 deployment](https://github.com/webcook-ai/walter/actions/runs/31045002824)
+  ran its build/restart step from **20:50:15 to 20:50:33 UTC**, after QA's first
+  reported 401 at 20:49:14. Its workflow was created at 20:38:07 but waited before
+  deployment; workflow creation time is not service restart time.
+
+Thus a deployment occurred during the reported timeout window, but the next
+deployment did not precede the first 401. Timing alone does not establish why
+refresh credentials were rejected.
+
+A [sanitized read of the exact historical Activity event](https://github.com/webcook-ai/walter/actions/runs/40137539702)
+found one durable Linux/Gemini row with policy `pv_4_24dd8a5b0f34d72c` and bundle
+`pb_7946f404b5a229b172b192131f2a31ff`. Both prompt and response were absent in the
+stored row. Current runtime content capture was enabled, with zero matching
+ingestion errors in the diagnostic's preceding 30-minute window. These are
+current runtime facts and historical row facts, respectively; they do not prove
+the original device is connected now or recover content that was never stored.
+
+The client's `device:` subject is a hash of tenant ID and fleet device ID; it is
+not expected to equal the portal's `wcf_...` identifier. The report's two strings
+alone therefore do not establish an enrollment identity mismatch.
+
 ## Verification boundary
 
 Client and gateway unit suites passed; focused auth/history tests passed with the
