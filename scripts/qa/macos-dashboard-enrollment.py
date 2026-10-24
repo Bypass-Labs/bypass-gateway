@@ -32,6 +32,10 @@ MAX_MESSAGE = 4 * 1024 * 1024
 # HTTP request at 24.7 seconds). Navigation and its document-load event share
 # this allowance; subsequent JavaScript/enrollment command deadlines stay 10s.
 INITIAL_NAVIGATION_TIMEOUT = 60
+STARTUP_STAGES = {"devtools_endpoint", "target_discovery", "websocket_connect",
+                  "websocket_send", "websocket_upgrade"}
+STARTUP_REASONS = {"startup_deadline", "chrome_exited", "invalid_startup_data",
+                   "transport_timeout", "transport_error", "not_ready"}
 CDP_STAGES = {
     "page_enable": "Page.enable",
     "runtime_enable": "Runtime.enable",
@@ -104,12 +108,25 @@ def read_exact(sock: socket.socket, length: int, buffered: bytearray) -> bytes:
 
 
 class WebSocket:
-    def __init__(self, url: str):
+    def __init__(self, url: str, *, deadline: float | None = None,
+                 startup: dict[str, str] | None = None):
         parsed = urllib.parse.urlsplit(url)
         require(parsed.scheme == "ws" and parsed.hostname == "127.0.0.1" and parsed.port, "unsafe DevTools URL")
-        self.sock = socket.create_connection((parsed.hostname, parsed.port), timeout=5)
+        # Connect, request and every upgrade read consume one attempt budget.
+        # The caller also bounds all pre-command attempts by its startup deadline.
+        attempt_deadline = min(time.monotonic() + 5, deadline) if deadline is not None else None
+
+        def remaining() -> float:
+            value = 5 if attempt_deadline is None else attempt_deadline - time.monotonic()
+            if value <= 0:
+                raise TimeoutError("Chrome WebSocket startup deadline expired")
+            return min(5, value)
+
+        if startup is not None:
+            startup["stage"] = "websocket_connect"
+        self.sock = socket.create_connection((parsed.hostname, parsed.port), timeout=remaining())
         try:
-            self.sock.settimeout(5)
+            self.sock.settimeout(remaining())
             self.buffer = bytearray()
             key = base64.b64encode(secrets.token_bytes(16)).decode("ascii")
             request = (
@@ -118,12 +135,20 @@ class WebSocket:
                 "Upgrade: websocket\r\nConnection: Upgrade\r\n"
                 f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
             ).encode("ascii")
+            if startup is not None:
+                startup["stage"] = "websocket_send"
+            if attempt_deadline is not None:
+                self.sock.settimeout(remaining())
             self.sock.sendall(request)
             headers = bytearray()
+            if startup is not None:
+                startup["stage"] = "websocket_upgrade"
             while b"\r\n\r\n" not in headers:
+                if attempt_deadline is not None:
+                    self.sock.settimeout(remaining())
                 chunk = self.sock.recv(4096)
                 if not chunk:
-                    raise EnrollmentUIError("Chrome rejected the DevTools WebSocket")
+                    raise ConnectionError("Chrome closed the DevTools WebSocket before upgrade")
                 headers.extend(chunk)
                 require(len(headers) <= 64 * 1024, "DevTools handshake is oversized")
             head, remainder = bytes(headers).split(b"\r\n\r\n", 1)
@@ -138,6 +163,7 @@ class WebSocket:
                 hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
             )
             require(values.get(b"sec-websocket-accept") == [expected], "invalid DevTools WebSocket identity")
+            remaining()  # Never accept an upgrade returned at or after its deadline.
             self.buffer.extend(remainder)
         except BaseException:
             self.sock.close()
@@ -202,8 +228,9 @@ class WebSocket:
 
 
 class DevTools:
-    def __init__(self, websocket_url: str):
-        self.websocket = WebSocket(websocket_url)
+    def __init__(self, websocket_url: str, *, startup_deadline: float | None = None,
+                 startup: dict[str, str] | None = None):
+        self.websocket = WebSocket(websocket_url, deadline=startup_deadline, startup=startup)
         self.next_id = 1
         self.exceptions = 0
         self.last_stage: str | None = None
@@ -409,7 +436,8 @@ def cleanup_browser(devtools, process) -> list[str]:
     return failures
 
 
-def retain_enrollment_failure(path: Path, primary, devtools, cleanup_failures: list[str]) -> None:
+def retain_enrollment_failure(path: Path, primary, devtools, cleanup_failures: list[str],
+                              startup: dict[str, str] | None = None) -> None:
     # Exception text, JS expressions, browser responses, paths and arguments
     # may contain the one-use credential. Retain only fixed categories/stages.
     kind = ("enrollment_ui_error" if isinstance(primary, EnrollmentUIError) else
@@ -418,7 +446,8 @@ def retain_enrollment_failure(path: Path, primary, devtools, cleanup_failures: l
             "invalid_data" if isinstance(primary, ValueError) else
             "unexpected_error" if primary is not None else "cleanup_failed")
     stage = getattr(devtools, "last_stage", None)
-    if not isinstance(stage, str) or stage not in CDP_STAGES:
+    startup_failure = not isinstance(stage, str) or stage not in CDP_STAGES
+    if startup_failure:
         stage = "browser_discovery"
     reason = kind
     if isinstance(primary, EnrollmentUIError):
@@ -433,6 +462,11 @@ def retain_enrollment_failure(path: Path, primary, devtools, cleanup_failures: l
             reason = "enrollment_post_failed"
         elif message == "dashboard enrollment status request failed":
             reason = "enrollment_status_request_failed"
+    if startup_failure and startup is not None:
+        if isinstance(startup.get("stage"), str) and startup["stage"] in STARTUP_STAGES:
+            stage = startup["stage"]
+        if isinstance(startup.get("reason"), str) and startup["reason"] in STARTUP_REASONS:
+            reason = startup["reason"]
     try:
         write_private_json(path, {
             "ok": False, "qualification_contract": "macos_installed_dashboard_enrollment_failure_v1",
@@ -480,12 +514,21 @@ def devtools_page(port: int, timeout: float = 2) -> str | None:
     return url
 
 
-def wait_for_chrome_page(process: subprocess.Popen, profile: Path) -> str:
-    # A cold VM can publish the port file before HTTP/page readiness; share one deadline.
+def wait_for_chrome_devtools(process: subprocess.Popen, profile: Path,
+                            startup: dict[str, str]) -> DevTools:
+    # A published page may precede WebSocket readiness. Only pre-command
+    # transport failures may retry, within the original single startup budget.
     deadline = time.monotonic() + 120
     port = None
+    startup.update(stage="devtools_endpoint", reason="not_ready")
+
+    def chrome_alive() -> None:
+        if process.poll() is not None:
+            startup["reason"] = "chrome_exited"
+            raise EnrollmentUIError("Chrome exited before DevTools became ready")
+
     while time.monotonic() < deadline:
-        require(process.poll() is None, "Chrome exited before DevTools became ready")
+        chrome_alive()
         if port is None:
             try:
                 descriptor = os.open(profile / "DevToolsActivePort", os.O_RDONLY
@@ -493,6 +536,7 @@ def wait_for_chrome_page(process: subprocess.Popen, profile: Path) -> str:
             except FileNotFoundError:
                 pass
             else:
+                startup["reason"] = "invalid_startup_data"
                 with os.fdopen(descriptor, "rb") as stream:
                     require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode),
                             "Chrome DevTools endpoint is not a regular file")
@@ -505,21 +549,36 @@ def wait_for_chrome_page(process: subprocess.Popen, profile: Path) -> str:
                 require(lines and lines[0].isdigit(), "Chrome DevTools port is invalid")
                 port = int(lines[0])
                 require(1 <= port <= 65535, "Chrome DevTools port is out of range")
+                startup["reason"] = "not_ready"
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
         if port is not None:
+            startup["stage"] = "target_discovery"
             try:
                 page = devtools_page(port, timeout=min(2, remaining))
+                chrome_alive()
+                if time.monotonic() >= deadline:
+                    break
+                if page is not None:
+                    startup["stage"] = "websocket_connect"
+                    devtools = DevTools(page, startup_deadline=deadline, startup=startup)
+                    # A child exit or late successful handshake cannot qualify.
+                    if process.poll() is not None or time.monotonic() >= deadline:
+                        devtools.close()
+                        chrome_alive()
+                        break
+                    return devtools
             except (ConnectionError, TimeoutError, socket.timeout, http.client.RemoteDisconnected,
-                    http.client.IncompleteRead):
-                page = None
-            require(process.poll() is None, "Chrome exited before DevTools became ready")
-            if time.monotonic() >= deadline:
-                break
-            if page is not None:
-                return page
+                    http.client.IncompleteRead) as error:
+                startup["reason"] = "transport_timeout" if isinstance(error, TimeoutError) else "transport_error"
+            except EnrollmentUIError:
+                if startup["reason"] != "chrome_exited":
+                    startup["reason"] = "invalid_startup_data"
+                raise
+            chrome_alive()
         time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+    startup["reason"] = "startup_deadline"
     raise EnrollmentUIError("timed out waiting for Chrome DevTools readiness")
 
 
@@ -598,8 +657,9 @@ def main() -> int:
     os.close(stderr_descriptor)
     devtools = None
     primary_error = None
+    startup = {"stage": "devtools_endpoint", "reason": "not_ready"}
     try:
-        devtools = DevTools(wait_for_chrome_page(process, profile))
+        devtools = wait_for_chrome_devtools(process, profile, startup)
         devtools.call("Page.enable", stage="page_enable")
         devtools.call("Runtime.enable", stage="runtime_enable")
         devtools.call("Page.setLifecycleEventsEnabled", {"enabled": True}, stage="page_lifecycle_enable")
@@ -672,7 +732,7 @@ def main() -> int:
     finally:
         cleanup_failures = cleanup_browser(devtools, process)
         if primary_error is not None or cleanup_failures:
-            retain_enrollment_failure(Path(args.evidence), primary_error, devtools, cleanup_failures)
+            retain_enrollment_failure(Path(args.evidence), primary_error, devtools, cleanup_failures, startup)
         if primary_error is None and cleanup_failures:
             raise EnrollmentUIError("Chrome enrollment cleanup failed")
 
