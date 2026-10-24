@@ -2,6 +2,7 @@
 # Validate config-only and fresh-install behavior through a disposable,
 # path-rewritten copy of the production root postinstall script.
 set -Eeuo pipefail
+umask 077
 
 repo_root="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 source_postinstall="$repo_root/deployments/macos/postinstall"
@@ -70,6 +71,9 @@ make_fake dscl \
   '  *) printf "NFSHomeDirectory: %s\\n" "$WCF_TEST_HOME" ;;' \
   'esac'
 make_fake launchctl \
+  'if [ -n "${WCF_TEST_BROKER_FAILURE_COMMAND:-}" ] && [ "${1:-}" = "$WCF_TEST_BROKER_FAILURE_COMMAND" ]; then' \
+  '  printf "private-broker-child-output\\n" >&2; exit 23' \
+  'fi' \
   'if [ "${1:-}" = print ]; then' \
   '  if [ -n "${WCF_TEST_PRINT_ERROR_TARGET:-}" ] && [ "${2:-}" = "$WCF_TEST_PRINT_ERROR_TARGET" ]; then' \
   '    if [ "${WCF_TEST_PRINT_ERROR_KIND:-transient}" = domain ]; then' \
@@ -126,6 +130,7 @@ make_fake ps \
   'fi' \
   'exit 64'
 make_fake lsof \
+  'case " $* " in *" -iTCP:"*) printf "%s\\n" "$*" >>"$WCF_TEST_LISTENER_LOG" ;; esac' \
   'if [ " $* " = " -a -p 5151 -d txt -Fn " ]; then printf "n%s\\nn/usr/lib/dyld\\n" "$WCF_TEST_BINARY"; exit 0; fi' \
   'if [ -n "${WCF_TEST_RUNNING:-}" ] && [ -f "$WCF_TEST_RUNNING" ]; then' \
   '  case " $* " in' \
@@ -136,11 +141,12 @@ make_fake lsof \
   '        printf "n%s\\nn/usr/lib/dyld\\n" "$WCF_TEST_BINARY"' \
   '      fi' \
   '      exit 0 ;;' \
-  '    *" -t $WCF_TEST_LOCK "*|*" -iTCP:8401 "*) printf "4242\\n"; exit 0 ;;' \
+  '    *" -t $WCF_TEST_LOCK "*|*" -iTCP:$WCF_TEST_DASHBOARD_PORT "*) printf "4242\\n"; exit 0 ;;' \
   '  esac' \
   'fi' \
   'exit 0'
 make_fake curl \
+  'printf "%s\\n" "$*" >>"$WCF_TEST_CURL_LOG"' \
   'cookie_jar=""; output=""; request="GET"' \
   'while [ "$#" -gt 0 ]; do' \
   '  case "$1" in' \
@@ -174,6 +180,9 @@ ln -s "$install_dir/uninstall.sh" "$uninstaller_link"
 printf '#!/bin/sh\nexit 0\n' >"$install_dir/uninstall.sh"
 chmod 0755 "$install_dir/uninstall.sh"
 mkdir -m 0755 -p "$launcher_macos" "$launcher_signature_dir"
+# mkdir -p leaves intermediate parents at the private umask; model the package's
+# canonical launcher modes explicitly before exercising postinstall validation.
+chmod 0755 "$launcher_app" "$launcher_contents" "$launcher_macos" "$launcher_signature_dir"
 printf '#!/bin/sh\nexit 0\n' >"$launcher_executable"
 sed 's|__WCF_PACKAGE_VERSION__|1.0.224|g' \
   "$repo_root/deployments/macos/WebCook Firewall-Info.plist" >"$launcher_info"
@@ -269,6 +278,8 @@ run_postinstall() {
   rm -f "$broker_service" "$client_service"
   set +e
   env WCF_TEST_USER="$fixture_user" WCF_TEST_UID="$fixture_uid" WCF_TEST_HOME="$fixture_home" \
+    WCF_TEST_DASHBOARD_PORT="${dashboard_port:-8401}" \
+    WCF_TEST_LISTENER_LOG="$work/listener.calls" WCF_TEST_CURL_LOG="$work/curl.calls" \
     WCF_TEST_FOREIGN_HOME="${foreign_home:-}" WCF_TEST_RUNNING="$work/runtime.state" \
     WCF_TEST_LOCK="$fixture_home/.wcf/.client-instance.lock" WCF_TEST_BINARY="$binary" \
     WCF_TEST_RESTART_LOG="$work/restart.calls" \
@@ -279,7 +290,10 @@ run_postinstall() {
     WCF_TEST_FAIL_INSTALL="${fail_install:-0}" WCF_TEST_BAD_LOCK="${bad_lock:-0}" \
     WCF_TEST_PRINT_ERROR_TARGET="${print_error_target:-}" \
     WCF_TEST_PRINT_ERROR_KIND="${print_error_kind:-transient}" \
-    /bin/sh "$work/postinstall" "$work/fixture.pkg" / "$target_volume" \
+    WCF_TEST_BROKER_FAILURE_COMMAND="${broker_failure_command:-}" \
+    WCF_TEST_CLOSED_STDERR="${closed_stderr:-0}" \
+    /bin/sh -c 'if [ "$WCF_TEST_CLOSED_STDERR" = 1 ]; then exec 2>&-; fi; exec /bin/sh "$@"' \
+      postinstall-fixture "$work/postinstall" "$work/fixture.pkg" / "$target_volume" \
       >"$work/postinstall.out" 2>&1
   RUN_STATUS=$?
   set -e
@@ -302,6 +316,26 @@ grep -Fq 'target volume must be the boot-volume root' "$work/postinstall.out" ||
 # Foreground-only/config-only state must remain byte-for-byte untouched and
 # must not be silently converted into a LaunchAgent.
 mkdir -m 0700 -p "$fixture_home/.wcf"
+# Failed extraction must not turn malformed or explicitly invalid values into
+# defaults. Keep native plutil here, including its diagnostic stdout behavior.
+for invalid_config in '{' '[]' '{"dashboard_addr":null}' '{"proxy_addr":[]}' \
+  '{"proxy_addr":{}}' '{"dashboard_addr":18401}' '{"dashboard_addr":"192.0.2.1:18401"}'; do
+  printf '%s\n' "$invalid_config" >"$fixture_home/.wcf/client-config.json"
+  chmod 0600 "$fixture_home/.wcf/client-config.json"
+  config_hash="$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')"
+  run_postinstall
+  case "$invalid_config" in
+    *192.0.2.1*) ;;
+    *) grep -Fq 'client configuration is invalid' "$work/postinstall.out" || { cat "$work/postinstall.out" >&2; exit 1; } ;;
+  esac
+  [[ $RUN_STATUS -ne 0 && ! -e "$install_dir/installation-owner" && \
+    ! -e "$work/client.calls" && ! -e "$work/restart.calls" && \
+    ! -e "$broker_service" && \
+    "$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')" = "$config_hash" ]] || {
+    echo "postinstall accepted or mutated invalid client configuration: $invalid_config" >&2
+    exit 1
+  }
+done
 printf '{"mode":"org","auth_token":"fixture-secret"}\n' >"$fixture_home/.wcf/client-config.json"
 chmod 0600 "$fixture_home/.wcf/client-config.json"
 config_hash="$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')"
@@ -345,6 +379,31 @@ done
   echo "foreground replacement changed the existing configuration" >&2
   exit 1
 }
+
+# Successful extraction must use the configured listeners, not silently fall
+# back to defaults. The existing exact PID/lock/replacement checks still apply.
+printf '{"mode":"org","auth_token":"fixture-secret","dashboard_addr":"127.0.0.1:18401","proxy_addr":"127.0.0.1:18400"}\n' \
+  >"$fixture_home/.wcf/client-config.json"
+config_hash="$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')"
+dashboard_port=18401
+printf 'old\n' >"$work/runtime.state"
+: >"$work/listener.calls"
+: >"$work/curl.calls"
+run_postinstall
+[[ $RUN_STATUS -eq 0 && "$(cat "$work/runtime.state")" = new && \
+  "$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')" = "$config_hash" ]] || {
+  cat "$work/postinstall.out" >&2
+  echo "postinstall did not preserve configured foreground listeners" >&2
+  exit 1
+}
+grep -Fq -- '-iTCP:18401 ' "$work/listener.calls"
+grep -Fq -- '-iTCP:18400 ' "$work/listener.calls"
+grep -Fq 'http://127.0.0.1:18401/api/health' "$work/curl.calls"
+if grep -Eq -- '-iTCP:840[01] |http://127\.0\.0\.1:8401/' "$work/listener.calls" "$work/curl.calls"; then
+  echo "postinstall used default listeners instead of the configured addresses" >&2
+  exit 1
+fi
+dashboard_port=8401
 rm -f "$work/runtime.state" "$work/restart.calls"
 
 # A genuinely fresh interactive install writes only the root installation
@@ -402,6 +461,10 @@ run_postinstall
 fail_install=0
 [[ $RUN_STATUS -ne 0 ]] || {
   echo "postinstall accepted a client install that failed after bootstrap" >&2
+  exit 1
+}
+grep -Fxq 'macOS postinstall: failed stage=client_install exit=1' "$work/postinstall.out" || {
+  echo "failed client install lost its fixed failure stage during cleanup" >&2
   exit 1
 }
 expected_calls="$(printf '%s\n' \
@@ -464,8 +527,39 @@ for print_error_kind in transient domain; do
     echo "postinstall accepted an inconclusive broker launchctl result: $print_error_kind" >&2
     exit 1
   }
+  grep -Fxq 'macOS postinstall: failed stage=broker_previous_service exit=1' "$work/postinstall.out" || {
+    echo "inconclusive broker lookup lost its fixed failure stage" >&2
+    exit 1
+  }
 done
 print_error_target=""
 print_error_kind="transient"
+
+# Failure diagnostics name only the fixed stage. Cleanup must still run when
+# the installer's stderr is unavailable; no diagnostic may strand a service.
+for broker_failure_command in bootstrap kickstart; do
+  rm -f "$broker_service"
+  run_postinstall
+  [[ $RUN_STATUS -eq 1 && ! -e "$broker_service" ]] || {
+    echo "broker failure did not retain the original status and clean its owned service" >&2
+    exit 1
+  }
+  grep -Fxq "macOS postinstall: failed stage=broker_$broker_failure_command exit=1" "$work/postinstall.out" || {
+    echo "broker failure stage was not retained" >&2
+    exit 1
+  }
+  ! grep -Fq 'private-broker-child-output' "$work/postinstall.out" || {
+    echo "broker failure exposed raw child output" >&2
+    exit 1
+  }
+done
+closed_stderr=1
+run_postinstall
+closed_stderr=0
+broker_failure_command=""
+[[ $RUN_STATUS -eq 1 && ! -e "$broker_service" ]] || {
+  echo "unwritable failure diagnostics interrupted broker cleanup" >&2
+  exit 1
+}
 
 echo "test-postinstall-lifecycle: PASS"

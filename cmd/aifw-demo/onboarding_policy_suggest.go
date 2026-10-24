@@ -81,6 +81,8 @@ type onboardingPolicyLocale struct {
 	UnavailableMessage  string
 	UnavailableRecovery string
 	FallbackAssumption  string
+	ChatGPTMapping      string
+	ClaudeMapping       string
 	ClarifyScaffold     string
 	Description         string
 	GroupDescription    string
@@ -122,6 +124,8 @@ func onboardingPolicyLocaleFor(lang string) onboardingPolicyLocale {
 			UnavailableMessage:  "El asistente de borradores no está disponible en este momento.",
 			UnavailableRecovery: "Edita el borrador manualmente o vuelve a intentarlo más tarde.",
 			FallbackAssumption:  "El modelo no estaba disponible, por lo que se preparó una plantilla local conservadora.",
+			ChatGPTMapping:      "El borrador vinculó el servicio OpenAI mencionado con el identificador chatgpt para su revisión local.",
+			ClaudeMapping:       "El borrador vinculó el servicio Claude mencionado con el identificador claude para su revisión local.",
 			ClarifyScaffold:     "La solicitud era general, por lo que se mantuvo un borrador conservador que requiere ajustes manuales.",
 			Description:         "Propuesta de borrador para revisar y editar antes de desplegar la pasarela.",
 			GroupDescription:    "Este borrador se limita a las vinculaciones de grupos seleccionadas.",
@@ -147,6 +151,8 @@ func onboardingPolicyLocaleFor(lang string) onboardingPolicyLocale {
 			UnavailableMessage:  "مساعد اقتراح المسودات غير متاح حاليًا.",
 			UnavailableRecovery: "عدّل المسودة يدويًا أو حاول مجددًا لاحقًا.",
 			FallbackAssumption:  "لم يكن النموذج متاحًا، لذا أُعدّ قالب مسودة محلية محافظ.",
+			ChatGPTMapping:      "ربطت المسودة خدمة OpenAI المذكورة بالمعرّف chatgpt للمراجعة المحلية.",
+			ClaudeMapping:       "ربطت المسودة خدمة Claude المذكورة بالمعرّف claude للمراجعة المحلية.",
 			ClarifyScaffold:     "كان الطلب عامًا، لذا أُبقيت المسودة محافظة لتعديلها يدويًا.",
 			Description:         "مسودة مقترحة للمراجعة والتعديل قبل أي نشر للبوابة.",
 			GroupDescription:    "يقتصر نطاق هذه المسودة على ارتباطات المجموعات المحددة.",
@@ -172,6 +178,8 @@ func onboardingPolicyLocaleFor(lang string) onboardingPolicyLocale {
 			UnavailableMessage:  "Подсказка для черновика сейчас недоступна.",
 			UnavailableRecovery: "Отредактируйте черновик вручную или попробуйте снова позже.",
 			FallbackAssumption:  "Модель недоступна, поэтому подготовлен безопасный локальный черновик-шаблон.",
+			ChatGPTMapping:      "В черновике указанный чат-сервис OpenAI сопоставлен с chatgpt для локальной проверки.",
+			ClaudeMapping:       "В черновике указанный сервис Claude сопоставлен с claude для локальной проверки.",
 			ClarifyScaffold:     "Инструкция осталась общей, поэтому создан консервативный черновик для ручной доработки.",
 			Description:         "Черновик предложения для проверки и правки перед любым развёртыванием шлюза.",
 			GroupDescription:    "Черновик ограничен выбранными привязками групп.",
@@ -196,6 +204,8 @@ func onboardingPolicyLocaleFor(lang string) onboardingPolicyLocale {
 		UnavailableMessage:  "The draft suggestion helper is unavailable right now.",
 		UnavailableRecovery: "Edit the draft manually or try again later.",
 		FallbackAssumption:  "The model was unavailable, so a safe local draft scaffold was prepared instead.",
+		ChatGPTMapping:      "The draft mapped the named OpenAI chat service to chatgpt for local review.",
+		ClaudeMapping:       "The draft mapped the named Claude service to claude for local review.",
 		ClarifyScaffold:     "The request stayed broad, so the draft was kept conservative for manual refinement.",
 		Description:         "Draft suggestion prepared for review and editing before any gateway deployment.",
 		GroupDescription:    "This draft is scoped to the selected group bindings.",
@@ -407,11 +417,11 @@ func (s *demoServer) suggestOnboardingPolicyDraft(
 	locale := onboardingPolicyLocaleFor(lang)
 	fallback, assumptions, clarifications := deterministicOnboardingPolicyDraft(instruction, lang, bindings)
 	if s == nil || s.rt == nil {
-		return fallback, assumptions, clarifications
+		return fallback, append(assumptions, locale.FallbackAssumption), clarifications
 	}
 	upstream := s.rt.policyAuthoringModel(remoteIP)
 	if upstream == nil || upstream.complete == nil {
-		return fallback, assumptions, clarifications
+		return fallback, append(assumptions, locale.FallbackAssumption), clarifications
 	}
 	remote, remoteAssumptions, remoteClarifications, err := requestRemoteOnboardingPolicyDraft(ctx, upstream, instruction, lang, bindings)
 	if err != nil {
@@ -628,28 +638,14 @@ func onboardingBusinessHoursWindow(lower string) (onboardingHoursWindow, bool) {
 }
 
 func onboardingPolicyApplicationID(lower, lang string) (string, string) {
-	appID := ""
-	service := ""
+	locale := onboardingPolicyLocaleFor(lang)
 	switch {
 	case containsNaturalLanguagePhrase(lower, "chatgpt") || containsNaturalLanguagePhrase(lower, "openai service") || containsNaturalLanguagePhrase(lower, "servicio openai") || containsNaturalLanguagePhrase(lower, "خدمة openai"):
-		appID, service = "chatgpt", "OpenAI"
+		return "chatgpt", locale.ChatGPTMapping
 	case containsNaturalLanguagePhrase(lower, "claude"):
-		appID, service = "claude", "Claude"
+		return "claude", locale.ClaudeMapping
 	default:
 		return "", ""
-	}
-	switch lang {
-	case "ru":
-		return appID, fmt.Sprintf("Для локальной проверки черновик сопоставил указанный сервис %s с идентификатором %s.", service, appID)
-	case "es":
-		return appID, fmt.Sprintf("El borrador vinculó el servicio %s mencionado con el identificador %s para su revisión local.", service, appID)
-	case "ar":
-		return appID, fmt.Sprintf("ربطت المسودة خدمة %s المذكورة بالمعرّف %s للمراجعة المحلية.", service, appID)
-	default:
-		if appID == "chatgpt" {
-			return appID, "The draft mapped the named OpenAI chat service to chatgpt for local review."
-		}
-		return appID, "The draft mapped the named Claude service to claude for local review."
 	}
 }
 

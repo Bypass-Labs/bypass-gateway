@@ -483,8 +483,9 @@ func TestSmokeGatewayServesDeterministicSignedV2PolicyForEnrolledClient(t *testi
 			macRestored.TrafficModes, macRestored.TrafficExclusions)
 	}
 	macReplacement := setMacOSTraffic("/control/traffic-exclusions?platform=macos&stage=replacement")
-	if len(macReplacement.TrafficExclusions["macos"]) != 1+len(smokeMacOSOperatorSafetyExclusions) ||
-		macReplacement.TrafficExclusions["macos"][0] != (smokeTrafficExclusion{Type: "path", Value: "/replacement"}) {
+	if len(macReplacement.TrafficExclusions["macos"]) != 2+len(smokeMacOSOperatorSafetyExclusions) ||
+		macReplacement.TrafficExclusions["macos"][0] != (smokeTrafficExclusion{Type: "path", Value: "/replacement"}) ||
+		macReplacement.TrafficExclusions["macos"][1] != (smokeTrafficExclusion{Type: "host", Value: "unlisted-ai.test"}) {
 		t.Fatalf("replacement macOS traffic exclusions = %+v", macReplacement.TrafficExclusions)
 	}
 	macRemoved := setMacOSTraffic("/control/traffic-exclusions?platform=macos&stage=removed")
@@ -1082,6 +1083,31 @@ func TestSmokeGatewayDesktopPolicyPhasesAreEnrolledDeviceBoundAndUsageValidated(
 		if event.RequestID != events[index].RequestID || event.UserPrompt != "" || event.AIResponse != "" {
 			t.Fatalf("desktop usage report did not preserve request identity and sanitize content: %+v", event)
 		}
+	}
+}
+
+func TestSmokeGatewayDesktopPhasesGrantOnlyTheirProbeModels(t *testing.T) {
+	for _, phase := range smokeDesktopPolicyPhases() {
+		t.Run(phase, func(t *testing.T) {
+			bundle, err := newSmokePolicyBundlePhase("tenant-new", "desktop-model-grants", true, phase)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wanted := []string{"claude-wcf-linux-smoke", "claude-wcf-macos-smoke", "claude-wcf-linux-allowed", "claude-smoke", "gemini-2.5-flash"}
+			if phase == "role-model-block" || phase == "role-model-monitor" {
+				wanted = []string{"claude-wcf-linux-allowed"}
+			}
+			if len(bundle.Policies) != 1 || strings.Join(bundle.Policies[0].ModelsAllow, "\x00") != strings.Join(wanted, "\x00") {
+				t.Fatalf("%s model grants = %+v, want %v", phase, bundle.Policies, wanted)
+			}
+			for _, model := range []string{"claude-wcf-linux-denied", "unrelated-production-model"} {
+				for _, grant := range bundle.Policies[0].ModelsAllow {
+					if smokeModelMatches(grant, model) {
+						t.Fatalf("%s unexpectedly granted %q", phase, model)
+					}
+				}
+			}
+		})
 	}
 }
 

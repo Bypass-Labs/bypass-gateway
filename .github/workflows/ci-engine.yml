@@ -53,6 +53,7 @@ jobs:
           ./scripts/lint-proxy.sh
           ./scripts/lint-store.sh
           python3 -m unittest scripts/qa/test_release_workflow_contract.py -v
+          python3 -m unittest scripts/qa/test_macos_managed_startup_evidence.py -v
 
       - name: Linux QA harness regression tests
         run: python3 -m unittest discover -s scripts/qa -p 'test_linux_*.py' -v

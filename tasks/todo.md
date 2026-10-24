@@ -1,3 +1,45 @@
+# Task: Preserve optional macOS client address defaults (2026-10-18)
+
+Files: `deployments/macos/preinstall`, `deployments/macos/postinstall`,
+`deployments/macos/uninstall.sh`, `deployments/macos/test-postinstall-lifecycle.sh`,
+`deployments/macos/test-install-transaction.sh`,
+`deployments/macos/test-uninstall-retry.sh`, and `tasks/todo.md`.
+
+- [v] Reproduce native lifecycle failure from launcher parent modes under umask077; explicitly model the package's0755 launcher directories without weakening production validation.
+- [v] Reproduce the subsequent native config-only failure: Apple plutil writes missing-key diagnostics to stdout, and optional-address reads capture them as configuration values.
+- [v] Record full portable baseline:35 Go packages and270 Python tests (266pass,4 existing Darwin skips); preserve native failure evidence.
+- [v] Cover missing optional addresses, actual nondefault loopback ports, malformed configuration refusal and invalid configured-address refusal in existing native fixtures.
+- [v] Read optional addresses through a small script-local helper used by each script's multiple callers: validate an object through read-only canonical JSON conversion, distinguish a missing key from a present non-string value, and emit only successful string extractions. Keep configuration contents private. Preserve mandatory identity, ownership, PID, health, loopback and transaction guards. Apple `plutil -lint` rejects valid nonempty JSON and is unsuitable here.
+- [v] Run full portable after checks, independent diff review, and exact-source native lifecycle/install/uninstall fixtures:35 Go packages and270 Python tests (266pass,4 unchanged skips);33 native helper cases; all seven native invocations pass after the two documented fixture/environment corrections. Preserve original failures and unchanged production hashes.
+- [v] Commit the verified repair and combine it with reviewed onboarding fixes before updating the carrier PR.
+
+Native evidence: private `2026-10-18/remaining-issues/macos-gate-audit/fixture-mode-validation/`.
+This repair does not establish installed-client or signed-release acceptance.
+
+Replan after native verification: both lifecycle permission cases, policy, launcher
+and install-transaction fixtures passed. The new uninstall invalid-config assertion
+incorrectly rejected the required read-only `--version` identity check, although
+the configuration refusal itself passed. Permit only that call in this new
+assertion, retain all mutation-count and state-preservation checks, then rerun
+uninstall-retry and the not-yet-run version fixture. Preserve the first failure;
+the production scripts and five passing fixture invocations remain unchanged.
+
+The corrected uninstall fixture passed in106.04s. The version fixture reached its
+final real-repository check and correctly refused the branch-only test clone's
+missing release tags. Copy the existing historical tag refs, with exact hashes,
+into that isolated clone and rerun the unchanged version fixture. No tag creation,
+release publication, production source edit or remote ref change is involved.
+
+## Results: optional macOS address defaults
+
+All seven native fixture invocations and 33 helper cases pass on macOS15.2.
+The final guest baseline is unchanged, fixture remnants are cleaned, Research
+files and agents are preserved, and the official QA runner service is restored.
+Portable before/after suites pass:35 Go packages and270 Python tests (266 passed,
+four unchanged platform skips). The six executable files exactly match their
+reviewed and tested hashes. This proves installer fixtures, not full installed
+package acceptance. Evidence: private `2026-10-18/remaining-issues/macos-gate-audit/optional-address-uninstall-continuation/FINAL-NATIVE-REPORT.json`.
+
 # Task: Restore healthy main and clear verified backlog (2026-10-15)
 
 ## Policy review localization — issue #132 (2026-10-16)
@@ -1947,6 +1989,473 @@ Files: `scripts/qa/macos-runner-preflight.sh`, `scripts/qa/test_release_workflow
 Prepared uncommitted on `1fbcdf8`: supported Command Line Tools or full Xcode is accepted by actual SDK/tool capability, with the original role/user/GUI/browser/sudo/home/workspace/free-space and all workflow authority guards byte-preserved. Baseline 49/49 Python contracts passed; new regressions failed on the original gate, then all 51 passed. The exact compile-only capability block passed on the host's existing CLT16.4 / SDK15.5 / Apple clang17.0.0: both real package helpers have x86_64 and arm64 slices targeting macOS12.0; binaries were never run and temporary outputs were removed. This is not full runner or installed-client acceptance. Go release contracts, shell syntax and diff checks passed. Evidence: `walter-qa-evidence/2026-10-17/macos-build-qa-separation/clt-capability/`. No commit, push, VM, install, privilege or activation action.
 
 
+# Task: Localize onboarding application-mapping assumptions (2026-10-18)
+
+Scope: `cmd/aifw-demo/onboarding_policy_suggest.go`, `cmd/aifw-demo/join_api_test.go`, and this plan. Preserve generated Rego, bindings, auth, draft-only behavior, and English copy. No production state or provider requests.
+
+- [v] Record clean-main full Go baseline before edits: make all PASS, 20.827s, exact main e42bf27.
+- [v] Add failing regression for EN/RU ChatGPT and Claude assumptions in deterministic, successful remote, and failed remote suggestions: six Russian failures and six English passes before the fix.
+- [v] Localize only application-mapping assumption text using the existing locale structure; preserve English strings and application IDs.
+- [v] Run focused regressions (4 top-level tests and 12 subtests PASS), full make all (35 test-bearing packages PASS before and after; 20.827s / 18.303s), and git diff --check; retain red/green evidence.
+- [v] Prepare uncommitted patch and evidence for root; issue #132 remains open for its broader acceptance requirements.
+
+## Follow-up: disclose local onboarding scaffolds when no model is configured
+
+Same three-file scope. Independent browser QA found that offline/scripted suggestions omitted the localized fallback disclosure that model errors already show. Preserve draft method, Rego, bindings and remote-success behavior.
+
+- [v] Record the current candidate's full Go baseline before edits: `make all` passes.
+- [v] Extend EN/RU regression coverage to absent runtime, absent upstream, scripted mode and successful/failed upstream responses: 16 missing-disclosure failures before the fix, all 24 cases pass afterward.
+- [v] Reuse the existing localized fallback notice in both early returns; focused onboarding tests, full `make all` before/after and `git diff --check` pass.
+- [v] Check the real browser flow on `0925e6c`: English disclosure and mapping visibly pass; Russian response200 and DOM contain localized assumptions. The final Russian screenshot remains unqualified because the test helper closed an already-open disclosure; failures are retained and no product failure was inferred. Earlier independent Russian mapping checks pass at1440/390.
+
+
+# Task: Consolidate reviewed onboarding and macOS readiness fixes (2026-10-18)
+
+Files: `cmd/aifw-demo/onboarding_policy_suggest.go`, `cmd/aifw-demo/join_api_test.go`,
+`cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`,
+`scripts/qa/macos-runner-preflight.sh`, `scripts/qa/test_release_workflow_contract.py`,
+`docs/macos-self-hosted-runner.md`, `tasks/todo.md`; final main refresh may include the separately reviewed PR281 dependency files.
+
+- [v] Preserve carrier PR293 ancestry and normally merge reviewed PR294 and PR292 checkpoints; retain every additive task section.
+- [v] Wait for PR281's final main base, merge it normally, and verify ancestry plus exact reviewed code bytes.
+- [v] Freeze the combined source and run full Go/Python/frontend/browser verification once, including targeted24 fallback,12 focus and QA-admin regressions.
+- [v] Prepare accurate combined PR description/diff/evidence for root review before any push; reference132/129/141 without auto-close.
+
+Integration adds no product behavior beyond the individually reviewed fixes. Root owns PR/CI consolidation decisions; no independent approval, merge, closure or CI cancellation.
+
+# Task: Preserve onboarding drawer return focus (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/onboarding.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, `tasks/todo.md`.
+
+- [v] Establish full Go/frontend/browser baseline on main `ad8e513`:35 Go packages,202 frontend tests,276 browser tests passed;6 existing opt-in skips.
+- [v] Reproduce lost focus after manual save and AI refill/Escape with ordinary UI regression at EN/RU1440/390: all12 focus assertions failed before product changes.
+- [v] Keep original drawer opener across content refill and restore the current opening control after policy-list replacement. Preserve validation/draft semantics. Focused regression passes all12 new assertions and existing editor checks.
+- [v] Run focused red/green, full Go/frontend/browser verification and report exact outcomes:12 focus assertions RED before the fix, focused GREEN; both full runs35 Go packages/202 frontend/276 browser passed,6 unchanged opt-in skips.
+
+Scope is New Draft manual save / AI refill-Escape / AI save focus. Existing nonfocusable policy-card edit controls are a separate accessibility boundary. Scope excludes provider/fallback disclosure, Russian mapping, server policy persistence, publication and native enforcement.
+
+## Results — New Draft return focus
+
+The drawer preserves its original opener while AI refills its content. Saving renders
+the replacement policy list before closing and resolves a detached opener by stable
+ID. Only New Draft save/refill focus is qualified; existing nonfocusable policy-card
+editing remains a separate boundary. No policy validation/persistence/enforcement
+semantics changed. Full baseline and after checks pass; no snapshots updated.
+Evidence: private `2026-10-18/remaining-issues/onboarding-focus/`.
+
+# Task: Match macOS QA preflight to native account requirements (2026-10-18)
+
+Files: `scripts/qa/macos-runner-preflight.sh`,
+`scripts/qa/test_release_workflow_contract.py`,
+`docs/macos-self-hosted-runner.md`, `tasks/todo.md`.
+
+- [v] Baseline full suite:35 Go packages and269 Python tests (265 passed,4 existing Darwin skips).
+- [v] Regression first:3 non-admin group fixtures incorrectly reached the GUI boundary; all failed before the guard.
+- [v] Require exact admin membership only for qualification. Positive admin boundary and non-admin build controls pass.
+- [v] Updated provisioning docs;33 release contracts and full after suites pass:35 Go packages,270 Python tests (266 passed,4 unchanged Darwin skips), shell syntax/diff checks. Independent review: no findings.
+- [v] Independent review passed; updated PR #292 published at75ac3f7 with exact local evidence. Required CI and external maintainer review remain pending.
+
+# Task: Make existing onboarding drafts keyboard editable (2026-10-18)
+
+Files: `cmd/aifw-demo/webdemo/onboarding.html`, `cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, `tasks/todo.md`. Frozen carrier PR293 remains untouched.
+
+- [v] Retain exact bcf9183 combined full baseline:35 Go packages,266 Python passes/4 existing skips,202 frontend passes,276 browser passes/6 existing opt-ins; source/tree invariant.
+- [v] Reproduce through normal local signup and a manual draft: a complete Tab cycle has Remove but no Edit affordance; pointer opening works. Preserve the separate wizard-restoration helper error without claiming a second product defect.
+- [v] Add failing real-browser keyboard regression: Tab cannot reach the missing Edit button. Add localized semantic Edit and stable return target; the focused case now passes EN/RU desktop/390px Enter/Space, Escape/save and pointer controls without changing Remove or draft content.
+- [v] Four-view keyboard/edit regression passes. Fresh normal UI EN1440/RU390 checks also pass with no page errors/failed requests/overflow. Full after:35 Go packages/vet/build,202 frontend,276 browser passes;6 unchanged opt-in skips,0 flaky results. All frozen tracked hashes match.
+- [v] Root reviewed the three-file patch with no blocking findings. Commit locally after full PASS; hold carrier integration/push for the separately reviewed macOS fixture follow-up.
+
+## Results — existing onboarding draft keyboard edit
+
+A native localized Edit button opens the same existing draft with Enter or Space. Its stable ID restores focus after Save replaces the list; pointer card clicks focus the same control before opening. Remove and draft name/Rego/bindings/validation are preserved. Regression RED preceded the product change; focused four-view and full after suites pass. Original frozen carrier remains untouched. Evidence: private `2026-10-18/remaining-issues/existing-card-keyboard/`; the earlier fresh-context helper error remains explicitly unqualified.
+
+## Results: final reviewed fix integration (2026-10-18)
+
+The carrier preserves the reviewed original PR292/293/294 commits and current
+main3844f0b. Normal merges also retain keyboard-edit repairfce7903 and Mac address
+repairac2db52 without code conflicts. Existing drafts now expose a keyboard Edit
+control and retain return focus across saves/refills; localized local-fallback
+disclosure and exact macOS QA admin checks remain intact.
+
+The base carrier's full local suites and all four protected CI jobs passed. The
+keyboard follow-up passed35 Go packages,202 frontend tests and276 browser tests
+(six unchanged opt-in skips, zero flaky results). The disjoint Mac repair passed
+full Go/Python suites,33 native helper cases and seven native fixture invocations
+with baseline restoration. Final integration compares all executable bytes to
+those reviewed candidates. Final-head protected CI, independent maintainer
+approval and actual installed-package acceptance remain separate pending gates.
+Refs132/129/141; no broad issue is auto-closed by these scoped repairs.
+
+
+## Task: Cover existing customer sign-in in the real-server onboarding regression
+Files: cmd/aifw-demo/webdemo/test/onboarding-storage.spec.ts, tasks/todo.md.
+
+- [v] Run the unchanged full browser suite on frozen97339155 with an isolated disposable PostgreSQL database; retain baseline and cleanup evidence.
+- [v] Extend the existing signup-retry case with a new browser context and normal /login → POST /api/auth/login using the newly created customer's credentials.
+- [v] Assert the same tenant/dashboard identity and no signup or provisioning request during the returning-customer sign-in; preserve existing retry/isolation assertions.
+- [v] Run the focused real-server case and the full browser suite after the test-only change, using separate disposable databases. First focused attempt found a test observation race reading response JSON after navigation; the pre-click capture also hit Chromium navigation eviction, so stop that approach and verify the genuine authenticated /api/auth/session response after UI navigation instead, retaining login200 and same-tenant/no-provision assertions.
+- [v] Review the two-file diff and record actual results/limitations for the final root review; local commit/push/PR are held until that review.
+
+The test must use the real server and normal browser login. No provider or production calls, direct database modification, synthetic auth response, product source change, or test weakening is permitted. The separate A3 negative-control canary is now published by root as diagnostic draft PR #295. Root observed the required browser RED; terminal workflow outcome was still pending at that handoff. This worktree does not modify that canary.
+
+
+### Reviewed lifecycle addition
+- [v] Reproduce and trace the pre-existing fixture orphan to `go run` wrapper-only termination; retain exact PID/cwd/task database evidence and the successful browser baseline separately.
+- [v] Build a private executable asynchronously with promisified execFile, spawn the actual server directly, and await its close event before deleting only its private directory. Preserve bounded TERM/KILL cleanup and cleanup of build/start failures.
+- [v] Run both real-server cases and require natural zero task database connections, no owned server and no private fixture executable left over; no external cleanup workaround.
+- [v] Run the single full browser after suite with the same natural cleanup assertions.
+
+Root independently reviewed the proposed direct-child lifecycle diff. Review correction: use asynchronous execFile with timeout240000, not execFileSync, so compilation does not block the test worker/event-loop timeouts. No mirrored process-mock tests are added. Windows uses a direct .exe child; no process groups, taskkill or broad PID signalling are introduced. Current native execution is macOS; Windows/Linux runtime acceptance is not claimed.
+
+
+### Results
+Unchanged full browser baseline: 276 passed, 6 existing opt-in skips, 0 flaky. Its browser exit was0; the private wrapper exited1 because the old go-run fixture left3 task-DB connections. Exact owned PID/cwd/DB evidence and scoped cleanup are retained. Two intermediate focused attempts exposed a test-only Chromium response-body/navigation observation race; both failures remain archived. The stable authenticated-session observation passed1/1, then the direct-child fixture passed both real-server cases2/2 with natural cleanup. Final full after suite: 276 passed, the same6 opt-in skips, 0 flaky, exit0; no cleanup workaround, no task DB connections/server/listener/private executable directory remained. Only the test and this task log changed. Native local validation used Go1.26.9, Node26.8.2, npm11.19.1 on macOS; Windows/Linux runtime qualification is not claimed. Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/a3-existing-login/`.
+
+## Task: Respect command-scoped sudo authorization during macOS uninstall
+
+Files: `deployments/macos/uninstall.sh`, `scripts/qa/macos-client-smoke.sh`,
+`deployments/macos/test-uninstall-retry.sh`,
+`deployments/macos/test-smoke-safety-contract.py`, `tasks/todo.md`.
+
+- [v] Preserve exact973 installed native RED: ordinary codesign cannot read the valid root0700 mutator; the same signature verifies with sudo. Mixed PASSWD/NOPASSWD policy permits the harmless command but denies validation-only sudo.
+- [v] Extend existing fixtures for noninteractive authorization, interactive fallback, denial without mutation, real protected signed helper verification and invalid-signature refusal, and keepalive success/failure.
+- [v] Use the harmless command authorization probe with ordinary interactive fallback; verify the already-validated mutator signature with sudo; use the same harmless command in the bounded keepalive. No sudo policy or file-mode relaxation.
+- [v] Run focused RED/GREEN and existing applicable package/helper contracts; independently review exact diff before any installed recovery. Preserve the failed full-package run and its residual recovery assets.
+- [v] Record final source hashes, test evidence, and a separately reviewed VM-only recovery procedure. No package install, full smoke retry, or release action in this change.
+
+## Results: macOS uninstall authorization repair
+
+The updated uninstall and keepalive tests fail against unchanged `97339155`
+production source and pass against this patch. Four isolated macOS 15.2 / UID 502
+fixtures pass: uninstall retry 59.48s (including real root0700 signed Mach-O,
+corrupt signature, and unsafe-mode cases), install transaction 174.61s, smoke
+cleanup 0.50s, and smoke safety 5.51s. The full Python suite completes 270 tests
+(266 passed, 4 unchanged Darwin skips); host syntax and focused contracts pass.
+
+A separately reviewed root-owned 0555 copy of the fixed uninstaller recovered
+the exact failed 1.0.268 ad-hoc package as its recorded ordinary owner, exit 0 in
+11.07s. Installed source, sudo policy, and protected helper modes were not
+rewritten. Both versions of the three inert `.wcf` files were archived and
+hash-verified before removing only those known files. Independent final
+baseline proves package, receipt, broker, transaction, app, client state,
+proxy/CA/hosts/environment residue absent and the original trust policy restored.
+The exact QA runner service was restored after an empty five-status GitHub
+queue readback; independent status proves launchd → bash 6635 → node 6640 → Listener 6641
+as UID 502, with no Worker.
+
+The original 973 installed smoke remains RED. Separate Chrome diagnostics
+proved endpoint creation 16.089s on the first probe and complete HTTP readiness
+26.194s on the second; the separate browser-readiness lane owns that fix.
+No full package smoke retry, release, tag, or publication is claimed here.
+Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/macos-gate-audit/candidate-97339155/uninstall-fix/`.
+
+
+# Task: Bound installed macOS Chrome startup readiness (2026-10-18)
+
+Files: `scripts/qa/macos-dashboard-enrollment.py`,
+`scripts/qa/test_macos_dashboard_enrollment.py`, `tasks/todo.md`,
+`.github/workflows/macos-release-privileged.yml`, `.github/workflows/macos-runner-smoke.yml`.
+
+- [v] Retain exact 97339155 baseline and native slow-start evidence. Frozen baseline: 270 Python tests, 266 passed, four existing skips, all tracked hashes unchanged.
+- [v] Add startup regressions and capture old-source RED for delayed endpoint, transient HTTP readiness, liveness, deadline and strict refusal; fast-start controls remain valid.
+- [v] Use one 120-second startup budget, bounded HTTP attempts, child-exit failure and strict discovery validation. Cover Python 3.9 socket.timeout separately and reject missing/non-string/empty target types; legitimate target absence remains retryable.
+- [v] Register the new regression file in both existing native workflow test lists. Root approved this two-line scope expansion; no workflow authority or execution gate changes.
+- [v] Final focused 13/13 and full 283 Python tests pass: 279 passed, four identical skips; all 270 baseline cases retained and executable hashes unchanged during the final run. Pinned actionlint 1.7.7, smoke safety contract and diff checks pass. Root independently reviewed the final executable changes; commit/integration remain root-owned.
+
+## Results — installed Chrome startup readiness
+
+Cold-VM evidence showed the endpoint file at 4.144 seconds but usable HTTP discovery
+at 26.194 seconds after two transport timeouts. Startup now shares a 120-second
+monotonic deadline across the endpoint file and target discovery, caps HTTP socket
+timeouts by the remaining budget, rejects late success and stops when the owned
+Chrome child exits. Malformed/unsafe/multiple-page responses fail immediately.
+No dashboard action or enrollment retry was added; secret handling, launch flags,
+enrollment completion, cleanup and evidence output are unchanged.
+
+The initial broad run passed but overlapped the subsequent workflow edits and is
+retained as a mixed run, not an exact baseline. The authoritative before run used
+a separate clean checkout at 97339155; the final after run used frozen candidate
+bytes. A prior green candidate and the later strict target-type RED/GREEN are also
+retained. Native installed-client acceptance on the final helper is still pending
+with the Mac QA owner; local Python tests do not substitute for it.
+Evidence: private `2026-10-18/remaining-issues/macos-chrome-startup-readiness/`.
+
+## Results: native startup and fixture follow-up integration (2026-10-18)
+
+Normal merges retain the independently reviewed returning-customer sign-in/server
+cleanup, macOS uninstall authorization, and Chrome readiness checkpoints. The
+only merge conflicts were appended task records, all preserved in full; every
+executable/test/workflow file matches its reviewed checkpoint exactly. The
+original failed973 package run and successful recovery remain recorded. Fresh
+combined-source checks, protected CI and installed native qualification follow
+this frozen candidate; independent maintainer approval remains required.
+
+# Task: Preserve macOS enrollment DevTools timeout context and socket cleanup (2026-10-18)
+
+Files: `scripts/qa/macos-dashboard-enrollment.py`,
+`scripts/qa/test_macos_dashboard_enrollment.py`, `tasks/todo.md`.
+
+- [v] Record the exact 5140e5c baseline and run the complete existing Python QA suite before executable edits: 283 tests, 279 passed, four unchanged skips; helper/test hashes stable.
+- [v] Reproduce failed WebSocket construction leaking its connected socket and DevTools transport timeout losing its method label: four close failures and four send/receive timeout errors on unchanged helper; all 13 original cases plus success/refusal controls retained.
+- [v] Close only the failed constructor's owned socket and translate command send/receive timeout into a fixed, secret-safe method-labelled error without retries or changed timeout budgets: focused 18/18 GREEN.
+- [v] Verify the complete Python QA suite, source invariance, diff and OCR delegate review: 288 tests, 284 passed, four identical skips; executable/test hashes frozen throughout.
+- [v] Root independently reviewed all three files and verified final source/log identities; no findings. Commit and publication remain separate steps.
+
+The successful blank-Chrome native probe does not establish the stage of the
+original installed-enrollment timeout. Startup budgets, enrollment actions and
+completion assertions stay unchanged; native qualification remains separate.
+
+## Results — DevTools cleanup and timeout context
+
+Full Python QA baseline passed 283 tests (279 passed, four existing Linux-only
+skips); focused unchanged-helper RED produced four missing-close failures and
+four unlabelled send/receive timeout errors. The five new test methods pass with
+the fix, and the full after suite passes 288 tests (284 passed, the same four
+skips). All 13 original test methods remain unchanged. Removing only the two
+added exception-handler wrappers reconstructs the original helper AST exactly.
+
+The approved host FreeRDP dependency transaction occurred between baseline and
+after, with no overlapping tests; Python 3.9.6 and the core development tools
+were unchanged and linkage checks passed before after-tests began. Evidence and
+exact commands are in private `2026-10-18/remaining-issues/macos-devtools-timeout/`.
+This is cleanup/diagnostic coverage, not a claim that the original installed Mac
+enrollment timeout is fixed or that native qualification passed. No native run,
+source commit or remote push was performed in this lane.
+
+# Task: Separate Node startup from the operator-safety PAC execution budget (2026-10-18)
+
+Files: `scripts/qa/macos-client-smoke.sh`,
+`scripts/qa/test_release_workflow_contract.py`, `tasks/todo.md`.
+
+- [v] Retain exact 5c9a229 source/native audit and run the existing release-workflow regression module before edits: 33/33 passed, source hashes unchanged.
+- [v] Add real-Node RED cases against the extracted operator-safety check: nine methods yielded 15 failing subcases and two expected timeout errors on unchanged source; valid PAC and pre-routing ordering controls passed.
+- [v] Run dnsDomainIs, the fetched PAC and all eight checks within one 5000ms VM evaluation; use a separate bounded 30-second total process allowance and fixed diagnostics without raw PAC/host capabilities.
+- [v] Run focused RED/GREEN, the complete existing regression module, shell syntax/diff and OCR review: 42/42 passed, no skips; executable hashes frozen; verified checkpoint ready to commit.
+
+The outer 30-second allowance covers Node startup, compilation and IPC; it is
+not an expanded JavaScript budget. No retries, native actions, service changes,
+browser-lane edits or shared-carrier mutations are authorized in this lane.
+Root owns the later combined full-suite/integration run and publication.
+
+## Results — operator-safety PAC execution budget
+
+The unchanged 33-test module passes. New real-Node cases reproduce the old
+five-second whole-process failure after delayed startup and distinguish route,
+syntax, aggregate-call and top-level/function/microtask loop failures. The final
+module passes all 42 tests in 37.736 seconds, with no removed tests or new skips.
+The existing smoke-safety contract and shell syntax check also pass. All eight
+URL/host pairs and source outside this one Python heredoc remain byte-identical;
+the original 33-test class is AST-identical.
+
+The fixed bootstrap receives the PAC on stdin, uses one timed context without
+exposed process/require/schedulers, and emits only fixed diagnostics. Node VM is
+not a security sandbox; this is the existing signed-policy PAC qualification
+boundary. Host verification used Node26.8.2/Python3.9.6. Native Node24.22.0 and
+the combined full suite remain separate root-owned checks. No VM, service,
+browser, carrier, remote publication or routing changes occurred in this lane.
+Evidence: private `2026-10-18/remaining-issues/macos-pac-budget/`.
+
+# Task: Own the default browser launched by the macOS application smoke (2026-10-18)
+
+Files: `scripts/qa/macos-client-smoke.sh`,
+`deployments/macos/test-smoke-safety-contract.py`, `tasks/todo.md`.
+
+- [v] Freeze exact 5c9a229 baseline in an isolated worktree; existing safety-contract and cleanup-recovery tests pass. Retain the actual installed-run Safari residue as native RED evidence.
+- [v] Add focused failing ownership/normal-quit regression coverage without opening a browser or changing native state: unchanged source refuses the new ownership contract; the retained installed-run Safari residue is the actual native RED.
+- [v] Bind the actual default HTTP handler and its new NSRunningApplication identity, UID, launch date, process start and executable; refuse preexisting/ambiguous applications. Preserve the real installed-app invocation, normally quit only the owned browser with bounded observed exit, including failure cleanup.
+- [v] Run scoped before/after safety, cleanup and Swift compilation checks; review the frozen three-file diff. Root owns full-suite integration and subsequent native installed qualification.
+
+No force quit, broad process kill, browser profile access/deletion, TCC changes,
+product launch suppression, VM/service operations or release actions are in scope.
+The PAC operator check is a separate repair and remains byte-for-byte unchanged.
+
+## Results — default browser lifecycle ownership
+
+The existing safety and cleanup-recovery tests pass before and after the change.
+The new ownership contract fails on unchanged 5c9a229; the fixed inline Swift
+logic passes 18 behavior cases covering preexisting/ambiguous/foreign identity,
+partial metadata becoming observable, PID reuse, changed identity, already exited
+apps, normal-quit refusal, asynchronous exit and the 15-second quit deadline.
+The complete AppKit/libproc phase compiles and links with host Swift 6.1.2 on
+macOS 26.3.1; neither it nor any live browser was executed. Native macOS 15.2
+compilation and actual termination remain pending, not inferred from these tests.
+
+The actual `/usr/bin/open -W -n` invocation and all canary arguments are preserved.
+Its 15-second handoff bound remains separate from a 60-second browser discovery/
+finished-launch bound and 15-second observed normal-quit bound. Cooperative failure
+cleanup runs before later launcher assertions; it never force-quits a browser.
+Fixed earlier failure context is retained when a later timeout/refusal is added.
+All harness bytes outside this launch phase, including the PAC operator check and
+existing launcher assertions/evidence, match the exact baseline. No VM, service,
+UI, browser profile, TCC or product environment changes were made. Private evidence:
+`2026-10-18/remaining-issues/macos-launcher-browser-ownership/`.
+
+## Task: Bind macOS fixture NO_PROXY to its startup policy (2026-10-18)
+Files: `scripts/qa/macos-client-smoke.sh`, `scripts/qa/macos-routing-watchdog.py`, `scripts/qa/macos-proxy-env-probe.py`, `scripts/qa/verify-macos-routing-watchdog.py`, `scripts/qa/test_macos_routing_watchdog.py`, `tasks/todo.md`.
+
+Scope approved: isolated child of `08cdf537`; fixture initial policy has `excluded-ai.test` followed by four operator families. Production retains exactly four families. No client, policy, timeout, cleanup authority, VM, or release changes. Both fixture watchdogs start after initial policy restoration; replacement/removed phases retain operator-only exclusions after readiness. Nonmatching cleanup values remain for canonical ownership-aware client cleanup.
+
+- [v] Record full Python and relevant Go contract baseline — 297 tests, 4 unchanged skips; release/runner contracts and four signed-policy/ownership cases pass.
+- [v] Add failing tests for exact initial startup/probe/evidence, wrong-stage and foreign values, phase transitions, and ownership-limited cleanup — six methods: five fail against original source; production rejection control passes.
+- [v] Correct only fixture expectations; retain production exactness and four direct HTTP probes — six focused methods pass.
+- [v] Run focused regressions, full Python suite, relevant Go contracts, shell syntax and diff checks — after: 303 Python tests (299 passed, 4 unchanged skips), 35 release/runner Go contracts and 4 signed-policy/ownership Go cases pass.
+- [v] Freeze exact diff/hashes for independent root review before commit; installed native acceptance remains pending.
+
+## Results: Fixture startup NO_PROXY correction
+The exact initial fixture value now includes `excluded-ai.test` before the four operator families. Production remains exact four-family; direct probes remain four. Native replacement/removal retains four families after startup readiness, then restores initial before teardown; the existing continuous PAC guard is unchanged. Cleanup removes only the bound initial value and preserves a later-phase value for canonical client ownership cleanup. Six new behavioral methods cover exactness, wrong-stage/foreign refusal, phase polling/restoration, evidence hashes, and cleanup preservation.
+
+Original installed `08cdf537` failure is preserved. Local baseline/RED/GREEN evidence and frozen hashes: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/macos-fixture-no-proxy/`. Full Python before: 297 (293 passed, 4 skipped); after: 303 (299 passed, same 4 skipped). Node 24.21.0 / Python 3.9.6 host validation; both versions of the 38-case watchdog module are proposed additions to the next fresh native candidate pipeline. No VM, client policy, timeout, release, or authority changes; native installed acceptance remains pending.
+
+
+# Task: Bound macOS service shutdown and preserve cleanup ordering (2026-10-18)
+
+Files: `cmd/wcf-client/service_darwin.go`, `cmd/wcf-client/service_darwin_test.go`, `cmd/wcf-client/enforcer_lifecycle_test.go` (exact bootstrap token only), `scripts/qa/macos-client-smoke.sh`, `deployments/macos/test-smoke-cleanup-recovery.sh`, `tasks/todo.md`.
+
+- [v] Trace the three stop callers (install replacement, install rollback, removal), all inspection/launchctl callers, and the bootstrap ordering source contract.
+- [v] Run unchanged baselines: make all passed35 packages and both builds with child umask022; Python: 297 executed / 293 passed / 4 existing skips; cleanup fixture passed. Preserved initial umask077 fixture-only failure separately.
+- [v] Reproduce delayed shutdown beyond the old20 samples and downstream cleanup after failed removal with failing executable tests; both RED before product changes.
+- [v] Derive one 80-second stop deadline before initial inspection: the existing five-second listener shutdown plus the existing 75-second Darwin routing lifecycle recovery budget. Propagate parent context and retain the per-command 15-second cap, one bootout, exact identity checks, and failure retention. A nonzero bootout retains only the old approximately two-second observation grace, capped by the parent deadline; conclusive disappearance still succeeds.
+- [v] Guard uninstall-cleanup and broker mutation after failed --remove, without changing the separate NO_PROXY lane.
+- [v] Verify delayed stop, aggregate cancellation, inspection/identity errors, permanent loaded state, and existing success/refusal coverage. Focused 12 top-level tests plus 7 subtests PASS; full make all 35 packages/builds PASS; full QA Python 297 executed / 293 passed / 4 existing skips; full client race 1264 PASS records including subtests, 1 existing platform skip, 0 failures; cleanup regression and syntax/diff checks PASS.
+- [v] Freeze diff, source hashes, and evidence for root review before commit. Root reviewed the code and RED/GREEN scope without findings; final hash review remains pending. No commit, push, or native acceptance claim.
+
+This bounded wait does not guarantee every pathological sequential recovery operation finishes: expiry fails closed and preserves retry assets. Native installed acceptance remains separate. No VM or service operation is part of these fixtures.
+
+## Results
+Both executable regressions failed before the product fix and pass afterward. The bounded stop observes one listener allowance plus one routing-operation budget; expiry preserves recovery assets. Native shutdown latency remains unmeasured. The original installed smoke failure is preserved separately. Six reviewed files only; no NO_PROXY or VM changes.
+
+
+## Task: Enforce six uninstall-fixture negative assertions (2026-10-18)
+Files: deployments/macos/test-uninstall-retry.sh, tasks/todo.md.
+Dependency: isolated child of frozen `2d4b4ff40dc77d5c334417a2585ff5b7d1f41f2d`,
+the unmerged PR 293 successor. This is not an independent main-based change;
+main `3844f0b` lacks the later address/auth/signature fixture coverage.
+No production scripts, VM state, native controllers, or retained evidence change.
+
+- [v] Read operating rules and verify the isolated child fixture is byte-identical
+  to frozen 2d4 (`74aaea9cbae81f6ea79321b8c693322163c1faf4ad9f639f86447097416fde4c`).
+- [v] Review the narrow guard/test-first proposal before executable edits.
+- [v] Execute the exact six source guard fragments with harmless private inputs:
+  unexpectedly successful checks must reject; ordinary unsuccessful checks must
+  continue. Original RED: seven unexpected-success cases incorrectly exited 0;
+  all six denial controls continued. Evidence: `macos-uninstall-assertion-guards/before.json`.
+- [v] Replace only the six standalone negations with explicit if/diagnostic/exit
+  guards; retain all 23 uninstall invocations and every positive assertion.
+- [v] Repeat the same behavioral cases to GREEN; verify shell syntax, diff,
+  source identity outside the six guard spans, and relevant existing contracts.
+- [v] Report exact source/proof hashes and dependency for root review.
+- [v] Run the full revised fixture once in the isolated macOS QA VM and verify
+  all native assertions and complete cleanup before committing.
+
+Separate observations (not bundled): preinstall creates its temporary work at
+line 1158 before lifecycle-lock acquisition at 1167 and cleanup-trap installation
+at 1183, leaving a directory on early lock refusal. Postinstall writes the final
+health response at lines 401-408 but omits `.client-final-health` from cleanup at
+1011-1017. These are bounded temporary-output cleanup gaps; this task does not
+change preinstall/postinstall or claim the earlier unexplained native RED fixed.
+
+## Results: Six uninstall-fixture negative assertions
+The same private real-file cases went from seven unexpected-success failures
+plus six passing denial controls to 13/13 PASS. Each corrected guard now exits 1
+with a specific diagnostic before the continuation sentinel. No command mocks,
+sudo, VM access or package installation were used in that initial guard test.
+Only the six guard spans differ; all other fixture bytes, including positive
+assertions and the canonical 23 uninstall invocation paths, are unchanged.
+`bash -n` and `git diff --check` pass. The existing
+`TestMacOSPackageLifecycleContractsRunInCI` passes with installed Go 1.26.9;
+the initial PATH Go 1.26.5 refusal is retained as environment evidence.
+Fixture SHA256: `55bee6d2e0f9161acba87c4104fd05c46430eade6ca0572f923f97f8de32083b`.
+Evidence: `/Users/stepan/dev/walter-qa-evidence/2026-10-18/remaining-issues/macos-uninstall-assertion-guards/`.
+Root then ran the complete revised fixture on native macOS under QA UID502:
+23 exact uninstall results, all six corrected negative assertions, 16 retained
+entry checks and three signed-helper checks passed, with no permission skip.
+The run finished in 32.555s; both controller/fixture process groups, private TMP
+and global wu.* paths were empty, and the pristine product/network/trust baseline
+was unchanged. Original failed/diagnostic/recheck/installed evidence stayed intact.
+Trace SHA256: `2c67e94d3629fa5aab9df0bba1abee8830c8a7c66521894d9456e533a10a853f`.
+This qualifies the revised fixture, not the separate installed-package run.
+
+
+## Task: Seed native smoke mutation CSRF through the health endpoint (2026-10-18)
+Files: scripts/qa/macos-client-smoke.sh, deployments/macos/test-smoke-safety-contract.py, tasks/todo.md.
+Base: isolated child of frozen2d4b4ff; depends on the unmerged PR293 successor.
+The original native curl failure discarded its reason and remains unproven.
+This fixes the independently confirmed unnecessary native-status inspection
+dependency when only a CSRF cookie is needed.
+
+- [v] Run the existing complete smoke-safety contract baseline (PASS,25.544s).
+- [v] Add real loopback HTTP behavioral coverage: expensive status unavailable,
+  healthy CSRF seed and correct double-submit POST; health error/missing cookie
+  refuse; existing exact409 retry and nonretryable failure remain enforced.
+- [v] Preserve RED against the unchanged harness before editing it: all six
+  scenarios requested /api/status and issued zero POSTs, including healthy CSRF.
+- [v] Change only dashboard_post CSRF seeding to existing /api/health; retain
+  numeric curl/HTTP failures without response/header/cookie values. Preserve
+  native routing status checks, POST budgets and narrow409 retry rules.
+- [v] Run the full revised smoke-safety contract (PASS,29.930s, including all
+  18 browser-ownership cases and six new HTTP cases) and five existing Go
+  dashboard-security tests (PASS). Syntax and diff checks PASS. Exact source
+  comparison proves all harness bytes outside the seven-line replacement unchanged.
+- [v] Report frozen hashes/evidence under remaining-issues/macos-dashboard-csrf-health.
+  Root reviewed all three files, byte equivalence and retained results. An additional
+  42 release-workflow tests and the actual package-lifecycle Go contract pass.
+  No VM or native install was used for this patch; actual installed qualification
+  of a future integrated candidate remains separate.
+
+
+# Task: Remove installer-owned temporary outputs on refusal and completion (2026-10-18)
+
+Files: `deployments/macos/preinstall`, `deployments/macos/postinstall`, `deployments/macos/test-install-transaction.sh`, `tasks/todo.md`. Base: `2d4b4ff40dc77d5c334417a2585ff5b7d1f41f2d`; isolated worktree only.
+
+- [v] Trace confirmed live-lock refusal work/metadata leak and final-health output omission; preserve all ownership, serialization and recovery contracts.
+- [v] Establish unchanged full transaction, postinstall lifecycle and postinstall policy fixture baseline on host with exact cached Go1.26.9 — all three PASS (50.708s / 17.585s / 0.460s); retained transaction work/metadata and final-health leaks, no VM/protected path use.
+- [v] Add full-fixture temporary-output assertions before product edits — actual RED exit1 in44.151s identifies both leaks after all prior lifecycle/Go assertions pass; foreign lock bytes/mode and refusal exit1 retained.
+- [v] Arm existing early cleanup before transaction-directory validation and lock acquisition; add only client-final-health to cleanup. Existing cleanup body, foreign-lock ownership and error-status preservation remain unchanged.
+- [v] Run focused GREEN and the same complete fixture set — transaction52.177s, lifecycle17.370s, policy0.358s, all exit0; syntax/diff checks pass, private temporary outputs empty. Source hashes unchanged during each run.
+- [v] Freeze and submit the four-file patch, source hashes, baseline/RED/GREEN logs and cleanup proof for root review. Root reviewed the complete patch, runner, source hashes and baseline/RED/GREEN evidence before committing. No VM or production action; installed qualification remains separate.
+
+## Contract and limits
+
+Only script-owned temporary work/output is removed. Existing root-owned lock identity checks, one-owner serialization, transaction retention, recovery behavior and installed profile/payload state remain unchanged. The regression observes installer temporary paths before the outer fixture cleanup; it must not erase leaked outputs to manufacture a pass. The adjacent client-restore-health output is a separate potential omission until behavior evidence justifies any additional scope.
+
+## Results: Installer temporary-output cleanup
+
+The actual transaction fixture reproduced both leaks before the fix (exit1) while all prior lifecycle and Go reconciliation checks passed. The same fixture now passes and retains the original live-lock refusal exit1, foreign-lock bytes/ownership/mode, nondefault health endpoint and transaction assertions. All three full host fixtures pass before/after; shell syntax and diff checks pass. Existing early cleanup is armed before directory validation/lock acquisition, and postinstall removes its exact final-health output. The adjacent restore-health omission was not exercised by the current fixtures and remains outside this patch. Evidence: `2026-10-18/remaining-issues/macos-installer-temp-cleanup/`. Native package acceptance is not claimed.
+
+
+## Task: Enforce both configured-listener negative fixture assertions (2026-10-18)
+Files: deployments/macos/test-postinstall-lifecycle.sh,
+deployments/macos/test-install-transaction.sh, tasks/todo.md.
+Base: isolated child of frozen2d4b4ff; depends on the unmerged PR293 successor.
+Scope: exactly two standalone negated grep assertions; no production or cleanup edits.
+
+- [v] Bind the existing complete unchanged fixture baselines to exact source hashes:
+  transaction PASS50.708s and lifecycle PASS17.585s; byte identity verified against
+  the independently retained before/after source manifest, reused with root authorization.
+- [v] Execute each original guard fragment against harmless private call logs;
+  prove forbidden default listeners/health URL are falsely accepted and configured
+  18400/18401 calls remain accepted. RED: six forbidden cases falsely continued;
+  both allowed controls passed.
+- [v] Replace only those two assertions with explicit diagnostic failure guards.
+- [v] Repeat the behavioral cases: eight of eight PASS; all six forbidden cases
+  now fail with a diagnostic and both configured-port controls still pass.
+- [v] Run both complete revised host fake fixtures: lifecycle PASS17.447s and
+  transaction PASS41.314s, including its existing Go reconciler/parser sub-suite.
+  The known transaction temporary-output gaps remain preserved and are handled
+  in the separate cleanup lane; lifecycle left no temporary residue.
+- [v] Prove every other fixture byte unchanged by exact single-span substitution.
+- [v] Report diff, hashes and limitations under
+  remaining-issues/macos-configured-port-assertions for root review. No VM
+  operations or product changes. Root reviewed the complete patch, source
+  equivalence and baseline/RED/GREEN evidence before the local commit.
+
+## Results
+Both originally ineffective negative port checks now stop on a forbidden match.
+Eight executable guard cases and both complete revised fixtures pass. Baseline
+provenance is bound to identical source; every other fixture byte is unchanged.
+Native qualification of a future integrated candidate remains separate.
+
 ## Task: Refresh held feature drafts with qualified main (2026-10-18)
 
 Merge inputs: qualified `3844f0bd` main into held Bypass draft `af4f0db6`, then the reviewed Bypass merge into localization `d50acb7d`. Automatically inherited changes are the already-qualified main runner-role/toolchain and dependency updates. Handwritten resolution files: `docs/macos-self-hosted-runner.md`, `tasks/todo.md`; other feature source remains unchanged by conflict resolution.
@@ -2046,3 +2555,13 @@ Added only the existing pinned Node 24 setup step with automatic package caching
 - Updated the module/current native evidence toolchain pin from Go 1.26.9 to 1.26.10 and both pinned Docker builders from Go 1.27.2 to 1.27.3 for GO-2026-6809 (crypto/x509). The official Docker multiarch digest was verified with `docker buildx imagetools inspect`.
 - Updated exact-version evidence validators and their fixtures together; historical qualification reports remain unchanged. Existing evidence does not qualify the new compiler. Native release flags remain disabled pending fresh successful qualification.
 - Validation: Go 1.26.10 vulnerability scan reports no reachable vulnerabilities; module tidy diff, release secret scan, 75 native evidence/qualification unit tests, static native safety contract, shell syntax, and diff checks pass. Corrected the stale Installer logo assertion to require the existing inline Bypass mark while retaining the offline/no-script checks.
+
+
+## Task: Reconcile PR293 with healthy main and diagnose native watchdog (2026-10-22)
+
+Files: normal main integration; conflict resolutions in `cmd/aifw-demo/onboarding_policy_suggest.go` and `tasks/todo.md`; watchdog diagnostic and focused regression files as needed. Original worktrees remain untouched.
+
+- [v] Preserve saved installed FAIL, collect the retained watchdog JSONL, and integrate main961766f with four-language application mapping and both task histories.
+- [v] Preserve why the original predicate is unproven: the installed watchdog discarded its exception and child stderr. Retain fixed validation diagnostics and child exit status without raw output; keep fail-closed routing behavior unchanged.
+- [v] Full watchdog suite:39 passed; focused onboarding/locale Go tests passed; secret scan clean. Native prerequisites remain Go1.26.9 against required1.26.10, with no fresh source-bound package/extension.
+- [ ] Publish the exact candidate to PR293 and collect bounded native reproduction evidence; the original installed run remains FAIL.

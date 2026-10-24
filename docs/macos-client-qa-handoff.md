@@ -779,6 +779,12 @@ client before sending probes.
 
 On an operator or production-enrollment machine, exercise `ai_only` and `all`
 through isolated PAC evaluation while native system routing remains disabled.
+The two macOS role/routing phases allow 360 seconds for policy convergence:
+15 seconds for polling, four 75-second routing lifecycle operations, a
+10-second postcondition check, and 35 seconds for native environment/IPC work.
+This observation budget does not change operator-safety, enrollment, or cleanup
+deadlines. The shared Linux phase default remains 35 seconds.
+
 Only signed `all_plus_exclusions` with a reviewed, non-empty active exclusion
 set may be activated natively in that journey. Record the exact active signed
 set's canonical SHA-256 and actual count; do not substitute a hardcoded vendor
@@ -921,11 +927,20 @@ restart the client only after confirming routing remains disabled.
 |---|---|---|
 | AI traffic only | Known AI API/browser destinations return `PROXY 127.0.0.1:8400`; controlled AI requests appear locally and in admin Activity | Unrelated HTTP(S) site returns `DIRECT` and produces no client Activity |
 | All traffic | Controlled AI and non-AI HTTP(S) destinations are proxied; gateway/local/update recovery destinations remain direct | No arbitrary public host is silently direct |
-| All traffic + exclusions | Host, path, contains, and regex fixtures each return `DIRECT` and produce no inspected request | A subdomain boundary, adjacent path, query-only path string, contains near miss, and regex near miss remain proxied |
+| All traffic + exclusions | Native host exclusions return `DIRECT` and produce no inspected request; a separate full-URL PAC interpreter checks host, path, contains, and regex rules | Native host near misses remain proxied; interpreter checks cover adjacent paths, query-only path strings, contains near misses, and regex near misses |
 
 Then replace the full exclusion list and remove it. The old exclusions must stop
 matching, the new list must be signed and active, and an empty list must return
-to full coverage. Test trailing-dot and mixed-case hosts. Test malformed and
+to full coverage. Prove native host addition, withdrawal of the old host, and
+removal of the replacement host with paths that cannot match a path exclusion.
+Record native routing and full-URL interpreter evidence separately. CFNetwork
+on macOS 15.2 sanitizes both HTTP and HTTPS PAC inputs to the origin; it cannot
+exercise path-based bypass even when a direct JavaScript evaluation succeeds.
+Do not infer native policy refresh from the dashboard or freshly fetched PAC
+alone: the OS can retain a cached script after its contents change at the same
+URL. The native probes must demonstrate that routing follows the new policy.
+
+Test trailing-dot and mixed-case hosts. Test malformed and
 unsupported regex publication rejection; it must never replace the active
 last-known-good bundle.
 

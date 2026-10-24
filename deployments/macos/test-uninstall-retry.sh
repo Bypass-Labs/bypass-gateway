@@ -107,6 +107,7 @@ make_fake ps \
   'fi' \
   'exit 1'
 make_fake lsof \
+  'case " $* " in *" -iTCP:"*) printf "%s\\n" "$*" >>"$WCF_TEST_LISTENER_LOG" ;; esac' \
   'if [ " $* " = " -a -p 5151 -d txt -Fn " ]; then printf "n%s\\nn/usr/lib/dyld\\n" "$WCF_TEST_BINARY"; exit 0; fi' \
   'case " $* " in *" -a -p "*" -d txt -Fn "*) printf "n/bin/sh\\nn/usr/lib/dyld\\n"; exit 0 ;; esac' \
   'exit 1'
@@ -162,7 +163,10 @@ make_fake launchctl \
   'fi' \
   'exit 64'
 make_fake sudo \
-  'if [ "${1:-}" = -v ]; then exit 0; fi' \
+  'case "$*" in' \
+  '  "-n /usr/bin/true") [ "$(cat "$WCF_TEST_SUDO_MODE")" = command ]; exit ;;' \
+  '  "-v") [ "$(cat "$WCF_TEST_SUDO_MODE")" = interactive ]; exit ;;' \
+  'esac' \
   'if [ "${1:-}" = -n ]; then shift; fi' \
   'if [ "${1:-}" = /usr/sbin/chown ]; then exit 0; fi' \
   'if [ "${1:-}" = /usr/bin/install ]; then' \
@@ -268,12 +272,14 @@ chmod 0755 "$work/instrumented-uninstall.sh"
 sh -n "$work/instrumented-uninstall.sh"
 
 fixture_env=(
+  WCF_TEST_SUDO_MODE="$work/sudo-mode"
   WCF_TEST_USER="$fixture_user"
   WCF_TEST_UID="$fixture_uid"
   WCF_TEST_GUID="$fixture_guid"
   WCF_TEST_HOME="$fixture_home"
   WCF_TEST_RECEIPT="$receipt"
   WCF_TEST_CALL_LOG="$call_log"
+  WCF_TEST_LISTENER_LOG="$work/listener.calls"
   WCF_TEST_CLEANUP_FAILURE="$cleanup_failure"
   WCF_TEST_ROOT_FAILURE="$root_failure"
   WCF_TEST_LAUNCHER_FAILURE="$launcher_failure"
@@ -345,6 +351,15 @@ write_lifecycle_lock() {
 printf 'schema=2\nuser=foreign-owner\nuid=999\nhome=%s\ngenerated_uid=%s\nend=1\n' \
   "$fixture_home" "$fixture_guid" >"$owner_file"
 chmod 0600 "$owner_file"
+# A denied command probe and denied interactive fallback must stop before any
+# client or lifecycle operation. A successful interactive fallback must still
+# reach the normal owner check. Remaining retries use command-only permission.
+printf 'denied\n' >"$work/sudo-mode"
+run_fixture "$work/auth-denied.out"
+[[ $RUN_STATUS -ne 0 && ! -s "$call_log" && ! -e "$transaction_root" && \
+  ! -e "$lifecycle_lock_dir" ]]
+assert_full_entry
+printf 'interactive\n' >"$work/sudo-mode"
 run_fixture "$work/wrong-user.out"
 [[ $RUN_STATUS -eq 1 ]] || { echo "wrong-user uninstall did not fail" >&2; exit 1; }
 grep -Fq 'only the recorded WCF installation owner' "$work/wrong-user.out" || {
@@ -354,6 +369,7 @@ grep -Fq 'only the recorded WCF installation owner' "$work/wrong-user.out" || {
 }
 [[ ! -s "$call_log" ]] || { echo "wrong-user uninstall invoked the client" >&2; exit 1; }
 assert_full_entry
+printf 'command\n' >"$work/sudo-mode"
 printf 'schema=2\nuser=%s\nuid=%s\nhome=%s\ngenerated_uid=%s\nend=1\n' \
   "$fixture_user" "$fixture_uid" "$fixture_home" "$fixture_guid" >"$owner_file"
 chmod 0600 "$owner_file"
@@ -432,16 +448,51 @@ for print_error_kind in transient domain; do
 done
 print_error_kind=""
 
+mkdir -m 0700 -p "$fixture_home/.wcf"
+for invalid_config in '{' '[]' '{"dashboard_addr":null}' '{"proxy_addr":[]}' \
+  '{"proxy_addr":{}}' '{"dashboard_addr":18401}' '{"dashboard_addr":"192.0.2.1:18401"}'; do
+  printf '%s\n' "$invalid_config" >"$fixture_home/.wcf/client-config.json"
+  chmod 0600 "$fixture_home/.wcf/client-config.json"
+  config_hash="$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')"
+  run_fixture "$work/invalid-config.out"
+  case "$invalid_config" in
+    *192.0.2.1*) ;;
+    *) grep -Fq 'client configuration is invalid' "$work/invalid-config.out" || { cat "$work/invalid-config.out" >&2; exit 1; } ;;
+  esac
+  [[ $RUN_STATUS -ne 0 && -z "$(grep -v '^--version$' "$call_log" || true)" && ! -e "$recovery_file" && \
+    -f "$broker_service" && -S "$broker_socket" && \
+    "$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')" = "$config_hash" ]] || {
+    echo "uninstall accepted or mutated invalid client configuration: $invalid_config" >&2
+    exit 1
+  }
+  assert_full_entry
+done
+# Use native plutil on missing keys through the existing retry boundary.
+printf '{}\n' >"$fixture_home/.wcf/client-config.json"
+config_hash="$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')"
 run_fixture "$work/cleanup-failure.out"
 [[ $RUN_STATUS -eq 73 ]] || { cat "$work/cleanup-failure.out" >&2; exit 1; }
+[[ "$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')" = "$config_hash" ]]
+grep -Fq -- '-iTCP:8401 ' "$work/listener.calls"
+grep -Fq -- '-iTCP:8400 ' "$work/listener.calls"
 assert_full_entry
 [[ -f "$broker_service" && -S "$broker_socket" && ! -e "$recovery_file" ]] || {
   echo "cleanup failure did not preserve the live recovery authority" >&2
   exit 1
 }
 
+printf '{"dashboard_addr":"127.0.0.1:18401","proxy_addr":"127.0.0.1:18400"}\n' \
+  >"$fixture_home/.wcf/client-config.json"
+config_hash="$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')"
+: >"$work/listener.calls"
 run_fixture "$work/root-failure.out"
 [[ $RUN_STATUS -eq 74 ]] || { cat "$work/root-failure.out" >&2; exit 1; }
+[[ "$(shasum -a 256 "$fixture_home/.wcf/client-config.json" | awk '{print $1}')" = "$config_hash" ]]
+grep -Fq -- '-iTCP:18401 ' "$work/listener.calls"
+grep -Fq -- '-iTCP:18400 ' "$work/listener.calls"
+if grep -Eq -- '-iTCP:840[01] ' "$work/listener.calls"; then
+  echo 'uninstall used default listener ports despite configured addresses' >&2; exit 1
+fi
 assert_full_entry
 [[ -f "$recovery_file" && ! -e "$broker_service" && ! -e "$broker_socket" && \
   ! -e "$broker_journal" ]] || {
@@ -557,15 +608,63 @@ if /usr/bin/sudo -n /usr/bin/true >/dev/null 2>&1; then
     "$permission_root/journal" "$permission_root/mutator"
   /usr/bin/sudo -n /bin/chmod 0700 "$permission_root" "$permission_root/mutator"
   /usr/bin/sudo -n /bin/chmod 0600 "$permission_owner" "$permission_marker" "$permission_root/journal"
-  ! /usr/bin/head -c 1 "$permission_owner" >/dev/null 2>&1
-  ! /usr/bin/head -c 1 "$permission_marker" >/dev/null 2>&1
-  ! /bin/test -e "$permission_root/journal"
-  ! /bin/test -x "$permission_root/mutator"
+  if /usr/bin/head -c 1 "$permission_owner" >/dev/null 2>&1; then
+    echo 'real permission fixture owner record is readable without privilege' >&2; exit 1
+  fi
+  if /usr/bin/head -c 1 "$permission_marker" >/dev/null 2>&1; then
+    echo 'real permission fixture marker is readable without privilege' >&2; exit 1
+  fi
+  if /bin/test -e "$permission_root/journal"; then
+    echo 'real permission fixture journal is visible without privilege' >&2; exit 1
+  fi
+  if /bin/test -x "$permission_root/mutator"; then
+    echo 'real permission fixture mutator is executable without privilege' >&2; exit 1
+  fi
   /usr/bin/sudo -n /usr/bin/head -c 1 "$permission_owner" >/dev/null
   /usr/bin/sudo -n /usr/bin/head -c 1 "$permission_marker" >/dev/null
   /usr/bin/sudo -n /bin/test -e "$permission_root/journal"
   /usr/bin/sudo -n /bin/test -x "$permission_root/mutator"
   /usr/bin/sudo -n /bin/rm -rf "$permission_root" "$permission_owner" "$permission_marker"
+
+  # Exercise the actual production guard against a real signed Mach-O with
+  # the package's root0700 mode. The ordinary caller cannot read its signature;
+  # privileged verification must still reject corruption and unsafe metadata.
+  (
+    signed_mutator="$work/real-signed-mutator"
+    trap '/usr/bin/sudo -n /bin/rm -f "$signed_mutator"' EXIT
+    printf 'int main(void) { return 0; }\n' >"$work/mutator.c"
+    /usr/bin/xcrun clang "$work/mutator.c" -o "$work/mutator"
+    /usr/bin/codesign --force --sign - "$work/mutator" >/dev/null 2>&1
+    /usr/bin/sudo -n /usr/bin/install -o root -g wheel -m 0700 \
+      "$work/mutator" "$signed_mutator"
+    {
+      printf '#!/bin/sh\nset -eu\nPATH=/usr/bin:/bin:/usr/sbin:/sbin\nbroker_mutator=$1\ndie() { echo "$*" >&2; exit 1; }\n'
+      awk '/^safe_root_file\(\) \{/ { copying=1 } copying { print } copying && /^}$/ { exit }' "$source_uninstaller"
+      awk '/^  safe_root_file "\$broker_mutator"$/ { copying=1 } copying { print } copying && /die "routing broker mutator signature is invalid"/ { exit }' "$source_uninstaller"
+    } >"$work/check-mutator.sh"
+    grep -Fq 'die "routing broker mutator signature is invalid"' "$work/check-mutator.sh"
+    if /usr/bin/codesign --verify --strict "$signed_mutator" >/dev/null 2>&1; then
+      echo 'protected mutator signature is readable without privilege' >&2; exit 1
+    fi
+    /bin/sh "$work/check-mutator.sh" "$signed_mutator"
+    /usr/bin/python3 - "$work/mutator" "$work/corrupt-mutator" <<'PY'
+import pathlib, sys
+data = bytearray(pathlib.Path(sys.argv[1]).read_bytes())
+data[4096] ^= 1  # A byte in the signed first code page, not trailing padding.
+pathlib.Path(sys.argv[2]).write_bytes(data)
+PY
+    /usr/bin/sudo -n /usr/bin/install -o root -g wheel -m 0700 \
+      "$work/corrupt-mutator" "$signed_mutator"
+    if /bin/sh "$work/check-mutator.sh" "$signed_mutator" >"$work/corrupt-signature.out" 2>&1; then
+      echo 'uninstaller accepted a corrupt protected mutator signature' >&2; exit 1
+    fi
+    grep -Fq 'routing broker mutator signature is invalid' "$work/corrupt-signature.out"
+    /usr/bin/sudo -n /bin/chmod 0644 "$signed_mutator"
+    if /bin/sh "$work/check-mutator.sh" "$signed_mutator" >"$work/unsafe-mutator.out" 2>&1; then
+      echo 'uninstaller accepted unsafe mutator mode' >&2; exit 1
+    fi
+    grep -Fq 'routing broker mutator mode is unsafe' "$work/unsafe-mutator.out"
+  )
 else
   echo "test-uninstall-retry: real root-permission subtest SKIP (sudo -n unavailable)" >&2
 fi

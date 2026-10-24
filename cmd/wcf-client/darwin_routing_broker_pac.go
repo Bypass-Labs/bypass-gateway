@@ -151,7 +151,7 @@ func (controller *darwinRoutingBrokerNativePACController) Prepare(ctx context.Co
 		if service.manualEnabled {
 			return nil, errors.New("routing broker refused an enabled foreign manual proxy")
 		}
-		if service.urlPresent && service.url != pacURL {
+		if service.urlPresent && !sameDarwinRoutingBrokerPACEndpoint(service.url, pacURL) {
 			return nil, errors.New("routing broker refused a foreign PAC URL")
 		}
 		// An enabled loopback PAC is not ownership evidence. Without an existing
@@ -290,7 +290,7 @@ func (controller *darwinRoutingBrokerNativePACController) Restore(ctx context.Co
 func (controller *darwinRoutingBrokerNativePACController) restoreService(ctx context.Context,
 	pacURL string, snapshot darwinRoutingBrokerServiceSnapshot,
 ) error {
-	if snapshot.PriorURLPresent && snapshot.PriorURL != pacURL {
+	if snapshot.PriorURLPresent && !sameDarwinRoutingBrokerPACEndpoint(snapshot.PriorURL, pacURL) {
 		return errors.New("routing broker snapshot contains a foreign prior PAC")
 	}
 	current, err := controller.inspect(ctx)
@@ -301,11 +301,14 @@ func (controller *darwinRoutingBrokerNativePACController) restoreService(ctx con
 	if service == nil || service.name != snapshot.ServiceName {
 		return errors.New("network service was removed, made inactive, or renamed")
 	}
-	if err := validateDarwinRoutingBrokerRestoreCandidate(*service, pacURL); err != nil {
-		return err
+	if service.manualEnabled {
+		return errors.New("routing broker refused a foreign manual proxy during restore")
 	}
 	if darwinRoutingBrokerSnapshotMatches(*service, snapshot) {
 		return nil
+	}
+	if err := validateDarwinRoutingBrokerRestoreCandidate(*service, pacURL); err != nil {
+		return err
 	}
 	desired := darwinRoutingBrokerMutationDesired{
 		URLPresent: snapshot.PriorURLPresent, URL: snapshot.PriorURL,

@@ -48,6 +48,8 @@ client_loaded="$work/client.loaded"
 client_lock="$fixture_home/.wcf/.client-instance.lock"
 client_calls="$work/client.calls"
 dead_pid_file="$work/dead.pid"
+fixture_tmp="$work/tmp"
+temporary_output_leaks=0
 
 cleanup() {
   if [[ -s "$broker_pid_file" ]]; then
@@ -57,7 +59,7 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-mkdir -m 0700 -p "$fake_bin" "$private_db" "$fixture_home"
+mkdir -m 0700 -p "$fake_bin" "$private_db" "$fixture_home" "$fixture_tmp"
 mkdir -m 0755 -p "$launch_daemons"
 mkdir -m 0775 -p "$applications"
 chmod 0775 "$applications"
@@ -105,6 +107,7 @@ make_fake ps \
   'fi' \
   'exit 1'
 make_fake lsof \
+  'case " $* " in *" -iTCP:"*) printf "%s\n" "$*" >>"$WCF_TEST_LISTENER_LOG" ;; esac' \
   'case " $* " in' \
   '  *" -a -p 4242 -d txt -Fn "*) printf "n/usr/sbin/installer\nn/usr/lib/dyld\n"; exit 0 ;;' \
   '  *" -a -p 6161 -d txt -Fn "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "n%s\nn/usr/lib/dyld\n" "$WCF_TEST_BINARY"; exit ;;' \
@@ -112,7 +115,7 @@ make_fake lsof \
   '    if [ -f "$WCF_TEST_CLIENT_LOADED" ]; then printf "6161\n"' \
   '    elif [ -s "$WCF_TEST_DEAD_PID_FILE" ]; then cat "$WCF_TEST_DEAD_PID_FILE"; fi' \
   '    exit ;;' \
-  '  *" -iTCP:8401 "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "6161\n"; exit ;;' \
+  '  *" -iTCP:$WCF_TEST_DASHBOARD_PORT "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "6161\n"; exit ;;' \
   '  *" -a -p "*" -d txt -Fn "*)' \
   '    requested_pid=""; previous=""' \
   '    for argument in "$@"; do [ "$previous" = -p ] && requested_pid="$argument"; previous="$argument"; done' \
@@ -135,6 +138,7 @@ make_fake pkgutil \
   'esac'
 make_fake plutil \
   'case " $* " in *" $WCF_TEST_LAUNCHER_INFO "*) exec /usr/bin/plutil "$@" ;; esac' \
+  'case " $* " in *" $WCF_TEST_CONFIG "*) exec /usr/bin/plutil "$@" ;; esac' \
   'key=""' \
   'while [ "$#" -gt 0 ]; do if [ "$1" = -extract ]; then key="$2"; break; fi; shift; done' \
   'case "$key" in' \
@@ -143,8 +147,6 @@ make_fake plutil \
   '  ProgramArguments.1) case " $* " in *" $WCF_TEST_CLIENT_PLIST "*) exit 1 ;; *) printf "%s\n" --darwin-routing-broker ;; esac ;;' \
   '  ProgramArguments.2) exit 1 ;;' \
   '  EnvironmentVariables.WCF_BACKGROUND_SERVICE) printf "1\n" ;;' \
-  '  dashboard_addr) printf "127.0.0.1:8401\n" ;;' \
-  '  proxy_addr) printf "127.0.0.1:8400\n" ;;' \
   '  status) printf "ok\n" ;;' \
   '  version) "$WCF_TEST_BINARY" --version | sed -n "s/^wcf-client //p" ;;' \
   '  UserName) printf "root\n" ;;' \
@@ -154,6 +156,7 @@ make_fake plutil \
   'esac'
 make_fake codesign 'exit 0'
 make_fake curl \
+  'printf "%s\n" "$*" >>"$WCF_TEST_CURL_LOG"' \
   'output=""; cookie_jar=""; request=GET' \
   'while [ "$#" -gt 0 ]; do case "$1" in --output) output="$2"; shift 2 ;; --cookie-jar) cookie_jar="$2"; shift 2 ;; --request) request="$2"; shift 2 ;; *) shift ;; esac; done' \
   'if [ "$request" = POST ]; then printf "{\"ok\":true}\n" >"$output"; rm -f "$WCF_TEST_CLIENT_LOADED" "$WCF_TEST_CLIENT_LOCK"; exit 0; fi' \
@@ -210,6 +213,7 @@ make_fake launchctl \
   'exit 64'
 
 fixture_env=(
+  TMPDIR="$fixture_tmp"
   WCF_TEST_USER="$fixture_user"
   WCF_TEST_UID="$fixture_uid"
   WCF_TEST_GUID="$fixture_guid"
@@ -222,6 +226,9 @@ fixture_env=(
   WCF_TEST_CLIENT_LOADED="$client_loaded"
   WCF_TEST_CLIENT_LOCK="$client_lock"
   WCF_TEST_CLIENT_PLIST="$fixture_home/Library/LaunchAgents/ai.webcook.wcf-client.plist"
+  WCF_TEST_CONFIG="$fixture_home/.wcf/client-config.json"
+  WCF_TEST_LISTENER_LOG="$work/listener.calls"
+  WCF_TEST_CURL_LOG="$work/curl.calls"
   WCF_TEST_LAUNCHER_INFO="$launcher_info"
   WCF_TEST_RECEIPT="$receipt"
   WCF_TEST_FAKE_BIN="$fake_bin"
@@ -345,6 +352,7 @@ render_scripts() {
 run_preinstall() {
   set +e
   env "${fixture_env[@]}" WCF_TEST_BROKER_JOURNAL="$broker_journal" \
+    WCF_TEST_DASHBOARD_PORT="${dashboard_port:-8401}" \
     /bin/sh "$preinstall_script" fixture.pkg / / >"$work/preinstall.out" 2>&1
   PREINSTALL_STATUS=$?
   set -e
@@ -353,6 +361,7 @@ run_preinstall() {
 run_postinstall() {
   set +e
   env "${fixture_env[@]}" WCF_TEST_BROKER_JOURNAL="$broker_journal" \
+    WCF_TEST_DASHBOARD_PORT="${dashboard_port:-8401}" \
     /bin/sh "$postinstall_script" fixture.pkg / / >"$work/postinstall.out" 2>&1
   POSTINSTALL_STATUS=$?
   set -e
@@ -426,10 +435,22 @@ render_scripts "$candidate_one" 1.0.0
 # An old timestamp never makes a live process-identity lock reclaimable.
 write_lifecycle_lock install 999 123
 touch -t 200001010000 "$lifecycle_lock_dir/active.lock" "$lifecycle_lock_dir"
+live_lock_hash="$(candidate_hash "$lifecycle_lock_dir/active.lock")"
 run_preinstall
 [[ $PREINSTALL_STATUS -ne 0 ]] || { echo "preinstall reclaimed a live lifecycle lock" >&2; exit 1; }
 grep -Fq 'another live install or uninstall lifecycle operation holds the exclusive lock' \
   "$work/preinstall.out"
+[[ $PREINSTALL_STATUS -eq 1 && \
+   "$(candidate_hash "$lifecycle_lock_dir/active.lock")" = "$live_lock_hash" && \
+   "$(stat -f '%u:%Lp' "$lifecycle_lock_dir/active.lock")" = "$fixture_uid:600" ]]
+# Observe before the outer fixture cleanup; retain leaks until the final verdict
+# so both cleanup boundaries and all existing lifecycle assertions still run.
+preinstall_leak="$(find "$fixture_tmp" -mindepth 1 -maxdepth 1 -name 'wcf-preinstall.*' -print -quit)"
+if [[ -n "$preinstall_leak" ]]; then
+  echo "preinstall leaked temporary work after live-lock refusal: $preinstall_leak" >&2
+  find "$preinstall_leak" -mindepth 1 -maxdepth 1 -print >&2
+  temporary_output_leaks=1
+fi
 rm -rf "$lifecycle_lock_dir"
 
 # The public wrapper's root request is the authoritative owner during Fast
@@ -559,8 +580,29 @@ chmod 0600 "$fixture_home/Library/LaunchAgents/ai.webcook.wcf-client.plist" \
 : >"$client_loaded"
 : >"$client_lock"
 chmod 0600 "$client_lock"
+client_mutations="$(grep -v '^--version$' "$client_calls" || true)"
+for invalid_config in '{' '[]' '{"dashboard_addr":null}' '{"proxy_addr":[]}' \
+  '{"proxy_addr":{}}' '{"dashboard_addr":18401}' '{"dashboard_addr":"192.0.2.1:18401"}'; do
+  printf '%s\n' "$invalid_config" >"$fixture_home/.wcf/client-config.json"
+  config_hash="$(candidate_hash "$fixture_home/.wcf/client-config.json")"
+  run_preinstall
+  case "$invalid_config" in
+    *192.0.2.1*) ;;
+    *) grep -Fq 'client configuration is invalid' "$work/preinstall.out" || { cat "$work/preinstall.out" >&2; exit 1; } ;;
+  esac
+  [[ $PREINSTALL_STATUS -ne 0 && -e "$client_loaded" && -e "$client_lock" && \
+    -e "$broker_loaded" && -S "$broker_socket" && \
+    "$(candidate_hash "$fixture_home/.wcf/client-config.json")" = "$config_hash" && \
+    "$(grep -v '^--version$' "$client_calls" || true)" = "$client_mutations" ]] || {
+    echo "preinstall accepted or mutated invalid client configuration: $invalid_config" >&2
+    exit 1
+  }
+done
+printf '{}\n' >"$fixture_home/.wcf/client-config.json"
+config_hash="$(candidate_hash "$fixture_home/.wcf/client-config.json")"
 run_preinstall
 [[ $PREINSTALL_STATUS -eq 0 ]] || { cat "$work/preinstall.out" >&2; exit 1; }
+[[ "$(candidate_hash "$fixture_home/.wcf/client-config.json")" = "$config_hash" ]]
 assert_phase quiesced
 marker="$(transaction_marker)"
 grep -Fxq 'prior_install=package_with_broker' "$marker"
@@ -572,6 +614,12 @@ grep -Fxq 'prior_broker_state=loaded' "$marker"
 # Across interrupted payload layouts, reboot/autoload may independently start
 # the client, the broker, or both.  Each combination is authenticated and
 # returned to the same durable quiesced checkpoint before PackageKit resumes.
+printf '{"dashboard_addr":"127.0.0.1:18401","proxy_addr":"127.0.0.1:18400"}\n' \
+  >"$fixture_home/.wcf/client-config.json"
+config_hash="$(candidate_hash "$fixture_home/.wcf/client-config.json")"
+dashboard_port=18401
+: >"$work/listener.calls"
+: >"$work/curl.calls"
 rm -f "$launcher_resources"
 for partial_runtime in client broker both; do
   partial_removed=""
@@ -649,6 +697,20 @@ run_postinstall
 assert_phase awaiting_receipt
 marker="$(transaction_marker)"
 grep -Fxq 'landed_binary_version=2.0.0' "$marker"
+[[ "$(candidate_hash "$fixture_home/.wcf/client-config.json")" = "$config_hash" ]]
+grep -Fq -- '-iTCP:18401 ' "$work/listener.calls"
+grep -Fq -- '-iTCP:18400 ' "$work/listener.calls"
+grep -Fq 'http://127.0.0.1:18401/api/health' "$work/curl.calls"
+if grep -Eq -- '-iTCP:840[01] |http://127\.0\.0\.1:8401/' "$work/listener.calls" "$work/curl.calls"; then
+  echo "install transaction used default listeners instead of the configured addresses" >&2
+  exit 1
+fi
+grep -Fq '.client-final-health ' "$work/curl.calls"
+final_health_leak="$(find "$fixture_tmp" -mindepth 1 -maxdepth 1 -name 'wcf-postinstall-launchd.*.client-final-health' -print -quit)"
+if [[ -n "$final_health_leak" ]]; then
+  echo "postinstall leaked loaded-client final-health output: $final_health_leak" >&2
+  temporary_output_leaks=1
+fi
 
 # A second install cannot consume an awaiting marker until the exact new
 # receipt commits; this preserves the broker's sole finalization authority.
@@ -665,4 +727,5 @@ rmdir "$transaction_active"
 # same-ID and different-ID tests run after all shell lifecycle permutations.
 go test ./cmd/wcf-client -run 'TestDarwinInstallTransactionReconciler|TestParseDarwinInstallTransaction' -count=1
 
+[[ $temporary_output_leaks -eq 0 ]] || exit 1
 echo "test-install-transaction: PASS"

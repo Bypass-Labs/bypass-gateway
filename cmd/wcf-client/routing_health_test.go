@@ -3,9 +3,28 @@ package main
 import (
 	"errors"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
+
+func TestVersionedPACOwnershipIsDarwinOnlyAndCanonical(t *testing.T) {
+	base := "http://127.0.0.1:8401/proxy.pac"
+	version := base + "?v=" + strings.Repeat("a", 64)
+	for _, dashboardAddr := range []string{"", "127.0.0.1:8401"} {
+		if got := isOwnedPACURL(version, dashboardAddr); got != (runtime.GOOS == "darwin") {
+			t.Fatalf("versioned PAC ownership on %s = %v", runtime.GOOS, got)
+		}
+		for _, bad := range []string{base + "?", base + "?v=" + strings.Repeat("A", 64), version + "&next=1", base + "?v=" + strings.Repeat("%61", 64)} {
+			if isOwnedPACURL(bad, dashboardAddr) {
+				t.Fatalf("accepted noncanonical PAC revision %q", bad)
+			}
+		}
+	}
+	if isOwnedPACURL(version, "127.0.0.1:9401") {
+		t.Fatal("accepted foreign versioned PAC port")
+	}
+}
 
 func TestRoutingCoverageNeverReportsForeignPACAsReady(t *testing.T) {
 	for _, tc := range []struct {

@@ -21,10 +21,12 @@ import json
 import os
 import plistlib
 import pwd
+import re
 import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -79,6 +81,8 @@ EXPECTED_NO_PROXY = ",".join(
     for family in DIRECT_HOST_FAMILIES
     for value in (family, "." + family)
 )
+# Both fixture watchdogs start with the initial signed exclusion policy.
+FIXTURE_INITIAL_NO_PROXY = "excluded-ai.test,.excluded-ai.test," + EXPECTED_NO_PROXY
 PROXY_ENVIRONMENT_NAMES = (
     "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy",
     "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy",
@@ -111,6 +115,11 @@ class EvidenceLogError(WatchdogError):
     pass
 
 
+class BoundEndpointRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise WatchdogError("bound dashboard endpoint attempted a redirect")
+
+
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise WatchdogError(message)
@@ -126,8 +135,8 @@ def canonical_pac_identity(raw: str) -> tuple[str, str, int, str] | None:
         parsed.scheme.lower() != "http"
         or parsed.username is not None
         or parsed.password is not None
-        or parsed.query
         or parsed.fragment
+        or ("?" in raw and not parsed.query)
         or parsed.path != "/proxy.pac"
         or not parsed.hostname
         or port is None
@@ -136,6 +145,12 @@ def canonical_pac_identity(raw: str) -> tuple[str, str, int, str] | None:
     host = parsed.hostname.lower()
     if host not in {"127.0.0.1", "localhost", "::1"}:
         return None
+    if parsed.query:
+        if not re.fullmatch(r"v=[0-9a-f]{64}", parsed.query):
+            return None
+        authority = f"[{host}]:{port}" if host == "::1" else f"{host}:{port}"
+        if raw != f"http://{authority}/proxy.pac?{parsed.query}" or not 1 <= port <= 65535:
+            return None
     return ("http", host, port, "/proxy.pac")
 
 
@@ -161,13 +176,19 @@ def loopback_http_base(raw: str) -> bool:
 class RoutingWatchdog:
     def __init__(self, args: argparse.Namespace):
         self.args = args
+        self.expected_no_proxy = (
+            EXPECTED_NO_PROXY if args.mode == "production" else FIXTURE_INITIAL_NO_PROXY
+        )
         self.expected_pac = canonical_pac_identity(args.pac_url)
         require(self.expected_pac is not None, "PAC URL must be an explicit loopback /proxy.pac URL")
-        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self.verified_pac_versions: set[str] = set()
+        self.active_pac_urls: list[str] = []
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), BoundEndpointRedirectHandler())
         self.stop_reason = ""
         self.observed_enabled = False
         self.ready_written = False
         self.last_safe_probe = time.monotonic()
+        self.safety_probe_deadline: float | None = None
         self.safe_probe_count = 0
         self.proxy_environment_probe_count = 0
         self.probe_contract = (
@@ -277,6 +298,8 @@ class RoutingWatchdog:
             return False
 
     def command(self, *arguments: str, timeout: float = 3.0) -> subprocess.CompletedProcess[str]:
+        timeout = self.bounded_probe_timeout(timeout)
+        require(timeout > 0, "routing safety probe deadline elapsed")
         return subprocess.run(
             arguments,
             check=False,
@@ -286,6 +309,18 @@ class RoutingWatchdog:
             timeout=timeout,
             env=self.clean_subprocess_environment(),
         )
+
+    def bounded_probe_timeout(self, timeout: float) -> float:
+        deadline = getattr(self, "safety_probe_deadline", None)
+        if deadline is None:
+            return timeout
+        return max(0.0, min(timeout, deadline - time.monotonic()))
+
+    def production_identity_failure_reason(self, unavailable_reason: str) -> str:
+        deadline = self.safety_probe_deadline
+        if deadline is not None and time.monotonic() >= deadline:
+            return unavailable_reason + "_timeout"
+        return "production_owner_identity_lost"
 
     def clean_subprocess_environment(self) -> dict[str, str]:
         return {
@@ -333,11 +368,34 @@ class RoutingWatchdog:
 
     def exact_enabled_services(self) -> list[str]:
         exact: list[str] = []
-        for service in self.services():
+        urls: list[str] = []
+        services = self.services()
+        proof_deadline = time.monotonic() + 1.0
+        for service in services:
             url, enabled = self.pac_state(service)
-            if enabled and canonical_pac_identity(url) == self.expected_pac:
+            if enabled and self.owns_pac_url(url, proof_deadline):
                 exact.append(service)
+                if url not in urls:
+                    urls.append(url)
+        self.active_pac_urls = urls
         return exact
+
+    def owns_pac_url(self, url: str, proof_deadline: float | None = None) -> bool:
+        if canonical_pac_identity(url) != self.expected_pac:
+            return False
+        if not urllib.parse.urlsplit(url).query or url in self.verified_pac_versions:
+            return True
+        remaining = 1.0 if proof_deadline is None else proof_deadline - time.monotonic()
+        require(remaining > 0, "PAC revision proof deadline elapsed")
+        # A syntactically valid hash is not ownership evidence. The bound local
+        # endpoint must serve the exact body identified by this revision first.
+        try:
+            self.fetch_pac(min(1.0, remaining), url)
+        except UnicodeError as error:
+            raise WatchdogError("PAC revision body is not UTF-8") from error
+        require(len(self.verified_pac_versions) < 64, "PAC revision ownership set exceeded its bound")
+        self.verified_pac_versions.add(url)
+        return True
 
     def manual_proxies_disabled(self, services: tuple[str, ...] | list[str]) -> bool:
         for service in services:
@@ -741,22 +799,35 @@ class RoutingWatchdog:
         finally:
             os.close(descriptor)
 
-    def fetch_pac(self, timeout: float) -> str:
+    def fetch_pac(self, timeout: float, pac_url: str | None = None) -> str:
         if self.args.mode == "production":
             require(self.production_dashboard_listener_pid() == self.args.client_pid,
                     "production dashboard listener changed before PAC read")
-        request = urllib.request.Request(self.args.dashboard_url.rstrip("/") + "/proxy.pac")
-        with self.opener.open(request, timeout=max(0.1, timeout)) as response:
+        target = pac_url or self.args.pac_url
+        require(canonical_pac_identity(target) == self.expected_pac,
+                "PAC read left the bound local endpoint")
+        query = urllib.parse.urlsplit(target).query
+        request = urllib.request.Request(self.args.dashboard_url.rstrip("/") + "/proxy.pac"
+                                         + ("?" + query if query else ""))
+        timeout = self.bounded_probe_timeout(timeout)
+        require(timeout > 0, "PAC read deadline elapsed")
+        with self.opener.open(request, timeout=timeout) as response:
             require(response.status == 200, f"dashboard returned HTTP {response.status}")
             payload = response.read(65537)
         if self.args.mode == "production":
             require(self.production_dashboard_listener_pid() == self.args.client_pid,
                     "production dashboard listener changed during PAC read")
         require(len(payload) <= 65536, "dashboard PAC exceeded 64 KiB")
+        if query:
+            require(hashlib.sha256(payload).hexdigest() == query[2:],
+                    "PAC revision does not identify the served body")
         return payload.decode("utf-8")
 
     def launchd_environment(self, name: str) -> str:
-        completed = self.command(self.args.launchctl, "getenv", name)
+        try:
+            completed = self.command(self.args.launchctl, "getenv", name, timeout=3.0)
+        except subprocess.TimeoutExpired:
+            raise WatchdogError("launchd_environment_read timed out after 3 seconds") from None
         if completed.returncode != 0:
             return ""
         value = completed.stdout.rstrip("\n")
@@ -787,13 +858,47 @@ class RoutingWatchdog:
                 "launchd HTTP_PROXY is not the exact WCF endpoint")
         require(values["HTTPS_PROXY"] == self.args.proxy_url,
                 "launchd HTTPS_PROXY is not the exact WCF endpoint")
-        require(values["NO_PROXY"] == EXPECTED_NO_PROXY,
-                "launchd NO_PROXY does not protect the four operator-safety families")
+        require(values["NO_PROXY"] == self.expected_no_proxy,
+                "launchd NO_PROXY does not match the exact startup exclusion policy")
         for name in ("http_proxy", "https_proxy", "ALL_PROXY", "all_proxy", "no_proxy"):
             require(values[name] == "", f"launchd retained foreign proxy environment {name}")
         return values
 
+    def capture_proxy_probe_stage(self, stream) -> None:
+        if stream is None:
+            return
+        self.proxy_environment_probe_stage = {"probe_phase_available": False,
+                                              "probe_phase_valid": False}
+        phases = {"started", "environment_validated", "opener_start", "opener_ready",
+                  "http_start", "dns_start", "dns_done", "dns_failed", "http_headers",
+                  "http_done", "complete"}
+        try:
+            stream.seek(0)
+            payload = stream.read(4097)
+            if len(payload) > 4096 or payload and not payload.endswith(b"\n"):
+                return
+            rows = [json.loads(line) for line in payload.splitlines()]
+            if len(rows) > 32:
+                return
+            for row in rows:
+                if not isinstance(row, dict) or set(row) not in ({"phase"}, {"phase", "index"}):
+                    return
+                if not isinstance(row["phase"], str) or row["phase"] not in phases:
+                    return
+                if "index" in row and (type(row["index"]) is not int or not 0 <= row["index"] < 4):
+                    return
+            self.proxy_environment_probe_stage = {"probe_phase_available": bool(rows),
+                                                  "probe_phase_valid": True,
+                                                  "probe_phase_records": len(rows)}
+            if rows:
+                self.proxy_environment_probe_stage["probe_phase"] = rows[-1]["phase"]
+                if "index" in rows[-1]:
+                    self.proxy_environment_probe_stage["probe_phase_index"] = rows[-1]["index"]
+        except (OSError, ValueError, UnicodeError):
+            return
+
     def verify_proxy_environment(self) -> None:
+        self.proxy_environment_probe_stage = {}
         values = self.exact_proxy_environment_values()
 
         before_ids = {
@@ -817,17 +922,36 @@ class RoutingWatchdog:
             command[1:1] = ["--mode", "production"]
         for url in self.args.proxy_env_probe_url:
             command.extend(("--url", url))
-        completed = subprocess.run(
-            command,
-            check=False,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            env=environment,
-            timeout=10,
-        )
-        require(completed.returncode == 0 and len(completed.stdout) <= 4096,
-                "new proxy-environment client did not complete direct probes")
+        diagnostic = tempfile.TemporaryFile(mode="w+b") if self.args.mode == "fixture" else None
+        try:
+            extra = {}
+            if diagnostic is not None:
+                descriptor = diagnostic.fileno()
+                command.extend(("--diagnostic-fd", str(descriptor)))
+                extra["pass_fds"] = (descriptor,)
+            try:
+                completed = subprocess.run(
+                    command,
+                    check=False,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    env=environment,
+                    timeout=10,
+                    **extra,
+                )
+            except subprocess.TimeoutExpired:
+                self.capture_proxy_probe_stage(diagnostic)
+                raise WatchdogError("proxy_environment_probe timed out after 10 seconds") from None
+            if completed.returncode != 0:
+                self.capture_proxy_probe_stage(diagnostic)
+        finally:
+            if diagnostic is not None:
+                diagnostic.close()
+        require(completed.returncode == 0,
+                f"proxy-environment probe exited with status {completed.returncode}")
+        require(len(completed.stdout) <= 4096,
+                "proxy-environment probe evidence exceeded 4096 bytes")
         try:
             result = json.loads(completed.stdout)
         except (UnicodeError, json.JSONDecodeError) as error:
@@ -877,7 +1001,7 @@ class RoutingWatchdog:
         fields = {
             "probe_contract": self.probe_contract,
             "direct_host_families": list(DIRECT_HOST_FAMILIES),
-            "no_proxy_sha256": hashlib.sha256(EXPECTED_NO_PROXY.encode("ascii")).hexdigest(),
+            "no_proxy_sha256": hashlib.sha256(values["NO_PROXY"].encode("ascii")).hexdigest(),
         }
         if self.args.mode == "production":
             fields.update({
@@ -893,6 +1017,9 @@ class RoutingWatchdog:
         self.log("proxy_environment_probe", **fields)
 
     def pac_operator_safety(self, pac: str, timeout: float) -> str:
+        timeout = self.bounded_probe_timeout(timeout)
+        if timeout <= 0:
+            return "unavailable"
         pairs = [[f"https://{host}/", host, "DIRECT"] for host in DIRECT_HOST_PROBES]
         if self.args.mode == "production":
             proxy = urllib.parse.urlsplit(self.args.proxy_url)
@@ -915,7 +1042,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                 check=False,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=max(0.1, timeout),
+                timeout=timeout,
             )
         except OSError:
             return "unavailable"
@@ -966,7 +1093,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                 # Re-read immediately before mutation. A foreign PAC, even on a
                 # service that previously carried WCF, is never disabled.
                 url, enabled = self.pac_state(service)
-                if not enabled or canonical_pac_identity(url) != self.expected_pac:
+                if not enabled or not self.owns_pac_url(url):
                     continue
                 completed = self.command(
                     self.args.networksetup, "-setautoproxystate", service, "off"
@@ -976,7 +1103,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                     # passwordless-sudo fallback so the exact PAC is never
                     # toggled twice blindly.
                     current_url, current_enabled = self.pac_state(service)
-                    if current_enabled and canonical_pac_identity(current_url) == self.expected_pac:
+                    if current_enabled and current_url == url and self.owns_pac_url(current_url):
                         completed = self.command(
                             self.args.sudo,
                             "-n",
@@ -986,7 +1113,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                             "off",
                         )
                 current_url, current_enabled = self.pac_state(service)
-                if current_enabled and canonical_pac_identity(current_url) == self.expected_pac:
+                if current_enabled and current_url == url and self.owns_pac_url(current_url):
                     success = False
                     if self.args.mode == "fixture":
                         self.safe_log("pac_disable_failed", service=service)
@@ -1003,7 +1130,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
         expected = {
             "HTTP_PROXY": self.args.proxy_url,
             "HTTPS_PROXY": self.args.proxy_url,
-            "NO_PROXY": EXPECTED_NO_PROXY,
+            "NO_PROXY": self.expected_no_proxy,
             "NODE_EXTRA_CA_CERTS": self.args.node_ca_path,
         }
         success = True
@@ -1041,6 +1168,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                    for name, identity in expected.items())
 
     def production_cleanup(self, reason: str) -> bool:
+        self.safety_probe_deadline = None
         self.safe_log("production_cleanup_started", reason=reason)
         quiesced = False
         authenticated_shutdown = False
@@ -1138,6 +1266,9 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
         )
 
     def trip(self, reason: str) -> bool:
+        # Cleanup retains its independent existing deadlines even when the
+        # observation window has expired.
+        self.safety_probe_deadline = None
         self.safe_log("watchdog_tripped", reason=reason)
         if self.args.mode == "production":
             safe = self.production_cleanup(reason)
@@ -1157,6 +1288,29 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
         )
         return disabled and environment_cleared and restored and not self.evidence_failed
 
+    def safety_probe_window(self, probe_started: float, unsafe_since: float | None) -> tuple[float, float]:
+        # Include all time since the last known-safe probe, including polling,
+        # native inspection and a failed read. Starting at now-minus-poll would
+        # silently discard slow inspection time from the safety deadline.
+        anchor = unsafe_since if unsafe_since is not None else (
+            self.last_safe_probe if self.safe_probe_count > 0 else probe_started
+        )
+        return anchor, max(0.0, self.args.timeout_seconds - (probe_started - anchor))
+
+    def active_pac_operator_safety(self, remaining: float) -> str:
+        require(bool(self.active_pac_urls), "active PAC safety proof has no bound URL")
+        proof_deadline = time.monotonic() + min(1.0, remaining)
+        for pac_url in self.active_pac_urls:
+            budget = proof_deadline - time.monotonic()
+            require(budget > 0, "active PAC safety proof deadline elapsed")
+            pac = self.fetch_pac(budget, pac_url)
+            budget = proof_deadline - time.monotonic()
+            require(budget > 0, "active PAC safety proof deadline elapsed")
+            safety = self.pac_operator_safety(pac, budget)
+            if safety != "safe":
+                return safety
+        return "safe"
+
     def run(self) -> int:
         unsafe_since: float | None = None
         unsafe_reason = ""
@@ -1174,6 +1328,10 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
             except Exception:
                 return 70 if self.trip("client_identity_unproven") else 71
         while True:
+            self.safety_probe_deadline = (
+                (unsafe_since if unsafe_since is not None else self.last_safe_probe)
+                + self.args.timeout_seconds if self.safe_probe_count > 0 else None
+            )
             try:
                 self.ensure_event_log_bound()
             except (OSError, WatchdogError):
@@ -1204,7 +1362,8 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                     self.bind_or_validate_exact_services(exact_enabled)
                     self.require_production_owner_identity()
                 except Exception:
-                    return 70 if self.trip("production_owner_identity_lost") else 71
+                    return 70 if self.trip(self.production_identity_failure_reason(
+                        unsafe_reason or "routing_inspection_unavailable")) else 71
                 cleaned = self.production_cleanup("finish_requested")
                 if not cleaned:
                     return 71
@@ -1237,26 +1396,22 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
             if finish_requested:
                 return 70 if self.trip("finish_while_pac_enabled") else 71
 
+            self.observed_enabled = True
+            probe_started = time.monotonic()
+            interval_anchor, remaining = self.safety_probe_window(probe_started, unsafe_since)
+            if remaining <= 0:
+                return 70 if self.trip((unsafe_reason or "routing_inspection_unavailable") + "_timeout") else 71
             if self.args.mode == "production":
                 try:
                     self.bind_or_validate_exact_services(exact_enabled)
                     self.require_production_owner_identity()
                 except Exception:
-                    return 70 if self.trip("production_owner_identity_lost") else 71
-            self.observed_enabled = True
-            probe_started = time.monotonic()
-            if unsafe_since is not None and probe_started - unsafe_since >= self.args.timeout_seconds:
-                return 70 if self.trip(unsafe_reason + "_timeout") else 71
-            remaining = (
-                self.args.timeout_seconds
-                if unsafe_since is None
-                else max(0.1, self.args.timeout_seconds - (probe_started - unsafe_since))
-            )
+                    return 70 if self.trip(self.production_identity_failure_reason(
+                        unsafe_reason or "routing_inspection_unavailable")) else 71
             try:
                 if inspection_unavailable:
                     raise WatchdogError("routing inspection unavailable")
-                pac = self.fetch_pac(min(1.0, remaining))
-                safety = self.pac_operator_safety(pac, min(1.0, remaining))
+                safety = self.active_pac_operator_safety(remaining)
                 reason = "routing_inspection_unavailable" if safety == "unavailable" else ""
             except (OSError, urllib.error.URLError):
                 safety = "unavailable"
@@ -1269,12 +1424,6 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                     safety = "unsafe"
                     reason = "unsafe_pac"
 
-            if self.args.mode == "production":
-                try:
-                    self.require_production_owner_identity()
-                except Exception:
-                    return 70 if self.trip("production_owner_identity_lost") else 71
-
             if safety == "unsafe":
                 # A PAC that was actually evaluated and routed any protected
                 # family through the proxy gets no grace period. Remove the
@@ -1282,6 +1431,15 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                 return 70 if self.trip("unsafe_pac") else 71
             if safety == "unavailable" and self.safe_probe_count == 0:
                 return 70 if self.trip(reason + "_unproven") else 71
+            if self.safe_probe_count > 0 and time.monotonic() - interval_anchor >= self.args.timeout_seconds:
+                return 70 if self.trip((unsafe_reason or reason or "routing_inspection_unavailable") + "_timeout") else 71
+
+            if self.args.mode == "production":
+                try:
+                    self.require_production_owner_identity()
+                except Exception:
+                    return 70 if self.trip(self.production_identity_failure_reason(
+                        unsafe_reason or reason or "routing_inspection_unavailable")) else 71
 
             if safety == "safe":
                 if self.args.mode == "production":
@@ -1290,17 +1448,48 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                         if self.proxy_environment_probe_count > 0:
                             self.exact_proxy_environment_values()
                     except Exception:
-                        return 70 if self.trip("production_owner_identity_lost") else 71
+                        return 70 if self.trip(self.production_identity_failure_reason(
+                            unsafe_reason or "routing_inspection_unavailable")) else 71
+                # Fixture replacement/removal changes NO_PROXY after readiness;
+                # PAC safety remains continuous, but startup identity is checked once.
                 if self.proxy_environment_probe_count == 0:
                     try:
                         self.verify_proxy_environment()
-                    except Exception:
+                    except Exception as error:
+                        # These validation errors contain fixed contract messages,
+                        # never environment values or raw child output. Unexpected
+                        # exceptions expose only their type (not paths/URLs/data).
+                        self.safe_log(
+                            "proxy_environment_failed",
+                            error_type=type(error).__name__,
+                            detail=str(error) if isinstance(error, WatchdogError)
+                            else type(error).__name__,
+                            **getattr(self, "proxy_environment_probe_stage", {}),
+                        )
                         return 70 if self.trip("unsafe_proxy_environment") else 71
+                    # The one-time environment proof can take longer than a
+                    # polling interval. Establish a fresh native PAC proof before
+                    # declaring readiness; never refresh the clock without proof.
+                    try:
+                        require(self.exact_enabled_services() == exact_enabled,
+                                "native PAC services changed during initial environment proof")
+                        probe_started = time.monotonic()
+                        fresh_safety = self.active_pac_operator_safety(self.args.timeout_seconds)
+                    except (OSError, urllib.error.URLError):
+                        return 70 if self.trip("dashboard_unavailable_unproven") else 71
+                    except (UnicodeError, subprocess.TimeoutExpired, WatchdogError):
+                        return 70 if self.trip("routing_inspection_unproven") else 71
+                    if fresh_safety != "safe":
+                        return 70 if self.trip("unsafe_pac" if fresh_safety == "unsafe"
+                                               else "dashboard_unavailable_unproven") else 71
                 if self.args.mode == "production":
                     try:
                         self.require_production_owner_identity()
                     except Exception:
-                        return 70 if self.trip("production_owner_identity_lost") else 71
+                        return 70 if self.trip(self.production_identity_failure_reason(
+                            unsafe_reason or "routing_inspection_unavailable")) else 71
+                if self.safe_probe_count > 0 and time.monotonic() - interval_anchor >= self.args.timeout_seconds:
+                    return 70 if self.trip((unsafe_reason or "routing_inspection_unavailable") + "_timeout") else 71
                 self.safe_probe_count += 1
                 if unsafe_since is not None:
                     self.log(
@@ -1314,15 +1503,13 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                 self.last_safe_probe = probe_started
                 self.mark_ready()
             elif unsafe_since is None:
-                # The unsafe transition may have occurred immediately after the
-                # prior safe poll. Count that polling interval conservatively so
-                # the total possible absence never exceeds the configured bound.
-                unsafe_since = max(self.last_safe_probe, probe_started - self.args.poll_seconds)
+                unsafe_since = interval_anchor
                 unsafe_reason = reason
                 self.log(
                     "operator_safety_missing",
                     reason=reason,
                     interval_started_monotonic_seconds=round(unsafe_since, 6),
+                    probe_started_monotonic_seconds=round(probe_started, 6),
                 )
 
             now = time.monotonic()

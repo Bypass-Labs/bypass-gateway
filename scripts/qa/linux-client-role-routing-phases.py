@@ -41,7 +41,94 @@ def line_count(path):
         return 0
 
 
+def diagnostic_error_codes(value):
+    """Classify known failures without retaining arbitrary error text."""
+    if not isinstance(value, str) or not value:
+        return []
+    value = value[:8192].lower()
+    markers = {
+        "routing_inspection_busy": "already reconciling or inspecting macos routing",
+        "policy_routing_reconcile": "reconcile native routing policy",
+        "routing_lease_ended": "privileged routing lease ended",
+        "routing_watchdog_ended": "routing environment watchdog ended",
+        "routing_restart_required": "restart is required",
+        "deadline_exceeded": "context deadline exceeded",
+        "broker_failure": "routing broker",
+    }
+    return [code for code, marker in markers.items() if marker in value] or ["unclassified"]
+
+
+def sanitized_failure_status(status):
+    if not isinstance(status, dict):
+        return None
+    result = {}
+    for name in ("authenticated", "enrolled", "policy_sync_ready", "policy_ready", "enforcement_on",
+                 "enforcement_ready", "routing_busy", "routing_partial", "system_proxy_set",
+                 "tls_trusted", "tls_trust_cleanup_required", "host_routing_ready",
+                 "process_enforcement_ready"):
+        if isinstance(status.get(name), bool):
+            result[name] = status[name]
+    for name, allowed in {
+        "routing_state": {"inactive", "ready", "partial", "error", "deployment_blocked", "unsupported"},
+        "routing_operation": {"", "activating_startup_routing", "reconciling_policy_routing",
+                              "enabling_routing", "disabling_routing"},
+        "routing_code": {"routing_ready", "routing_inactive", "routing_partial_coverage",
+                         "routing_inspection_busy", "routing_inspection_failed", "routing_restart_pending",
+                         "routing_cleanup_required", "routing_configuration_failed", "routing_unsupported"},
+    }.items():
+        value = status.get(name)
+        if isinstance(value, str) and value in allowed:
+            result[name] = value
+    result["policy_sync_error_codes"] = diagnostic_error_codes(status.get("policy_sync_error"))
+    return result
+
+
+def routing_failure_events(path):
+    """Read at most 64 KiB of the owned LaunchAgent log, returning fixed fields."""
+    limit = 64 * 1024
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    try:
+        view = os.fstat(descriptor)
+        require(stat.S_ISREG(view.st_mode) and view.st_uid == os.geteuid(), "unsafe diagnostic log")
+        offset = max(0, view.st_size - limit)
+        os.lseek(descriptor, offset, os.SEEK_SET)
+        payload = os.read(descriptor, limit)
+    finally:
+        os.close(descriptor)
+    if offset:
+        payload = payload.partition(b"\n")[2]  # Drop a possibly partial first record.
+    events = []
+    allowed = {"policy_sync_failed", "routing_generation_fail_closed",
+               "routing_generation_fail_closed_cleanup_failed", "auto_proxy_setup_failed"}
+    for line in payload.decode("utf-8", errors="replace").splitlines():
+        if len(line) > 8192:
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            match = re.match(r'^time=(\S+) level=\S+ msg=(?:"([^"]*)"|(\S+))(?: |$)', line)
+            if match is None:
+                continue
+            event = {"time": match[1], "msg": match[2] or match[3], "err": line[match.end():]}
+        if not isinstance(event, dict) or not isinstance(event.get("msg"), str) or event["msg"] not in allowed:
+            continue
+        entry = {"event": event["msg"]}
+        timestamp = event.get("time")
+        if isinstance(timestamp, str) and re.fullmatch(r"[0-9T:.+Z-]{10,40}", timestamp):
+            entry["time"] = timestamp
+        codes = set()
+        for key in ("err", "generation_err", "cleanup_err"):
+            codes.update(diagnostic_error_codes(event.get(key)))
+        entry["error_codes"] = sorted(codes)
+        events.append(entry)
+    return events[-64:]
+
+
 class Driver:
+    FIXTURE_MODELS = [
+        "claude-wcf-linux-smoke", "claude-wcf-macos-smoke", "claude-wcf-linux-allowed",
+        "claude-smoke", "gemini-2.5-flash",
+    ]
     ROLE_PHASES = [
         "role-model-block",
         "role-model-monitor",
@@ -69,6 +156,8 @@ class Driver:
         self.phase_changes = []
         self.reset_verified = False
         self.quota_state_verified = False
+        self.last_dashboard_status = None
+        self.last_dashboard_status_at = None
         direct_handlers = [urllib.request.ProxyHandler({})]
         proxy_handlers = [
             urllib.request.ProxyHandler({"http": args.expected_proxy, "https": args.expected_proxy})
@@ -127,13 +216,110 @@ class Driver:
         with self.direct_opener.open(request, timeout=5) as response:
             return json.load(response)
 
-    def dashboard_json(self, path):
+    def dashboard_json(self, path, timeout=5):
         request = urllib.request.Request(
             self.args.dashboard + path,
             headers={"X-WCF-CSRF": self.csrf, "Accept": "application/json"},
         )
-        with self.dashboard_opener.open(request, timeout=5) as response:
-            return json.load(response)
+        with self.dashboard_opener.open(request, timeout=timeout) as response:
+            result = json.load(response)
+        if path == "/api/status":
+            self.last_dashboard_status = sanitized_failure_status(result)
+            self.last_dashboard_status_at = time.time()
+        return result
+
+    def require_isolation_preserved(self, status):
+        # Policy identity and process readiness may converge, but observing a
+        # native mutation or unsafe route must fail this isolated phase at once.
+        require(
+            (status.get("routing_state"), status.get("routing_code")) in (
+                ("inactive", "routing_inactive"), ("error", "routing_inspection_busy"),
+            )
+            and all(status.get(key) is False for key in (
+                "system_proxy_set", "host_routing_ready", "tls_trusted",
+                "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                "enforcement_ready",
+            )),
+            "isolated qualification observed unsafe native routing",
+        )
+
+    def qualification_ready(self, status):
+        if self.args.platform != "macos":
+            return status.get("enforcement_ready") is True
+        if self.args.macos_native_safe_only:
+            return (
+                all(status.get(key) is True for key in (
+                    "authenticated", "enrolled", "policy_sync_ready", "process_enforcement_ready",
+                    "enforcement_ready", "system_proxy_set", "host_routing_ready", "tls_trusted",
+                ))
+                and status.get("routing_state") == "ready"
+                and status.get("routing_code") == "routing_ready"
+                and all(status.get(key) is False for key in (
+                    "routing_partial", "routing_busy", "tls_trust_cleanup_required",
+                ))
+            )
+        # These macOS phases deliberately use explicit loopback transport and
+        # the private CA file while machine-wide routing/trust remain disabled.
+        return (
+            all(status.get(key) is True for key in (
+                "authenticated", "enrolled", "process_enforcement_ready", "policy_sync_ready",
+            ))
+            and status.get("routing_state") == "inactive"
+            and status.get("routing_code") == "routing_inactive"
+            and all(status.get(key) is False for key in (
+                "system_proxy_set", "host_routing_ready", "tls_trusted",
+                "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                "enforcement_ready",
+            ))
+        )
+
+    def qualification_status(self):
+        # Retry only the explicit nonblocking inspection collision, within the
+        # original single-request five-second budget. This does not authorize
+        # routing changes or relax the independent operator-safety watchdog.
+        deadline = time.monotonic() + 5
+        while True:
+            remaining = deadline - time.monotonic()
+            require(remaining > 0, "routing readiness observation timed out")
+            status = self.dashboard_json("/api/status", timeout=min(5, remaining))
+            require(time.monotonic() < deadline, "routing readiness observation timed out")
+            if status.get("routing_code") != "routing_inspection_busy":
+                require(self.qualification_ready(status), "routing readiness does not match qualification mode")
+                return status
+            require(
+                all(status.get(key) is True for key in (
+                    "authenticated", "enrolled", "policy_sync_ready", "process_enforcement_ready",
+                ))
+                and status.get("tls_trusted") is self.args.macos_native_safe_only
+                and status.get("routing_state") == "error"
+                and all(status.get(key) is False for key in (
+                    "tls_trust_cleanup_required", "routing_partial", "routing_busy",
+                    "system_proxy_set", "host_routing_ready", "enforcement_ready",
+                )),
+                "unsafe routing state during inspection contention",
+            )
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+
+    def capture_failure_diagnostics(self):
+        # Read the last existing observation: an extra status request here could
+        # perturb the very routing contention this evidence needs to explain.
+        payload = {
+            "qualification_contract": "macos_policy_activation_failure_v1",
+            "captured_at_unix": time.time(),
+            "status_source": "last_successful_dashboard_read",
+            "status": self.last_dashboard_status,
+            "status_observed_at_unix": self.last_dashboard_status_at,
+            "events": [],
+            "runtime_log_source": "launchagent_stderr",
+        }
+        try:
+            payload["events"] = routing_failure_events(
+                pathlib.Path(self.args.client_config).parent / "logs" / "wcf-client.err"
+            )
+            payload["runtime_log_available"] = True
+        except (OSError, ValueError, TypeError, RecursionError, SmokeFailure):
+            payload["runtime_log_available"] = False
+        return payload
 
     def pac(self):
         request = urllib.request.Request(self.args.dashboard + "/proxy.pac")
@@ -249,7 +435,10 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         return bundle, status
 
     def validate_macos_routing_bundle(self, mode, exclusion_stage, bundle):
-        require((bundle.get("traffic_modes") or {}) == {"macos": mode},
+        # Signed bundles carry policy for multiple operating systems. The
+        # fixture also includes Windows defaults; qualify the exact macOS
+        # entries that this client applies without rejecting those defaults.
+        require((bundle.get("traffic_modes") or {}).get("macos") == mode,
                 f"macOS {mode}: wrong signed traffic_modes")
         expected_exclusions = {}
         if mode == "all_plus_exclusions":
@@ -264,12 +453,14 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             elif stage == "replacement":
                 expected_exclusions = {"macos": [
                     {"type": "path", "value": "/replacement"},
+                    {"type": "host", "value": "unlisted-ai.test"},
                 ] + self.MACOS_OPERATOR_SAFETY_EXCLUSIONS}
             elif stage == "removed":
                 expected_exclusions = {"macos": self.MACOS_OPERATOR_SAFETY_EXCLUSIONS}
             else:
                 raise SmokeFailure(f"unsupported macOS exclusion stage {stage}")
-        require((bundle.get("traffic_exclusions") or {}) == expected_exclusions,
+        require((bundle.get("traffic_exclusions") or {}).get("macos", [])
+                == expected_exclusions.get("macos", []),
                 f"macOS {mode}/{exclusion_stage}: wrong signed traffic_exclusions")
         proof = bundle.get("evidence_proof") or {}
         require(proof.get("version") == "1" and proof.get("key_id") and proof.get("signature"),
@@ -282,14 +473,20 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             try:
                 cache = read_json(self.args.policy_cache)
                 bundle = cache.get("bundle") or {}
-                status = self.dashboard_json("/api/status")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                status = self.dashboard_json("/api/status", timeout=min(5, remaining))
+                if self.args.platform == "macos" and not self.args.macos_native_safe_only:
+                    self.require_isolation_preserved(status)
                 if (
                     bundle.get("policy_version") == policy_version
                     and bundle.get("bundle_version") == bundle_version
                     and status.get("policy_version") == policy_version
                     and status.get("bundle_version") == bundle_version
                     and status.get("policy_sync_ready") is True
-                    and status.get("enforcement_ready") is True
+                    and self.qualification_ready(status)
+                    and time.monotonic() < deadline
                 ):
                     return bundle, status
                 last_error = (
@@ -298,7 +495,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 )
             except (OSError, ValueError, urllib.error.URLError) as error:
                 last_error = str(error)
-            time.sleep(0.1)
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
         raise SmokeFailure(
             f"client did not activate phase bundle {policy_version}/{bundle_version}: {last_error}"
         )
@@ -318,21 +515,27 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         expected = {
             "role-model-block": {"mode": "block", "models": ["claude-wcf-linux-allowed"], "pii": "log", "rpm": 0, "tokens": 0},
             "role-model-monitor": {"mode": "monitor", "models": ["claude-wcf-linux-allowed"], "pii": "log", "rpm": 0, "tokens": 0},
-            "role-pii-block": {"mode": "block", "models": [], "pii": "block", "rpm": 0, "tokens": 0},
-            "role-pii-monitor": {"mode": "monitor", "models": [], "pii": "block", "rpm": 0, "tokens": 0},
-            "role-rpm": {"mode": "monitor", "models": [], "pii": "log", "rpm": 1, "tokens": 0},
-            "role-token-budget": {"mode": "monitor", "models": [], "pii": "log", "rpm": 0, "tokens": 16},
+            "role-pii-block": {"mode": "block", "models": self.FIXTURE_MODELS, "pii": "block", "rpm": 0, "tokens": 0},
+            "role-pii-monitor": {"mode": "monitor", "models": self.FIXTURE_MODELS, "pii": "block", "rpm": 0, "tokens": 0},
+            "role-rpm": {"mode": "monitor", "models": self.FIXTURE_MODELS, "pii": "log", "rpm": 1, "tokens": 0},
+            "role-token-budget": {"mode": "monitor", "models": self.FIXTURE_MODELS, "pii": "log", "rpm": 0, "tokens": 16},
         }
-        traffic = bundle.get("traffic_modes") or {}
+        # Desktop phase controls mutate Linux routing alongside role policy.
+        # Independent Windows/macOS controls remain in the same signed bundle
+        # (including the macOS operator-safety posture during role checks).
+        traffic = {platform: mode for platform, mode in (bundle.get("traffic_modes") or {}).items()
+                   if platform == "linux"}
+        exclusions = {platform: rules for platform, rules in (bundle.get("traffic_exclusions") or {}).items()
+                      if platform == "linux"}
         if phase == "monitor":
             require(application.get("mode") == "monitor_only",
                     "monitor reset restored the wrong application mode")
             require(role.get("mode") == "monitor" and role.get("pii_policy") == "log"
-                    and not (role.get("models_allow") or [])
+                    and role.get("models_allow") == self.FIXTURE_MODELS
                     and not (role.get("requests_per_minute") or 0)
                     and not (role.get("tokens_per_day") or 0),
                     "monitor reset retained a role restriction")
-            require(traffic == {} and (bundle.get("traffic_exclusions") or {}) == {},
+            require(traffic == {} and exclusions == {},
                     "monitor reset retained routing state")
         elif phase in expected:
             require(application.get("mode") == "denylist",
@@ -344,7 +547,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             require((role.get("requests_per_minute") or 0) == wanted["rpm"], f"{phase}: wrong RPM")
             require((role.get("tokens_per_day") or 0) == wanted["tokens"], f"{phase}: wrong token budget")
             require(traffic == {}, f"{phase}: role phase unexpectedly changed traffic mode")
-            require((bundle.get("traffic_exclusions") or {}) == {},
+            require(exclusions == {},
                     f"{phase}: role phase unexpectedly retained traffic exclusions")
         else:
             require(application.get("mode") == "denylist",
@@ -355,14 +558,13 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 "routing-all-plus-exclusions": "all_plus_exclusions",
             }[phase]
             require(traffic == {"linux": mode}, f"{phase}: wrong Linux traffic_modes")
-            exclusions = bundle.get("traffic_exclusions") or {}
             expected_exclusions = (
                 {"linux": [{"type": "host", "value": "excluded-ai.test"}]}
                 if mode == "all_plus_exclusions" else {}
             )
             require(exclusions == expected_exclusions, f"{phase}: wrong signed traffic_exclusions")
             require(role.get("mode") == "monitor" and role.get("pii_policy") == "log"
-                    and not (role.get("models_allow") or [])
+                    and role.get("models_allow") == self.FIXTURE_MODELS
                     and not (role.get("requests_per_minute") or 0)
                     and not (role.get("tokens_per_day") or 0),
                     f"{phase}: routing phase retained a role restriction")
@@ -579,6 +781,43 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 "rejected token-budget request mutated daily usage")
         self.quota_state_verified = True
 
+    def verify_route_activity(self, phase, probe_url, before_ids, before_ai_requests, expected_local_count):
+        """Broad capture records ordinary web traffic locally, never as AI usage."""
+        deadline = time.monotonic() + 3
+        while True:
+            entries = [item for item in self.dashboard_json("/api/requests")
+                       if item.get("request_id") not in before_ids]
+            require(len(entries) <= expected_local_count,
+                    f"{phase}: unexpected local capture count")
+            if len(entries) == expected_local_count and all(item.get("action") != "pending" for item in entries):
+                break
+            require(time.monotonic() < deadline, f"{phase}: local capture did not complete")
+            time.sleep(0.05)
+        parsed = urllib.parse.urlsplit(probe_url)
+        for entry in entries:
+            require(isinstance(entry.get("request_id"), str) and entry["request_id"]
+                    and entry.get("host") == parsed.hostname and entry.get("path") == parsed.path
+                    and entry.get("method") == "GET" and entry.get("status_code") == 200
+                    and entry.get("action") == "direct",
+                    f"{phase}: local capture does not identify the exact route probe")
+            require(not entry.get("provider") and not entry.get("shadow_ai"),
+                    f"{phase}: ordinary web capture was classified as AI")
+        after_stats = self.dashboard_json("/api/status").get("stats") or {}
+        require(isinstance(before_ai_requests, int)
+                and after_stats.get("ai_requests") == before_ai_requests,
+                f"{phase}: ordinary web traffic changed the AI request count")
+        captured_ids = {item["request_id"] for item in entries}
+        report = self.direct_json(self.args.gateway_url + "/report")
+        require(not any(item.get("request_id") in captured_ids
+                        or (item.get("host") == parsed.hostname and item.get("path") == parsed.path)
+                        for item in report.get("usage_events") or []),
+                f"{phase}: ordinary web traffic entered gateway AI usage")
+        return {
+            "local_capture_count": len(entries),
+            "local_capture_scope_verified": True,
+            "unrelated_ai_usage_suppressed": True,
+        }
+
     def native_macos_route_probe(self, phase, url, marker, expected_proxy_delta):
         """Execute one route through URLSession/CFNetwork's system PAC path."""
         require(self.args.platform == "macos" and self.native_url_client,
@@ -625,12 +864,14 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         require(after_direct - before_direct == expected_proxy_delta,
                 f"{phase}/{marker}: proxy traversal delta {after_direct - before_direct}, "
                 f"expected {expected_proxy_delta}")
-        require(self.recent_request_ids() == before_ids,
-                f"{phase}/{marker}: unrelated traffic leaked into local AI Activity")
+        activity = self.verify_route_activity(
+            f"{phase}/{marker}", probe_url, before_ids,
+            (before_status.get("stats") or {}).get("ai_requests"), expected_proxy_delta,
+        )
         return {
             "actual_proxy_direct_delta": after_direct - before_direct,
             "upstream_hit_delta": after_hits - before_hits,
-            "unrelated_activity_suppressed": True,
+            **activity,
         }
 
     def exercise_routing(self, phase, mode, bundle, native_system_routing=None):
@@ -673,8 +914,9 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             before_direct = (before_status.get("stats") or {}).get("direct", 0)
             before_hits = line_count(self.args.upstream_hits)
             before_ids = self.recent_request_ids()
+            probe_url = url.rstrip("/") + "/" + marker
             request = urllib.request.Request(
-                url.rstrip("/") + "/" + marker,
+                probe_url,
                 headers={"User-Agent": "wcf-linux-routing-mode-smoke/1"},
             )
             with opener.open(request, timeout=10) as response:
@@ -693,12 +935,14 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 time.sleep(0.05)
             require(after_direct - before_direct == expected_proxy_delta,
                     f"{phase}/{marker}: proxy traversal delta {after_direct - before_direct}, expected {expected_proxy_delta}")
-            require(self.recent_request_ids() == before_ids,
-                    f"{phase}/{marker}: unrelated traffic leaked into local AI Activity")
+            activity = self.verify_route_activity(
+                f"{phase}/{marker}", probe_url, before_ids,
+                (before_status.get("stats") or {}).get("ai_requests"), expected_proxy_delta,
+            )
             return {
                 "actual_proxy_direct_delta": after_direct - before_direct,
                 "upstream_hit_delta": after_hits - before_hits,
-                "unrelated_activity_suppressed": True,
+                **activity,
             }
 
         marker = phase.replace("routing-", "")
@@ -739,9 +983,14 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             "upstream_hit_delta": unlisted["upstream_hit_delta"] + (
                 excluded["upstream_hit_delta"] if excluded else 0
             ),
-            "unrelated_activity_suppressed": (
-                unlisted["unrelated_activity_suppressed"]
-                and (excluded is None or excluded["unrelated_activity_suppressed"])
+            "local_capture_count": unlisted["local_capture_count"],
+            "local_capture_scope_verified": (
+                unlisted["local_capture_scope_verified"]
+                and (excluded is None or excluded["local_capture_scope_verified"])
+            ),
+            "unrelated_ai_usage_suppressed": (
+                unlisted["unrelated_ai_usage_suppressed"]
+                and (excluded is None or excluded["unrelated_ai_usage_suppressed"])
             ),
             "signed_exclusion": "excluded-ai.test" if excluded else "",
             "excluded_pac_decision": excluded_decision,
@@ -750,7 +999,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             ),
             "excluded_upstream_hit_delta": excluded["upstream_hit_delta"] if excluded else None,
             "excluded_activity_suppressed": (
-                excluded["unrelated_activity_suppressed"] if excluded else None
+                excluded["local_capture_count"] == 0 if excluded else None
             ),
             "non_excluded_pac_decision": unlisted_decision,
             "policy_version": bundle.get("policy_version"),
@@ -763,8 +1012,8 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         initial = self.pac()
         initial_cases = {
             "https://excluded-ai.test/ordinary": "DIRECT",
-            "https://unlisted-ai.test/internal/resource": "DIRECT",
-            "https://unlisted-ai.test/path/direct-token/value": "DIRECT",
+            "https://secure.example.test/internal/resource": "DIRECT",
+            "https://secure.example.test/path/direct-token/value": "DIRECT",
             "https://secure.example.test/private/report": "DIRECT",
             "https://unlisted-ai.test/ordinary": proxied,
             "https://api.openai.com/v1/models": "DIRECT",
@@ -778,19 +1027,28 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         replacement = self.pac()
         replacement_cases = {
             "https://excluded-ai.test/ordinary": proxied,
-            "https://unlisted-ai.test/internal/resource": proxied,
-            "https://unlisted-ai.test/path/direct-token/value": proxied,
+            "https://secure.example.test/internal/resource": proxied,
+            "https://secure.example.test/path/direct-token/value": proxied,
             "https://secure.example.test/private/report": proxied,
-            "https://unlisted-ai.test/replacement/value": "DIRECT",
+            "https://secure.example.test/replacement/value": "DIRECT",
+            "https://unlisted-ai.test/ordinary": "DIRECT",
             "https://api.openai.com/v1/models": "DIRECT",
             "https://chatgpt.com/": "DIRECT",
         }
         for url, expected in replacement_cases.items():
             require(self.pac_decision(replacement, url) == expected,
                     f"macOS replacement exclusion PAC returned the wrong decision for {url}")
+        # CFNetwork on macOS 15.2 supplies only the origin to PAC scripts,
+        # including when its explicit evaluator receives a complete URL. Keep
+        # URL-rule coverage above, and prove native host addition/withdrawal
+        # with paths that cannot match the replacement path rule.
         replacement_native = self.native_macos_route_probe(
             "macos-routing-exclusion-replacement", self.args.unlisted_url,
-            "replacement/native", 0,
+            "host-added/native", 0,
+        )
+        withdrawn_native = self.native_macos_route_probe(
+            "macos-routing-exclusion-withdrawn", self.args.excluded_url,
+            "host-withdrawn/native", 1,
         )
 
         removed_bundle, _ = self.set_macos_routing("all_plus_exclusions", "removed")
@@ -803,35 +1061,41 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                     f"macOS removed exclusion returned the wrong decision for {url}")
         removed_native = self.native_macos_route_probe(
             "macos-routing-exclusion-removed", self.args.unlisted_url,
-            "replacement/native", 1,
+            "host-removed/native", 1,
         )
         self.routing_results.append({
             "id": "macos-routing-exclusion-lifecycle",
             "phase": "macos-routing-exclusion-lifecycle",
             "traffic_mode": "all_plus_exclusions",
             "initial_types_executed": ["host", "path", "contains", "regex"],
+            "url_exclusion_qualification": "explicit_full_url_pac_evaluation",
+            "native_exclusion_type": "host",
             "replacement_executed": True,
             "removal_executed": True,
             "operator_safety_exclusions_verified": True,
             "native_system_routing_verified": True,
             "replacement_native_proxy_direct_delta": replacement_native["actual_proxy_direct_delta"],
+            "withdrawn_native_proxy_direct_delta": withdrawn_native["actual_proxy_direct_delta"],
             "removed_native_proxy_direct_delta": removed_native["actual_proxy_direct_delta"],
             "pac_javascript_executed": True,
             "policy_version": removed_bundle.get("policy_version"),
             "bundle_version": removed_bundle.get("bundle_version"),
             "replacement_bundle_version": replacement_bundle.get("bundle_version"),
-            "unrelated_activity_suppressed": True,
+            "local_capture_scope_verified": (
+                replacement_native["local_capture_scope_verified"]
+                and withdrawn_native["local_capture_scope_verified"]
+                and removed_native["local_capture_scope_verified"]
+            ),
+            "unrelated_ai_usage_suppressed": (
+                replacement_native["unrelated_ai_usage_suppressed"]
+                and withdrawn_native["unrelated_ai_usage_suppressed"]
+                and removed_native["unrelated_ai_usage_suppressed"]
+            ),
         })
 
     def run_isolated_macos_broad(self):
         require(self.args.platform == "macos", "isolated broad routing is macOS-only")
-        status = self.dashboard_json("/api/status")
-        require(
-            not status.get("system_proxy_set")
-            and not status.get("tls_trusted")
-            and status.get("routing_state") == "inactive",
-            "isolated broad-mode qualification requires native routing and trust disabled",
-        )
+        self.qualification_status()
         self.set_phase("monitor")
         try:
             for mode in ("ai_only", "all"):
@@ -845,13 +1109,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         finally:
             self.set_macos_routing("all_plus_exclusions", "initial")
         self.require_operator_safe_pac()
-        status = self.dashboard_json("/api/status")
-        require(
-            not status.get("system_proxy_set")
-            and not status.get("tls_trusted")
-            and status.get("routing_state") == "inactive",
-            "isolated broad-mode qualification unexpectedly activated native routing",
-        )
+        self.qualification_status()
         return {
             "ok": True,
             "qualification_contract": "macos_isolated_routing_modes_v1",
@@ -875,13 +1133,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
 
     def run_native_macos_safe(self):
         require(self.args.platform == "macos", "native safe routing is macOS-only")
-        status = self.dashboard_json("/api/status")
-        require(
-            status.get("system_proxy_set")
-            and status.get("tls_trusted")
-            and status.get("routing_state") == "ready",
-            "native safe routing qualification requires active native routing and trust",
-        )
+        self.qualification_status()
         bundle, _ = self.set_macos_routing("all_plus_exclusions", "initial")
         self.require_operator_safe_pac()
         self.exercise_routing(
@@ -940,13 +1192,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                     "macOS launchd CA identity differs from the explicit test root")
             for name in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"):
                 require(not os.environ.get(name), f"macOS must not replace public roots through {name}")
-            status = self.dashboard_json("/api/status")
-            require(
-                not status.get("system_proxy_set")
-                and not status.get("tls_trusted")
-                and status.get("routing_state") == "inactive",
-                "macOS policy/role phases require native routing disabled",
-            )
+            self.qualification_status()
 
         bundle, _ = self.set_phase("role-model-block")
         self.exercise_role({
@@ -1025,13 +1271,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 bundle, _ = self.set_phase(phase)
                 self.exercise_routing(phase, mode, bundle)
         else:
-            status = self.dashboard_json("/api/status")
-            require(
-                not status.get("system_proxy_set")
-                and not status.get("tls_trusted")
-                and status.get("routing_state") == "inactive",
-                "macOS role and broad-mode phases require native routing disabled",
-            )
+            self.qualification_status()
             # Return application/role state to neutral while routing is off,
             # then qualify broad modes with deterministic PAC execution and
             # explicit loopback transport rather than host PAC activation.
@@ -1119,7 +1359,7 @@ def run_self_test():
         "assigned_role": "release-smoke",
         "policies": [{
             "name": "release-smoke", "mode": "monitor", "pii_policy": "log",
-            "models_allow": [], "tools_allow": [], "tools_deny": [],
+            "models_allow": list(Driver.FIXTURE_MODELS), "tools_allow": [], "tools_deny": [],
             "scopes_allow": [], "scopes_deny": [], "topics_deny": [],
             "requests_per_minute": 0, "tokens_per_day": 0,
         }],
@@ -1227,6 +1467,8 @@ def main():
         failure = error
         output["error"] = str(error)
         if driver is not None:
+            if args.platform == "macos":
+                output["failure_diagnostics"] = driver.capture_failure_diagnostics()
             output["phase_changes"] = driver.phase_changes
             output["results"] = driver.results
             output["routing_results"] = driver.routing_results
@@ -1245,6 +1487,8 @@ def main():
                 output["reset_verified"] = False
                 output["reset_error"] = str(reset_error)
                 if failure is None:
+                    if args.platform == "macos":
+                        output["failure_diagnostics"] = driver.capture_failure_diagnostics()
                     failure = reset_error
             output["ok"] = failure is None and output.get("ok") is True and output.get("reset_verified") is True
         with open(args.output, "w", encoding="utf-8") as stream:

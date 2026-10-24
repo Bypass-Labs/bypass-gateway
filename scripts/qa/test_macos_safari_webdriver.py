@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import contextlib
 import base64
 import hashlib
 import json
@@ -27,6 +28,80 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
 class SafariWebDriverTests(unittest.TestCase):
+    def test_qualification_rechecks_exact_revision_from_preflight_after_navigation(self):
+        base = "http://127.0.0.1:8401/proxy.pac"
+        version = base + "?v=" + "a" * 64
+        args = mock.Mock(pac_url=base, dashboard_url="http://127.0.0.1:8401",
+                         upstream_hits="/unused/upstream.jsonl", driver_port=18432)
+        request_path = "/safari-browser-smoke/" + "1" * 24
+        client = mock.Mock()
+        def request(method, path, *args, **kwargs):
+            if method == "GET" and path.endswith("/source"):
+                return "WCF Linux browser upstream OK " + request_path
+            if method == "GET" and path.endswith("/url"):
+                return "https://claude.ai" + request_path
+            return {}
+        client.request.side_effect = request
+        with contextlib.ExitStack() as stack:
+            for name, value in {
+                "preflight": ("package-hash", "ca-hash", ["Wi-Fi"], version, "device", {}, "18.2|build"),
+                "direct_json": [], "count_path_hits": 0, "start_webdriver": mock.Mock(),
+                "WebDriverClient": client, "wait_driver_ready": None,
+                "session_identity": ("test-session", {}), "validate_shipping_safari_process": None,
+                "shipping_safari_processes": {}, "stop_webdriver": None,
+            }.items():
+                stack.enter_context(mock.patch.object(SAFARI, name, return_value=value))
+            stack.enter_context(mock.patch.object(SAFARI.secrets, "token_hex", return_value="1" * 24))
+            recheck = stack.enter_context(mock.patch.object(SAFARI, "validate_system_pac",
+                side_effect=SAFARI.SafariQualificationError("stop after revision recheck")))
+            with self.assertRaisesRegex(SAFARI.SafariQualificationError, "stop after revision recheck"):
+                SAFARI.qualify(args)
+        recheck.assert_called_once_with(base, version)
+        self.assertIn(mock.call("POST", "/session/test-session/url",
+                              {"url": "https://claude.ai" + request_path}, timeout=25),
+                      client.request.call_args_list)
+        self.assertIn(mock.call("DELETE", "/session/test-session", timeout=10), client.request.call_args_list)
+
+    def test_versioned_pac_requires_hash_body_and_exact_bound_endpoint(self):
+        base = "http://127.0.0.1:8401/proxy.pac"
+        body = b'function FindProxyForURL(url, host) { return "DIRECT"; }'
+        version = base + "?v=" + hashlib.sha256(body).hexdigest()
+        response = mock.MagicMock(status=200)
+        response.__enter__.return_value = response
+        response.read.return_value = body
+        opener = mock.Mock()
+        opener.open.return_value = response
+        with mock.patch.object(SAFARI.urllib.request, "build_opener", return_value=opener):
+            SAFARI.validate_pac_revision(version, base)
+            opener.open.assert_called_once_with(version, timeout=5)
+            response.read.return_value = body + b"changed"
+            with self.assertRaises(SAFARI.SafariQualificationError):
+                SAFARI.validate_pac_revision(version, base)
+        with mock.patch.object(SAFARI.urllib.request, "build_opener") as build:
+            for foreign in [version.replace(":8401/", ":9401/"), version + "&other=1", base + "?", base + "?v=" + "A" * 64]:
+                with self.assertRaises(SAFARI.SafariQualificationError):
+                    SAFARI.validate_pac_revision(foreign, base)
+            build.assert_not_called()
+
+    def test_safari_recheck_requires_exact_original_pac_revision(self):
+        base = "http://127.0.0.1:8401/proxy.pac"
+        original = base + "?v=" + "a" * 64
+        replacement = base + "?v=" + "b" * 64
+        def command(args, label):
+            if args[1] == "-listallnetworkservices":
+                output = "Wi-Fi\n"
+            elif args[1] == "-getautoproxyurl":
+                output = f"URL: {replacement}\nEnabled: Yes\n"
+            else:
+                output = "Enabled: No\n"
+            return subprocess.CompletedProcess(args, 0, stdout=output.encode())
+        with mock.patch.object(SAFARI, "run_command", side_effect=command), mock.patch.object(SAFARI, "validate_pac_revision") as verify:
+            with self.assertRaises(SAFARI.SafariQualificationError):
+                SAFARI.validate_system_pac(base, original)
+            verify.assert_not_called()
+            self.assertEqual(SAFARI.validate_system_pac(base), (["Wi-Fi"], replacement))
+            verify.assert_called_once_with(replacement, base)
+
     def activity_fixture(self):
         proof = {"version": "1", "key_id": "smoke-key", "signature": "signed-proof"}
         bundle = {
@@ -147,7 +222,7 @@ class SafariWebDriverTests(unittest.TestCase):
             return subprocess.CompletedProcess(arguments, 0, output)
 
         with mock.patch.object(SAFARI, "run_command", side_effect=command):
-            self.assertEqual(SAFARI.validate_system_pac(pac_url), ["Wi-Fi", "Ethernet"])
+            self.assertEqual(SAFARI.validate_system_pac(pac_url), (["Wi-Fi", "Ethernet"], pac_url))
 
         def foreign_command(arguments, label, **kwargs):
             result = command(arguments, label, **kwargs)

@@ -378,6 +378,18 @@ func inspectSystemProxyForPolicy(proxyAddr, dashboardAddr string, policy systemP
 	return inspectSystemProxyForPolicyViaBroker(proxyAddr, dashboardAddr, policy)
 }
 
+func inspectSystemProxyForPolicyMutation(proxyAddr, dashboardAddr string, policy systemProxyPolicy) systemProxyHealth {
+	if darwinRoutingDirectPACForTests {
+		return inspectSystemProxyForPolicyLegacyDarwin(proxyAddr, dashboardAddr, policy)
+	}
+	// Policy reconciliation already holds the dashboard mutation lock, so only
+	// one transaction can wait here. A transient status read must not reject a
+	// new bundle or turn a successful native rotation into cleanup.
+	darwinRoutingMu.Lock()
+	defer darwinRoutingMu.Unlock()
+	return inspectSystemProxyForPolicyViaBrokerLocked(proxyAddr, dashboardAddr, policy)
+}
+
 func inspectSystemProxyForPolicyLegacyDarwin(proxyAddr, dashboardAddr string, policy systemProxyPolicy) systemProxyHealth {
 	darwinRoutingMu.Lock()
 	defer darwinRoutingMu.Unlock()

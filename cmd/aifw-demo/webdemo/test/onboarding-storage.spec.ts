@@ -552,11 +552,13 @@ test.describe.serial('real server signup collision recovery', () => {
     }
   });
 
-  test('a signup retry with the same credentials reuses the existing organization instead of duplicating it', async ({ browser }) => {
+  test('a signup retry with the same credentials and a fresh login reuse the existing organization', async ({ browser }) => {
     const firstContext = await browser.newContext();
     const retryContext = await browser.newContext();
+    const loginContext = await browser.newContext();
     const page = await firstContext.newPage();
     const retryPage = await retryContext.newPage();
+    const loginPage = await loginContext.newPage();
     const email = `recovery-${randomUUID()}@example.test`;
     const password = `Qa-${randomUUID()}-A9!`;
     const organizationName = `Recovery Collision ${randomUUID().slice(0, 8)}`;
@@ -586,9 +588,48 @@ test.describe.serial('real server signup collision recovery', () => {
       expect((await retryRegister).status()).toBe(200);
       expect((await retryDashboard).status()).toBe(200);
       await retryPage.waitForURL(new RegExp(`/app\\?tenant=${firstTenantID}(?:&|$)`));
+
+      const setupRequests: string[] = [];
+      loginPage.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (request.method() === 'POST' && ['/api/auth/register', '/api/org/provision'].includes(path)) {
+          setupRequests.push(path);
+        }
+      });
+      await loginPage.goto(`${demo.origin}/login`);
+      await expect(loginPage.locator('#loginTitle')).toHaveText('Sign in to your account');
+      await loginPage.locator('#loginEmail').fill(email);
+      await loginPage.locator('#loginPassword').fill(password);
+      const loginResponse = loginPage.waitForResponse(response => (
+        new URL(response.url()).pathname === '/api/auth/login' &&
+        response.request().method() === 'POST'
+      ));
+      const loginDashboard = loginPage.waitForResponse(response => (
+        new URL(response.url()).pathname === '/app' &&
+        response.request().resourceType() === 'document'
+      ));
+      const [response] = await Promise.all([loginResponse, loginPage.locator('#btnSubmit').click()]);
+      expect(response.status()).toBe(200);
+      expect((await loginDashboard).status()).toBe(200);
+      await expect(loginPage).toHaveURL(new RegExp(`/app\\?tenant=${firstTenantID}(?:&|$)`));
+      await expect(loginPage.locator('.side-link[data-view="overview"]')).toBeVisible();
+      const sessionToken = await loginPage.evaluate(() => localStorage.getItem('wcf-auth-token') || '');
+      const sessionResponse = await loginPage.request.get(`${demo.origin}/api/auth/session`, {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      expect(sessionResponse.status()).toBe(200);
+      const session = await sessionResponse.json();
+      expect({ tenantID: session.tenant_id, needsOnboarding: session.needs_onboarding, workspace: session.workspace_type })
+        .toEqual({ tenantID: firstTenantID, needsOnboarding: false, workspace: 'organization_admin' });
+      expect(await loginPage.evaluate(() => ({
+        email: localStorage.getItem('wcf-auth-email'),
+        tenantID: localStorage.getItem('wcf-tenant'),
+      }))).toEqual({ email, tenantID: firstTenantID });
+      expect(setupRequests).toEqual([]);
     } finally {
       await firstContext.close().catch(() => {});
       await retryContext.close().catch(() => {});
+      await loginContext.close().catch(() => {});
     }
   });
 });

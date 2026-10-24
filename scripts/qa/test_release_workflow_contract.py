@@ -1,10 +1,14 @@
 import pathlib
 import re
 import os
+import json
+import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest import mock
 from typing import Optional
 
 
@@ -141,7 +145,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn('/usr/bin/sudo -n /usr/bin/true', browser)
         self.assertTrue(browser.rstrip().endswith('fi'))
 
-    def _run_build_preflight_fixture(self, failure="", mode="build", runner_name="webcook-macos-release-01"):
+    def _run_build_preflight_fixture(self, failure="", mode="build", runner_name="webcook-macos-release-01", groups="staff"):
         # Only fixture executables run; the actual helper programs are never run.
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
@@ -154,7 +158,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
                      "xcode-select xcrun uname id df vtool notarytool stapler").split()
             bodies = {
                 "uname": 'if [ "$1" = "-s" ]; then echo Darwin; else echo arm64; fi',
-                "id": 'if [ "$1" = "-u" ]; then echo 501; else echo webcook-runner; fi',
+                "id": 'case "$1" in -u) echo 501;; -Gn) echo "$FIXTURE_GROUPS";; *) echo webcook-runner;; esac',
                 "xcode-select": 'echo "$FIXTURE_DEVELOPER"',
                 "brew": 'echo Homebrew-test',
                 "dscl": 'echo "NFSHomeDirectory: $HOME"',
@@ -197,14 +201,35 @@ else echo 'x86_64 arm64'; fi''',
                        RUNNER_OS="macOS", RUNNER_ARCH="ARM64", RUNNER_TEMP=str(root),
                        RUNNER_WORKSPACE=str(root / "actions-runner/_work/repo"),
                        GITHUB_WORKSPACE=str(REPO_ROOT), RUNNER_NAME=runner_name,
-                       FIXTURE_FAILURE=failure, FIXTURE_DEVELOPER=str(developer),
+                       FIXTURE_FAILURE=failure, FIXTURE_GROUPS=groups, FIXTURE_DEVELOPER=str(developer),
                        FIXTURE_BIN=str(fake_bin), FIXTURE_COMPILE_LOG=str(root / "compile.log"))
-            result = subprocess.run(["/bin/bash", str(MACOS_PREFLIGHT_PATH), mode],
+            command = ["/bin/bash", str(MACOS_PREFLIGHT_PATH), mode]
+            if mode == "qualification":
+                # Stop at the real GUI boundary before any host browser/sudo probe.
+                command = ["/bin/bash", "-c",
+                           'function /usr/bin/stat() { echo fixture-GUI-boundary >&2; return 97; }\n'
+                           'source "$1" "$2"', "fixture", str(MACOS_PREFLIGHT_PATH), mode]
+            result = subprocess.run(command,
                                     env=env, text=True, capture_output=True)
             log = root / "compile.log"
             commands = log.read_text().splitlines() if log.exists() else []
             self.assertEqual(list(root.glob("macos-toolchain.*")), [], "probe must clean up on every exit")
             return result, commands
+
+    def test_qualification_preflight_requires_admin_process_membership(self) -> None:
+        for groups in ("staff", "staff administrator", ""):
+            with self.subTest(groups=groups):
+                result, commands = self._run_build_preflight_fixture(
+                    mode="qualification", runner_name="webcook-macos-qa-01", groups=groups)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("QA runner process must have macOS admin group membership", result.stderr)
+                self.assertNotIn("fixture-GUI-boundary", result.stderr)
+                self.assertEqual(commands, [])
+        result, commands = self._run_build_preflight_fixture(
+            mode="qualification", runner_name="webcook-macos-qa-01", groups="staff admin everyone")
+        self.assertEqual(result.returncode, 97, result.stderr)
+        self.assertIn("fixture-GUI-boundary", result.stderr)
+        self.assertEqual(commands, [])
 
     def test_build_preflight_runs_without_gui_browser_or_sudo(self) -> None:
         result, commands = self._run_build_preflight_fixture()
@@ -889,6 +914,130 @@ else echo 'x86_64 arm64'; fi''',
             '"filename": provenance.name',
             manifest_step,
         )
+
+
+class OperatorPACBudgetTests(unittest.TestCase):
+    pairs = (
+        ("https://openai.com/", "openai.com"),
+        ("https://api.openai.com/v1/responses", "api.openai.com"),
+        ("https://chatgpt.com/", "chatgpt.com"),
+        ("https://cdn.chatgpt.com/", "cdn.chatgpt.com"),
+        ("https://oaistatic.com/", "oaistatic.com"),
+        ("https://cdn.oaistatic.com/", "cdn.oaistatic.com"),
+        ("https://oaiusercontent.com/", "oaiusercontent.com"),
+        ("https://files.oaiusercontent.com/", "files.oaiusercontent.com"),
+    )
+
+    def setUp(self):
+        self.node = shutil.which("node")
+        self.assertIsNotNone(self.node, "Node.js is required for the real PAC budget regression")
+        self.smoke = (REPO_ROOT / "scripts/qa/macos-client-smoke.sh").read_text(encoding="utf-8")
+        self.marker = 'python3 - "$work_dir/operator-safe.pac" <<\'PY\'\n'
+        self.assertEqual(self.smoke.count(self.marker), 1)
+        self.check = self.smoke.split(self.marker, 1)[1].split("\nPY\n", 1)[0]
+
+    def run_pac(self, pac, startup_delay=0):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            path = root / "operator-safe.pac"
+            path.write_text(pac, encoding="utf-8")
+            env = os.environ.copy()
+            if startup_delay:
+                launcher = root / "node"
+                launcher.write_text(
+                    "#!/usr/bin/env python3\nimport os, sys, time\n"
+                    f"time.sleep({startup_delay!r})\n"
+                    f"os.execv({self.node!r}, [{self.node!r}, *sys.argv[1:]])\n",
+                    encoding="utf-8",
+                )
+                launcher.chmod(0o700)
+                env["PATH"] = str(root) + os.pathsep + env["PATH"]
+            return subprocess.run(
+                [sys.executable, "-c", self.check, str(path)], env=env,
+                text=True, capture_output=True, timeout=40, check=False,
+            )
+
+    def test_valid_pac_and_dns_helper_pass_all_operator_routes(self):
+        result = self.run_pac('''function FindProxyForURL(url, host) {
+          return ["openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com"]
+            .some(domain => dnsDomainIs(host, domain)) ? "DIRECT" : "PROXY 127.0.0.1:8400";
+        }''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_each_of_the_eight_exact_operator_routes_must_be_direct(self):
+        for url, host in self.pairs:
+            with self.subTest(host=host):
+                result = self.run_pac(
+                    "function FindProxyForURL(url, host) { return url === " + json.dumps(url)
+                    + " && host === " + json.dumps(host)
+                    + ' ? "PROXY 127.0.0.1:8400" : "DIRECT"; }'
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("operator-safety PAC route is not DIRECT", result.stderr)
+
+    def test_invalid_pac_has_fixed_diagnostic_without_program_text(self):
+        result = self.run_pac("function FindProxyForURL( PRIVATE_PAC_SENTINEL")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("operator-safety PAC evaluation failed", result.stderr)
+        self.assertNotIn("PRIVATE_PAC_SENTINEL", result.stdout + result.stderr)
+
+    def test_top_level_route_and_microtask_loops_hit_javascript_budget(self):
+        for pac in (
+            'while (true) {} function FindProxyForURL() { return "DIRECT"; }',
+            'function FindProxyForURL() { while (true) {} }',
+            'Promise.resolve().then(() => { while (true) {} }); '
+            'function FindProxyForURL() { return "DIRECT"; }',
+        ):
+            with self.subTest(pac=pac):
+                result = self.run_pac(pac)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("operator-safety PAC JavaScript exceeded 5000ms", result.stderr)
+
+    def test_all_eight_calls_share_one_javascript_budget(self):
+        result = self.run_pac('''function FindProxyForURL() {
+          const until = Date.now() + 750;
+          while (Date.now() < until) {}
+          return "DIRECT";
+        }''')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("operator-safety PAC JavaScript exceeded 5000ms", result.stderr)
+
+    def test_slow_node_startup_does_not_consume_or_expand_javascript_budget(self):
+        valid = self.run_pac('function FindProxyForURL() { return "DIRECT"; }', startup_delay=5.5)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        looping = self.run_pac('function FindProxyForURL() { while (true) {} }', startup_delay=5.5)
+        self.assertNotEqual(looping.returncode, 0)
+        self.assertIn("operator-safety PAC JavaScript exceeded 5000ms", looping.stderr)
+
+    def test_pac_context_has_no_process_require_or_host_schedulers(self):
+        result = self.run_pac('''function FindProxyForURL() {
+          return typeof process === "undefined" && typeof require === "undefined"
+            && typeof setTimeout === "undefined" && typeof queueMicrotask === "undefined"
+            ? "DIRECT" : "PROXY 127.0.0.1:8400";
+        }''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_total_process_timeout_is_bounded_and_does_not_dump_pac(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "operator-safe.pac"
+            path.write_text("PRIVATE_PAC_SENTINEL", encoding="utf-8")
+            for stdout, stage in ((None, "Node ready marker absent"),
+                                  (b"PAC_NODE_READY\n", "Node ready marker observed")):
+                with self.subTest(stage=stage):
+                    failure = subprocess.TimeoutExpired("node", 30, output=stdout)
+                    with mock.patch.object(sys, "argv", ["operator-check", str(path)]), \
+                            mock.patch.object(subprocess, "run", side_effect=failure) as run:
+                        with self.assertRaises(SystemExit) as raised:
+                            exec(compile(self.check, "operator-check", "exec"), {})
+                    self.assertEqual(str(raised.exception),
+                                     "operator-safety PAC Node process exceeded 30s total budget (" + stage + ")")
+                    self.assertEqual(run.call_args.kwargs["timeout"], 30)
+                    self.assertNotIn("PRIVATE_PAC_SENTINEL", repr(run.call_args.args))
+
+    def test_pac_gate_still_precedes_machine_wide_routing(self):
+        end = self.smoke.index("\nPY\n", self.smoke.index(self.marker))
+        self.assertLess(end, self.smoke.index("start_routing_watchdog initial-safe"))
+        self.assertLess(end, self.smoke.index("dashboard_post '/api/proxy-env' '{\"enable\":true}'"))
 
 
 if __name__ == "__main__":

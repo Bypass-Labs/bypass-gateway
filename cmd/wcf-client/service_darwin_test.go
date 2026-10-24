@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 type fakeDarwinLaunchctlExitError struct {
@@ -38,11 +40,14 @@ type fakeDarwinLaunchctl struct {
 	bootoutErrorUnloads         bool
 }
 
-func (f *fakeDarwinLaunchctl) run(args ...string) (string, error) {
+func (f *fakeDarwinLaunchctl) run(_ context.Context, args ...string) (string, error) {
 	call := strings.Join(args, " ")
 	f.calls = append(f.calls, call)
 	if err := f.failOnce[args[0]]; err != nil {
 		delete(f.failOnce, args[0])
+		if args[0] == "bootout" && f.shutdownPrintsRemaining > 0 {
+			f.shutdownStarted = true
+		}
 		if args[0] == "bootout" && f.bootoutErrorUnloads {
 			f.loaded = false
 			f.running = false
@@ -615,5 +620,196 @@ func TestDarwinBackgroundMarkerSuppressesInstanceLockCollisionUI(t *testing.T) {
 	})
 	if openedDashboard || opened {
 		t.Fatal("instance-lock collision attempted to open UI from a LaunchAgent process")
+	}
+}
+
+func TestDarwinRemoveWaitsBeyondOldStopWindow(t *testing.T) {
+	home, _, cfg, deps, fake := newDarwinServiceTestFixture(t)
+	if err := installDarwinService(cfg, deps); err != nil {
+		t.Fatal(err)
+	}
+	fake.calls = nil
+	fake.shutdownPrintsRemaining = 25
+	started := time.Now()
+	if err := removeDarwinService(deps); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(started) < 2*time.Second {
+		t.Fatal("fixture did not exercise the old stop-window boundary")
+	}
+	bootouts := 0
+	for _, call := range fake.calls {
+		if strings.HasPrefix(call, "bootout ") {
+			bootouts++
+		}
+	}
+	if bootouts != 1 {
+		t.Fatalf("bootout calls = %d, want exactly one", bootouts)
+	}
+	plistPath := filepath.Join(home, "Library", "LaunchAgents", launchAgentLabel+".plist")
+	if _, err := os.Lstat(plistPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("plist retained after conclusive absence: %v", err)
+	}
+}
+func TestDarwinStopDeadlineIncludesEveryCommand(t *testing.T) {
+	for _, blockedCall := range []int{1, 2, 3} {
+		t.Run(fmt.Sprintf("command_%d", blockedCall), func(t *testing.T) {
+			_, executable, _, deps, fake := newDarwinServiceTestFixture(t)
+			fake.loaded, fake.running, fake.path, fake.program = true, true, "owned.plist", executable
+			fake.shutdownPrintsRemaining = 1000
+			calls := 0
+			deps.launchctl = func(ctx context.Context, args ...string) (string, error) {
+				calls++
+				if _, ok := ctx.Deadline(); !ok {
+					t.Fatal("launchctl did not receive the aggregate deadline")
+				}
+				if calls == blockedCall {
+					<-ctx.Done()
+					return "", ctx.Err()
+				}
+				return fake.run(ctx, args...)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 75*time.Millisecond)
+			defer cancel()
+			start := time.Now()
+			err := stopDarwinLaunchAgent(ctx, deps, "gui/501/owned", fake.path)
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("stop error = %v, want parent deadline", err)
+			}
+			if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+				t.Fatalf("stop exceeded parent deadline: %s", elapsed)
+			}
+			if calls != blockedCall {
+				t.Fatalf("launchctl calls = %d, want %d", calls, blockedCall)
+			}
+		})
+	}
+}
+
+func TestDarwinStopCanceledBeforeInitialInspection(t *testing.T) {
+	_, _, _, deps, fake := newDarwinServiceTestFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := stopDarwinLaunchAgent(ctx, deps, "gui/501/owned", "owned.plist"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("stop error = %v, want cancellation", err)
+	}
+	if len(fake.calls) != 0 {
+		t.Fatalf("canceled stop invoked launchctl: %v", fake.calls)
+	}
+}
+
+func TestDarwinStopPermanentLoadedStateHonorsDeadline(t *testing.T) {
+	_, executable, _, deps, fake := newDarwinServiceTestFixture(t)
+	fake.loaded, fake.running, fake.path, fake.program = true, true, "owned.plist", executable
+	fake.shutdownPrintsRemaining = 1000
+	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	err := stopDarwinLaunchAgent(ctx, deps, "gui/501/owned", fake.path)
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "still reports the service loaded") {
+		t.Fatalf("stop error = %v, want actionable deadline", err)
+	}
+	if elapsed := time.Since(start); elapsed > 750*time.Millisecond {
+		t.Fatalf("loaded service exceeded bounded observation: %s", elapsed)
+	}
+	bootouts := 0
+	for _, call := range fake.calls {
+		if strings.HasPrefix(call, "bootout ") {
+			bootouts++
+		}
+	}
+	if bootouts != 1 || !fake.loaded {
+		t.Fatalf("bootouts=%d loaded=%v", bootouts, fake.loaded)
+	}
+}
+
+func TestDarwinStopRejectsChangedIdentityAndInspectionErrors(t *testing.T) {
+	for _, change := range []string{"path", "program", "inspection", "missing-domain"} {
+		t.Run(change, func(t *testing.T) {
+			_, executable, _, deps, fake := newDarwinServiceTestFixture(t)
+			fake.loaded, fake.running, fake.path, fake.program = true, true, "owned.plist", executable
+			fake.shutdownPrintsRemaining = 1000
+			calls := 0
+			deps.launchctl = func(ctx context.Context, args ...string) (string, error) {
+				calls++
+				if calls == 3 {
+					switch change {
+					case "path":
+						fake.path = "replacement.plist"
+					case "program":
+						fake.program = "replacement-program"
+					case "inspection":
+						return "", errors.New("inspection refused")
+					case "missing-domain":
+						return "Could not find domain; could not find service", fakeDarwinLaunchctlExitError{code: 113, text: "missing domain"}
+					}
+				}
+				return fake.run(ctx, args...)
+			}
+			err := stopDarwinLaunchAgent(context.Background(), deps, "gui/501/owned", "owned.plist")
+			if err == nil {
+				t.Fatal("stop accepted an unproven service absence")
+			}
+			if calls != 3 {
+				t.Fatalf("calls=%d, want refusal after first changed observation", calls)
+			}
+			if !fake.loaded {
+				t.Fatal("stop changed the replacement service")
+			}
+		})
+	}
+}
+
+func TestDarwinStopBootoutErrorAcceptsDelayedAbsenceWithinGrace(t *testing.T) {
+	_, executable, _, deps, fake := newDarwinServiceTestFixture(t)
+	fake.loaded, fake.running, fake.path, fake.program = true, true, "owned.plist", executable
+	fake.shutdownPrintsRemaining = 5
+	fake.failOnce["bootout"] = errors.New("transient bootout result")
+	if err := stopDarwinLaunchAgent(context.Background(), deps, "gui/501/owned", fake.path); err != nil {
+		t.Fatal(err)
+	}
+	bootouts := 0
+	for _, call := range fake.calls {
+		if strings.HasPrefix(call, "bootout ") {
+			bootouts++
+		}
+	}
+	if bootouts != 1 || fake.loaded {
+		t.Fatalf("bootouts=%d loaded=%v", bootouts, fake.loaded)
+	}
+}
+
+func TestDarwinStopBootoutErrorKeepsShortGrace(t *testing.T) {
+	_, executable, _, deps, fake := newDarwinServiceTestFixture(t)
+	fake.loaded, fake.running, fake.path, fake.program = true, true, "owned.plist", executable
+	bootoutErr := errors.New("bootout refused")
+	fake.failOnce["bootout"] = bootoutErr
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	start := time.Now()
+	err := stopDarwinLaunchAgent(ctx, deps, "gui/501/owned", fake.path)
+	if !errors.Is(err, bootoutErr) {
+		t.Fatalf("stop lost command error: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed < 1900*time.Millisecond || elapsed > 3*time.Second {
+		t.Fatalf("nonzero bootout grace = %s, want approximately 2s", elapsed)
+	}
+	bootouts := 0
+	for _, call := range fake.calls {
+		if strings.HasPrefix(call, "bootout ") {
+			bootouts++
+		}
+	}
+	if bootouts != 1 || !fake.loaded {
+		t.Fatalf("bootouts=%d loaded=%v", bootouts, fake.loaded)
+	}
+}
+
+func TestRunDarwinLaunchctlDoesNotLaunchWithCanceledParent(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := runDarwinLaunchctl(ctx, "print", "gui/501/nonexistent-test-service")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("command ignored parent cancellation: %v", err)
 	}
 }
