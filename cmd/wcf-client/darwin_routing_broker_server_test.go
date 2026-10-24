@@ -615,6 +615,73 @@ func TestDarwinRoutingBrokerAuthenticatedProbeAndRecover(t *testing.T) {
 	}
 }
 
+type darwinRoutingBrokerBlockingJournalLoad struct {
+	darwinRoutingBrokerJournalStore
+	first   sync.Once
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (store *darwinRoutingBrokerBlockingJournalLoad) Load() (darwinRoutingBrokerJournal, bool, error) {
+	store.first.Do(func() {
+		close(store.entered)
+		<-store.release
+	})
+	return store.darwinRoutingBrokerJournalStore.Load()
+}
+
+// lease_busy does not by itself prove that a native PAC lease or recovery
+// journal exists. Both maintenance operations hold the same exclusive claim.
+func TestDarwinRoutingBrokerProbeBusyDuringCleanMaintenance(t *testing.T) {
+	for _, operation := range []darwinRoutingBrokerOperation{darwinRoutingBrokerProbe, darwinRoutingBrokerRecover} {
+		t.Run(string(operation), func(t *testing.T) {
+			server, controller, store := newDarwinRoutingBrokerFakeServer()
+			blocked := &darwinRoutingBrokerBlockingJournalLoad{
+				darwinRoutingBrokerJournalStore: store,
+				entered:                         make(chan struct{}), release: make(chan struct{}),
+			}
+			server.journal = blocked
+			var release sync.Once
+			unblock := func() { release.Do(func() { close(blocked.release) }) }
+			defer unblock()
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			dialer := darwinRoutingBrokerPipeDialer{server: server, ctx: ctx}
+			first := make(chan error, 1)
+			go func() {
+				first <- performDarwinRoutingBrokerMaintenanceWithDialer(ctx, 501, operation, dialer, time.Second)
+			}()
+			select {
+			case <-blocked.entered:
+			case <-ctx.Done():
+				t.Fatal("maintenance did not reach journal inspection")
+			}
+			err := performDarwinRoutingBrokerMaintenanceWithDialer(ctx, 501, darwinRoutingBrokerProbe, dialer, time.Second)
+			var remote *darwinRoutingBrokerRemoteError
+			if !errors.As(err, &remote) || remote.Code != "lease_busy" {
+				t.Fatalf("concurrent clean maintenance probe error = %v", err)
+			}
+			unblock()
+			select {
+			case err := <-first:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-ctx.Done():
+				t.Fatal("maintenance did not finish")
+			}
+			if err := performDarwinRoutingBrokerMaintenanceWithDialer(ctx, 501, darwinRoutingBrokerProbe, dialer, time.Second); err != nil {
+				t.Fatalf("probe after clean maintenance = %v", err)
+			}
+			journal, stores, removes := store.snapshot()
+			prepare, activate, verify, restore := controller.counts()
+			if journal != nil || stores+removes+prepare+activate+verify+restore != 0 {
+				t.Fatal("clean maintenance created a native transaction")
+			}
+		})
+	}
+}
+
 func TestDarwinRoutingBrokerManagedDefaultsAreAuthenticatedAndLeaseIndependent(t *testing.T) {
 	server, controller, store := newDarwinRoutingBrokerFakeServer()
 	provider := &darwinManagedPreferencesFakeProvider{

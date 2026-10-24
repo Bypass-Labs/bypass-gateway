@@ -2259,16 +2259,24 @@ broker_pid() {
 
 broker_ready() {
   local state="$work_dir/broker-state.txt"
+  broker_readiness_stage=launchd_service
   launchctl print "$broker_target" >"$state" 2>&1 || return 1
+  broker_readiness_stage=launchd_plist
   [[ "$(sed -n 's/^[[:space:]]*path = //p' "$state")" == "$broker_plist" ]] || return 1
+  broker_readiness_stage=launchd_program
   [[ "$(sed -n 's/^[[:space:]]*program = //p' "$state")" == "$installed_binary" ]] || return 1
   local pid
+  broker_readiness_stage=launchd_pid
   pid="$(sed -n 's/^[[:space:]]*pid = //p' "$state")"
   [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  broker_readiness_stage=process_owner
   [[ "$(ps -p "$pid" -o uid= 2>/dev/null | tr -d ' ')" == 0 ]] || return 1
+  broker_readiness_stage=process_executable
   [[ "$(/usr/bin/sudo -n /usr/sbin/lsof -a -p "$pid" -d txt -Fn 2>/dev/null | \
     sed -n 's/^n//p' | sed '\|^/usr/lib/dyld$|d')" == "$installed_binary" ]] || return 1
-  [[ -S "$broker_socket" && "$(stat -f '%u:%Lp' "$broker_socket" 2>/dev/null)" == "$(id -u):600" ]]
+  broker_readiness_stage=socket_identity
+  [[ -S "$broker_socket" && "$(stat -f '%u:%Lp' "$broker_socket" 2>/dev/null)" == "$(id -u):600" ]] || return 1
+  broker_readiness_stage=ready
 }
 
 broker_journal_present() {
@@ -2722,7 +2730,7 @@ PY
   [[ -z "$(security find-certificate -a -c 'WebCook Firewall CA' \
     "$login_keychain" 2>/dev/null)" ]] || \
     die "managed-preferences $label phase changed login-Keychain trust"
-  broker_clean_ready || die "managed-preferences $label phase changed broker recovery state"
+  assert_managed_broker_clean "$label" stopped
   [[ -d "$wcf_dir" && ! -L "$wcf_dir" && \
     "$(stat -f '%u:%Lp' "$wcf_dir")" == "$(id -u):700" ]] || \
     die "managed-preferences $label profile directory is unsafe"
@@ -2830,6 +2838,85 @@ PY
   esac
 }
 
+# Preserve the first failed predicate before cleanup removes transient logs.
+# A refused probe alone does not establish that native routing changed: the
+# broker serializes maintenance requests through the same claim as active leases.
+# Keep this assertion single-shot, including lease_busy and transport failures.
+assert_managed_broker_clean() {
+  local label="$1" phase="$2" stage=service_identity status=0
+  local stdout="$work_dir/managed-$label-$phase-broker.stdout.log"
+  local stderr="$work_dir/managed-$label-$phase-broker.stderr.log"
+  if broker_ready; then
+    stage=journal_absence
+    if broker_journal_absent; then
+      stage=probe
+      if "$installed_binary" --darwin-routing-broker-probe >"$stdout" 2>"$stderr"; then
+        return 0
+      else
+        status=$?
+      fi
+    fi
+  else
+    stage="${broker_readiness_stage:-service_identity}"
+  fi
+  python3 - "$label" "$phase" "$stage" "$status" "$stdout" "$stderr" \
+    "$managed_sensitive_patterns" "$evidence_dir/managed-$label-$phase-broker-failure.json" <<'PYTHON' || true
+import hashlib
+import json
+import os
+import re
+import stat
+import sys
+
+label, phase, stage, status, stdout, stderr, patterns, output = sys.argv[1:]
+if not re.fullmatch(r"[a-z-]{1,64}", label) or phase not in {"live", "stopped"}:
+    raise SystemExit("invalid managed broker diagnostic context")
+if stage not in {"service_identity", "launchd_service", "launchd_plist", "launchd_program",
+                 "launchd_pid", "process_owner", "process_executable", "socket_identity",
+                 "journal_absence", "probe"}:
+    raise SystemExit("invalid managed broker diagnostic predicate")
+
+def read_private(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        view = os.fstat(descriptor)
+        if not stat.S_ISREG(view.st_mode) or view.st_uid != os.geteuid() or view.st_size > 65536:
+            raise ValueError("unsafe diagnostic input")
+        data = os.read(descriptor, 65537)
+        if len(data) > 65536:
+            raise ValueError("diagnostic input grew")
+        return data
+    finally:
+        os.close(descriptor)
+
+record = {"qualification_contract": "macos_managed_broker_failure_v1", "ok": False,
+          "label": label, "phase": phase, "failed_predicate": stage,
+          "probe_attempted": stage == "probe", "probe_exit": int(status) if stage == "probe" else None}
+if stage == "probe":
+    try:
+        secrets = [value for value in read_private(patterns).splitlines() if value]
+        if not secrets:
+            raise ValueError("missing privacy patterns")
+        for name, path in (("stdout", stdout), ("stderr", stderr)):
+            raw = read_private(path)
+            redacted = raw
+            for value in sorted(secrets, key=len, reverse=True):
+                redacted = redacted.replace(value, b"[REDACTED]")
+            record[name] = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+                            "redacted_text": redacted.decode("utf-8", errors="replace")}
+        record["probe_output_available"] = True
+    except (OSError, ValueError):
+        record.pop("stdout", None)
+        record.pop("stderr", None)
+        record["probe_output_available"] = False
+fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as stream:
+    json.dump(record, stream, indent=2, sort_keys=True)
+    stream.write("\n")
+PYTHON
+  die "managed-preferences $label $phase broker readiness failed at $stage"
+}
+
 assert_managed_preferences_live_isolation() {
   local label="$1"
   local routing_snapshot="$work_dir/managed-$label-live-routing.json"
@@ -2847,7 +2934,7 @@ PY
   [[ -z "$(security find-certificate -a -c 'WebCook Firewall CA' \
     "$login_keychain" 2>/dev/null)" ]] || \
     die "managed-preferences $label phase changed login-Keychain trust while running"
-  broker_clean_ready || die "managed-preferences $label phase changed broker recovery state while running"
+  assert_managed_broker_clean "$label" live
 }
 
 assert_managed_runtime_privacy() {
