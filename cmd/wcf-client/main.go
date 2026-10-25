@@ -871,6 +871,7 @@ func removeClientCredentialConfig() error {
 		configPath() + ".tmp",
 		filepath.Join(configDir(), "policy-v2-lkg.json"),
 		filepath.Join(configDir(), roleQuotaStateFile),
+		filepath.Join(configDir(), "recent-requests.json"),
 	} {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			cleanupErrs = append(cleanupErrs, fmt.Errorf("remove client configuration %s: %w", path, err))
@@ -891,6 +892,15 @@ func removeClientCredentialConfig() error {
 		for _, path := range temporaryQuotaFiles {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				cleanupErrs = append(cleanupErrs, fmt.Errorf("remove temporary role quota state: %w", err))
+			}
+		}
+	}
+	if temporaryHistoryFiles, err := filepath.Glob(filepath.Join(configDir(), ".recent-requests-*")); err != nil {
+		cleanupErrs = append(cleanupErrs, fmt.Errorf("find temporary request history: %w", err))
+	} else {
+		for _, path := range temporaryHistoryFiles {
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				cleanupErrs = append(cleanupErrs, fmt.Errorf("remove temporary request history: %w", err))
 			}
 		}
 	}

@@ -1845,6 +1845,13 @@ jobs:
               Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
             }
           }
+          $residueRoot = Join-Path $env:APPDATA 'WCF'
+          if (Test-Path $residueRoot) {
+            Get-ChildItem -LiteralPath $residueRoot -Recurse -Force -ErrorAction SilentlyContinue |
+              Select-Object FullName, Length, LastWriteTime |
+              Format-Table -AutoSize | Out-String -Width 300 |
+              Set-Content -LiteralPath (Join-Path $staging '99-profile-residue-listing.txt') -Encoding utf8
+          }
           foreach ($file in @(Get-ChildItem -LiteralPath $staging -File -ErrorAction SilentlyContinue)) {
             Write-Host "=== $($file.Name) ==="
             Get-Content -LiteralPath $file.FullName -Tail 300 -ErrorAction Continue
