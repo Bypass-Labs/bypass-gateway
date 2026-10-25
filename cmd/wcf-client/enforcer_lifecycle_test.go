@@ -558,10 +558,18 @@ func TestRemoveClientCredentialConfigDeletesPersistedTokens(t *testing.T) {
 	if err := os.WriteFile(temporaryCache, []byte(`{"bundle":"temporary"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	historyPath := filepath.Join(configDir(), "recent-requests.json")
+	if err := os.WriteFile(historyPath, []byte(`{"requests":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	temporaryHistory := filepath.Join(configDir(), ".recent-requests-stale")
+	if err := os.WriteFile(temporaryHistory, []byte(`{"requests":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := removeClientCredentialConfig(); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{configPath(), configPath() + ".tmp", cachePath, temporaryCache} {
+	for _, path := range []string{configPath(), configPath() + ".tmp", cachePath, temporaryCache, historyPath, temporaryHistory} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("credential configuration %s still exists after cleanup: %v", path, err)
 		}
