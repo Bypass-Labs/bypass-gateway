@@ -2,7 +2,7 @@
 
 ## Organization boundary
 
-The privileged Windows release runner belongs to the
+The Windows release build runner belongs to the
 `webcook-windows-release` organization runner group. The group:
 
 - is available only to `webcook-ai/walter`;
@@ -18,24 +18,41 @@ or an ancestor of `main`. This keeps the privileged runner group pinned to
 reviewed workflow code while still building the caller's exact release tag.
 
 The release workflow also uses the `windows-release-host` concurrency group.
-Only one MSI installation, certificate-store test, signing operation, or
-release build can execute on the host at a time.
+Only one build or runner-maintenance operation can execute on the local host
+at a time. Signing and installer qualification run on separate disposable hosts.
 
 ## Host contract
 
-`webcook-windows-release-01` is a dedicated x64 Windows runner installed under
-`C:\actions-runner\webcook-release`. It runs as a LocalSystem service because
-the release qualification installs and removes an MSI, changes system trust,
-and exercises Windows proxy settings.
+`webcook-windows-release-01` is a dedicated Windows build runner installed under
+`C:\actions-runner\webcook-release`. It may use an x64 or ARM64 runner binary;
+its architecture label must describe the real runner. An ARM64 VM cross-compiles
+the client and enrollment fixture for Windows AMD64. It is not evidence of native
+x64 installer behavior.
+
+The service runs as LocalSystem with a protected workspace. The VM must have no
+personal workload, host-folder/application sharing, or existing WCF installation,
+proxy configuration, or CA trust. Use an isolated VM copy, keeping the original
+QA VM and its client state intact.
 
 The host must provide:
 
-- Git for Windows and Git Bash;
+- Git for Windows and Git Bash on the service PATH;
 - PowerShell 7.4 or newer;
-- Chocolatey;
-- WiX Toolset `3.14.1.20250415`;
 - at least 50 GiB free on `C:`;
 - Windows Time synchronized to an approved network source.
+
+The local VM receives no Azure signing credentials. It uploads an immutable
+unsigned handoff with source, version, and hashes, then scrubs its workspace.
+A separate clean `windows-2025` job validates that handoff, installs pinned WiX
+`3.14.1.20250415` and .NET SDK `8.0.423`, signs only the client executable, builds
+the MSI from that signed executable, and signs only the new MSI. Historical
+upgrade fixtures are not re-signed. Azure Artifact Signing's x64 toolchain stays
+on that x64 host.
+
+A third clean `windows-2025` job verifies the signed handoff, runs native
+certificate-store tests, and qualifies MSI installation, enrollment, routing,
+uninstall, and upgrades as an interactive administrator. It has no Azure signing
+credentials. Only this job publishes the qualified Windows artifact bundle.
 
 The workflow installs Go with `actions/setup-go` and disables its shared cache.
 The checked-in preflight starts Windows Time when an idle runner has stopped the
@@ -43,7 +60,7 @@ service. If a standalone host has fallen back to its local hardware clock, the
 preflight configures `time.cloudflare.com` explicitly in NTP client mode,
 restarts Windows Time, and forces source rediscovery and synchronization. It
 then still rejects an unapproved source, excessive clock skew, or any other
-mismatched host state before native qualification.
+mismatched host state before accepting build work.
 The final cleanup step runs even after failure and fails closed if processes,
 MSI state, proxy settings, CA trust, credentials, or workspace files remain.
 
