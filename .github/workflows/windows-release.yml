@@ -15,7 +15,7 @@ jobs:
       startsWith(github.ref, 'refs/tags/v')
     runs-on:
       group: webcook-windows-release
-      labels: [self-hosted, Windows, X64, webcook-windows-release]
+      labels: [self-hosted, Windows, webcook-windows-release]
     concurrency:
       group: windows-release-host
       cancel-in-progress: false
@@ -85,23 +85,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
-        with:
-          dotnet-version: '8.0.423'
-          cache: false
-
       - name: Verify isolated Windows release runner
         shell: pwsh
         run: ./scripts/qa/windows-runner-preflight.ps1 -Mode build
-
-      - name: Native Windows certificate-store checks
-        shell: pwsh
-        env:
-          WCF_TEST_LOCAL_MACHINE_ROOT: '1'
-        run: |
-          go vet ./cmd/wcf-client
-          go test -count=1 -timeout 120s ./cmd/wcf-client `
-            -run '^(TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent|TestNativeWindowsMachineTrustHelperRoundTrip|TestNativeWindowsMSIInstallRootFinalizerRemovesEmptyViews|TestCAStartupLockSerializesAndReleases|TestClientInstanceLockIsExclusiveAndReleased|TestWindowsStartupMayInstallCATrust)$'
 
       - name: Windows 32-bit trust-helper compile check
         shell: pwsh
@@ -151,91 +137,9 @@ jobs:
             -ldflags "-s -w -H windowsgui -X main.version=$VER -X main.buildID=$SOURCE_SHA" \
             -o bin/wcf-client.exe ./cmd/wcf-client
 
-      - name: Require Azure release credentials for tags
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        env:
-          SIGNING_ENABLED: ${{ vars.AZURE_SIGNING_ENABLED }}
-          SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-        run: |
-          set -euo pipefail
-          if [[ "$SIGNING_ENABLED" != 'true' ]]; then
-            echo "Tagged candidates require AZURE_SIGNING_ENABLED=true" >&2
-            exit 1
-          fi
-          for required_name in \
-            SIGNING_ENDPOINT SIGNING_ACCOUNT SIGNING_PROFILE \
-            AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET; do
-            if [[ -z "${!required_name}" ]]; then
-              echo "Tagged candidates require ${required_name}" >&2
-              exit 1
-            fi
-          done
-
-      - name: Sign executable with Azure Trusted Signing
-        if: ${{ vars.AZURE_SIGNING_ENABLED == 'true' }}
-        uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
-        with:
-          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
-          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
-          files-folder: ${{ github.workspace }}\bin
-          files-folder-filter: exe
-          files-folder-recurse: false
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-
-      - name: Build MSI
-        shell: bash
-        run: |
-          VER="${{ steps.ver.outputs.VER }}"
-          candle.exe -wx -dVersion="$VER" \
-            -ext WixUIExtension -ext WixUtilExtension \
-            -out wcf-client.wixobj deployments/msi/wcf-client.wxs
-          light.exe -wx -b deployments/msi \
-            -ext WixUIExtension -ext WixUtilExtension \
-            -out bin/wcf-client.msi wcf-client.wixobj
-
-      - name: Sign installer with Azure Trusted Signing
-        if: ${{ vars.AZURE_SIGNING_ENABLED == 'true' }}
-        uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
-        with:
-          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
-          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
-          files-folder: ${{ github.workspace }}\bin
-          files-folder-filter: msi
-          files-folder-recurse: false
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-
-      - name: Verify Windows signatures
-        if: ${{ vars.AZURE_SIGNING_ENABLED == 'true' }}
-        shell: pwsh
-        run: |
-          @('bin/wcf-client.exe', 'bin/wcf-client.msi') | ForEach-Object {
-            $signature = Get-AuthenticodeSignature $_
-            if ($signature.Status -ne 'Valid') {
-              throw "Invalid Authenticode signature for $($_): $($signature.Status)"
-            }
-          }
-
       - name: Build native enrollment smoke gateway
         shell: bash
-        run: go build -trimpath -o bin/enrollment-smoke-gateway.exe ./cmd/enrollment-smoke-gateway
+        run: CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o bin/enrollment-smoke-gateway.exe ./cmd/enrollment-smoke-gateway
 
       - name: Download v1.0.9 upgrade fixture
         id: upgrade-fixture
@@ -277,11 +181,203 @@ jobs:
           }
           "available=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Bind signed Windows handoff to exact source
+      - name: Bind unsigned Windows handoff to exact source
         shell: pwsh
         env:
           EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
           EXPECTED_BUILD: ${{ steps.authority.outputs.source_sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = [ordered] @{}
+          foreach ($name in @(
+            'wcf-client.exe',
+            'enrollment-smoke-gateway.exe',
+            'wcf-client-v1.0.9.msi'
+          )) {
+            $path = Join-Path 'bin' $name
+            if (Test-Path $path -PathType Leaf) {
+              $files[$name] = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
+          }
+          foreach ($required in @(
+            'wcf-client.exe', 'enrollment-smoke-gateway.exe'
+          )) {
+            if (-not $files.Contains($required)) {
+              throw "Unsigned Windows handoff is missing $required"
+            }
+          }
+          [ordered] @{
+            schema = 1
+            version = $env:EXPECTED_VERSION
+            source_sha = $env:EXPECTED_BUILD
+            files = $files
+          } | ConvertTo-Json -Depth 5 | Set-Content `
+            -LiteralPath 'bin/windows-build-manifest.json' -Encoding utf8NoBOM
+
+      - name: Upload immutable unsigned Windows handoff
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-build-candidate-stage
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            bin/wcf-client.exe
+            bin/enrollment-smoke-gateway.exe
+            bin/wcf-client-v1.0.9.msi
+            bin/windows-build-manifest.json
+
+      - name: Scrub persistent Windows build runner state
+        if: always()
+        shell: pwsh
+        run: ./scripts/qa/scrub-persistent-windows-runner.ps1
+
+  sign-windows:
+    needs: build-windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build-windows.outputs.source_sha }}
+          persist-credentials: false
+
+      - name: Download immutable unsigned Windows handoff
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-build-candidate-stage
+          path: bin
+
+      - name: Verify unsigned handoff before signing
+        shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ needs.build-windows.outputs.version }}
+          EXPECTED_BUILD: ${{ needs.build-windows.outputs.source_sha }}
+          UPGRADE_FIXTURE_AVAILABLE: ${{ needs.build-windows.outputs.upgrade_fixture_available }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ARCH -ne 'X64') {
+            throw 'Artifact Signing requires the clean Windows x64 host.'
+          }
+          $manifest = Get-Content 'bin/windows-build-manifest.json' -Raw | ConvertFrom-Json
+          if ($manifest.schema -ne 1 -or $manifest.version -ne $env:EXPECTED_VERSION -or
+              $manifest.source_sha -ne $env:EXPECTED_BUILD) {
+            throw 'Unsigned Windows handoff authority does not match the exact candidate.'
+          }
+          foreach ($name in @('wcf-client.exe', 'enrollment-smoke-gateway.exe', 'wcf-client-v1.0.9.msi')) {
+            $property = $manifest.files.PSObject.Properties[$name]
+            if ($null -eq $property -and $name -eq 'wcf-client-v1.0.9.msi' -and
+                $env:UPGRADE_FIXTURE_AVAILABLE -ne 'true') { continue }
+            if ($null -eq $property -or [string] $property.Value -notmatch '^[0-9a-f]{64}$') {
+              throw "Unsigned Windows handoff manifest is missing a valid hash for $name"
+            }
+            $actualHash = (Get-FileHash (Join-Path 'bin' $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualHash -ne [string] $property.Value) {
+              throw "Unsigned Windows handoff hash mismatch for $name"
+            }
+          }
+
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: '8.0.423'
+          cache: false
+
+      - name: Install pinned WiX on clean signing host
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install wixtoolset --version=3.14.1.20250415 --force --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned WiX installation failed.' }
+          $wixBin = Join-Path ${env:ProgramFiles(x86)} 'WiX Toolset v3.14\bin'
+          foreach ($tool in @('candle.exe', 'light.exe')) {
+            if (-not (Test-Path (Join-Path $wixBin $tool) -PathType Leaf)) {
+              throw "Pinned WiX is missing $tool"
+            }
+          }
+          $wixBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Require Azure release credentials for tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          SIGNING_ENABLED: ${{ vars.AZURE_SIGNING_ENABLED }}
+          SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ "$SIGNING_ENABLED" != 'true' ]]; then
+            echo "Tagged candidates require AZURE_SIGNING_ENABLED=true" >&2
+            exit 1
+          fi
+          for required_name in \
+            SIGNING_ENDPOINT SIGNING_ACCOUNT SIGNING_PROFILE \
+            AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET; do
+            if [[ -z "${!required_name}" ]]; then
+              echo "Tagged candidates require ${required_name}" >&2
+              exit 1
+            fi
+          done
+
+      - name: Sign executable with Azure Trusted Signing
+        if: ${{ vars.AZURE_SIGNING_ENABLED == 'true' }}
+        uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\bin\wcf-client.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Build MSI
+        shell: bash
+        run: |
+          VER="${{ needs.build-windows.outputs.version }}"
+          candle.exe -wx -dVersion="$VER" \
+            -ext WixUIExtension -ext WixUtilExtension \
+            -out wcf-client.wixobj deployments/msi/wcf-client.wxs
+          light.exe -wx -b deployments/msi \
+            -ext WixUIExtension -ext WixUtilExtension \
+            -out bin/wcf-client.msi wcf-client.wixobj
+
+      - name: Sign installer with Azure Trusted Signing
+        if: ${{ vars.AZURE_SIGNING_ENABLED == 'true' }}
+        uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\bin\wcf-client.msi
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Verify Windows signatures
+        if: ${{ vars.AZURE_SIGNING_ENABLED == 'true' }}
+        shell: pwsh
+        run: |
+          @('bin/wcf-client.exe', 'bin/wcf-client.msi') | ForEach-Object {
+            $signature = Get-AuthenticodeSignature $_
+            if ($signature.Status -ne 'Valid') {
+              throw "Invalid Authenticode signature for $($_): $($signature.Status)"
+            }
+          }
+
+      - name: Bind signed Windows handoff to exact source
+        shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ needs.build-windows.outputs.version }}
+          EXPECTED_BUILD: ${{ needs.build-windows.outputs.source_sha }}
         run: |
           $ErrorActionPreference = 'Stop'
           $files = [ordered] @{}
@@ -324,13 +420,8 @@ jobs:
             bin/wcf-client-v1.0.9.msi
             bin/windows-candidate-manifest.json
 
-      - name: Scrub persistent Windows signing runner state
-        if: always()
-        shell: pwsh
-        run: ./scripts/qa/scrub-persistent-windows-runner.ps1
-
   qualify-windows:
-    needs: build-windows
+    needs: [build-windows, sign-windows]
     if: >-
       github.repository == 'webcook-ai/walter' &&
       github.event_name == 'push' &&
@@ -342,6 +433,20 @@ jobs:
         with:
           ref: ${{ needs.build-windows.outputs.source_sha }}
           persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Native Windows certificate-store checks
+        shell: pwsh
+        env:
+          WCF_TEST_LOCAL_MACHINE_ROOT: '1'
+        run: |
+          go vet ./cmd/wcf-client
+          go test -count=1 -timeout 120s ./cmd/wcf-client `
+            -run '^(TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent|TestNativeWindowsMachineTrustHelperRoundTrip|TestNativeWindowsMSIInstallRootFinalizerRemovesEmptyViews|TestCAStartupLockSerializesAndReleases|TestClientInstanceLockIsExclusiveAndReleased|TestWindowsStartupMayInstallCATrust)$'
 
       - name: Download immutable signed Windows handoff
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -356,6 +461,9 @@ jobs:
           EXPECTED_BUILD: ${{ needs.build-windows.outputs.source_sha }}
         run: |
           $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ARCH -ne 'X64') {
+            throw 'Installer qualification requires the clean native Windows x64 host.'
+          }
           $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
           $principal = [Security.Principal.WindowsPrincipal]::new($identity)
           $administrator = [Security.Principal.WindowsBuiltInRole]::Administrator

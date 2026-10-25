@@ -21,8 +21,8 @@ function Assert-Condition {
 
 Assert-Condition ($env:RUNNER_OS -eq 'Windows') `
     'RUNNER_OS does not identify a GitHub Windows runner.'
-Assert-Condition ($env:RUNNER_ARCH -eq 'X64') `
-    'The Windows release runner must execute natively on x64.'
+Assert-Condition ($env:RUNNER_ARCH -in @('X64', 'ARM64')) `
+    'The Windows build runner must use a supported x64 or ARM64 runner binary.'
 Assert-Condition ($env:RUNNER_NAME -match '^webcook-windows-release-[0-9]{2}$') `
     'The job is not running on an isolated WebCook Windows release runner.'
 
@@ -32,7 +32,7 @@ $administrator = [Security.Principal.WindowsBuiltInRole]::Administrator
 Assert-Condition ($identity.User.Value -eq 'S-1-5-18') `
     'The Windows release runner service must run as LocalSystem.'
 Assert-Condition ($principal.IsInRole($administrator)) `
-    'The Windows release runner must be elevated for native MSI and trust checks.'
+    'The Windows release runner must be elevated for protected build workspace and cleanup checks.'
 
 $runnerRoot = 'C:\actions-runner\webcook-release'
 $workRoot = Join-Path $runnerRoot '_work'
@@ -82,12 +82,8 @@ foreach ($rule in (Get-Acl -LiteralPath $runnerRoot).Access) {
 
 $requiredCommands = @(
     'bash',
-    'candle.exe',
-    'choco.exe',
-    'dotnet.exe',
     'git.exe',
     'go.exe',
-    'light.exe',
     'pwsh.exe'
 )
 foreach ($command in $requiredCommands) {
@@ -100,19 +96,6 @@ $powerShellVersion = [version] (
 )
 Assert-Condition ($powerShellVersion -ge [version] '7.4.0') `
     "PowerShell 7.4 or newer is required; found $powerShellVersion."
-
-$dotnetVersion = (& dotnet.exe --version).Trim()
-Assert-Condition ($LASTEXITCODE -eq 0) `
-    'The .NET SDK did not report its version.'
-Assert-Condition ($dotnetVersion -eq '8.0.423') `
-    "The pinned .NET 8 SDK is required for Artifact Signing; found $dotnetVersion."
-
-$wixPackage = (& choco.exe list --local-only --exact wixtoolset --limit-output |
-    Select-Object -First 1).Trim()
-Assert-Condition ($LASTEXITCODE -eq 0) `
-    'Chocolatey could not inspect the installed WiX package.'
-Assert-Condition ($wixPackage -eq 'wixtoolset|3.14.1.20250415') `
-    "The pinned WiX Toolset 3.14 package is required; found '$wixPackage'."
 
 $timeService = Get-Service W32Time -ErrorAction Stop
 if ($timeService.Status -ne [ServiceProcess.ServiceControllerStatus]::Running) {
@@ -235,10 +218,8 @@ Write-Host (
     $env:RUNNER_NAME, $env:RUNNER_OS, $env:RUNNER_ARCH, $identity.Name
 )
 Write-Host (
-    'powershell={0} dotnet={1} wix={2} time_source={3} free_gib={4:N1}' -f
+    'powershell={0} time_source={1} free_gib={2:N1}' -f
     $powerShellVersion,
-    $dotnetVersion,
-    $wixPackage,
     $timeSource,
     ($systemDrive.FreeSpace / 1GB)
 )
