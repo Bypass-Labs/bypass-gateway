@@ -18,7 +18,7 @@ jobs:
       github.ref == 'refs/heads/main'
     runs-on:
       group: webcook-windows-release
-      labels: [self-hosted, Windows, X64, webcook-windows-release]
+      labels: [self-hosted, Windows, webcook-windows-release]
     timeout-minutes: 10
     steps:
       - name: Verify trusted invocation before checkout
@@ -41,11 +41,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
-        with:
-          dotnet-version: '8.0.423'
-          cache: false
-
       - name: Verify isolated runner prerequisites
         shell: pwsh
         run: ./scripts/qa/windows-runner-preflight.ps1 -Mode all
