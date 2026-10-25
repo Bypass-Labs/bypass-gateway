@@ -51,7 +51,10 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         )
         cls.windows_job = WINDOWS_RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
         cls.windows_build_job = cls._workflow_job(
-            cls.windows_job, "build-windows", "qualify-windows"
+            cls.windows_job, "build-windows", "sign-windows"
+        )
+        cls.windows_signing_job = cls._workflow_job(
+            cls.windows_job, "sign-windows", "qualify-windows"
         )
         cls.windows_qualification_job = cls._workflow_job(
             cls.windows_job, "qualify-windows", None
@@ -316,7 +319,7 @@ else echo 'x86_64 arm64'; fi''',
         runner_contract = (
             "runs-on:\n"
             "      group: webcook-windows-release\n"
-            "      labels: [self-hosted, Windows, X64, webcook-windows-release]"
+            "      labels: [self-hosted, Windows, webcook-windows-release]"
         )
         for workflow in (self.windows_build_job, self.windows_smoke_workflow):
             self.assertIn(runner_contract, workflow)
@@ -328,7 +331,7 @@ else echo 'x86_64 arm64'; fi''',
         self,
     ) -> None:
         for required in (
-            "needs: build-windows",
+            "needs: [build-windows, sign-windows]",
             "runs-on: windows-2025",
             "ref: ${{ needs.build-windows.outputs.source_sha }}",
             "name: windows-signed-candidate-stage",
@@ -344,7 +347,7 @@ else echo 'x86_64 arm64'; fi''',
             self.assertIn(required, self.windows_qualification_job)
         for forbidden in (
             "group: webcook-windows-release",
-            "labels: [self-hosted, Windows, X64, webcook-windows-release]",
+            "labels: [self-hosted, Windows, webcook-windows-release]",
             "signing-account-name:",
         ):
             self.assertNotIn(forbidden, self.windows_qualification_job)
@@ -361,29 +364,58 @@ else echo 'x86_64 arm64'; fi''',
             self.windows_post_release_smoke,
         )
 
-    def test_windows_signer_hands_off_exact_candidate_before_scrub(self) -> None:
+    def test_windows_vm_build_is_secretless_and_binds_unsigned_handoff(self) -> None:
         for required in (
             "version: ${{ steps.ver.outputs.VER }}",
             "source_sha: ${{ steps.authority.outputs.source_sha }}",
+            "Bind unsigned Windows handoff to exact source",
+            "windows-build-manifest.json",
+            "name: windows-build-candidate-stage",
+            "retention-days: 1",
+            "CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o bin/enrollment-smoke-gateway.exe",
+            "Scrub persistent Windows build runner state",
+        ):
+            self.assertIn(required, self.windows_build_job)
+        for forbidden in ("secrets.", "signing-account-name:", "windows-artifacts", "Native Windows MSI enrollment smoke"):
+            self.assertNotIn(forbidden, self.windows_build_job)
+        self.assertLess(
+            self.windows_build_job.index("Upload immutable unsigned Windows handoff"),
+            self.windows_build_job.index("Scrub persistent Windows build runner state"),
+        )
+
+    def test_windows_signing_is_clean_x64_and_checks_handoff_before_secrets(self) -> None:
+        for required in (
+            "needs: build-windows",
+            "runs-on: windows-2025",
+            "ref: ${{ needs.build-windows.outputs.source_sha }}",
+            "windows-build-manifest.json",
+            "Unsigned Windows handoff hash mismatch",
+            "Unsigned Windows handoff authority does not match",
+            "$env:RUNNER_ARCH -ne 'X64'",
+            "choco install wixtoolset --version=3.14.1.20250415",
+            "files: ${{ github.workspace }}\\bin\\wcf-client.exe",
+            "files: ${{ github.workspace }}\\bin\\wcf-client.msi",
+            "$env:UPGRADE_FIXTURE_AVAILABLE -ne 'true'",
             "Bind signed Windows handoff to exact source",
             "windows-candidate-manifest.json",
             "name: windows-signed-candidate-stage",
-            "retention-days: 1",
-            "Scrub persistent Windows signing runner state",
         ):
-            self.assertIn(required, self.windows_build_job)
-        self.assertNotIn(
-            "Native Windows MSI enrollment smoke with signed policy sync",
-            self.windows_build_job,
+            self.assertIn(required, self.windows_signing_job)
+        self.assertNotIn("self-hosted", self.windows_signing_job)
+        self.assertNotIn("files-folder:", self.windows_signing_job)
+        self.assertNotIn("Native Windows MSI enrollment smoke", self.windows_signing_job)
+        self.assertLess(
+            self.windows_signing_job.index("Verify unsigned handoff before signing"),
+            self.windows_signing_job.index("Require Azure release credentials"),
         )
-        self.assertNotIn("name: windows-artifacts", self.windows_build_job)
-        upload = self.windows_build_job.index(
-            "name: Upload immutable signed Windows handoff"
+        self.assertLess(
+            self.windows_signing_job.index("Sign executable with Azure"),
+            self.windows_signing_job.index("Build MSI"),
         )
-        scrub = self.windows_build_job.index(
-            "name: Scrub persistent Windows signing runner state"
+        self.assertLess(
+            self.windows_signing_job.index("Verify Windows signatures"),
+            self.windows_signing_job.index("Upload immutable signed Windows handoff"),
         )
-        self.assertLess(upload, scrub)
 
     def test_windows_release_job_is_main_pinned_reusable_compute(self) -> None:
         caller_permissions = self.workflow[: self.workflow.index("\njobs:\n")]
@@ -446,13 +478,14 @@ else echo 'x86_64 arm64'; fi''',
             self.assertIn(required, self.windows_smoke_workflow)
 
     def test_windows_jobs_verify_and_scrub_the_persistent_runner(self) -> None:
-        self.assertNotIn("choco install wixtoolset", self.windows_job)
+        self.assertNotIn("choco install wixtoolset", self.windows_build_job)
         dotnet_setup = (
             "actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68"
         )
-        for workflow in (self.windows_job, self.windows_smoke_workflow):
-            self.assertIn(dotnet_setup, workflow)
-            self.assertIn("dotnet-version: '8.0.423'\n          cache: false", workflow)
+        self.assertIn(dotnet_setup, self.windows_signing_job)
+        self.assertIn("dotnet-version: '8.0.423'\n          cache: false", self.windows_signing_job)
+        self.assertNotIn(dotnet_setup, self.windows_build_job)
+        self.assertNotIn(dotnet_setup, self.windows_smoke_workflow)
         for required in (
             "go-version-file: go.mod\n          cache: false",
             "./scripts/qa/windows-runner-preflight.ps1 -Mode build",
@@ -467,10 +500,8 @@ else echo 'x86_64 arm64'; fi''',
             "$identity.User.Value -eq 'S-1-5-18'",
             "'C:\\actions-runner\\webcook-release'",
             "mutationRights",
+            "$env:RUNNER_ARCH -in @('X64', 'ARM64')",
             "minimumFreeBytes = 50GB",
-            "wixtoolset|3.14.1.20250415",
-            "'dotnet.exe'",
-            "$dotnetVersion -eq '8.0.423'",
             "Set-Service -Name W32Time -StartupType Automatic",
             "Start-Service -Name W32Time",
             "$timeService.WaitForStatus(",
