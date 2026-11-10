@@ -94,6 +94,7 @@ mutation_dependencies=(
   scripts/qa/verify-macos-routing-watchdog.py
   scripts/qa/macos-root-source-stage.py
   scripts/qa/macos-dashboard-enrollment.py
+  scripts/qa/macos-native-curl-probe.py
   scripts/qa/macos-chrome-profiles.py
   scripts/qa/linux-extension-native-smoke.sh
   scripts/qa/macos-chrome-extension-install.py
@@ -182,7 +183,13 @@ git -C "$mutation_repo" diff --quiet -- scripts/qa/macos-client-smoke.sh && {
 # Run an exact temporary copy whose privileged system paths are rewritten only
 # to this fixture's private executables. The shipping harness keeps its pinned
 # immutable paths; the test does not weaken that production boundary.
+# This second scenario needs its own home: the first scenario's harness now
+# creates and retains ~/.wcf evidence before the identity bookend rejects it,
+# and a shared home would surface as a pre-existing client instead of the
+# foreign-PAC refusal under test.
 smoke_fixture="$work/macos-client-smoke.sh"
+fake_home2="$work/home2"
+mkdir -m 0700 "$fake_home2"
 cp "$repo_root/scripts/qa/macos-client-smoke.sh" "$smoke_fixture"
 sed -i '' \
   -e "s#/usr/bin/sudo#$fake_bin/sudo#g" \
@@ -202,7 +209,7 @@ commit="$(git -C "$repo_root" rev-parse HEAD)"
 output="$work/output.log"
 set +e
 PATH="$fake_bin:$PATH" \
-HOME="$fake_home" \
+HOME="$fake_home2" \
 TMPDIR="$work" \
 RUNNER_TEMP="$work" \
 PYTHONPYCACHEPREFIX="$work/pycache" \
