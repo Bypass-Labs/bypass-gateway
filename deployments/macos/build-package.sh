@@ -505,5 +505,9 @@ LC_ALL=C lsbom -p fMUG "$expanded_bom" | LC_ALL=C sort >"$actual_bom"
   printf '%s\t%s\t%s\t%s\n' './Library/LaunchDaemons' 'drwxr-xr-x ' root wheel
   printf '%s\t%s\t%s\t%s\n' './Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist' '-rw-r--r-- ' root wheel
 } | LC_ALL=C sort >"$expected_bom"
-cmp "$expected_bom" "$actual_bom" >/dev/null || die "package BOM ownership or modes are not exact"
+if ! cmp "$expected_bom" "$actual_bom" >/dev/null; then
+  echo "package BOM mismatch (only in expected / only in actual):" >&2
+  diff "$expected_bom" "$actual_bom" >&2 || true
+  die "package BOM ownership or modes are not exact"
+fi
 echo "Built: $output"
