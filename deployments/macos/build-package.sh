@@ -333,6 +333,12 @@ component="$work/wcf-client-component.pkg"
 unsigned_product="$work/wcf-client-unsigned.pkg"
 synthesized_distribution="$work/Distribution.synthesized"
 custom_distribution="$work/Distribution"
+# The payload must be byte-exact regardless of which git created the checkout:
+# newer toolchains stamp com.apple.provenance on written files, and pkgbuild
+# would otherwise archive those xattrs as AppleDouble (._*) BOM entries.
+# Symlinks are skipped: they carry no xattrs and xattr errors on their
+# not-yet-existing absolute targets.
+/usr/bin/find "$payload" "$package_scripts" -type f -exec /usr/bin/xattr -c {} +
 pkgbuild --root "$payload" --scripts "$package_scripts" --ownership recommended \
   --identifier "$identifier" --version "$version" --install-location / \
   --min-os-version 12.0 "$component"
