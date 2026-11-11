@@ -391,7 +391,11 @@ if changed != 1:
     raise SystemExit("component payload lacks one Applications entry")
 payload_path.write_bytes(gzip.compress(bytes(archive), compresslevel=9, mtime=0))
 PY
-mkbom -i "$work/component-bom.txt" "$component_expanded/Bom.patched"
+if ! /usr/bin/mkbom -i "$work/component-bom.txt" "$component_expanded/Bom.patched"; then
+  echo "mkbom rejected the patched component BOM; dumping the text form:" >&2
+  /usr/bin/od -c "$work/component-bom.txt" | /usr/bin/head -40 >&2
+  die "mkbom could not rebuild the patched component BOM"
+fi
 mv "$component_expanded/Bom.patched" "$component_expanded/Bom"
 patched_component="$work/wcf-client-component-patched.pkg"
 pkgutil --flatten "$component_expanded" "$patched_component"
@@ -505,5 +509,9 @@ LC_ALL=C lsbom -p fMUG "$expanded_bom" | LC_ALL=C sort >"$actual_bom"
   printf '%s\t%s\t%s\t%s\n' './Library/LaunchDaemons' 'drwxr-xr-x ' root wheel
   printf '%s\t%s\t%s\t%s\n' './Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist' '-rw-r--r-- ' root wheel
 } | LC_ALL=C sort >"$expected_bom"
-cmp "$expected_bom" "$actual_bom" >/dev/null || die "package BOM ownership or modes are not exact"
+if ! cmp "$expected_bom" "$actual_bom" >/dev/null; then
+  echo "package BOM mismatch (only in expected / only in actual):" >&2
+  diff "$expected_bom" "$actual_bom" >&2 || true
+  die "package BOM ownership or modes are not exact"
+fi
 echo "Built: $output"
