@@ -358,33 +358,41 @@ import sys
 bom_path = pathlib.Path(sys.argv[1])
 payload_path = pathlib.Path(sys.argv[2])
 lines = bom_path.read_text(encoding="utf-8").splitlines()
+# macOS stamps com.apple.provenance on new files asynchronously, after any
+# eager xattr scrub has already run, so AppleDouble companions can appear
+# regardless of pre-build hygiene. The exact package contains none of them:
+# drop ._ entries from both the BOM and the payload archive here.
+lines = [line for line in lines if not line.split("\t", 1)[0].rsplit("/", 1)[-1].startswith("._")]
 old = "./Applications\t40775\t0/0"
 new = "./Applications\t40775\t0/80"
 if lines.count(old) != 1:
     raise SystemExit("component BOM lacks one canonical Applications entry")
 bom_path.write_text("\n".join(new if line == old else line for line in lines) + "\n", encoding="utf-8")
 
-archive = bytearray(gzip.decompress(payload_path.read_bytes()))
+source = gzip.decompress(payload_path.read_bytes())
+archive = bytearray()
 offset = 0
 changed = 0
-while offset + 76 <= len(archive):
-    if archive[offset : offset + 6] != b"070707":
+while offset + 76 <= len(source):
+    if source[offset : offset + 6] != b"070707":
         raise SystemExit("component payload is not canonical odc cpio")
-    namesize = int(archive[offset + 59 : offset + 65], 8)
-    filesize = int(archive[offset + 65 : offset + 76], 8)
+    namesize = int(source[offset + 59 : offset + 65], 8)
+    filesize = int(source[offset + 65 : offset + 76], 8)
     name_start = offset + 76
     name_end = name_start + namesize
-    if namesize < 1 or name_end > len(archive) or archive[name_end - 1] != 0:
+    if namesize < 1 or name_end > len(source) or source[name_end - 1] != 0:
         raise SystemExit("component payload has an invalid cpio pathname")
-    name = bytes(archive[name_start : name_end - 1]).decode("utf-8")
-    if name == "./Applications":
-        if archive[offset + 18 : offset + 24] != b"040775" or \
-                archive[offset + 24 : offset + 30] != b"000000" or \
-                archive[offset + 30 : offset + 36] != b"000000":
-            raise SystemExit("component payload Applications metadata is unexpected")
-        archive[offset + 30 : offset + 36] = b"000120"
-        changed += 1
+    name = bytes(source[name_start : name_end - 1]).decode("utf-8")
+    record = bytearray(source[offset : name_end + filesize])
     offset = name_end + filesize
+    if name.rsplit("/", 1)[-1].startswith("._"):
+        continue
+    if name == "./Applications":
+        if record[18:24] != b"040775" or record[24:30] != b"000000" or record[30:36] != b"000000":
+            raise SystemExit("component payload Applications metadata is unexpected")
+        record[30:36] = b"000120"
+        changed += 1
+    archive += record
     if name == "TRAILER!!!":
         break
 if changed != 1:
