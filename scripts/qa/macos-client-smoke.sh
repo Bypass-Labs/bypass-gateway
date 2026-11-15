@@ -6027,9 +6027,18 @@ if ! wait "$foreground_upgrade_pid"; then
   die 'package preinstall did not gracefully stop the exact foreground client'
 fi
 foreground_upgrade_pid=""
-wait_until 'package postinstall service after foreground replacement' 30 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
-  _ "$launch_target" "$foreground_preinstall_pid"
+wait_until 'package postinstall foreground replacement' 30 bash -c \
+  'pid="$(/usr/sbin/lsof -t "$1" 2>/dev/null | sort -u)"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" && "$(ps -p "$pid" -o uid= | tr -d " ")" == "$3" && "$(ps -p "$pid" -o comm= | sed -E '\''s/^[[:space:]]+//;s/[[:space:]]+$//'\'')" == "$4" ]]' \
+  _ "$HOME/.wcf/.client-instance.lock" "$foreground_preinstall_pid" "$(id -u)" "$installed_binary"
+if foreground_service_state="$(launchctl print "$launch_target" 2>&1)"; then
+  die 'foreground replacement unexpectedly created a loaded LaunchAgent'
+else
+  foreground_service_status=$?
+  [[ "$foreground_service_status" == 113 ]] && \
+    printf '%s\n' "$foreground_service_state" | grep -Fi 'could not find service' >/dev/null && \
+    ! { printf '%s\n' "$foreground_service_state" | grep -Fi 'could not find domain' >/dev/null; } || \
+    die 'foreground replacement service absence is ambiguous'
+fi
 wait_until 'enforcement after foreground-active package replacement' 45 remote_policy_ready
 [[ "$(shasum -a 256 "$client_config" | awk '{print $1}')" == "$config_hash_before_foreground_reinstall" ]] || \
   die 'foreground-active package replacement changed enrollment credentials/configuration'
