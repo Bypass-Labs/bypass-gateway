@@ -349,6 +349,8 @@ upstream_hits=""
 gateway_pid=""
 upstream_pid=""
 upstream_http_pid=""
+upstream_fixture_trust_owned=0
+upstream_fixture_sha256=""
 watchdog_pid=""
 enrollment_pid=""
 foreground_upgrade_pid=""
@@ -2182,6 +2184,21 @@ PY
   return 0
 }
 
+remove_upstream_fixture_trust() {
+  ((upstream_fixture_trust_owned == 1)) || return 0
+  assert_root_stage_identity || return 1
+  [[ "$(shasum -a 256 "$root_upstream_cert" | awk '{print $1}')" == \
+    "$root_upstream_cert_sha256" && "$upstream_fixture_sha256" =~ ^[0-9A-F]{64}$ ]] || return 1
+  security remove-trusted-cert "$root_upstream_cert" || return 1
+  security delete-certificate -Z "$upstream_fixture_sha256" "$login_keychain" || return 1
+  if (keychain_has_owned_ca "$upstream_fixture_sha256" "$login_keychain"); then
+    return 1
+  else
+    [[ $? == 1 ]] || return 1
+  fi
+  upstream_fixture_trust_owned=0
+}
+
 cleanup() {
   local original_status=$?
   local preserve_client_recovery="$dashboard_mutation_inflight"
@@ -2293,6 +2310,10 @@ cleanup() {
     ! -L "$retained_upstream_hits" ]]; then
     retain_upstream_hits || cleanup_failed=1
   fi
+  if ! remove_upstream_fixture_trust; then
+    cleanup_failed=1
+    preserve_client_recovery=1
+  fi
   if ((preserve_client_recovery == 0)) && [[ -x "$installed_binary" ]]; then
     if ! "$installed_binary" --uninstall-cleanup >/dev/null 2>&1; then
       cleanup_failed=1
@@ -2335,9 +2356,16 @@ cleanup() {
     rm -rf "$wcf_dir" >/dev/null 2>&1 || cleanup_failed=1
   fi
   [[ ! -e "$sudo_keepalive_failed" ]] || cleanup_failed=1
-  remove_root_stage >/dev/null 2>&1 || cleanup_failed=1
+  if ((upstream_fixture_trust_owned == 0)); then
+    remove_root_stage >/dev/null 2>&1 || cleanup_failed=1
+  else
+    cleanup_failed=1
+    printf '%s\n' 'macos-client-smoke: retained exact upstream certificate assets for trust cleanup' >&2
+  fi
   stop_sudo_keepalive
-  rm -rf "$work_dir" >/dev/null 2>&1 || true
+  if ((upstream_fixture_trust_owned == 0)); then
+    rm -rf "$work_dir" >/dev/null 2>&1 || true
+  fi
   if ((cleanup_failed == 1)); then
     if ((preserve_client_recovery == 1)); then
       printf 'macos-client-smoke: retained the installed client, broker recovery assets, uninstaller, and %s for cleanup retry\n' \
@@ -4999,12 +5027,14 @@ PY
 )
 keychain_has_owned_ca() {
   local certificates
-  certificates="$(security find-certificate -a -Z "$owned_keychain")" || \
+  local fingerprint="${1:-$ca_fingerprint}"
+  local keychain="${2:-$owned_keychain}"
+  certificates="$(security find-certificate -a -Z "$keychain")" || \
     die 'could not inspect the recorded CA keychain'
   # Consume the complete listing. grep -q can close its pipe after the hash
   # while security is still writing attributes, turning presence into SIGPIPE
   # under pipefail. Inspection errors must also never prove uninstall absence.
-  LC_ALL=C /usr/bin/awk -v expected="$ca_fingerprint" '
+  LC_ALL=C /usr/bin/awk -v expected="$fingerprint" '
     $1 == "SHA-256" && $2 == "hash:" {
       candidate = $3
       gsub(":", "", candidate)
@@ -5045,9 +5075,27 @@ assert result["operator_safety_families_direct"]
 PY
 
 printf '==> Disabling host routing before mutable policy and isolated broad-mode qualification\n'
+# Disable removes the product CA, which also signed this local HTTPS server.
+# Trust only that exact non-CA leaf for SSL during isolated tests; this keeps
+# upstream TLS verification intact without retaining product CA trust or PAC.
+assert_root_stage_identity
+[[ "$(shasum -a 256 "$root_upstream_cert" | awk '{print $1}')" == \
+  "$root_upstream_cert_sha256" ]] || die 'upstream TLS fixture identity changed'
+upstream_fixture_sha256="$(openssl x509 -in "$root_upstream_cert" -noout -fingerprint -sha256 | \
+  tr -d ':' | cut -d= -f2)"
+[[ "$upstream_fixture_sha256" =~ ^[0-9A-F]{64}$ ]] || die 'invalid upstream certificate fingerprint'
+! keychain_has_owned_ca "$upstream_fixture_sha256" "$login_keychain" || \
+  die 'upstream fixture certificate already exists in the login keychain'
+upstream_fixture_trust_owned=1
+security add-trusted-cert -r trustAsRoot -p ssl -k "$login_keychain" "$root_upstream_cert" || \
+  die 'could not trust the exact isolated upstream leaf'
 dashboard_post '/api/proxy-env' '{"enable":false}'
 wait_until 'routing disabled for isolated policy qualification' 45 routing_disabled
 finish_routing_watchdog pre-isolation-safe || die 'routing watchdog shutdown failed before isolation'
+for hostname in claude.ai unlisted-ai.test excluded-ai.test secure.example.test wcf-http.api.cohere.ai; do
+  security verify-cert -q -L -p ssl -n "$hostname" -c "$root_upstream_cert" -N -k "$login_keychain" || \
+    die 'isolated upstream TLS verification failed after product CA removal'
+done
 
 printf '==> Exercising every managed/custom rule, policy phase, role, quota, and isolated broad mode\n'
 "${helper_env[@]}" python3 "$traffic_helper" --platform macos --ca-cert "$ca_cert" \
@@ -5183,6 +5231,7 @@ assert result["commands_contained_app_id"] is False and result["app_id_matches_e
 PY
 
 printf '==> Restoring safety-signed native routing under a fresh watchdog\n'
+remove_upstream_fixture_trust || die 'could not remove isolated upstream leaf trust'
 start_routing_watchdog post-isolation-safe
 dashboard_post '/api/proxy-env' '{"enable":true}'
 wait_until 'restored CA trust and native routing' 60 enforcement_ready
