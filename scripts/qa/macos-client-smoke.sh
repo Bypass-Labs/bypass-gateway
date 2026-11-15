@@ -2506,6 +2506,30 @@ dashboard_unavailable() {
   ! curl --noproxy '*' -fsS --max-time 1 "$dashboard_url/api/health" >/dev/null 2>&1
 }
 
+client_profile_unlocked() {
+  # Dashboard shutdown precedes routing cleanup and profile-lock release. Do
+  # not launch the foreground fixture into that still-owned shutdown interval.
+  python3 - "$wcf_dir/.client-instance.lock" <<'PROFILE_UNLOCKED' >/dev/null 2>&1
+import fcntl
+import os
+import stat
+import sys
+
+descriptor = os.open(sys.argv[1], os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+try:
+    info = os.fstat(descriptor)
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or \
+            stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1:
+        raise SystemExit(1)
+    fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    current = os.stat(sys.argv[1], follow_symlinks=False)
+    if (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino):
+        raise SystemExit(1)
+finally:
+    os.close(descriptor)
+PROFILE_UNLOCKED
+}
+
 managed_log_event_count() {
   local event="$1"
   local log_file="$wcf_dir/logs/wcf-client.err"
@@ -6011,6 +6035,7 @@ broker_journal_present || die 'same-version reinstall did not reacquire the dura
 printf '==> Proving package preflight quiesces an exact foreground client before replacement\n'
 launchctl bootout "$launch_target" >/dev/null
 wait_until 'LaunchAgent stopped for foreground replacement case' 15 dashboard_unavailable
+wait_until 'LaunchAgent profile released for foreground replacement case' 15 client_profile_unlocked
 WCF_BACKGROUND_SERVICE=1 "$installed_binary" \
   >"$evidence_dir/foreground-replacement-client.stdout.log" \
   2>"$evidence_dir/foreground-replacement-client.stderr.log" &
