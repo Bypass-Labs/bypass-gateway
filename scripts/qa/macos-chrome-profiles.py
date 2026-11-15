@@ -220,7 +220,7 @@ class Journey:
             "--disable-background-mode",
             "--disable-component-update",
             "--disable-sync",
-            "--disable-features=HttpsUpgrades,HttpsFirstModeV2",
+            "--disable-features=HttpsUpgrades,HttpsFirstModeV2,HttpsFirstBalancedModeAutoEnable",
             "--no-first-run",
             "--no-default-browser-check",
             "--user-data-dir=" + str(profile),

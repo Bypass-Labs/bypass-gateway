@@ -5420,7 +5420,7 @@ for cycle in 1 2; do
     profile="$work_dir/native-chrome-profile-$profile_number"
     "$chrome" --headless=new --disable-gpu --disable-quic --disable-background-networking \
       --disable-background-mode --disable-component-update --disable-sync \
-      --disable-features=HttpsUpgrades,HttpsFirstModeV2 \
+      --disable-features=HttpsUpgrades,HttpsFirstModeV2,HttpsFirstBalancedModeAutoEnable \
       --no-first-run --no-default-browser-check --user-data-dir="$profile" \
       --dump-dom "${browser_urls[$((profile_number - 1))]}" \
       >"$evidence_dir/native-chrome-profile-$profile_number-cycle-$cycle.dom.html" \
@@ -5679,7 +5679,7 @@ curl -fsS "$dashboard_url/api/requests" >"$work_dir/broker-recovery-before.json"
 broker_recovery_upstream_before="$(wc -l <"$upstream_hits" | tr -d ' ')"
 "$chrome" --headless=new --disable-gpu --disable-quic --disable-background-networking \
   --disable-background-mode --disable-component-update --disable-sync \
-  --disable-features=HttpsUpgrades,HttpsFirstModeV2 \
+  --disable-features=HttpsUpgrades,HttpsFirstModeV2,HttpsFirstBalancedModeAutoEnable \
   --no-first-run --no-default-browser-check \
   --user-data-dir="$work_dir/native-chrome-broker-recovery" \
   --dump-dom https://claude.ai/routing-broker-auto-recovery \
