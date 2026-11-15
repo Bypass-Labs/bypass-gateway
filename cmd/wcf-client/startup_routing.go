@@ -87,7 +87,7 @@ func (d *Dashboard) reconcileSystemProxyPolicy(next systemProxyPolicy) error {
 	if !systemProxySupported() {
 		return nil
 	}
-	if !d.beginRoutingOperation("reconciling_policy_routing") {
+	if !d.routingMu.TryLock() {
 		return errors.New("another routing or CA trust operation is already in progress")
 	}
 	defer d.finishRoutingOperation()
@@ -102,6 +102,7 @@ func (d *Dashboard) reconcileSystemProxyPolicy(next systemProxyPolicy) error {
 		current.State == routingStateUnsupported {
 		return fmt.Errorf("inspect routing before policy rotation: %s", current.Detail)
 	}
+	d.markRoutingOperationLocked("reconciling_policy_routing")
 
 	// Stage the exact immutable body before the OS can fetch its versioned URL.
 	// The snapshot survives the gap between this return and enforcer publication.
@@ -120,6 +121,13 @@ func (d *Dashboard) reconcileSystemProxyPolicy(next systemProxyPolicy) error {
 			return nil
 		}
 		setErr = fmt.Errorf("native routing policy rotation ended in %s: %s", after.State, after.Detail)
+	}
+	// A failed background lease may be observed by policy reconciliation before
+	// its monitor runs. Transfer that generation's cleanup/restart responsibility
+	// before clearProxy retires it; otherwise the stale monitor cannot restart it.
+	var restart interface{ CommitRoutingRestart() bool }
+	if errors.As(setErr, &restart) && restart.CommitRoutingRestart() {
+		defer reportRoutingLifecycleFailure(setErr)
 	}
 
 	clearErr := hooks.clearProxy(snap.ProxyAddr, snap.DashboardAddr, d.caCertPath())

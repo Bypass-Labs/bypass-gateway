@@ -52,6 +52,37 @@ var (
 	darwinRoutingRestartCommitted bool
 )
 
+type darwinRoutingGenerationFailure struct {
+	cause      error
+	generation uint64
+}
+
+func (failure *darwinRoutingGenerationFailure) Error() string { return failure.cause.Error() }
+func (failure *darwinRoutingGenerationFailure) Unwrap() error { return failure.cause }
+
+func (failure *darwinRoutingGenerationFailure) CommitRoutingRestart() bool {
+	darwinRoutingMu.Lock()
+	defer darwinRoutingMu.Unlock()
+	if darwinRoutingRestartCommitted || darwinActiveRoutingGeneration != failure.generation {
+		return false
+	}
+	darwinRoutingRestartCommitted = true
+	// The caller now owns cleanup and notification. Retire only the monitor;
+	// retain the handles so clearSystemProxyViaBrokerLocked can release them.
+	darwinActiveRoutingGeneration++
+	return true
+}
+
+// Called with darwinRoutingMu held. Interactive callers keep their current
+// behavior; only background policy reconciliation claims automatic restart.
+func darwinRoutingGenerationError(operation string, err error) error {
+	cause := routingOperationError(operation, err)
+	if !runningAsBackgroundService() {
+		return cause
+	}
+	return &darwinRoutingGenerationFailure{cause: cause, generation: darwinActiveRoutingGeneration}
+}
+
 func setSystemProxyForPolicyViaBroker(proxyAddr, dashboardAddr, caCertPath string,
 	policy systemProxyPolicy,
 ) error {
@@ -111,20 +142,20 @@ func setSystemProxyForPolicyViaBroker(proxyAddr, dashboardAddr, caCertPath strin
 				errors.New("the active PAC lease must be cleared before its endpoint changes"))
 		}
 		if err := liveDarwinRoutingLeaseError(lease); err != nil {
-			return routingOperationError("checking the privileged macOS routing lease", err)
+			return darwinRoutingGenerationError("checking the privileged macOS routing lease", err)
 		}
 		checkContext, cancel := context.WithTimeout(context.Background(), darwinRoutingHealthTimeout)
 		checkErr := lease.Check(checkContext)
 		cancel()
 		if checkErr != nil {
-			return routingOperationError("verifying the privileged macOS routing lease", checkErr)
+			return darwinRoutingGenerationError("verifying the privileged macOS routing lease", checkErr)
 		}
 		if watchdog == nil {
-			return routingOperationError("checking the macOS routing environment watchdog",
+			return darwinRoutingGenerationError("checking the macOS routing environment watchdog",
 				errors.New("the active routing lease has no environment watchdog"))
 		}
 		if err := liveDarwinRoutingWatchdogError(watchdog); err != nil {
-			return routingOperationError("checking the macOS routing environment watchdog", err)
+			return darwinRoutingGenerationError("checking the macOS routing environment watchdog", err)
 		}
 	} else if watchdog != nil {
 		return routingOperationError("checking the macOS routing environment watchdog",

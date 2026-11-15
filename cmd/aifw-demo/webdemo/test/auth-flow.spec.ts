@@ -1259,6 +1259,10 @@ test.describe('invitation authentication handoff', () => {
       httpOnly:true, sameSite:'Strict', path:'/api/onboarding',
     });
 
+    // Login initializes asynchronously after load. Let its initial session
+    // redirect check finish before this fixture installs a different token.
+    await page.waitForFunction(() => typeof (window as any).toggleMode === 'function');
+
     await page.evaluate(() => {
       localStorage.setItem('wcf-auth-token', 'stale-session');
       localStorage.setItem('wcf-auth-email', 'invitee@example.com');
@@ -1269,6 +1273,7 @@ test.describe('invitation authentication handoff', () => {
     await page.waitForLoadState('load');
     expect(await page.evaluate(() => sessionStorage.getItem('wcf-pending-invitation'))).toBeNull();
     expect(statusAuthorizations).toEqual(['Bearer stale-session']);
+    await page.waitForFunction(() => typeof (window as any).toggleMode === 'function');
 
     await page.evaluate(() => {
       localStorage.setItem('wcf-auth-token', 'fresh-session');

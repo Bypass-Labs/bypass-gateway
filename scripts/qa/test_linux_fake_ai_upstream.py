@@ -9,6 +9,9 @@ import importlib.util
 import json
 import os
 import pathlib
+import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -51,6 +54,40 @@ class FixturePageTests(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         return server, thread, descriptor
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS native recovery fixture")
+    def test_native_recovery_page_submits_one_generation_before_dump_dom(self) -> None:
+        chrome = (shutil.which("google-chrome") or shutil.which("chromium") or
+                  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+        if not pathlib.Path(chrome).is_file():
+            self.skipTest("native Chrome is unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            hit_log = pathlib.Path(directory) / "hits.jsonl"
+            hit_log.touch(mode=0o600)
+            server, thread, descriptor = self.start_server(hit_log)
+            try:
+                result = subprocess.run([
+                    chrome, "--headless=new", "--disable-gpu", "--no-proxy-server",
+                    "--disable-background-networking", "--disable-background-mode",
+                    "--disable-component-update", "--disable-sync", "--no-first-run",
+                    "--no-default-browser-check", "--user-data-dir=" + directory + "/profile",
+                    "--dump-dom", f"http://127.0.0.1:{server.server_address[1]}/routing-broker-auto-recovery",
+                ], capture_output=True, timeout=30, check=True)
+                self.assertIn(b">WCF native generation recovery OK</output>", result.stdout)
+                hits = [json.loads(line) for line in hit_log.read_text().splitlines()]
+                self.assertEqual([(hit["method"], hit["path"]) for hit in hits], [
+                    ("GET", "/routing-broker-auto-recovery"),
+                    ("POST", "/routing-broker-auto-recovery/v1/messages")])
+                payload = json.dumps({"model": "claude-smoke", "messages": [
+                    {"role": "user", "content": "native broker recovery probe"}]},
+                    separators=(",", ":")).encode()
+                self.assertEqual(hits[1]["body_bytes"], len(payload))
+                self.assertEqual(hits[1]["body_sha256"], hashlib.sha256(payload).hexdigest())
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
+                os.close(descriptor)
 
     def test_composer_page_suppresses_implicit_favicon_navigation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

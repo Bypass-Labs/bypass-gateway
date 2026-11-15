@@ -64,6 +64,7 @@ func runDarwinRoutingBrokerDaemon(ctx context.Context) error {
 	// the active transaction directory serializes this unlink against a later
 	// preinstall or standalone uninstall.
 	reconciler := newDarwinInstallTransactionReconciler()
+	server.installReady = reconciler.waitForCompletion
 	go func() {
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()

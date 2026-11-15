@@ -45,6 +45,12 @@ def require(condition, message):
         raise SystemExit("test-smoke-safety-contract: " + message)
 
 
+# Verify the exact browser/transport telemetry and quota persistence contracts.
+subprocess.run([sys.executable, str(ROOT / "scripts/qa/test_macos_browser_activity.py")],
+               check=True, timeout=30)
+subprocess.run([sys.executable, str(ROOT / "scripts/qa/test_macos_installer_readiness.py")],
+               check=True, timeout=30)
+
 # Exercise the exact inline ownership logic with disposable native API doubles.
 # The platform adapter is compiled separately; no test opens or quits an app.
 require("// BEGIN LAUNCHER BROWSER OWNERSHIP" in SMOKE,
@@ -344,7 +350,7 @@ require("/usr/bin/sudo -n /usr/bin/true" in SMOKE,
         "initial non-interactive sudo proof is absent")
 require(SMOKE.index("/usr/bin/sudo -n /usr/bin/true") < SMOKE.index("start_sudo_keepalive\n"),
         "sudo keepalive starts before initial authorization proof")
-require("stop_sudo_keepalive\n  rm -rf \"$work_dir\"" in SMOKE,
+require('stop_sudo_keepalive\n  if ((upstream_fixture_trust_owned == 0)); then\n    rm -rf "$work_dir"' in SMOKE,
         "cleanup does not stop the tracked sudo keepalive")
 # Run the exact embedded keepalive against an authorization boundary, without
 # real sudo or a 20-second wait. A command-scoped grant must work even though
@@ -701,6 +707,11 @@ for activity_check in (
 ):
     require(activity_check in broker_crash,
             f"broker-recovery Activity proof omits {activity_check!r}")
+require('local.get("method") != "POST"' in broker_crash and
+        '"native_generation_verified": True' in broker_crash and
+        'probe_hits[0].get("body_sha256") != hashlib.sha256(payload).hexdigest()' in broker_crash and
+        '"page_gateway_activity_absence_verified": True' in broker_crash,
+        "broker recovery confuses browser page visits with a native AI generation")
 require("broker_active_journal_sha256" in broker_crash and
         '"$broker_journal_after_sha256" != "$broker_journal_before_sha256"' in broker_crash and
         '"fresh_journal_verified": True' in broker_crash and
@@ -1147,5 +1158,99 @@ for script_name, script in (("preinstall", PREINSTALL), ("uninstaller", UNINSTAL
             "/usr/sbin/pkgutil --files" in script and
             "/usr/sbin/pkgutil --lsbom" in script,
             f"{script_name} does not bind the supported receipt inventory trio")
+
+# Run the real shell assertion against a streaming native-command double. A
+# match followed by more output must not become SIGPIPE, and failed inspection
+# must fail even in the negated post-uninstall absence check.
+keychain_check = "keychain_has_owned_ca() {" + SMOKE.split(
+    "keychain_has_owned_ca() {", 1)[1].split("\n}", 1)[0] + "\n}\n"
+with tempfile.TemporaryDirectory(prefix="wcf-keychain-assertion-") as temporary:
+    fake_security = pathlib.Path(temporary) / "security"
+    fake_security.write_text(
+        "#!" + sys.executable + "\n"
+        "import os, sys, time\n"
+        "assert sys.argv[1:] == ['find-certificate', '-a', '-Z', '/fixture/login keychain-db']\n"
+        "mode = os.environ['CERTIFICATE_FIXTURE']\n"
+        "print('SHA-256 hash: ' + ('ab' if mode != 'absent' else 'cd') * 32, flush=True)\n"
+        "time.sleep(0.02)\n"
+        "sys.stdout.write('certificate attributes\\n' * 8192)\n"
+        "sys.exit(23 if mode == 'error' else 0)\n",
+        encoding="utf-8",
+    )
+    fake_security.chmod(0o700)
+    for mode in ("present", "absent", "error"):
+        for uninstall in (False, True):
+            command = "! keychain_has_owned_ca" if uninstall else "keychain_has_owned_ca"
+            script = ("set -Eeuo pipefail\ndie() { exit 97; }\n"
+                      "owned_keychain='/fixture/login keychain-db'\n"
+                      "ca_fingerprint=" + "AB" * 32 + "\n" + keychain_check + command + "\n")
+            environment = dict(os.environ, PATH=temporary + os.pathsep + os.environ["PATH"],
+                               CERTIFICATE_FIXTURE=mode)
+            result = subprocess.run(["/bin/bash", "-c", script], env=environment,
+                                    capture_output=True, timeout=5)
+            expected = 97 if mode == "error" else int((mode == "absent") != uninstall)
+            require(result.returncode == expected,
+                    f"native keychain assertion mishandled {mode}, uninstall={uninstall}")
+
+require('security add-trusted-cert -r trustAsRoot -p ssl -k "$login_keychain" "$root_upstream_cert"' in SMOKE,
+        "isolated upstream trust is not constrained to the exact SSL leaf and login keychain")
+require(SMOKE.index("upstream_fixture_trust_owned=1\n") <
+        SMOKE.index("security add-trusted-cert -r trustAsRoot"),
+        "partial upstream trust mutation is not tracked for cleanup")
+require('remove_upstream_fixture_trust || die' in SMOKE and
+        SMOKE.index('remove_upstream_fixture_trust || die') <
+        SMOKE.index('start_routing_watchdog post-isolation-safe'),
+        "isolated leaf trust survives restoration of native product routing")
+remove_fixture_trust = "remove_upstream_fixture_trust() {" + SMOKE.split(
+    "remove_upstream_fixture_trust() {", 1)[1].split("\n}", 1)[0] + "\n}\n"
+for failure in ("none", "identity", "remove", "delete", "present", "inspect"):
+    script = """set -Eeuo pipefail
+upstream_fixture_trust_owned=1
+root_upstream_cert=/fixture/upstream.crt
+root_upstream_cert_sha256=abc
+upstream_fixture_sha256=""" + "AB" * 32 + """
+login_keychain='/fixture/login keychain-db'
+assert_root_stage_identity() { [[ "$FAILURE" != identity ]]; }
+shasum() { printf 'abc  /fixture/upstream.crt\n'; }
+security() {
+  printf '%s\n' "$1"
+  [[ "$FAILURE" != remove || "$1" != remove-trusted-cert ]] || return 23
+  [[ "$FAILURE" != delete || "$1" != delete-certificate ]] || return 23
+}
+keychain_has_owned_ca() {
+  case "$FAILURE" in present) return 0;; inspect) exit 97;; *) return 1;; esac
+}
+""" + remove_fixture_trust + """
+if remove_upstream_fixture_trust; then
+  [[ "$upstream_fixture_trust_owned" == 0 && "$FAILURE" == none ]]
+else
+  [[ "$upstream_fixture_trust_owned" == 1 && "$FAILURE" != none ]]
+fi
+"""
+    result = subprocess.run(["/bin/bash", "-c", script], env=dict(os.environ, FAILURE=failure),
+                            capture_output=True, timeout=5)
+    require(result.returncode == 0, f"upstream leaf cleanup lost ownership after {failure}")
+    if failure == "identity":
+        require(not result.stdout, "changed upstream fixture identity reached a trust mutation")
+
+# launchctl can stream a large job description after its PID. The exact shell
+# probes must drain that output under pipefail while retaining only the first PID.
+with tempfile.TemporaryDirectory(prefix="wcf-launchctl-stream-") as temporary:
+    emitter = pathlib.Path(temporary) / "emit.py"
+    emitter.write_text("import sys, time\nprint('    pid = 123', flush=True)\n"
+                       "time.sleep(0.02)\nsys.stdout.write('job attribute\\n' * 8192)\n"
+                       "print('    pid = 456')\n", encoding="utf-8")
+    for function in ("broker_pid", "launchagent_pid"):
+        prefix = function + "() {"
+        body = prefix + SMOKE.split(prefix, 1)[1].split("\n}", 1)[0] + "\n}\n"
+        script = ('set -Eeuo pipefail\nlaunch_target=fixture\nbroker_target=fixture\n'
+                  'launchctl() { "$PYTHON" "$EMITTER"; }\n' + body + function + "\n")
+        result = subprocess.run(["/bin/bash", "-c", script],
+                                env=dict(os.environ, PYTHON=sys.executable, EMITTER=str(emitter)),
+                                capture_output=True, timeout=5)
+        require(result.returncode == 0 and result.stdout == b"123\n",
+                f"{function} failed to drain streamed launchctl output")
+require("{print $3; exit}" not in SMOKE,
+        "a native PID observation still closes launchctl's pipe early")
 
 print("test-smoke-safety-contract: PASS")

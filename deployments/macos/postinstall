@@ -384,11 +384,6 @@ complete_install_transaction() {
         [ "$(stat -f '%u:%Lp' "$config" 2>/dev/null || true)" = "$console_uid:600" ] || \
         die "final loaded client configuration is unsafe"
       final_lock="$user_home/.wcf/.client-instance.lock"
-      [ -f "$final_lock" ] && [ ! -L "$final_lock" ] && \
-        [ "$(stat -f '%u:%Lp' "$final_lock" 2>/dev/null || true)" = "$console_uid:600" ] || \
-        die "final loaded client lock is unsafe"
-      [ "$(/usr/sbin/lsof -t "$final_lock" 2>/dev/null | sort -u || true)" = "$final_client_pid" ] || \
-        die "final loaded client does not exclusively own its profile lock"
       final_dashboard="$(read_client_address dashboard_addr)" || die "client configuration is invalid or dashboard_addr is not a string"
       [ -n "$final_dashboard" ] || final_dashboard="127.0.0.1:8401"
       case "$final_dashboard" in localhost:[0-9]*|127.0.0.1:[0-9]*|'[::1]:'[0-9]*) ;; \
@@ -398,15 +393,44 @@ complete_install_transaction() {
       [ "$final_dashboard_port" -ge 1 ] 2>/dev/null && \
         [ "$final_dashboard_port" -le 65535 ] 2>/dev/null || \
         die "final loaded client dashboard port is invalid"
-      [ "$(/usr/sbin/lsof -nP -iTCP:"$final_dashboard_port" -sTCP:LISTEN -t 2>/dev/null | sort -u || true)" = \
-        "$final_client_pid" ] || die "final loaded client does not exclusively own its dashboard listener"
       final_health="$state_file.client-final-health"
-      /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
-        --output "$final_health" "http://$final_dashboard/api/health" >/dev/null || \
-        die "final loaded client health endpoint is unavailable"
-      [ "$(plutil -extract status raw -o - "$final_health" 2>/dev/null || true)" = "ok" ] && \
-        [ "$(plutil -extract version raw -o - "$final_health" 2>/dev/null || true)" = \
-          "$candidate_package_version" ] || die "final loaded client health identity is invalid"
+      # A launchd PID proves process creation, not that startup has acquired
+      # the profile lock and opened the dashboard. Wait only for this exact
+      # process; foreign ownership or a replacement PID remains a failure.
+      final_client_deadline=$(( $(date +%s) + 15 ))
+      while :; do
+        launchctl print "$target" >"$state_file.client-final" 2>&1 && \
+          [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.client-final")" = "$plist" ] && \
+          [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.client-final")" = "$binary" ] && \
+          [ "$(sed -n 's/^[[:space:]]*pid = //p' "$state_file.client-final")" = "$final_client_pid" ] && \
+          [ "$(ps -p "$final_client_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$console_uid" ] && \
+          [ "$(process_executable_path "$final_client_pid")" = "$binary" ] || \
+          die "final client service identity changed during startup"
+        final_lock_pids=""
+        if exists "$final_lock"; then
+          [ -f "$final_lock" ] && [ ! -L "$final_lock" ] && \
+            [ "$(stat -f '%u:%Lp' "$final_lock" 2>/dev/null || true)" = "$console_uid:600" ] || \
+            die "final loaded client lock is unsafe"
+          final_lock_pids="$(/usr/sbin/lsof -t "$final_lock" 2>/dev/null | sort -u || true)"
+        fi
+        [ -z "$final_lock_pids" ] || [ "$final_lock_pids" = "$final_client_pid" ] || \
+          die "final loaded client does not exclusively own its profile lock"
+        final_listener_pids="$(/usr/sbin/lsof -nP -iTCP:"$final_dashboard_port" -sTCP:LISTEN -t 2>/dev/null | sort -u || true)"
+        [ -z "$final_listener_pids" ] || [ "$final_listener_pids" = "$final_client_pid" ] || \
+          die "final loaded client does not exclusively own its dashboard listener"
+        if [ "$final_lock_pids" = "$final_client_pid" ] && \
+           [ "$final_listener_pids" = "$final_client_pid" ] && \
+           /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
+             --output "$final_health" "http://$final_dashboard/api/health" >/dev/null; then
+          [ "$(plutil -extract status raw -o - "$final_health" 2>/dev/null || true)" = "ok" ] && \
+            [ "$(plutil -extract version raw -o - "$final_health" 2>/dev/null || true)" = \
+              "$candidate_package_version" ] || die "final loaded client health identity is invalid"
+          break
+        fi
+        [ "$(date +%s)" -lt "$final_client_deadline" ] || \
+          die "timed out waiting for the final loaded client to become ready"
+        sleep 1
+      done
       ;;
     foreground)
       [ "$final_client_loaded" = "0" ] && [ -f "$config" ] && [ ! -L "$config" ] || \
@@ -1157,6 +1181,34 @@ wait_for_client_service_absence() {
   done
 }
 
+wait_for_foreground_client_readiness() {
+  restart_deadline=$(( $(date +%s) + 15 ))
+  restart_expected_pid=""
+  while :; do
+    foreground_holders="$(postinstall_lock_pids)" || return 1
+    if [ -n "$foreground_holders" ]; then
+      case "$foreground_holders" in *[!0-9]*) return 1 ;; esac
+      [ -n "$restart_expected_pid" ] || restart_expected_pid="$foreground_holders"
+      [ "$foreground_holders" = "$restart_expected_pid" ] && \
+        [ "$(ps -p "$foreground_holders" -o uid= 2>/dev/null | tr -d ' ')" = "$console_uid" ] && \
+        [ "$(process_executable_path "$foreground_holders")" = "$binary" ] || return 1
+      restart_listener="$(/usr/sbin/lsof -nP -iTCP:"${dashboard_addr##*:}" -sTCP:LISTEN -t 2>/dev/null | sort -u || true)"
+      [ -z "$restart_listener" ] || [ "$restart_listener" = "$foreground_holders" ] || return 1
+      if [ "$restart_listener" = "$foreground_holders" ] && \
+         /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
+           --output "$health_file" "http://$dashboard_addr/api/health" >/dev/null; then
+        [ "$(plutil -extract status raw -o - "$health_file" 2>/dev/null || true)" = "ok" ] && \
+          [ "$(plutil -extract version raw -o - "$health_file" 2>/dev/null || true)" = "$candidate_package_version" ] || return 1
+        return 0
+      fi
+    elif [ -n "$restart_expected_pid" ] || ! kill -0 "$restart_launcher_pid" >/dev/null 2>&1; then
+      return 1
+    fi
+    [ "$(date +%s)" -lt "$restart_deadline" ] || return 1
+    sleep 1
+  done
+}
+
 start_recorded_foreground_client() {
   dashboard_addr="$(read_client_address dashboard_addr)" || return 1
   proxy_addr="$(read_client_address proxy_addr)" || return 1
@@ -1173,24 +1225,7 @@ start_recorded_foreground_client() {
       "$binary" >/dev/null 2>&1 &
   restart_launcher_pid=$!
   new_runtime_started=1
-  restart_deadline=$(( $(date +%s) + 15 ))
-  while :; do
-    foreground_holders="$(postinstall_lock_pids)"
-    if [ -n "$foreground_holders" ]; then break; fi
-    if ! kill -0 "$restart_launcher_pid" >/dev/null 2>&1; then
-      foreground_holders="$(postinstall_lock_pids)"
-      [ -n "$foreground_holders" ] || { wait "$restart_launcher_pid" 2>/dev/null || true; return 1; }
-      break
-    fi
-    [ "$(date +%s)" -lt "$restart_deadline" ] || return 1
-    sleep 1
-  done
-  [ "$(printf '%s\n' "$foreground_holders" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] && \
-    postinstall_validate_runtime_pid "$foreground_holders" 0 || return 1
-  /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
-    --output "$health_file" "http://$dashboard_addr/api/health" >/dev/null || return 1
-  [ "$(plutil -extract status raw -o - "$health_file" 2>/dev/null || true)" = "ok" ] && \
-    [ "$(plutil -extract version raw -o - "$health_file" 2>/dev/null || true)" = "$candidate_package_version" ] || return 1
+  wait_for_foreground_client_readiness || return 1
   foreground_was_running=0
   foreground_shutdown_requested=0
   new_runtime_started=0
@@ -1251,28 +1286,7 @@ if [ "$config_only" = "1" ]; then
         "$binary" >/dev/null 2>&1 &
     restart_launcher_pid=$!
     new_runtime_started=1
-    restart_deadline=$(( $(date +%s) + 15 ))
-    while :; do
-      holders="$(postinstall_lock_pids)"
-      if [ -n "$holders" ]; then break; fi
-      if ! kill -0 "$restart_launcher_pid" >/dev/null 2>&1; then
-        # Recheck after observing the launcher exit; a wrapper may hand off
-        # the client just before it disappears.
-        holders="$(postinstall_lock_pids)"
-        [ -n "$holders" ] || { wait "$restart_launcher_pid" 2>/dev/null || true; exit 1; }
-        break
-      fi
-      [ "$(date +%s)" -lt "$restart_deadline" ] || exit 1
-      sleep 1
-    done
-    [ "$(printf '%s\n' "$holders" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] || exit 1
-    postinstall_validate_runtime_pid "$holders" 0 || exit 1
-    /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
-      --output "$health_file" "http://$dashboard_addr/api/health" >/dev/null || exit 1
-    [ "$(plutil -extract status raw -o - "$health_file" 2>/dev/null || true)" = "ok" ] || exit 1
-    expected_version="$("$binary" --version 2>/dev/null | sed -n 's/^wcf-client //p')"
-    [ -n "$expected_version" ] && \
-      [ "$(plutil -extract version raw -o - "$health_file" 2>/dev/null || true)" = "$expected_version" ] || exit 1
+    wait_for_foreground_client_readiness || exit 1
     foreground_was_running=0
     foreground_shutdown_requested=0
     new_runtime_started=0
