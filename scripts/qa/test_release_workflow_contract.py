@@ -480,7 +480,7 @@ else echo 'x86_64 arm64'; fi''',
     def test_windows_jobs_verify_and_scrub_the_persistent_runner(self) -> None:
         self.assertNotIn("choco install wixtoolset", self.windows_build_job)
         dotnet_setup = (
-            "actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68"
+            "actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73"
         )
         self.assertIn(dotnet_setup, self.windows_signing_job)
         self.assertIn("dotnet-version: '8.0.423'\n          cache: false", self.windows_signing_job)
