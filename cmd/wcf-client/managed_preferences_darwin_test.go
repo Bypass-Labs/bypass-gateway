@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -784,6 +785,47 @@ func TestDarwinManagedPreferencesACLProbeFailureIsFailClosed(t *testing.T) {
 	}
 	if cfg.UpdateChecksDisabled() {
 		t.Fatal("ACL inspection failure partially applied UpdateCheck")
+	}
+}
+
+func TestDarwinManagedPreferencesACLProbeWithExtendedAttributes(t *testing.T) {
+	username, err := exec.Command("/usr/bin/id", "-un").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, directory := range []bool{false, true} {
+		t.Run(fmt.Sprintf("directory=%t", directory), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "managed")
+			var err error
+			if directory {
+				err = os.Mkdir(path, 0o700)
+			} else {
+				err = os.WriteFile(path, []byte("fixture"), 0o600)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := unix.Setxattr(path, "com.webcook.managed-preferences-test", []byte("fixture"), 0); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if hasACL, err := probeDarwinManagedPreferencesACL(ctx, path); err != nil || hasACL {
+				t.Fatalf("extended attributes alone: ACL=%t err=%v", hasACL, err)
+			}
+			entry := strings.TrimSpace(string(username)) + " allow write"
+			if output, err := exec.Command("/bin/chmod", "+a", entry, path).CombinedOutput(); err != nil {
+				t.Fatalf("apply native ACL: %v: %s", err, output)
+			}
+			listing, err := exec.Command("/bin/ls", "-lde", "--", path).Output()
+			fields := strings.Fields(string(listing))
+			if err != nil || len(fields) == 0 || !strings.Contains(fields[0], "@") {
+				t.Fatalf("fixture did not exercise the extended-attribute marker: %q err=%v", listing, err)
+			}
+			if hasACL, err := probeDarwinManagedPreferencesACL(ctx, path); err != nil || !hasACL {
+				t.Fatalf("ACL hidden by extended-attribute marker: ACL=%t err=%v", hasACL, err)
+			}
+		})
 	}
 }
 
