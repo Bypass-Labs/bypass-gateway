@@ -1,0 +1,18 @@
+name: Feature or documentation proposal
+description: Describe the user problem, proposed behavior, and acceptance criteria.
+title: "[Proposal] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: User problem
+      description: What task cannot be completed today? Link related roadmap items, discussions, or docs.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior and acceptance
+      description: Describe the desired outcome, alternatives, and how to verify it. Separate a proposal from existing behavior.
+    validations:
+      required: true

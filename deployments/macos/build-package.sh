@@ -179,6 +179,7 @@ ln -s "/Library/Application Support/WebCook/WCF Client/uninstall.sh" "$cli_dir/w
 install -m 0755 "$script_dir/postinstall-policy" "$package_scripts/postinstall-policy"
 install -m 0644 "$installer_ui_dir/welcome.html" "$installer_resources/welcome.html"
 install -m 0644 "$installer_ui_dir/conclusion.html" "$installer_resources/conclusion.html"
+install -m 0644 "$installer_ui_dir/license.html" "$installer_resources/license.html"
 
 [ "$(stat -f '%Lp' "$install_dir/wcf-client")" = "755" ] || die "payload binary mode is not 0755"
 [ "$(stat -f '%Lp' "$install_dir/uninstall.sh")" = "755" ] || die "payload uninstaller mode is not 0755"
@@ -414,6 +415,7 @@ awk '
     print
     print "    <domains enable_anywhere=\"false\" enable_currentUserHome=\"false\" enable_localSystem=\"true\"/>"
     print "    <welcome file=\"welcome.html\"/>"
+    print "    <license file=\"license.html\"/>"
     print "    <conclusion file=\"conclusion.html\"/>"
     inserted++
     next
@@ -480,7 +482,7 @@ for script_name in preinstall postinstall postinstall-policy; do
     die "package changed $script_name"
   sh -n "$expanded_scripts/$script_name" || die "package contains invalid $script_name"
 done
-for installer_resource in welcome.html conclusion.html; do
+for installer_resource in welcome.html license.html conclusion.html; do
   [ -f "$expanded_resources/$installer_resource" ] && \
     [ ! -L "$expanded_resources/$installer_resource" ] && \
     [ "$(stat -f '%Lp' "$expanded_resources/$installer_resource")" = "644" ] || \

@@ -6,7 +6,7 @@
            Name="Bypass Gateway Client"
            Language="1033"
            Version="$(var.Version)"
-           Manufacturer="WebCook Technologies"
+           Manufacturer="Bypass Labs"
            UpgradeCode="B3F4A6E1-7C2D-4E8B-9A1F-D5C6E7F80912">
 
     <Package InstallerVersion="200"

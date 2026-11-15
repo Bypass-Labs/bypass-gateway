@@ -1,5 +1,11 @@
 # Bypass Gateway branding and hostname rollout
 
+The open-source project is maintained by **Bypass Labs**, with community and
+security contact **opensource@bypasslabs.ai**. Source revisions containing the
+root `LICENSE` are Apache-2.0. Historical certificate subjects, trust ownership
+checks, upgrade IDs, and service paths retain their original technical values;
+they are not current company/contact copy and must not be renamed without migration.
+
 Bypass Gateway uses the Bypass Labs identity while keeping the active canonical
 origin `https://gateway.webcook.app`. Branding can ship without a DNS change.
 As of October 22, 2026, `https://gateway.bypasslabs.ai` is a future hostname with

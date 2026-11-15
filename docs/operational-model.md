@@ -1,92 +1,80 @@
-# Operational Model
+# Operational model
 
-This document records the current route ownership, exposure boundaries, and
-audit privacy guarantees for the gateway, demo, and local client surfaces.
+This describes route ownership, exposure, and privacy boundaries in current
+source. Read [known limitations](known-limitations.md) alongside it.
 
-## Demo And Public Exposure
+## Components and exposure
 
-`cmd/aifw-demo` is a sales/demo binary, not a public production service.
+`cmd/aifw` is the standalone Chat Completions proxy. `cmd/aifw-demo` is the
+historically named combined control-plane/UI binary, also used for the synthetic
+Meridian demo. They have different API surfaces and configuration paths.
 
-- Default bind is `127.0.0.1:8081`; keep demo deployments on localhost or behind
-  an authenticated internal tunnel.
-- Do not bind the demo to `0.0.0.0` on an untrusted network. The demo seeds
-  deterministic Meridian data, demo auth material, relaxed demo flows, and
-  UI surfaces intended for evaluation.
-- Demo admin APIs are protected by the demo admin bearer guard, but the data and
-  credentials remain demo-grade. Treat them as sample material only.
-- Demo client enrollment, token, fleet, dashboard, setup, and admin routes share
-  one process to make demos easy. That is intentionally different from a
-  hardened production topology.
-- Production `cmd/aifw` protects dashboard/setup APIs with operator auth when
-  those routes are enabled. Enabling dashboard, GDPR, or setup APIs without an
-  operator token is fail-closed; legacy static UI packages are not mounted.
+The combined binary binds to loopback by default and validates its listen
+addresses. Scripted fixture mode is for local evaluation. A hosted deployment
+places the service behind its configured edge and authentication controls;
+sharing the same binary does not make the local demo configuration production
+ready. Review provider credentials, enrollment/authentication, database/HMAC
+keys, native-signup settings, capture/retention, and edge TLS explicitly.
 
-## Route Ownership
+## Route ownership
 
-| Route | Owner | Production `cmd/aifw` | Demo `cmd/aifw-demo` | Notes |
-| --- | --- | --- | --- | --- |
-| `/healthz` | Demo server | Not used by daemon | Public health JSON | CI/demo readiness probe. |
-| `/` | Demo marketing | Not mounted | Public marketing page | Must stay separate from workspace. |
-| `/demo` | Workspace shell | Not mounted | Canonical workspace | Main demo app. |
-| `/workspace` | Workspace compatibility | Not mounted | Redirects to `/demo` preserving query | Legacy route only. |
-| `/app` | Demo admin/dashboard shell | Not mounted | Demo app shell | Used by `/admin` redirect and drawers. |
-| `/admin` | Demo admin UI redirect | Not mounted | Redirects to roles view | Admin API calls require demo admin bearer. |
-| `/dashboard`, `/dashboard/` | Legacy static dashboard prototype | Not mounted | Not mounted | `web/dashboard` remains source-only; the canonical demo UI is `/app`. |
-| `/setup`, `/setup/` | Legacy static setup prototype | Not mounted | Not mounted | `web/setup` remains source-only; setup functionality is API-backed and surfaced by canonical clients. |
-| `/api/dashboard/*` | `internal/dashboard` | Operator-auth protected and tenant-scoped | Demo dashboard API | Includes stats, decisions, feed, reports, export/distill, GDPR. |
-| `/api/setup/*` | `internal/setup` | Operator-auth protected, tenant-scoped, rate-limited | Demo setup API when configured | `/api/setup/status` reports whether apply is supported. |
-| `/api/admin/*` | Demo admin | Not mounted | Demo-only admin API | Bearer token required. |
-| `/api/run` | Demo scenario runner | Not mounted | Demo-only prompt/scenario execution | Drives workspace employee console. |
-| `/api/employees`, `/api/scenarios`, `/api/role/*` | Demo fixtures | Not mounted | Demo-only fixture APIs | Canonical e2e source for current demo data. |
-| `/api/client/*` | Client/fleet APIs | Daemon API where configured | Demo org/fleet simulation | Used by browser/endpoint clients. |
-| `/v1/*` | Gateway proxy | Production LLM-compatible API | Demo routes through internal firewall runtime | End-user traffic surface. |
+| Route | `cmd/aifw` | `cmd/aifw-demo` |
+| --- | --- | --- |
+| `/healthz`, `/readyz` | Health/readiness | Health/readiness |
+| `POST /v1/chat/completions` | Authenticated inference | Uses its internal firewall runtime for configured application/demo flows |
+| `/.well-known/aifw-jwks/{tenant}` | Scope-token public verification keys | Do not infer an identical public API from the standalone daemon |
+| `/`, `/get-started`, `/downloads/*` | Not mounted | Public site and qualified download routing |
+| `/demo`, `/workspace` | Not mounted | Scripted workspace; `/workspace` is a compatibility redirect |
+| `/app`, `/admin` | Not mounted | Application/admin UI with its applicable auth guards |
+| `/api/dashboard/*` | Conditional operator-authenticated, tenant-scoped audit/report/GDPR APIs | Control-plane/dashboard API |
+| `/api/setup/*` | Conditional operator-authenticated, tenant-scoped setup API | Configured setup flows |
+| `/api/auth/*`, `/api/org/*`, `/api/client/*`, `/v1/sensor/*` | Not mounted | Control-plane authentication, enrollment, fleet, policy, and sensor APIs |
+| `/api/admin/*` | Not mounted | Protected control-plane administration APIs |
+| `/api/run`, `/api/employees`, `/api/scenarios`, `/api/role/*` | Not mounted | Synthetic demonstration flows |
+| `/dashboard`, `/setup` legacy static packages | Not mounted | Not mounted |
 
-Tests that define this contract:
+Exact methods and guards are defined in the route registrations and their tests;
+this table groups responsibilities rather than documenting every endpoint.
+Database/audit and setup APIs in the standalone daemon fail closed at startup
+when enabled without operator credentials. The `web/dashboard` and `web/setup`
+prototype packages are not imported by either runtime command.
 
-- `cmd/aifw-demo/routes_test.go`
-- `cmd/aifw/operator_auth_test.go`
-- `cmd/aifw-demo/webdemo/test/workspace.spec.ts`
-- `cmd/aifw-demo/webdemo/test/presentation.spec.ts`
+## Audit metadata and Activity content
 
-`web/dashboard` and `web/setup` each contain a standalone `go:embed` package,
-but neither package is imported by `cmd/aifw` or `cmd/aifw-demo`; `go list -deps`
-confirms they are absent from both runtime binaries. `demo-ui/sentrygate-site` is
-an untracked local prototype with simulated connectors and unsupported product
-claims. It is ignored by Git and Docker and has no route, build, package, or
-deployment reference.
+Standalone gateway audit pseudonyms use per-tenant salts. Identity and source
+IP HMACs use distinct field labels; request paths requiring audit fail closed
+when their salt is absent, invalid, or shredded. Records are hash-chained and
+can be checked with the audit verifier; daily Merkle roots are separate integrity
+metadata. This is tamper-evidence within the implemented model, not external
+anchoring, a WORM store, or proof against a privileged database administrator.
 
-## Audit Privacy
+Destroying a salt prevents recomputing those pseudonyms with that salt. It does
+not delete every related field, captured conversation, export, or backup, and it
+is not by itself a regulatory erasure determination.
 
-Audit records are designed to support compliance reporting without storing raw
-principal identifiers in the audit table.
+The combined control plane has a separate Activity-content path. Incoming
+prompt/response retention is enabled by default unless
+`AIFW_DEMO_CAPTURE_CONTENT=0`. Disabling future retention does not erase already
+stored data or disable local endpoint inspection. Some request/response bodies
+may be absent because capture was unsupported, disabled, or never received.
 
-- Production request audit uses per-tenant 32-byte salts from `tenant_salts`.
-- `identity_hmac` is `HMAC-SHA256(tenant_salt, "identity" || 0x00 || sub)`.
-- `source_ip_hmac` is `HMAC-SHA256(tenant_salt, "source_ip" || 0x00 || ip)`.
-- The field label and zero separator are deliberate domain separation, so the
-  same input cannot collide across audit fields.
-- If a tenant salt is missing, invalid, or shredded, production audit writes
-  fail closed for request paths that require audit.
-- GDPR erasure destroys the tenant salt and writes an erasure certificate; old
-  records remain for aggregate/integrity evidence, but identity/source-IP HMACs
-  can no longer be recomputed for that tenant.
-- Record integrity is separate from privacy: each record hash is
-  `SHA-256(prev_hash || canonical_record_json)`, and daily Merkle roots hash
-  pairs with SHA-256.
-- API key storage uses raw SHA-256 of the API key secret. Setup export cannot
-  compute that hash because it never collects raw API key material, so exported
-  tenant YAML intentionally contains a replacement placeholder and warning.
-- Synthetic demo seed data remains deterministic for repeatable dashboards.
-  Live database-backed demo records require exactly one stable 32-byte key via
-  `AIFW_DEMO_AUDIT_HMAC_KEY` or `AIFW_DEMO_AUDIT_HMAC_KEY_FILE`; startup fails
-  if it is missing or invalid. Do not treat demo key management as the
-  production per-tenant salt model.
+Database-backed combined-runtime audit requires one stable 32-byte HMAC key via
+`AIFW_DEMO_AUDIT_HMAC_KEY` or `AIFW_DEMO_AUDIT_HMAC_KEY_FILE`; startup rejects
+missing/invalid keys. This is distinct from the standalone per-tenant salt model.
+Synthetic seed data and fixture credentials are public demonstration material.
 
-Tests that define this contract:
+A device-authenticated usage report is still endpoint-reported evidence. Preserve
+that distinction between Events/audit and Activity; do not relabel reported blocks
+as independently verified central enforcement or expect every view's totals to
+match. Local retained history is bounded metadata continuity, not a durable full
+conversation archive.
 
-- `internal/proxy/audit_hmac_test.go`
-- `internal/audit/record_test.go`
-- `internal/audit/verifier_test.go`
-- `internal/audit/merkle_test.go`
-- `internal/dashboard/gdpr_test.go`
-- `cmd/aifw-demo/audit_seed_test.go`
+## Implementation references
+
+- `cmd/aifw/wire.go`, `cmd/aifw/operator_auth.go`, `internal/proxy/server.go`
+- `cmd/aifw-demo/routes_test.go`, `cmd/aifw-demo/fleet.go`
+- `internal/proxy/audit_hmac_test.go`, `internal/audit/verifier_test.go`
+- `internal/dashboard/gdpr_test.go`, `cmd/aifw-demo/audit_seed_test.go`
+
+See [Security](../SECURITY.md) for private reporting and
+[Releases](releases.md) for publication authority and exact-artifact verification.

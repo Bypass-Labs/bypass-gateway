@@ -1,6 +1,10 @@
 # Bypass Gateway — Technical Architecture
 
-**Identity-aware, rule-based AI-security control plane for LLM traffic.**
+**Policy enforcement and visibility across configured AI traffic paths.**
+
+Current boundaries and unresolved acceptance are maintained in
+[known limitations](known-limitations.md); exact published evidence is in
+[releases](releases.md). Architecture diagrams do not certify coverage.
 
 This document explains how the product is built and how each client integrates:
 the **gateway daemon**, the **desktop client** (Windows / macOS / Linux), the
@@ -42,12 +46,15 @@ one control plane and one admin dashboard:
 
 | Mode | Where it runs | How it sees traffic | Enforces inline? | Needs code change? |
 |---|---|---|---|---|
-| **A. Gateway proxy** | Server, in front of the LLM | App sets `base_url` to the gateway | **Yes** (blocks before upstream) | One line (`base_url`) |
+| **A. Gateway proxy** | Server, in front of the LLM | App sets `base_url` to the gateway | **Yes** (blocks before upstream) | Compatible API plus gateway authentication |
 | **B. Desktop client** | Employee laptop (service) | OS system proxy + PAC + own CA (MITM) | **Yes** (blocks at the endpoint) | No |
 | **C. Browser extension** | Employee browser (MV3) | Composer interception, page `fetch` hook, and signed DNR application policy (no MITM) | **Yes, inside granted browser coverage** | No |
 
-All three share the same **enrollment**, **policy/rule bundle**, **detection
-engine**, and **telemetry schema**, so the admin dashboard sees a unified fleet.
+Desktop and browser clients share control-plane enrollment, signed policy, and
+telemetry contracts. The standalone daemon uses configured tenant authentication
+and its own wiring; it does not enroll as a fleet endpoint or serve `/api/client/*`.
+A shared policy vocabulary does not imply identical parser, judge, transport, or
+offline behavior across these components.
 
 ---
 
@@ -61,17 +68,17 @@ it is allowed to reach the upstream model:
   (base_url =            │  request-id · rate-limit · error envelope        │      (OpenAI / Anthropic
    the gateway)          │                                                  │       / self-hosted)
                          │  INPUT pipeline:                                  │
-                         │   1. identity   (JWT/JWKS/jti · header · api-key) │
+                         │   1. identity   (JWT/JWKS/jti · static API key) │
                          │   2. policy     (RBAC + OPA/Rego · deny-by-dflt)  │
                          │   3. tool filter (catalog-scoped)                 │
                          │   4. normalize  (6-step text normalizer)          │
-                         │   5. detect     (49-rule engine + combos)         │
+                         │   5. detect     (managed rules + combinations)         │
                          │   6. score      (severity → allow/block)          │
                          │   7. Tier-2 judge (optional small-model 2nd op)   │
                          │   8. budget / PII                                 │
                          │                                                  │
                          │  OUTPUT pipeline:                                 │
-                         │   canary · sanitize tool results · authorize      │
+                         │   sanitize tool results · authorize      │
                          │   tool calls · PII scan                           │
                          └───────────────────────┬──────────────────────────┘
                                                  ▼
@@ -84,7 +91,7 @@ Key internal packages: `identity` (auth), `policy` (RBAC + `policy/opa` Rego),
 (normalizer + rules + scoring + judge + sanitizer), `llmclient` (SSRF-guarded
 upstream), `audit` (tamper-evident log), `tenant` / `sharedstore` / `store`.
 
-**Detection pipeline (shared by all clients — this is the core IP):**
+**Detection building blocks (execution differs by component):**
 
 ```
   raw text
@@ -95,9 +102,9 @@ upstream), `audit` (tamper-evident log), `tenant` / `sharedstore` / `store`.
      ▼
   normalized text
      │  internal/detection/rules  (RE2-safe)
-     │   • 42 regex rules across 8 categories: prompt-injection, extraction,
+     │   • managed regex rules across categories: prompt-injection, extraction,
      │     role-play, obfuscation, refusal-manipulation, exfiltration, PII, jailbreak
-     │   • 9 multi-signal COMBO rules (all members must appear)
+     │   • multi-signal COMBO rules (all members must appear)
      ▼
   matched_rules[]  ──►  scoring (severity compose)  ──►  verdict: allow | block
                                                           (+ optional Tier-2 LLM judge)
@@ -105,7 +112,9 @@ upstream), `audit` (tamper-evident log), `tenant` / `sharedstore` / `store`.
 
 The **exact same rule pack** (`internal/detection/rules/builtin/starter.yaml`) is
 compiled and shipped to the endpoint clients in the signed **sensor bundle** (§5),
-so a browser or laptop makes the *same* decision the gateway would — offline.
+so endpoints can evaluate supported rules locally. This does not imply parity
+with server-only model judges, every parser, or every rule/enforcement surface.
+Offline behavior depends on the validity and scope of the retained signed bundle.
 
 ---
 
@@ -121,26 +130,26 @@ IDEs, CLI tools, and other applications selected by the signed routing posture.
 ### 3.1 How it intercepts traffic
 
 ```
-  Any app on the laptop (browser, Cursor, curl, …)
+  Proxy-aware app within configured coverage
         │  makes an HTTPS request to e.g. api.openai.com
         ▼
   ┌─────────────────── OS network stack ───────────────────┐
   │  System proxy / PAC set by the client:                 │
   │   • Windows: WinINET AutoConfigURL = http://localhost: │
   │              8401/proxy.pac  (ProxyEnable=0)            │
-  │   • macOS:   networksetup -setautoproxyurl → /proxy.pac │
+  │   • macOS:   owner-bound privileged routing broker → PAC │
   │   • Linux: GNOME or KDE PAC settings plus the systemd   │
   │            user-manager proxy environment               │
   │   • ai_only routes the signed AI/application inventory; │
   │     all and application Allowlist/Monitor can widen it   │
   └───────────────────────────┬────────────────────────────┘
-                              ▼  (only AI hosts)
+                              ▼  (hosts selected by signed routing policy)
   ┌──────────── cmd/wcf-client: local proxy (localhost:8400) ───────────┐
   │  proxy.go     — HTTP/HTTPS proxy; CONNECT tunnel for TLS            │
-  │  tlsca.go     — generates a per-machine root CA, installed into the │
+  │  tlsca.go     — generates a per-profile root CA, installed into the │
   │                 OS/browser trust stores (Windows/macOS/Linux), and │
   │                 mints per-host leaf certs on the fly → decrypts the  │
-  │                 AI request  (MITM, scoped to AI hosts only)          │
+  │                 request within supported inspection coverage          │
   │  enforce.go   — runs the signed role policy + detection on the       │
   │                 decrypted prompt:  block | monitor | shadow          │
   │                 (model allowlists, PII block policy, role budgets,   │
@@ -155,11 +164,11 @@ IDEs, CLI tools, and other applications selected by the signed routing posture.
 
 ### 3.2 Windows specifics
 - Built `-H windowsgui` (windowless); a hidden message window catches
-  logoff/shutdown so the proxy is always reverted (`hidewindow_windows.go`,
+  logoff/shutdown to request owned proxy cleanup (`hidewindow_windows.go`,
   `service_windows.go`).
 - **Fail-safe cleanup**: `--clear-proxy` reverts WinINET; the MSI runs it on
-  uninstall (impersonated custom action) so an uninstall/crash can never brick
-  connectivity. Abnormal exits are covered by the PAC (dead proxy → DIRECT).
+  uninstall (impersonated custom action) to remove owned routing. Cleanup and restart behavior require native evidence;
+  neither a process exit nor a PAC configuration proves successful cleanup.
 - The current MSI launches in the interactive user's session, and new
   LocalSystem service installation is explicitly refused. Legacy service-mode
   code remains for backward-compatible detection and removal; routing, CA
@@ -169,8 +178,9 @@ IDEs, CLI tools, and other applications selected by the signed routing posture.
   `deployments/msi/` and the `build-windows` job in `.github/workflows/release.yml`.
 
 ### 3.3 macOS / Linux
-- macOS: `networksetup` PAC (`proxyenv_darwin.go`), CA into login+System
-  keychains (`truststore_darwin.go`), launchd service (`service_darwin.go`).
+- macOS: owner-bound root routing broker and SystemConfiguration helper for PAC
+  transactions; native Keychain trust; a per-user launchd service. See
+  [the Mac guide](macos-client.md) for exact ownership and alpha boundaries.
   Binary is a `lipo` universal (arm64+amd64).
 - Linux: native `.deb`/`.rpm` packages install a CGO-free static binary and a
   systemd user unit. Transactional GNOME/KDE PAC routing, process proxy
@@ -217,7 +227,7 @@ has granted the extension host access.
   │  auth.ts        — enroll (app_id → device token), refresh            │
   │  bundle-sync.ts — GET /v1/sensor/bundle  (signed rule policy)        │
   │  detector.ts    — loadRules(compiled_rules) → detect(text) LOCALLY   │
-  │       ├─ CHECK_VERDICT: run the 42+9 rules on the input             │
+  │       ├─ CHECK_VERDICT: evaluate supported signed rules             │
   │       └─ verdict {action: allow|block, matched_rules[]}             │
   │  event-queue.ts — batch + POST /v1/sensor/events  (chrome.alarms;    │
   │                   survives SW restarts)                              │
@@ -335,28 +345,28 @@ Self-serve so any user can create an org without an external IdP:
 
 ---
 
-## 7. Observability (admin dashboard)
+## 7. Observability and privacy
 
-- **Fleet Activity** (`/api/admin/activity`) — per-event: user, device, provider,
-  model, endpoint, verdict, tokens (in/out), **matched rule IDs**, and expandable
-  prompt/response. Filters by provider/model/user/status/verdict.
-- **Devices** (`/api/admin/devices`), **Fleet summary** (`/api/admin/fleet`).
-- **Overview** (`/api/dashboard/stats`) — aggregate; **audit-backed** (gateway
-  proxy decisions). *Known gap: this does not currently include endpoint client
-  telemetry, so the Overview "Blocked" count can read 0 while Fleet Activity shows
-  blocks — the two read from different stores (audit vs fleet).*
-- **Audit chain** (`/api/dashboard/decisions`) — tamper-evident ledger; redacted
-  by design (no raw prompts).
+Fleet Activity presents received device/application usage and reported policy
+outcomes; prompt/response fields depend on capture support and retention settings.
+Gateway audit decisions and endpoint-reported events are different evidence
+sources and can produce different totals. A reported endpoint block is not
+independent proof of central gateway enforcement. Do not promise reconstructed
+content or token counts for an unsupported or never-captured transport.
 
----
+The control plane enables content capture by default unless
+`AIFW_DEMO_CAPTURE_CONTENT=0`. Audit pseudonyms and hash chains do not make all
+stored content anonymous or encrypted under a customer-held key. See
+[privacy and evidence](known-limitations.md#privacy-and-evidence).
 
-## 8. Build & release (`.github/workflows/release.yml`)
+## 8. Build and release
 
-Tag `v*` → parallel jobs: `test` → `build-windows` (signed exe+MSI),
-`build-macos` (universal), `build-linux` (amd64/arm64), `build-extension`
-(`wcf-sensor-chrome.zip`) → `release` publishes to **GitHub Releases** +
-**Cloudflare R2** (`/downloads/*` on the gateway redirect to R2). Gated by
-`RELEASE_PUBLISH_ENABLED` + `AZURE_SIGNING_ENABLED`.
+Version tags create candidates; they do not publish a stable release by themselves.
+A protected manual workflow on `main` revalidates exact source, tag, artifact,
+Windows QA, and applicable Mac qualification before immutable GitHub/mirror and
+latest-pointer publication. Windows is signed; Mac native alpha can publish
+without Apple production signing. Source/documentation pushes do not require a
+new desktop release. See [the release model](releases.md).
 
 ---
 
@@ -366,6 +376,6 @@ Tag `v*` → parallel jobs: `test` → `build-windows` (signed exe+MSI),
 |---|---|---|---|
 | Gateway daemon | `cmd/aifw` | :8080 (configurable) | inline OpenAI-compatible proxy |
 | Control plane + demo | `cmd/aifw-demo` | :8081 | multi-tenant API, admin dashboard, onboarding, enrollment |
-| Desktop client proxy | `cmd/wcf-client` | 127.0.0.1:**8400** | local MITM proxy (AI hosts only) |
+| Desktop client proxy | `cmd/wcf-client` | 127.0.0.1:**8400** | local proxy within configured coverage |
 | Desktop client dashboard | `cmd/wcf-client` | 127.0.0.1:**8401** | loopback employee dashboard + `/proxy.pac` |
 | Browser extension | `extension/` | — (MV3 SW) | browser-scoped policy enforcement and telemetry |

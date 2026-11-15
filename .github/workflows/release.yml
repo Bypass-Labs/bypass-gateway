@@ -487,6 +487,7 @@ jobs:
           cp manifest.json pkg/
           cp -r dist pkg/
           cp -r icons pkg/
+          cp ../LICENSE ../NOTICE ../THIRD_PARTY_NOTICES.md pkg/
           cd pkg && zip -r ../wcf-sensor-chrome.zip . && cd ..
 
       - id: extension
@@ -1354,6 +1355,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release
+          # Checked-out source is the qualified candidate SHA. Ship its notices
+          # beside raw binaries as well as inside native packages/extension ZIP.
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md release/
           cp artifacts/windows-artifacts/wcf-client.exe release/wcf-client-windows-amd64.exe
           cp artifacts/windows-artifacts/wcf-client.msi release/wcf-client-windows-amd64.msi
           if [[ "$MACOS_RELEASE_ENABLED" == 'true' ]]; then
