@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
 
 const publicPages = [
-  { path: '/', title: /AI Gateway/i },
+  { path: '/', title: /^Bypass Gateway$/i },
   { path: '/platform', title: /Platform/i },
   { path: '/security', title: /Security/i },
   { path: '/productivity', title: /Productivity/i },
   { path: '/cost-savings', title: /Cost/i },
   { path: '/contact', title: /Contact/i },
   { path: '/docs', title: /Documentation/i },
-  { path: '/get-started', title: /Get Started/i },
+  { path: '/get-started', title: /^Downloads and setup — Bypass Gateway$/i },
   { path: '/login', title: /Sign in/i },
   { path: '/demo', title: /Demo|WebCook/i },
 ];
