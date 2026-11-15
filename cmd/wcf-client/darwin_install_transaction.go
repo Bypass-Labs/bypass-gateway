@@ -411,6 +411,29 @@ func (reconciler *darwinInstallTransactionReconciler) reconcile(ctx context.Cont
 	return true, nil
 }
 
+// The restarted client may open its dashboard before PackageKit commits the
+// receipt. Keep routing clean until the broker has validated and retired that
+// transaction. Reads can overlap the marker unlink/directory removal, so an
+// incomplete snapshot is pending, never permission to activate routing.
+func (reconciler *darwinInstallTransactionReconciler) waitForCompletion(ctx context.Context) error {
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		_, _, _, exists, err := reconciler.load()
+		if err == nil && !exists {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return errors.Join(ctx.Err(), err)
+		case <-ticker.C:
+		}
+	}
+}
+
 func (reconciler *darwinInstallTransactionReconciler) load() (string, os.FileInfo,
 	darwinInstallTransaction, bool, error,
 ) {

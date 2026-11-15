@@ -46,6 +46,7 @@ type darwinRoutingBrokerServer struct {
 	controller       darwinRoutingBrokerPACController
 	journal          darwinRoutingBrokerJournalStore
 	managedDefaults  darwinManagedPreferencesProvider
+	installReady     func(context.Context) error
 	heartbeatTimeout time.Duration
 	ioTimeout        time.Duration
 
@@ -165,6 +166,17 @@ func (server *darwinRoutingBrokerServer) handleConnection(ctx context.Context, c
 	if request.Operation != darwinRoutingBrokerAcquire {
 		server.writeErrorResponse(connection, "acquire_required")
 		return
+	}
+	// Do not claim the lease while waiting: postinstall must still be able to
+	// probe the clean broker before it can hand off receipt reconciliation.
+	if server.installReady != nil {
+		installContext, cancel := context.WithTimeout(ctx, server.ioTimeout*4)
+		err := server.installReady(installContext)
+		cancel()
+		if err != nil {
+			server.writeErrorResponse(connection, "activation_failed")
+			return
+		}
 	}
 	if !server.claimLease(request.SessionID, connection) {
 		server.writeErrorResponse(connection, "lease_busy")
