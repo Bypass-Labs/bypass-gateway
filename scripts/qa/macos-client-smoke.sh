@@ -328,7 +328,7 @@ launch_plist="$HOME/Library/LaunchAgents/$launch_label.plist"
 wcf_dir="$HOME/.wcf"
 client_config="$wcf_dir/client-config.json"
 policy_cache="$wcf_dir/policy-v2-lkg.json"
-quota_state="$wcf_dir/role-quota-state.json"
+quota_state="$wcf_dir/quota-state.json"
 ca_cert="$wcf_dir/ca/wfca.crt"
 ca_key="$wcf_dir/ca/wfca.key"
 managed_preferences_dir='/Library/Managed Preferences'
@@ -5472,49 +5472,44 @@ def read_url(url):
     with direct.open(url, timeout=5) as response:
         return json.load(response)
 
+# These are page visits and a non-generation WebSocket control payload. Keep
+# their exact local transport evidence, without charging organization AI usage.
 deadline = time.monotonic() + 15
-gateway_counts = {}
+observed_since = None
 while True:
     rows = read_url(sys.argv[1])
     report = read_url(sys.argv[2])
     selected = {}
-    duplicate = ""
     for case in cases:
         matches = [row for row in rows if row.get("request_id") not in before and
                    row.get("host") == case["host"] and row.get("path") == case["path"]]
-        if len(matches) > 1:
-            duplicate = case["id"]
-            break
-        if len(matches) == 1:
-            selected[case["id"]] = matches[0]
-    if duplicate:
-        raise SystemExit(f"duplicate local Activity records for {duplicate}")
+        expected_methods = ["GET", "WEBSOCKET"] if case["status"] == 101 else ["GET"]
+        if any(row.get("method") not in expected_methods for row in matches) or any(
+                sum(row.get("method") == method for row in matches) > 1
+                for method in expected_methods):
+            raise SystemExit(f'{case["id"]}: duplicate or unexpected local transport Activity')
+        if len(matches) == len(expected_methods) and all(
+                row.get("action") != "pending" for row in matches):
+            selected[case["id"]] = matches
+        request_ids = {row.get("request_id") for row in matches}
+        events = [event for event in report.get("usage_events") or []
+                  if event.get("path") == case["path"] or event.get("request_id") in request_ids]
+        if events:
+            raise SystemExit(f'{case["id"]}: non-generation transport incorrectly entered AI usage')
     if len(selected) == len(cases):
-        events = report.get("usage_events") or []
-        gateway_counts = {
-            case["id"]: [event for event in events
-                         if event.get("request_id") == selected[case["id"]].get("request_id")]
-            for case in cases
-        }
-        if all(len(matches) == 1 for matches in gateway_counts.values()):
+        if observed_since is None:
+            observed_since = time.monotonic()
+        if time.monotonic() - observed_since >= 1.5:
             break
-        if any(len(matches) > 1 for matches in gateway_counts.values()):
-            raise SystemExit("gateway duplicated a protocol Activity request ID")
+    else:
+        observed_since = None
     if time.monotonic() >= deadline:
         missing_local = [case["id"] for case in cases if case["id"] not in selected]
-        missing_gateway = [case["id"] for case in cases
-                           if case["id"] in selected and len(gateway_counts.get(case["id"], [])) != 1]
-        raise SystemExit(f"protocol Activity timed out; local={missing_local}, gateway={missing_gateway}")
+        raise SystemExit(f"protocol Activity timed out; local={missing_local}")
     time.sleep(.1)
 
 safe_results = []
 for case in cases:
-    local = selected[case["id"]]
-    event = gateway_counts[case["id"]][0]
-    try:
-        uuid.UUID(local.get("request_id", ""))
-    except ValueError as error:
-        raise SystemExit(f'{case["id"]}: local Activity request ID is invalid') from error
     expected_application = {
         "application_policy_version": (bundle.get("application_policy") or {}).get("version"),
         "application_id": case["application_id"],
@@ -5522,41 +5517,35 @@ for case in cases:
         "application_disposition": "monitor",
         "application_reason": "application_monitor_only",
     }
-    if local.get("method") != "GET" or local.get("status_code") != case["status"] or local.get("action") != "direct":
-        raise SystemExit(f'{case["id"]}: local Activity transport result is wrong')
-    if local.get("provider") != case["provider"] or local.get("verdict") != "observe":
-        raise SystemExit(f'{case["id"]}: local Activity provider/verdict is wrong')
-    if local.get("policy_version") != bundle.get("policy_version") or local.get("bundle_version") != bundle.get("bundle_version"):
-        raise SystemExit(f'{case["id"]}: local Activity signed policy identity is wrong')
-    if (local.get("matched_rules") or []) != ["application-policy"] or (local.get("rule_outcomes") or []):
-        raise SystemExit(f'{case["id"]}: local Activity policy projection is wrong')
-    if not local.get("full_url", "").startswith(case["scheme"] + "://"):
-        raise SystemExit(f'{case["id"]}: expected {case["scheme"].upper()} was upgraded or downgraded')
-    for field, expected in expected_application.items():
-        if local.get(field, "") != expected:
-            raise SystemExit(f'{case["id"]}: local Activity {field} is wrong')
-    if event.get("usage_schema_version") != 2 or event.get("source") != "macos":
-        raise SystemExit(f'{case["id"]}: gateway schema/source is wrong')
-    if event.get("version") != sys.argv[6] or event.get("device_id") != config.get("device_id"):
-        raise SystemExit(f'{case["id"]}: gateway client identity is wrong')
-    for field in ("host", "path", "status_code", "provider", "verdict", "matched_rules", "rule_outcomes",
-                  "policy_version", "bundle_version"):
-        if event.get(field, [] if field in ("matched_rules", "rule_outcomes") else "") != \
-                local.get(field, [] if field in ("matched_rules", "rule_outcomes") else ""):
-            raise SystemExit(f'{case["id"]}: gateway {field} differs from local Activity')
-    for field, expected in expected_application.items():
-        if event.get(field, "") != expected:
-            raise SystemExit(f'{case["id"]}: gateway {field} is wrong')
-    if event.get("evidence_proof") != proof:
-        raise SystemExit(f'{case["id"]}: gateway signed evidence proof is wrong')
-    if event.get("user_prompt", "") or event.get("ai_response", ""):
-        raise SystemExit(f'{case["id"]}: gateway retained protected content')
+    request_ids = []
+    for local in selected[case["id"]]:
+        try:
+            uuid.UUID(local.get("request_id", ""))
+        except ValueError as error:
+            raise SystemExit(f'{case["id"]}: local Activity request ID is invalid') from error
+        request_ids.append(local["request_id"])
+        if local.get("status_code") != case["status"] or local.get("action") != "direct":
+            raise SystemExit(f'{case["id"]}: local Activity transport result is wrong')
+        if local.get("provider") != case["provider"] or local.get("verdict") != "observe":
+            raise SystemExit(f'{case["id"]}: local Activity provider/verdict is wrong')
+        if local.get("policy_version") != bundle.get("policy_version") or local.get("bundle_version") != bundle.get("bundle_version"):
+            raise SystemExit(f'{case["id"]}: local Activity signed policy identity is wrong')
+        if (local.get("matched_rules") or []) != ["application-policy"] or (local.get("rule_outcomes") or []):
+            raise SystemExit(f'{case["id"]}: local Activity policy projection is wrong')
+        if not local.get("full_url", "").startswith(case["scheme"] + "://"):
+            raise SystemExit(f'{case["id"]}: expected {case["scheme"].upper()} was upgraded or downgraded')
+        for field, expected in expected_application.items():
+            if local.get(field, "") != expected:
+                raise SystemExit(f'{case["id"]}: local Activity {field} is wrong')
+    if len(set(request_ids)) != len(request_ids):
+        raise SystemExit(f'{case["id"]}: handshake and frame reused an Activity request ID')
     safe_results.append({
         "id": case["id"], "scheme": case["scheme"], "host": case["host"],
-        "path": case["path"], "status": case["status"], "request_id": local["request_id"],
-        "local_activity_verified": True, "gateway_activity_verified": True,
-        "signed_evidence_verified": True, "privacy_sanitized": True,
+        "path": case["path"], "status": case["status"], "request_ids": request_ids,
+        "local_activity_verified": True, "gateway_activity_absence_verified": True,
+        "signed_policy_identity_verified": True, "privacy_sanitized": True,
         "websocket_frame_echo_verified": case["status"] == 101,
+        "websocket_frame_activity_verified": case["status"] == 101,
     })
 
 case_hits = {case["id"]: [] for case in cases}
@@ -5579,7 +5568,7 @@ for case in cases:
 with open(sys.argv[8], "x", encoding="utf-8") as stream:
     json.dump({
         "ok": True,
-        "qualification_contract": "macos_native_protocol_activity_v1",
+        "qualification_contract": "macos_native_protocol_activity_v2",
         "protocols": ["http", "https", "websocket", "wss"],
         "browser_profiles": 2,
         "browser_profile_cycles": 2,

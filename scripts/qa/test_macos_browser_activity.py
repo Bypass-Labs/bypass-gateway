@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Native browser QA must retain local transport proof without inventing AI usage."""
+import copy
+import importlib.util
+import pathlib
+import re
+import types
+import unittest
+import uuid
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SMOKE = (ROOT / 'scripts/qa/macos-client-smoke.sh').read_text()
+spec = importlib.util.spec_from_file_location('chrome', ROOT / 'scripts/qa/macos-chrome-profiles.py')
+CHROME = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(CHROME)
+
+
+class Clock:
+    now = 0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+class BrowserActivityTests(unittest.TestCase):
+    def chrome(self, rows, events=()):
+        journey = CHROME.Journey.__new__(CHROME.Journey)
+        journey.before_ids = {'old'}
+        journey.dashboard = types.SimpleNamespace(json=lambda _: rows)
+        journey.gateway_json = lambda _: {'usage_events': events}
+        clock = Clock()
+        with mock.patch.object(CHROME, 'time', clock):
+            return journey.wait_activity('/probe'), clock.now
+
+    def test_completed_browser_get_stays_local(self):
+        row = dict(request_id='new', path='/probe', action='direct')
+        result, elapsed = self.chrome([row, dict(row, request_id='old')])
+        self.assertEqual(result, row)
+        self.assertGreaterEqual(elapsed, 1.5)
+
+    def test_duplicate_or_pending_local_activity_is_rejected(self):
+        row = dict(request_id='new', path='/probe', action='direct')
+        for rows in ([row, row], [dict(row, action='pending')], []):
+            with self.subTest(rows=rows), self.assertRaises(CHROME.JourneyFailure):
+                self.chrome(rows)
+
+    def test_browser_gateway_event_rejected_by_path_or_identity(self):
+        row = dict(request_id='new', path='/probe', action='direct')
+        for event in (dict(path='/probe'), dict(path='/other', request_id='new')):
+            with self.subTest(event=event), self.assertRaisesRegex(CHROME.JourneyFailure, 'AI usage'):
+                self.chrome([row], [event])
+
+    def protocol(self, mutate=None):
+        # Execute the actual inline verifier against deterministic endpoint data.
+        source = SMOKE.split('# These are page visits and a non-generation WebSocket control payload. Keep\n', 1)[1]
+        source = source.split('case_hits = {case["id"]: [] for case in cases}', 1)[0]
+        cases = [dict(id='http', scheme='http', host='claude.ai', path='/http', status=200,
+                      provider='Claude', application_id='claude'),
+                 dict(id='ws', scheme='http', host='claude.ai', path='/ws', status=101,
+                      provider='Claude', application_id='claude')]
+        bundle = dict(policy_version='p', bundle_version='b', application_policy=dict(version='a'))
+        rows = []
+        for case in cases:
+            for method in (['GET', 'WEBSOCKET'] if case['status'] == 101 else ['GET']):
+                rows.append(dict(request_id=str(uuid.uuid4()), host=case['host'], path=case['path'],
+                                 method=method, status_code=case['status'], action='direct', provider='Claude',
+                                 verdict='observe', policy_version='p', bundle_version='b',
+                                 matched_rules=['application-policy'], full_url='http://claude.ai'+case['path'],
+                                 application_policy_version='a', application_id='claude',
+                                 application_intent='inherit', application_disposition='monitor',
+                                 application_reason='application_monitor_only'))
+        events = []
+        if mutate:
+            mutate(rows, events)
+        clock = Clock()
+        scope = dict(time=clock, uuid=uuid, cases=cases, before=set(), bundle=bundle,
+                     sys=types.SimpleNamespace(argv=['verify', 'local', 'gateway']),
+                     read_url=lambda url: rows if url == 'local' else dict(usage_events=events))
+        exec(compile(source, 'native-protocol-verifier', 'exec'), scope)
+        return scope['safe_results'], clock.now
+
+    def test_protocol_checks_both_handshake_and_frame_without_ai_usage(self):
+        result, elapsed = self.protocol()
+        self.assertEqual([len(case['request_ids']) for case in result], [1, 2])
+        self.assertTrue(all(case['gateway_activity_absence_verified'] for case in result))
+        self.assertGreaterEqual(elapsed, 1.5)
+
+    def test_protocol_rejects_missing_duplicate_or_failed_frame(self):
+        def missing(rows, events):
+            rows.pop()
+        def duplicate(rows, events):
+            rows.append(copy.deepcopy(rows[-1]))
+        def failed(rows, events):
+            rows[-1]['action'] = 'error'
+        def identity(rows, events):
+            rows[-1]['policy_version'] = 'wrong'
+        def unexpected(rows, events):
+            rows[-1]['method'] = 'CONNECT'
+        for mutate in (missing, duplicate, failed, identity, unexpected):
+            with self.subTest(mutate=mutate.__name__), self.assertRaises(SystemExit):
+                self.protocol(mutate)
+
+    def test_protocol_rejects_gateway_usage_for_control_traffic(self):
+        for selector in ('path', 'request_id'):
+            def mutate(rows, events):
+                events.append({selector: rows[-1][selector]})
+            with self.subTest(selector=selector), self.assertRaisesRegex(SystemExit, 'AI usage'):
+                self.protocol(mutate)
+
+    def test_macos_quota_path_matches_product_persistence_contract(self):
+        product = (ROOT / 'cmd/wcf-client/quota.go').read_text()
+        filename = re.search(r'roleQuotaStateFile\s*=\s*"([^"]+)"', product).group(1)
+        self.assertIn('quota_state="$wcf_dir/' + filename + '"', SMOKE)
+
+
+if __name__ == '__main__':
+    unittest.main()
