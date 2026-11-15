@@ -153,16 +153,20 @@ class Driver:
     def require_isolation_preserved(self, status):
         # Policy identity and process readiness may converge, but observing a
         # native mutation or unsafe route must fail this isolated phase at once.
-        require(
-            (status.get("routing_state"), status.get("routing_code")) in (
+        checks = {
+            "routing_state/code": (status.get("routing_state"), status.get("routing_code")) in (
                 ("inactive", "routing_inactive"), ("error", "routing_inspection_busy"),
-            )
-            and all(status.get(key) is False for key in (
+            ),
+            **{key: status.get(key) is False for key in (
                 "system_proxy_set", "host_routing_ready", "tls_trusted",
                 "tls_trust_cleanup_required", "routing_partial", "routing_busy",
                 "enforcement_ready",
-            )),
-            "isolated qualification observed unsafe native routing",
+            )},
+        }
+        require(
+            all(checks.values()),
+            "isolated qualification observed unsafe native routing: "
+            + ", ".join(key for key, passed in checks.items() if not passed),
         )
 
     def qualification_ready(self, status):
@@ -272,7 +276,9 @@ class Driver:
                 item for item in entries
                 if item.get("host") == host and item.get("request_id") not in previous_ids
             ]
-            if len(matches) == 1:
+            # Keep pending rows in duplicate detection, but await completion
+            # before checking the response status and usage projection.
+            if len(matches) == 1 and matches[0].get("action") != "pending":
                 return matches[0]
             if len(matches) > 1:
                 raise SmokeFailure(f"multiple new local Activity entries appeared for {host}")

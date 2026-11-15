@@ -18,6 +18,35 @@ PHASES = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PHASES)
 
 
+class IsolatedMacOSModeTests(unittest.TestCase):
+    def driver(self):
+        driver = PHASES.Driver.__new__(PHASES.Driver)
+        driver.set_phase = mock.Mock()
+        driver.set_macos_routing = mock.Mock(return_value=({}, {}))
+        driver.exercise_routing = mock.Mock()
+        driver.require_operator_safe_pac = mock.Mock()
+        return driver
+
+    def test_mode_checks_use_neutral_application_policy_and_explicit_transport(self):
+        driver = self.driver()
+        driver.exercise_isolated_macos_modes()
+        driver.set_phase.assert_called_once_with("routing-ai-only")
+        self.assertEqual(driver.set_macos_routing.call_args_list, [
+            mock.call("ai_only"), mock.call("all"), mock.call("all_plus_exclusions", "initial")])
+        self.assertEqual(driver.exercise_routing.call_args_list, [
+            mock.call("macos-routing-ai-only", "ai_only", {}, native_system_routing=False),
+            mock.call("macos-routing-all", "all", {}, native_system_routing=False)])
+        driver.require_operator_safe_pac.assert_called_once_with()
+
+    def test_failed_mode_check_still_restores_operator_exclusions(self):
+        driver = self.driver()
+        driver.exercise_routing.side_effect = PHASES.SmokeFailure("probe failed")
+        with self.assertRaisesRegex(PHASES.SmokeFailure, "probe failed"):
+            driver.exercise_isolated_macos_modes()
+        self.assertEqual(driver.set_macos_routing.call_args_list[-1],
+                         mock.call("all_plus_exclusions", "initial"))
+
+
 class MacOSRoutingBundleTests(unittest.TestCase):
     def setUp(self):
         self.driver = PHASES.Driver.__new__(PHASES.Driver)
@@ -186,7 +215,71 @@ class DesktopPhaseBundleTests(unittest.TestCase):
             self.driver.validate_bundle("routing-all-plus-exclusions", bundle)
 
 
+class CurrentRoleEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.driver = PHASES.Driver.__new__(PHASES.Driver)
+        self.driver.args = SimpleNamespace(platform="macos", expected_version="1.2.3", upstream_hits="unused")
+        self.driver.device_id = "fixture-device"
+        self.driver.results = []
+        self.bundle = {"policy_version": "pv_fixture", "bundle_version": "pb_fixture",
+                       "assigned_role": "release-smoke", "evidence_proof": {"signature": "fixture"}}
+        self.entry = {"request_id": "fixture-request", "status_code": 403, "verdict": "block",
+                      "matched_rules": [], "rule_outcomes": [], "policy_role": "release-smoke",
+                      "policy_version": "pv_fixture", "bundle_version": "pb_fixture",
+                      "provider": "Claude", "detection": "Model denied: no applicable policy role allows this model"}
+        self.event = dict(self.entry, usage_schema_version=2, source="macos", version="1.2.3",
+                          device_id="fixture-device", host="claude.ai", path="/v1/messages",
+                          evidence_proof=self.bundle["evidence_proof"])
+        self.case = {"id": "model-block", "phase": "role-model-block", "prompt": "synthetic",
+                     "model": "claude-wcf-linux-denied", "status": 403, "verdict": "block",
+                     "upstream_delta": 0, "local_rules": [], "gateway_rules": [], "outcomes": []}
+        self.driver.recent_request_ids = mock.Mock(return_value=set())
+        self.driver.send_prompt = mock.Mock(return_value=(403, {}, b'{"rule":"release-smoke"}', 32))
+        self.driver.wait_for_local_entry = mock.Mock(return_value=self.entry)
+        self.driver.wait_for_gateway_event = mock.Mock(return_value=self.event)
+
+    def exercise(self):
+        with mock.patch.object(PHASES, "line_count", return_value=0):
+            self.driver.exercise_role(self.case, self.bundle)
+
+    def test_current_role_identity_is_verified_without_pseudo_rules(self):
+        self.exercise()
+        self.assertTrue(self.driver.results[0]["policy_role_verified"])
+        self.assertEqual(self.driver.results[0]["policy_role"], "release-smoke")
+
+    def test_missing_or_forged_local_and_gateway_roles_are_rejected(self):
+        for location in (self.entry, self.event):
+            for value in (None, "forged-role"):
+                with self.subTest(location=location is self.entry, value=value):
+                    location["policy_role"] = value
+                    with self.assertRaisesRegex(PHASES.SmokeFailure, "role identity"):
+                        self.exercise()
+            location["policy_role"] = "release-smoke"
+
+    def test_legacy_pseudo_rule_cannot_substitute_for_role_identity(self):
+        self.entry["matched_rules"] = ["release-smoke"]
+        with self.assertRaisesRegex(PHASES.SmokeFailure, "role/rule markers"):
+            self.exercise()
+
+
 class RouteActivityTests(unittest.TestCase):
+    def test_failure_diagnostic_bounds_rows_and_removes_private_fields(self):
+        entry = {"host": "private.example", "path": "/private", "request_id": "secret",
+                 "method": "private-method", "action": "private-action", "status_code": 502,
+                 "detection": "private content", "body": "secret"}
+        result = PHASES.sanitized_route_activity([entry] * 11, "https://excluded-ai.test/probe", 0)
+        self.assertEqual(result["observed_count"], 11)
+        self.assertEqual(len(result["entries"]), 10)
+        self.assertNotIn("private", json.dumps(result))
+        self.assertNotIn("secret", json.dumps(result))
+        transport = dict(entry, host="unlisted-ai.test", path="", method="CONNECT", action="error",
+                         detection="TLS interception received an invalid HTTP request")
+        row = PHASES.sanitized_route_activity([transport], "https://excluded-ai.test/probe", 0)["entries"][0]
+        self.assertEqual(row["host"], "unlisted-ai.test")
+        self.assertTrue(row["empty_path"])
+        self.assertEqual(row["method"], "CONNECT")
+        self.assertIn("detection", row)
+
     def setUp(self):
         self.driver = PHASES.Driver.__new__(PHASES.Driver)
         self.driver.args = SimpleNamespace(gateway_url="http://127.0.0.1:18431")
@@ -214,6 +307,23 @@ class RouteActivityTests(unittest.TestCase):
         self.entries = [self.entry]
         with self.assertRaisesRegex(PHASES.SmokeFailure, "unexpected local capture count"):
             self.verify(0)
+
+    def test_unrelated_background_handshake_does_not_change_probe_evidence(self):
+        background = {"request_id": "background", "host": "background.test", "path": "",
+                      "method": "CONNECT", "status_code": 502, "action": "error"}
+        self.entries = [background, self.entry]
+        self.assertEqual(self.verify()["local_capture_count"], 1)
+        self.assertEqual(self.driver.last_route_activity["unrelated_entry_count"], 1)
+        self.entries = [background]
+        self.assertEqual(self.verify(0)["local_capture_count"], 0)
+
+    def test_probe_host_handshake_failure_and_wrong_host_probe_path_still_fail(self):
+        for host, path in ((self.entry["host"], ""), ("wrong-host.test", self.entry["path"])):
+            self.entries = [self.entry, {"request_id": "failure", "host": host, "path": path,
+                                        "method": "CONNECT", "status_code": 502, "action": "error"}]
+            with self.subTest(host=host, path=path), self.assertRaisesRegex(
+                    PHASES.SmokeFailure, "unexpected local capture count"):
+                self.verify()
 
     def test_pending_record_must_complete_before_success(self):
         self.entries = [{**self.entry, "action": "pending"}]

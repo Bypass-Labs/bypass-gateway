@@ -305,7 +305,9 @@ class Driver:
                 for entry in entries
                 if entry.get("user_prompt") == prompt and entry.get("request_id") not in previous_ids
             ]
-            if len(matches) == 1:
+            # The client publishes a pending row before relaying the response.
+            # Reading the response body can finish before that row is replaced.
+            if len(matches) == 1 and matches[0].get("action") != "pending":
                 return matches[0]
             if len(matches) > 1:
                 raise SmokeFailure("multiple new Recent Requests entries appeared for: " + prompt)

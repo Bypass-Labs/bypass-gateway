@@ -582,9 +582,11 @@ values. Status deliberately retains its product Tenant URL and email fields but
 must omit every App ID, credential token, tenant ID, and managed path.
 
 It also receives the exact candidate `wcf-sensor-chrome.zip`. In two additional
-isolated Google Chrome profiles it enables Developer mode, invokes **Load
-unpacked** through the pid-scoped file picker, proves the exact enabled path and
-version, and restarts both profiles without extension-loading command flags.
+isolated Google Chrome profiles it enables Developer mode, bootstraps the exact
+unpacked package through the profile-scoped DevTools endpoint, and clicks that
+extension’s normal **Reload** button. It requires the unload/load lifecycle and
+exact enabled path, ID, and version. Both profiles then restart without the
+bootstrap flag, extension-loading flags, or another installation call.
 The required combined result is 242 policy cases, 170 extension usage events,
 384 sensor events, two distinct extension device identities, signed refresh
 and evidence proof, clean restart, cleanup, and retained-evidence sanitization.

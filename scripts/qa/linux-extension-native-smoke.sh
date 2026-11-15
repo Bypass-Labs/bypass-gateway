@@ -100,7 +100,6 @@ fi
 if [[ "$extension_install_mode" == macos-ui ]]; then
   [[ "$browser_mode" == native && "$(uname -s)" == Darwin ]] || \
     die 'macos-ui extension installation requires native mode on Darwin'
-  [[ -x /usr/bin/osascript ]] || die 'macos-ui extension installation requires osascript'
 fi
 
 [[ ! -L "$extension_zip" ]] || die 'extension ZIP must not be a symlink'
@@ -165,7 +164,9 @@ PY
 )" || die 'page base URL must be the canonical HTTPS claude.ai extension-e2e fixture'
 [[ "$app_id" == smoke-new-app ]] || die 'native parity qualification requires app ID smoke-new-app'
 [[ "$profile_prefix" =~ ^[a-zA-Z0-9_-]+$ ]] || die 'profile prefix contains unsafe characters'
-for browser_arg in "${browser_extra_args[@]}"; do
+# Bash 3.2 treats an empty array as unset under nounset. Preserve zero
+# arguments (not one empty argument) on the stock macOS shell.
+for browser_arg in ${browser_extra_args[@]+"${browser_extra_args[@]}"}; do
   [[ -n "$browser_arg" && "$browser_arg" != *$'\n'* && "$browser_arg" != *$'\r'* ]] || \
     die 'browser argument is empty or contains a control line break'
   case "$browser_arg" in
@@ -219,7 +220,7 @@ capture_failure_gateway_report() {
   destination="$evidence_dir/${profile_prefix}-gateway-report-failure.json"
   [[ ! -e "$destination" && ! -L "$destination" ]] || return 1
   temporary="$(mktemp "$evidence_dir/.${profile_prefix}-gateway-report-failure.XXXXXX")" || return 1
-  chmod 600 -- "$temporary" || { rm -f -- "$temporary"; return 1; }
+  chmod 600 "$temporary" || { rm -f -- "$temporary"; return 1; }
   if ! curl --noproxy '*' --silent --show-error --fail --max-time 10 \
       --output "$temporary" "$gateway_url/report"; then
     rm -f -- "$temporary"
@@ -384,6 +385,7 @@ install_macos_ui_extensions() {
     env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u ALL_PROXY -u all_proxy \
       -u NO_PROXY -u no_proxy "$browser" \
       --password-store=basic \
+      --enable-unsafe-extension-debugging \
       --allow-chrome-scheme-url \
       --remote-debugging-port=0 \
       --remote-allow-origins=http://127.0.0.1 \
@@ -394,7 +396,7 @@ install_macos_ui_extensions() {
       --no-first-run \
       --no-default-browser-check \
       --user-data-dir="$profile" \
-      "${browser_extra_args[@]}" \
+      ${browser_extra_args[@]+"${browser_extra_args[@]}"} \
       --no-proxy-server \
       about:blank >"$stdout_log" 2>"$stderr_log" &
     pid="$!"
@@ -441,9 +443,9 @@ launch_browsers() {
       --disable-sync
       --no-first-run
       --no-default-browser-check
-      "${extension_launch_args[@]}"
+      ${extension_launch_args[@]+"${extension_launch_args[@]}"}
       --user-data-dir="$profile"
-      "${browser_extra_args[@]}"
+      ${browser_extra_args[@]+"${browser_extra_args[@]}"}
       --no-proxy-server
       about:blank
     )
@@ -627,7 +629,7 @@ for number in (1, 2):
         installed = installation.get("extension") or {}
         if not installation.get("ok") or \
                 installation.get("installation_method") != \
-                "chrome_developer_mode_load_unpacked_file_picker" or \
+                "chrome_developer_mode_reload_after_cdp_bootstrap" or \
                 installed.get("name") != "Bypass Gateway Sensor" or \
                 installed.get("version") != expected_extension_version or \
                 installed.get("location") != "UNPACKED" or \
@@ -823,9 +825,6 @@ for event in usage_events:
         "application_intent": application.get("intent", ""),
         "application_disposition": application.get("disposition", ""),
         "application_reason": application.get("reason_code", ""),
-    } if application.get("disposition") != "allow" else {
-        "application_policy_version": "", "application_id": "", "application_intent": "",
-        "application_disposition": "", "application_reason": "",
     }
     if any(event.get(field, "") != value for field, value in expected_application_fields.items()):
         fail(f"gateway Activity application evidence diverged for {case.get('id')}")
@@ -960,6 +959,17 @@ def sanitize(value):
                 raise SystemExit("retained extension evidence contains an unexpected gateway URL")
             output["gateway_url_matches_expected"] = True
             changed_fields += 1
+        elif key == "scenarios":
+            if not isinstance(item, dict):
+                raise SystemExit("retained gateway scenarios are not an App ID map")
+            # Enrollment counters use App IDs as map keys, not app_id fields.
+            # Preserve the counters and expected-identity witness, never keys.
+            output[key] = [
+                {"app_id_matches_expected": scenario_id == expected_app_id,
+                 "counters": sanitize(counters)}
+                for scenario_id, counters in sorted(item.items())
+            ]
+            changed_fields += len(item)
         else:
             output[key] = sanitize(item)
     return output

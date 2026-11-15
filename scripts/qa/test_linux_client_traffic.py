@@ -7,6 +7,7 @@ import pathlib
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 
 MODULE_PATH = pathlib.Path(__file__).with_name("linux-client-traffic.py")
@@ -14,6 +15,60 @@ SPEC = importlib.util.spec_from_file_location("linux_client_traffic", MODULE_PAT
 MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(MODULE)
+
+
+class ActivityCompletionTests(unittest.TestCase):
+    def drivers(self):
+        yield MODULE, "wait_for_activity", ("fixture prompt", set())
+        for name, arguments in (
+            ("linux-client-policy-phases.py", (set(), "claude.ai")),
+            ("linux-client-role-routing-phases.py", (set(),)),
+        ):
+            spec = importlib.util.spec_from_file_location(name, MODULE_PATH.with_name(name))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            yield module, "wait_for_local_entry", arguments
+
+    def entry(self, action="pending", **fields):
+        return {"request_id": "request-1", "user_prompt": "fixture prompt",
+                "host": "claude.ai", "action": action, **fields}
+
+    def test_waits_for_pending_row_replacement_before_reading_tokens(self):
+        for module, method, arguments in self.drivers():
+            with self.subTest(module=module.__name__):
+                driver = object.__new__(module.Driver)
+                completed = self.entry("direct", input_tokens=3, output_tokens=2, total_tokens=5)
+                driver.dashboard_json = mock.Mock(side_effect=[[self.entry()], [completed]])
+                with mock.patch.object(module.time, "sleep"):
+                    self.assertEqual(getattr(driver, method)(*arguments), completed)
+                self.assertEqual(driver.dashboard_json.call_count, 2)
+
+    def test_duplicate_pending_row_remains_a_failure(self):
+        for module, method, arguments in self.drivers():
+            with self.subTest(module=module.__name__):
+                driver = object.__new__(module.Driver)
+                driver.dashboard_json = mock.Mock(return_value=[self.entry(), self.entry("direct")])
+                with self.assertRaisesRegex(module.SmokeFailure, "multiple new"):
+                    getattr(driver, method)(*arguments)
+
+    def test_pending_rows_cannot_pass_by_timing_out(self):
+        for module, method, arguments in self.drivers():
+            with self.subTest(module=module.__name__):
+                driver = object.__new__(module.Driver)
+                driver.dashboard_json = mock.Mock(return_value=[self.entry()])
+                with mock.patch.object(module.time, "monotonic", side_effect=[0, 0, 100]), \
+                        mock.patch.object(module.time, "sleep"):
+                    with self.assertRaises(module.SmokeFailure):
+                        getattr(driver, method)(*arguments)
+
+    def test_completed_bad_usage_is_returned_for_strict_validation(self):
+        for module, method, arguments in self.drivers():
+            with self.subTest(module=module.__name__):
+                driver = object.__new__(module.Driver)
+                bad_usage = self.entry("direct", total_tokens=0)
+                driver.dashboard_json = mock.Mock(return_value=[bad_usage])
+                self.assertEqual(getattr(driver, method)(*arguments), bad_usage)
+                self.assertEqual(driver.dashboard_json.call_count, 1)
 
 
 class CompleteRuleEvidenceTests(unittest.TestCase):

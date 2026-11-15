@@ -112,7 +112,10 @@ upgrade, and full parity remain explicitly false.
 Native qualification also consumes the exact release-shaped
 `wcf-sensor-chrome.zip` and its expected extension version. The v2 native
 attestation binds that ZIP's SHA-256 and version to two real, isolated Google
-Chrome profiles installed through Developer mode **Load unpacked**. It accepts
+Chrome profiles installed through a scoped CDP bootstrap followed by the normal
+Developer mode **Reload** button. A bootstrap-only install is transient and does
+not qualify; the subsequent browser launches omit the bootstrap flag and every
+extension-loading flag. It accepts
 only the complete 242-case browser matrix, 170 extension usage events, 384
 sensor events, signed-policy refresh, restart restoration, cleanup, and a
 sanitized evidence record. Google Chrome command-line extension-loading flags

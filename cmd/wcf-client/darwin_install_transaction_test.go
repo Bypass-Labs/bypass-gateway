@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 const darwinInstallTestGUID = "11111111-1111-1111-1111-111111111111"
@@ -115,6 +117,36 @@ func newDarwinInstallTestReconciler(t *testing.T, marker []byte) (*darwinInstall
 func darwinInstallTestOwner() darwinRoutingBrokerInstallationOwner {
 	return darwinRoutingBrokerInstallationOwner{
 		UserName: "fixture", UID: uint32(os.Getuid()), Home: "/Users/fixture", GeneratedUID: darwinInstallTestGUID,
+	}
+}
+
+func TestDarwinInstallTransactionWaitRejectsPendingAndUnsafeState(t *testing.T) {
+	for _, phase := range []string{"prepared", "quiesced", "recovery_pending", "awaiting_receipt", "corrupt", "unlink_window"} {
+		t.Run(phase, func(t *testing.T) {
+			markerPhase := phase
+			if phase == "corrupt" || phase == "unlink_window" {
+				markerPhase = "awaiting_receipt"
+			}
+			reconciler, path := newDarwinInstallTestReconciler(t,
+				canonicalDarwinInstallTestMarker(markerPhase, strings.Repeat("3", 32), uint32(os.Getuid())))
+			if phase == "corrupt" {
+				if err := os.WriteFile(path, []byte("invalid"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			} else if phase == "unlink_window" {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+			defer cancel()
+			if err := reconciler.waitForCompletion(ctx); !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("pending/unsafe install allowed routing: %v", err)
+			}
+			if _, err := os.Stat(reconciler.activeDir); err != nil {
+				t.Fatalf("wait mutated the transaction: %v", err)
+			}
+		})
 	}
 }
 

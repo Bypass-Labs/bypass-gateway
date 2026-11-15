@@ -15,10 +15,10 @@ import (
 const (
 	darwinRoutingBrokerHeartbeatInterval = 5 * time.Second
 	darwinManagedDefaultsClientIOTimeout = 10 * time.Second
-	// Activation can consume one 20-second operation budget and a second
-	// 20-second rollback budget before the server writes its response. Keep the
-	// client deadline strictly beyond that bounded worst case.
-	darwinRoutingBrokerClientIOTimeout = 60 * time.Second
+	// Acquisition can wait 20 seconds for package receipt reconciliation, then
+	// consume a 20-second activation budget and a 20-second rollback budget.
+	// Keep the client deadline strictly beyond that bounded worst case.
+	darwinRoutingBrokerClientIOTimeout = 80 * time.Second
 )
 
 type darwinRoutingBrokerDialer interface {

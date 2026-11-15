@@ -2,6 +2,7 @@
 # Destructive, fail-closed qualification of the exact macOS installer package.
 # Run only as the normal signed-in user of a disposable macOS machine.
 set -Eeuo pipefail
+trap 'smoke_error_status=$?; if [[ $- == *e* ]]; then printf "macos-client-smoke: command failed at line %s (exit %s)\n" "$LINENO" "$smoke_error_status" >&2; fi' ERR
 
 umask 077
 
@@ -78,7 +79,7 @@ case "${WCF_MACOS_SAFARI_WEBDRIVER:-0}" in
 esac
 [[ "$(uname -s)" == "Darwin" ]] || die 'this qualification requires macOS'
 ((EUID != 0)) || die 'run as the signed-in desktop user, never as root'
-id -Gn | tr ' ' '\n' | grep -qx admin || die 'the signed-in user must be a macOS administrator'
+id -Gn | tr ' ' '\n' | grep -x admin >/dev/null || die 'the signed-in user must be a macOS administrator'
 
 for command_name in bash codesign curl file git go launchctl lipo lsof networksetup node openssl \
   pgrep pkgutil plutil python3 rg security shasum sudo xcrun; do
@@ -327,7 +328,7 @@ launch_plist="$HOME/Library/LaunchAgents/$launch_label.plist"
 wcf_dir="$HOME/.wcf"
 client_config="$wcf_dir/client-config.json"
 policy_cache="$wcf_dir/policy-v2-lkg.json"
-quota_state="$wcf_dir/role-quota-state.json"
+quota_state="$wcf_dir/quota-state.json"
 ca_cert="$wcf_dir/ca/wfca.crt"
 ca_key="$wcf_dir/ca/wfca.key"
 managed_preferences_dir='/Library/Managed Preferences'
@@ -349,6 +350,8 @@ upstream_hits=""
 gateway_pid=""
 upstream_pid=""
 upstream_http_pid=""
+upstream_fixture_trust_owned=0
+upstream_fixture_sha256=""
 watchdog_pid=""
 enrollment_pid=""
 foreground_upgrade_pid=""
@@ -803,7 +806,7 @@ stop_install_transaction_monitor() {
   if [[ "$cancel" == cancel ]] || ((status != 0)); then
     # Bash tracks this child even after it exits. Avoid sending a signal to a
     # completed observer's numeric PID, which could have been reused.
-    if jobs -pr | grep -Fxq -- "$install_transaction_monitor_pid"; then
+    if jobs -pr | grep -Fx -- "$install_transaction_monitor_pid" >/dev/null; then
       kill -TERM "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
     fi
   fi
@@ -1825,6 +1828,17 @@ remove_owned_hosts_block() {
     --token "$hosts_token" --require-root-owner "${hosts_entry_args[@]}"
 }
 
+capture_hosts_baseline() {
+  cp /etc/hosts "$hosts_before"
+  chmod 0600 "$hosts_before"
+  hosts_baseline_sha256="$(shasum -a 256 "$hosts_before" | awk '{print $1}')"
+  [[ "$hosts_baseline_sha256" =~ ^[0-9a-f]{64}$ ]] || die 'could not identify the /etc/hosts baseline'
+  if grep -Eq '(^|[[:space:]])(claude\.ai|unlisted-ai\.test|excluded-ai\.test|secure\.example\.test|wcf-http\.api\.cohere\.ai|wcf-operator-probe\.(openai|chatgpt|oaistatic|oaiusercontent)\.com)([[:space:]]|$)' \
+    "$hosts_before"; then
+    die 'deterministic smoke hostnames already exist in /etc/hosts'
+  fi
+}
+
 assert_managed_preferences_parent_protected() {
   local protected_identity
   protected_identity="$(/usr/bin/python3 - "$managed_preferences_dir" <<'PY'
@@ -2182,6 +2196,21 @@ PY
   return 0
 }
 
+remove_upstream_fixture_trust() {
+  ((upstream_fixture_trust_owned == 1)) || return 0
+  assert_root_stage_identity || return 1
+  [[ "$(shasum -a 256 "$root_upstream_cert" | awk '{print $1}')" == \
+    "$root_upstream_cert_sha256" && "$upstream_fixture_sha256" =~ ^[0-9A-F]{64}$ ]] || return 1
+  security remove-trusted-cert "$root_upstream_cert" || return 1
+  security delete-certificate -Z "$upstream_fixture_sha256" "$login_keychain" || return 1
+  if (keychain_has_owned_ca "$upstream_fixture_sha256" "$login_keychain"); then
+    return 1
+  else
+    [[ $? == 1 ]] || return 1
+  fi
+  upstream_fixture_trust_owned=0
+}
+
 cleanup() {
   local original_status=$?
   local preserve_client_recovery="$dashboard_mutation_inflight"
@@ -2293,6 +2322,10 @@ cleanup() {
     ! -L "$retained_upstream_hits" ]]; then
     retain_upstream_hits || cleanup_failed=1
   fi
+  if ! remove_upstream_fixture_trust; then
+    cleanup_failed=1
+    preserve_client_recovery=1
+  fi
   if ((preserve_client_recovery == 0)) && [[ -x "$installed_binary" ]]; then
     if ! "$installed_binary" --uninstall-cleanup >/dev/null 2>&1; then
       cleanup_failed=1
@@ -2335,9 +2368,16 @@ cleanup() {
     rm -rf "$wcf_dir" >/dev/null 2>&1 || cleanup_failed=1
   fi
   [[ ! -e "$sudo_keepalive_failed" ]] || cleanup_failed=1
-  remove_root_stage >/dev/null 2>&1 || cleanup_failed=1
+  if ((upstream_fixture_trust_owned == 0)); then
+    remove_root_stage >/dev/null 2>&1 || cleanup_failed=1
+  else
+    cleanup_failed=1
+    printf '%s\n' 'macos-client-smoke: retained exact upstream certificate assets for trust cleanup' >&2
+  fi
   stop_sudo_keepalive
-  rm -rf "$work_dir" >/dev/null 2>&1 || true
+  if ((upstream_fixture_trust_owned == 0)); then
+    rm -rf "$work_dir" >/dev/null 2>&1 || true
+  fi
   if ((cleanup_failed == 1)); then
     if ((preserve_client_recovery == 1)); then
       printf 'macos-client-smoke: retained the installed client, broker recovery assets, uninstaller, and %s for cleanup retry\n' \
@@ -2369,7 +2409,7 @@ wait_until() {
 }
 
 broker_pid() {
-  launchctl print "$broker_target" 2>/dev/null | awk '/^[[:space:]]*pid = [0-9]+/{print $3; exit}'
+  launchctl print "$broker_target" 2>/dev/null | awk '/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'
 }
 
 broker_ready() {
@@ -2667,7 +2707,7 @@ PY
 }
 
 launchagent_pid() {
-  launchctl print "$launch_target" 2>/dev/null | awk '/^[[:space:]]*pid = [0-9]+/{print $3; exit}'
+  launchctl print "$launch_target" 2>/dev/null | awk '/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'
 }
 
 dashboard_response_code_is() {
@@ -3669,14 +3709,7 @@ capture_routing "$routing_before"
 assert_pristine_routing
 routing_snapshot_accepted=1
 shasum -a 256 "$routing_before" >"$evidence_dir/routing-before.sha256"
-cp /etc/hosts "$hosts_before"
-chmod 0600 "$hosts_before"
-hosts_baseline_sha256="$(shasum -a 256 "$hosts_before" | awk '{print $1}')"
-[[ "$hosts_baseline_sha256" =~ ^[0-9a-f]{64}$ ]] || die 'could not identify the /etc/hosts baseline'
-if grep -Eq '(^|[[:space:]])(claude\.ai|unlisted-ai\.test|excluded-ai\.test|secure\.example\.test|wcf-http\.api\.cohere\.ai|wcf-operator-probe\.(openai|chatgpt|oaistatic|oaiusercontent)\.com)([[:space:]]|$)' \
-  "$hosts_before"; then
-  die 'deterministic smoke hostnames already exist in /etc/hosts'
-fi
+capture_hosts_baseline
 
 create_root_stage
 create_committed_source_stage
@@ -4255,7 +4288,7 @@ managed_disabled_before_restart="$(managed_log_event_count update_check_disabled
   die 'valid managed UpdateCheck opt-out has no first-run evidence'
 launchctl kill SIGTERM "$launch_target"
 wait_until 'valid managed-preferences LaunchAgent restart' 45 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$launch_target" "$managed_valid_pid"
 wait_until 'valid managed preferences after LaunchAgent restart' 30 dashboard_status
 wait_until 'managed UpdateCheck opt-out reapplication after LaunchAgent restart' 15 \
@@ -4879,12 +4912,46 @@ openssl req -new -newkey rsa:2048 -nodes -sha256 -subj '/CN=claude.ai' \
 openssl x509 -req -sha256 -days 2 -in "$work_dir/upstream.csr" -CA "$ca_cert" -CAkey "$ca_key" \
   -CAcreateserial -out "$work_dir/upstream.crt" \
   -extfile <(printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' \
-    'extendedKeyUsage=serverAuth' \
+    'extendedKeyUsage=serverAuth' 'subjectKeyIdentifier=hash' 'authorityKeyIdentifier=keyid,issuer' \
     'subjectAltName=DNS:claude.ai,DNS:unlisted-ai.test,DNS:excluded-ai.test,DNS:secure.example.test,DNS:wcf-http.api.cohere.ai')
-for hostname in claude.ai unlisted-ai.test excluded-ai.test secure.example.test wcf-http.api.cohere.ai; do
-  openssl verify -CAfile "$ca_cert" -verify_hostname "$hostname" "$work_dir/upstream.crt" >/dev/null
-done
+# Exercise strict chain and hostname verification with the runner's Python TLS
+# library before changing native trust or opening the upstream listener.
+python3 - "$ca_cert" "$work_dir/upstream.crt" "$work_dir/upstream.key" <<'PY'
+import ssl
+import sys
+
+client_context = ssl.create_default_context(cafile=sys.argv[1])
+client_context.verify_flags |= ssl.VERIFY_X509_STRICT
+server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+server_context.load_cert_chain(sys.argv[2], sys.argv[3])
+for hostname in ("claude.ai", "unlisted-ai.test", "excluded-ai.test", "secure.example.test",
+                 "wcf-http.api.cohere.ai"):
+    client_in, client_out, server_in, server_out = [ssl.MemoryBIO() for _ in range(4)]
+    peers = [client_context.wrap_bio(client_in, client_out, server_hostname=hostname),
+             server_context.wrap_bio(server_in, server_out, server_side=True)]
+    completed = set()
+    for _ in range(16):
+        for index, peer in enumerate(peers):
+            if index in completed:
+                continue
+            try:
+                peer.do_handshake()
+                completed.add(index)
+            except (ssl.SSLWantReadError, ssl.SSLWantWriteError):
+                pass
+        for source, destination in ((client_out, server_in), (server_out, client_in)):
+            if source.pending:
+                destination.write(source.read())
+        if len(completed) == 2:
+            break
+    else:
+        raise SystemExit("strict upstream fixture TLS handshake did not converge")
+PY
 stage_upstream_runtime_assets "$work_dir/upstream.crt" "$work_dir/upstream.key"
+# Enrollment and managed-preference tests take several minutes. Preserve benign
+# host/VM updates made meanwhile, then bind insertion to this fresh snapshot.
+# The helper still rejects any further change before its locked write.
+capture_hosts_baseline
 /usr/bin/sudo -n /usr/bin/python3 -I "$hosts_helper" add --path /etc/hosts \
   --token "$hosts_token" --baseline-sha256 "$hosts_baseline_sha256" \
   --require-root-owner "${hosts_entry_args[@]}"
@@ -4997,7 +5064,25 @@ assert o["keychain"] == sys.argv[2] and o["identity"]["sha256"]
 print(o["keychain"], o["identity"]["sha256"])
 PY
 )
-security find-certificate -a -Z "$owned_keychain" | tr -d ':' | grep -qi "$ca_fingerprint" || \
+keychain_has_owned_ca() {
+  local certificates
+  local fingerprint="${1:-$ca_fingerprint}"
+  local keychain="${2:-$owned_keychain}"
+  certificates="$(security find-certificate -a -Z "$keychain")" || \
+    die 'could not inspect the recorded CA keychain'
+  # Consume the complete listing. grep -q can close its pipe after the hash
+  # while security is still writing attributes, turning presence into SIGPIPE
+  # under pipefail. Inspection errors must also never prove uninstall absence.
+  LC_ALL=C /usr/bin/awk -v expected="$fingerprint" '
+    $1 == "SHA-256" && $2 == "hash:" {
+      candidate = $3
+      gsub(":", "", candidate)
+      if (toupper(candidate) == toupper(expected)) found = 1
+    }
+    END { exit !found }
+  ' <<<"$certificates"
+}
+keychain_has_owned_ca || \
   die 'owned CA fingerprint is absent from the recorded keychain'
 security verify-cert -q -L -l -p basic -c "$ca_cert" -N -k "$owned_keychain" || \
   die 'native trust evaluation rejected the owned CA'
@@ -5029,9 +5114,27 @@ assert result["operator_safety_families_direct"]
 PY
 
 printf '==> Disabling host routing before mutable policy and isolated broad-mode qualification\n'
+# Disable removes the product CA, which also signed this local HTTPS server.
+# Trust only that exact non-CA leaf for SSL during isolated tests; this keeps
+# upstream TLS verification intact without retaining product CA trust or PAC.
+assert_root_stage_identity
+[[ "$(shasum -a 256 "$root_upstream_cert" | awk '{print $1}')" == \
+  "$root_upstream_cert_sha256" ]] || die 'upstream TLS fixture identity changed'
+upstream_fixture_sha256="$(openssl x509 -in "$root_upstream_cert" -noout -fingerprint -sha256 | \
+  tr -d ':' | cut -d= -f2)"
+[[ "$upstream_fixture_sha256" =~ ^[0-9A-F]{64}$ ]] || die 'invalid upstream certificate fingerprint'
+! keychain_has_owned_ca "$upstream_fixture_sha256" "$login_keychain" || \
+  die 'upstream fixture certificate already exists in the login keychain'
+upstream_fixture_trust_owned=1
+security add-trusted-cert -r trustAsRoot -p ssl -k "$login_keychain" "$root_upstream_cert" || \
+  die 'could not trust the exact isolated upstream leaf'
 dashboard_post '/api/proxy-env' '{"enable":false}'
 wait_until 'routing disabled for isolated policy qualification' 45 routing_disabled
 finish_routing_watchdog pre-isolation-safe || die 'routing watchdog shutdown failed before isolation'
+for hostname in claude.ai unlisted-ai.test excluded-ai.test secure.example.test wcf-http.api.cohere.ai; do
+  security verify-cert -q -L -p ssl -n "$hostname" -c "$root_upstream_cert" -N -k "$login_keychain" || \
+    die 'isolated upstream TLS verification failed after product CA removal'
+done
 
 printf '==> Exercising every managed/custom rule, policy phase, role, quota, and isolated broad mode\n'
 "${helper_env[@]}" python3 "$traffic_helper" --platform macos --ca-cert "$ca_cert" \
@@ -5167,6 +5270,7 @@ assert result["commands_contained_app_id"] is False and result["app_id_matches_e
 PY
 
 printf '==> Restoring safety-signed native routing under a fresh watchdog\n'
+remove_upstream_fixture_trust || die 'could not remove isolated upstream leaf trust'
 start_routing_watchdog post-isolation-safe
 dashboard_post '/api/proxy-env' '{"enable":true}'
 wait_until 'restored CA trust and native routing' 60 enforcement_ready
@@ -5316,7 +5420,7 @@ for cycle in 1 2; do
     profile="$work_dir/native-chrome-profile-$profile_number"
     "$chrome" --headless=new --disable-gpu --disable-quic --disable-background-networking \
       --disable-background-mode --disable-component-update --disable-sync \
-      --disable-features=HttpsUpgrades,HttpsFirstModeV2 \
+      --disable-features=HttpsUpgrades,HttpsFirstModeV2,HttpsFirstBalancedModeAutoEnable \
       --no-first-run --no-default-browser-check --user-data-dir="$profile" \
       --dump-dom "${browser_urls[$((profile_number - 1))]}" \
       >"$evidence_dir/native-chrome-profile-$profile_number-cycle-$cycle.dom.html" \
@@ -5398,49 +5502,44 @@ def read_url(url):
     with direct.open(url, timeout=5) as response:
         return json.load(response)
 
+# These are page visits and a non-generation WebSocket control payload. Keep
+# their exact local transport evidence, without charging organization AI usage.
 deadline = time.monotonic() + 15
-gateway_counts = {}
+observed_since = None
 while True:
     rows = read_url(sys.argv[1])
     report = read_url(sys.argv[2])
     selected = {}
-    duplicate = ""
     for case in cases:
         matches = [row for row in rows if row.get("request_id") not in before and
                    row.get("host") == case["host"] and row.get("path") == case["path"]]
-        if len(matches) > 1:
-            duplicate = case["id"]
-            break
-        if len(matches) == 1:
-            selected[case["id"]] = matches[0]
-    if duplicate:
-        raise SystemExit(f"duplicate local Activity records for {duplicate}")
+        expected_methods = ["GET", "WEBSOCKET"] if case["status"] == 101 else ["GET"]
+        if any(row.get("method") not in expected_methods for row in matches) or any(
+                sum(row.get("method") == method for row in matches) > 1
+                for method in expected_methods):
+            raise SystemExit(f'{case["id"]}: duplicate or unexpected local transport Activity')
+        if len(matches) == len(expected_methods) and all(
+                row.get("action") != "pending" for row in matches):
+            selected[case["id"]] = matches
+        request_ids = {row.get("request_id") for row in matches}
+        events = [event for event in report.get("usage_events") or []
+                  if event.get("path") == case["path"] or event.get("request_id") in request_ids]
+        if events:
+            raise SystemExit(f'{case["id"]}: non-generation transport incorrectly entered AI usage')
     if len(selected) == len(cases):
-        events = report.get("usage_events") or []
-        gateway_counts = {
-            case["id"]: [event for event in events
-                         if event.get("request_id") == selected[case["id"]].get("request_id")]
-            for case in cases
-        }
-        if all(len(matches) == 1 for matches in gateway_counts.values()):
+        if observed_since is None:
+            observed_since = time.monotonic()
+        if time.monotonic() - observed_since >= 1.5:
             break
-        if any(len(matches) > 1 for matches in gateway_counts.values()):
-            raise SystemExit("gateway duplicated a protocol Activity request ID")
+    else:
+        observed_since = None
     if time.monotonic() >= deadline:
         missing_local = [case["id"] for case in cases if case["id"] not in selected]
-        missing_gateway = [case["id"] for case in cases
-                           if case["id"] in selected and len(gateway_counts.get(case["id"], [])) != 1]
-        raise SystemExit(f"protocol Activity timed out; local={missing_local}, gateway={missing_gateway}")
+        raise SystemExit(f"protocol Activity timed out; local={missing_local}")
     time.sleep(.1)
 
 safe_results = []
 for case in cases:
-    local = selected[case["id"]]
-    event = gateway_counts[case["id"]][0]
-    try:
-        uuid.UUID(local.get("request_id", ""))
-    except ValueError as error:
-        raise SystemExit(f'{case["id"]}: local Activity request ID is invalid') from error
     expected_application = {
         "application_policy_version": (bundle.get("application_policy") or {}).get("version"),
         "application_id": case["application_id"],
@@ -5448,41 +5547,35 @@ for case in cases:
         "application_disposition": "monitor",
         "application_reason": "application_monitor_only",
     }
-    if local.get("method") != "GET" or local.get("status_code") != case["status"] or local.get("action") != "direct":
-        raise SystemExit(f'{case["id"]}: local Activity transport result is wrong')
-    if local.get("provider") != case["provider"] or local.get("verdict") != "observe":
-        raise SystemExit(f'{case["id"]}: local Activity provider/verdict is wrong')
-    if local.get("policy_version") != bundle.get("policy_version") or local.get("bundle_version") != bundle.get("bundle_version"):
-        raise SystemExit(f'{case["id"]}: local Activity signed policy identity is wrong')
-    if (local.get("matched_rules") or []) != ["application-policy"] or (local.get("rule_outcomes") or []):
-        raise SystemExit(f'{case["id"]}: local Activity policy projection is wrong')
-    if not local.get("full_url", "").startswith(case["scheme"] + "://"):
-        raise SystemExit(f'{case["id"]}: expected {case["scheme"].upper()} was upgraded or downgraded')
-    for field, expected in expected_application.items():
-        if local.get(field, "") != expected:
-            raise SystemExit(f'{case["id"]}: local Activity {field} is wrong')
-    if event.get("usage_schema_version") != 2 or event.get("source") != "macos":
-        raise SystemExit(f'{case["id"]}: gateway schema/source is wrong')
-    if event.get("version") != sys.argv[6] or event.get("device_id") != config.get("device_id"):
-        raise SystemExit(f'{case["id"]}: gateway client identity is wrong')
-    for field in ("host", "path", "status_code", "provider", "verdict", "matched_rules", "rule_outcomes",
-                  "policy_version", "bundle_version"):
-        if event.get(field, [] if field in ("matched_rules", "rule_outcomes") else "") != \
-                local.get(field, [] if field in ("matched_rules", "rule_outcomes") else ""):
-            raise SystemExit(f'{case["id"]}: gateway {field} differs from local Activity')
-    for field, expected in expected_application.items():
-        if event.get(field, "") != expected:
-            raise SystemExit(f'{case["id"]}: gateway {field} is wrong')
-    if event.get("evidence_proof") != proof:
-        raise SystemExit(f'{case["id"]}: gateway signed evidence proof is wrong')
-    if event.get("user_prompt", "") or event.get("ai_response", ""):
-        raise SystemExit(f'{case["id"]}: gateway retained protected content')
+    request_ids = []
+    for local in selected[case["id"]]:
+        try:
+            uuid.UUID(local.get("request_id", ""))
+        except ValueError as error:
+            raise SystemExit(f'{case["id"]}: local Activity request ID is invalid') from error
+        request_ids.append(local["request_id"])
+        if local.get("status_code") != case["status"] or local.get("action") != "direct":
+            raise SystemExit(f'{case["id"]}: local Activity transport result is wrong')
+        if local.get("provider") != case["provider"] or local.get("verdict") != "observe":
+            raise SystemExit(f'{case["id"]}: local Activity provider/verdict is wrong')
+        if local.get("policy_version") != bundle.get("policy_version") or local.get("bundle_version") != bundle.get("bundle_version"):
+            raise SystemExit(f'{case["id"]}: local Activity signed policy identity is wrong')
+        if (local.get("matched_rules") or []) != ["application-policy"] or (local.get("rule_outcomes") or []):
+            raise SystemExit(f'{case["id"]}: local Activity policy projection is wrong')
+        if not local.get("full_url", "").startswith(case["scheme"] + "://"):
+            raise SystemExit(f'{case["id"]}: expected {case["scheme"].upper()} was upgraded or downgraded')
+        for field, expected in expected_application.items():
+            if local.get(field, "") != expected:
+                raise SystemExit(f'{case["id"]}: local Activity {field} is wrong')
+    if len(set(request_ids)) != len(request_ids):
+        raise SystemExit(f'{case["id"]}: handshake and frame reused an Activity request ID')
     safe_results.append({
         "id": case["id"], "scheme": case["scheme"], "host": case["host"],
-        "path": case["path"], "status": case["status"], "request_id": local["request_id"],
-        "local_activity_verified": True, "gateway_activity_verified": True,
-        "signed_evidence_verified": True, "privacy_sanitized": True,
+        "path": case["path"], "status": case["status"], "request_ids": request_ids,
+        "local_activity_verified": True, "gateway_activity_absence_verified": True,
+        "signed_policy_identity_verified": True, "privacy_sanitized": True,
         "websocket_frame_echo_verified": case["status"] == 101,
+        "websocket_frame_activity_verified": case["status"] == 101,
     })
 
 case_hits = {case["id"]: [] for case in cases}
@@ -5505,7 +5598,7 @@ for case in cases:
 with open(sys.argv[8], "x", encoding="utf-8") as stream:
     json.dump({
         "ok": True,
-        "qualification_contract": "macos_native_protocol_activity_v1",
+        "qualification_contract": "macos_native_protocol_activity_v2",
         "protocols": ["http", "https", "websocket", "wss"],
         "browser_profiles": 2,
         "browser_profile_cycles": 2,
@@ -5548,7 +5641,7 @@ client_before_broker_crash="$(launchagent_pid)"
 # reused between inspection and the privileged operation.
 /usr/bin/sudo -n /bin/launchctl kill SIGKILL "$broker_target"
 wait_until 'routing broker crash restart' 30 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$broker_target" "$broker_before_crash"
 # Do not require a transient journal-absent/probe sample: the replacement
 # client may legitimately reacquire immediately, and broker maintenance probes
@@ -5558,7 +5651,7 @@ wait_until 'routing broker crash restart' 30 bash -c \
 wait_until 'routing broker socket publication after crash' 30 broker_ready
 broker_after_crash="$(broker_pid)"
 wait_until 'automatic client restart after broker crash' 75 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$launch_target" "$client_before_broker_crash"
 wait_until 'routing reacquisition after broker crash' 45 remote_policy_ready
 wait_until 'fresh protected broker journal after reacquisition' 20 broker_journal_present
@@ -5586,20 +5679,21 @@ curl -fsS "$dashboard_url/api/requests" >"$work_dir/broker-recovery-before.json"
 broker_recovery_upstream_before="$(wc -l <"$upstream_hits" | tr -d ' ')"
 "$chrome" --headless=new --disable-gpu --disable-quic --disable-background-networking \
   --disable-background-mode --disable-component-update --disable-sync \
-  --disable-features=HttpsUpgrades,HttpsFirstModeV2 \
+  --disable-features=HttpsUpgrades,HttpsFirstModeV2,HttpsFirstBalancedModeAutoEnable \
   --no-first-run --no-default-browser-check \
   --user-data-dir="$work_dir/native-chrome-broker-recovery" \
   --dump-dom https://claude.ai/routing-broker-auto-recovery \
   >"$work_dir/broker-recovery-response.txt" \
   2>"$evidence_dir/routing-broker-native-chrome.stderr.log" || \
   die 'native Chrome traffic failed after automatic broker recovery'
-grep -Fq 'WCF Linux browser upstream OK' "$work_dir/broker-recovery-response.txt" || \
+grep -Fq '>WCF native generation recovery OK</output>' "$work_dir/broker-recovery-response.txt" || \
   die 'native PAC-routed traffic did not recover after the automatic client restart'
 python3 - "$dashboard_url/api/requests" "$gateway_url/report" \
   "$work_dir/broker-recovery-before.json" "$policy_cache" "$client_config" \
   "$expected_version" "$upstream_hits" "$broker_recovery_upstream_before" \
   "$evidence_dir/routing-broker-activity-continuity.json" \
   "$broker_journal_before_sha256" "$broker_journal_after_sha256" <<'PY'
+import hashlib
 import json
 import re
 import sys
@@ -5623,7 +5717,7 @@ while True:
     rows = [row for row in read_url(sys.argv[1])
             if row.get("request_id") not in before and
             row.get("host") == "claude.ai" and
-            row.get("path") == "/routing-broker-auto-recovery"]
+            row.get("path") == "/routing-broker-auto-recovery/v1/messages"]
     if len(rows) > 1:
         raise SystemExit("automatic broker recovery duplicated local Activity")
     events = []
@@ -5648,7 +5742,7 @@ while time.monotonic() < stability_deadline:
     rows = [row for row in read_url(sys.argv[1])
             if row.get("request_id") not in before and
             row.get("host") == "claude.ai" and
-            row.get("path") == "/routing-broker-auto-recovery"]
+            row.get("path") == "/routing-broker-auto-recovery/v1/messages"]
     events = [event for event in (read_url(sys.argv[2]).get("usage_events") or [])
               if event.get("request_id") == request_id]
     if len(rows) != 1 or rows[0].get("request_id") != request_id or len(events) != 1:
@@ -5665,8 +5759,8 @@ expected_application = {
     "application_reason": "application_monitor_only",
 }
 if local.get("host") != "claude.ai" or \
-        local.get("path") != "/routing-broker-auto-recovery" or \
-        local.get("method") != "GET" or local.get("status_code") != 200 or \
+        local.get("path") != "/routing-broker-auto-recovery/v1/messages" or \
+        local.get("method") != "POST" or local.get("status_code") != 200 or \
         local.get("action") != "direct" or local.get("provider") != "Claude" or \
         local.get("verdict") != "observe" or \
         (local.get("matched_rules") or []) != ["application-policy"] or \
@@ -5684,7 +5778,15 @@ if event.get("usage_schema_version") != 2 or event.get("source") != "macos" or \
 for field in ("host", "path", "status_code", "provider", "verdict", "matched_rules",
               "rule_outcomes", "policy_version", "bundle_version"):
     empty = [] if field in {"matched_rules", "rule_outcomes"} else ""
-    if event.get(field, empty) != local.get(field, empty):
+    local_value, event_value = local.get(field, empty), event.get(field, empty)
+    if field in {"matched_rules", "rule_outcomes"}:
+        # The gateway report emits nil Go slices as null; local Activity can
+        # omit empty slices. Normalize only absence, retaining strict list types.
+        local_value = [] if local_value is None else local_value
+        event_value = [] if event_value is None else event_value
+        if not isinstance(local_value, list) or not isinstance(event_value, list):
+            raise SystemExit(f"automatic broker recovery {field} is not a list")
+    if event_value != local_value:
         raise SystemExit(f"automatic broker recovery gateway {field} differs from local Activity")
 for field, expected in expected_application.items():
     if event.get(field, "") != expected:
@@ -5693,9 +5795,25 @@ if event.get("evidence_proof") != proof or event.get("user_prompt", "") or \
         event.get("ai_response", ""):
     raise SystemExit("automatic broker recovery gateway Activity has wrong proof or privacy evidence")
 hits = [json.loads(line) for line in open(sys.argv[7], encoding="utf-8")]
-if len(hits) != int(sys.argv[8]) + 1 or \
-        len([hit for hit in hits if hit.get("path") == "/routing-broker-auto-recovery"]) != 1:
+probe_hits = [hit for hit in hits if hit.get("path") == "/routing-broker-auto-recovery/v1/messages"]
+page_hits = [hit for hit in hits if hit.get("path") == "/routing-broker-auto-recovery"]
+if len(hits) != int(sys.argv[8]) + 2 or len(probe_hits) != 1 or len(page_hits) != 1:
     raise SystemExit("automatic broker recovery traffic did not reach the controlled upstream exactly once")
+payload = json.dumps({"model": "claude-smoke", "messages": [
+    {"role": "user", "content": "native broker recovery probe"}]}, separators=(",", ":")).encode()
+if probe_hits[0].get("method") != "POST" or probe_hits[0].get("body_bytes") != len(payload) or \
+        probe_hits[0].get("body_sha256") != hashlib.sha256(payload).hexdigest() or \
+        page_hits[0].get("method") != "GET" or page_hits[0].get("body_bytes") != 0:
+    raise SystemExit("automatic broker recovery did not send the exact native generation")
+page_rows = [row for row in read_url(sys.argv[1]) if row.get("request_id") not in before and
+             row.get("host") == "claude.ai" and row.get("path") == "/routing-broker-auto-recovery"]
+if len(page_rows) != 1 or page_rows[0].get("method") != "GET" or \
+        page_rows[0].get("status_code") != 200 or page_rows[0].get("action") != "direct":
+    raise SystemExit("automatic broker recovery page has no exact successful local Activity")
+if any(event.get("path") == "/routing-broker-auto-recovery" or
+       event.get("request_id") == page_rows[0].get("request_id")
+       for event in read_url(sys.argv[2]).get("usage_events") or []):
+    raise SystemExit("automatic broker recovery page incorrectly entered AI usage")
 with open(sys.argv[9], "x", encoding="utf-8") as stream:
     if not all(re.fullmatch(r"[0-9a-f]{64}", value) for value in sys.argv[10:12]) or \
             sys.argv[10] == sys.argv[11]:
@@ -5710,7 +5828,9 @@ with open(sys.argv[9], "x", encoding="utf-8") as stream:
         "gateway_activity_verified": True,
         "signed_evidence_verified": True,
         "privacy_sanitized": True,
-        "upstream_hits": 1,
+        "upstream_hits": 2,
+        "native_generation_verified": True,
+        "page_gateway_activity_absence_verified": True,
         "activity_exact_once_dwell_seconds": 6,
         "post_retry_window_exact_once_verified": True,
         "journal_phase": "active",
@@ -5726,7 +5846,7 @@ first_pid="$(launchagent_pid)"
 [[ "$first_pid" =~ ^[0-9]+$ ]] || die 'LaunchAgent has no running PID'
 launchctl kill SIGTERM "$launch_target"
 wait_until 'LaunchAgent restart' 30 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$launch_target" "$first_pid"
 wait_until 'remote policy after LaunchAgent restart' 45 remote_policy_ready
 
@@ -5736,7 +5856,7 @@ gateway_pid=""
 online_pid="$(launchagent_pid)"
 launchctl kill SIGTERM "$launch_target"
 wait_until 'offline LaunchAgent restart' 30 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$launch_target" "$online_pid"
 wait_until 'persisted last-known-good policy' 45 persisted_lkg_ready
 offline_before="$(wc -l <"$upstream_hits" | tr -d ' ')"
@@ -5871,7 +5991,7 @@ install_exact_package_with_lifecycle_evidence \
   "$evidence_dir/install-lifecycle-same-version.json" same-version || \
   die 'same-version reinstall did not publish and reconcile an exact lifecycle transaction'
 wait_until 'package postinstall LaunchAgent restart' 30 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$launch_target" "$pre_reinstall_pid"
 wait_until 'enforcement after package reinstall' 45 remote_policy_ready
 wait_until 'routing broker after package reinstall' 30 broker_ready
@@ -5907,9 +6027,18 @@ if ! wait "$foreground_upgrade_pid"; then
   die 'package preinstall did not gracefully stop the exact foreground client'
 fi
 foreground_upgrade_pid=""
-wait_until 'package postinstall service after foreground replacement' 30 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
-  _ "$launch_target" "$foreground_preinstall_pid"
+wait_until 'package postinstall foreground replacement' 30 bash -c \
+  'pid="$(/usr/sbin/lsof -t "$1" 2>/dev/null | sort -u)"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" && "$(ps -p "$pid" -o uid= | tr -d " ")" == "$3" && "$(ps -p "$pid" -o comm= | sed -E '\''s/^[[:space:]]+//;s/[[:space:]]+$//'\'')" == "$4" ]]' \
+  _ "$HOME/.wcf/.client-instance.lock" "$foreground_preinstall_pid" "$(id -u)" "$installed_binary"
+if foreground_service_state="$(launchctl print "$launch_target" 2>&1)"; then
+  die 'foreground replacement unexpectedly created a loaded LaunchAgent'
+else
+  foreground_service_status=$?
+  [[ "$foreground_service_status" == 113 ]] && \
+    printf '%s\n' "$foreground_service_state" | grep -Fi 'could not find service' >/dev/null && \
+    ! { printf '%s\n' "$foreground_service_state" | grep -Fi 'could not find domain' >/dev/null; } || \
+    die 'foreground replacement service absence is ambiguous'
+fi
 wait_until 'enforcement after foreground-active package replacement' 45 remote_policy_ready
 [[ "$(shasum -a 256 "$client_config" | awk '{print $1}')" == "$config_hash_before_foreground_reinstall" ]] || \
   die 'foreground-active package replacement changed enrollment credentials/configuration'
@@ -5945,7 +6074,7 @@ for sensitive in "$client_config" "$policy_cache" "$quota_state" "$wcf_dir/ca" \
   "$wcf_dir/ca-trust-cleanup-required.json"; do
   [[ ! -e "$sensitive" && ! -L "$sensitive" ]] || die "uninstall retained sensitive state: $sensitive"
 done
-! security find-certificate -a -Z "$owned_keychain" | tr -d ':' | grep -qi "$ca_fingerprint" || \
+! keychain_has_owned_ca || \
   die 'packaged uninstall retained the owned CA certificate'
 [[ -z "$(security find-certificate -a -c 'WebCook Firewall CA' \
   /Library/Keychains/System.keychain 2>/dev/null)" ]] || \
@@ -6067,7 +6196,9 @@ if (
     or broker_recovery.get("gateway_activity_verified") is not True
     or broker_recovery.get("signed_evidence_verified") is not True
     or broker_recovery.get("privacy_sanitized") is not True
-    or broker_recovery.get("upstream_hits") != 1
+    or broker_recovery.get("upstream_hits") != 2
+    or broker_recovery.get("native_generation_verified") is not True
+    or broker_recovery.get("page_gateway_activity_absence_verified") is not True
     or broker_recovery.get("activity_exact_once_dwell_seconds") != 6
     or broker_recovery.get("post_retry_window_exact_once_verified") is not True
     or broker_recovery.get("journal_phase") != "active"

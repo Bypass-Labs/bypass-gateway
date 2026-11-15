@@ -183,6 +183,7 @@ class RoutingWatchdog:
         require(self.expected_pac is not None, "PAC URL must be an explicit loopback /proxy.pac URL")
         self.verified_pac_versions: set[str] = set()
         self.active_pac_urls: list[str] = []
+        self.observed_network_services: tuple[str, ...] = ()
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), BoundEndpointRedirectHandler())
         self.stop_reason = ""
         self.observed_enabled = False
@@ -370,6 +371,7 @@ class RoutingWatchdog:
         exact: list[str] = []
         urls: list[str] = []
         services = self.services()
+        self.observed_network_services = tuple(services)
         proof_deadline = time.monotonic() + 1.0
         for service in services:
             url, enabled = self.pac_state(service)
@@ -379,6 +381,24 @@ class RoutingWatchdog:
                     urls.append(url)
         self.active_pac_urls = urls
         return exact
+
+    def validate_initial_service_transition(
+        self, previous: list[str], current: list[str], inventory: tuple[str, ...],
+    ) -> None:
+        # The fixture starts its guard before the broker enables PAC on each
+        # service in sequence. Only that initial monotonic activation is valid;
+        # removal, replacement, reordering and inventory changes remain fatal.
+        require(self.observed_network_services == inventory and (
+            current == previous or (
+                self.args.mode == "fixture"
+                and bool(previous)
+                and [service for service in current if service in previous] == previous
+                and all(service in inventory for service in current)
+            )
+        ), "native PAC services changed during initial environment proof")
+        if current != previous:
+            require(self.manual_proxies_disabled(current),
+                    "manual proxy became active on a WCF-bound service")
 
     def owns_pac_url(self, url: str, proof_deadline: float | None = None) -> bool:
         if canonical_pac_identity(url) != self.expected_pac:
@@ -1396,6 +1416,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
             inspection_unavailable = False
             try:
                 exact_enabled = self.exact_enabled_services()
+                initial_service_inventory = self.observed_network_services
             except (OSError, subprocess.TimeoutExpired, WatchdogError):
                 if not self.observed_enabled or self.safe_probe_count == 0:
                     return 70 if self.trip("routing_inspection_unproven") else 71
@@ -1465,7 +1486,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                     raise WatchdogError("routing inspection unavailable")
                 safety = self.active_pac_operator_safety(remaining)
                 reason = "routing_inspection_unavailable" if safety == "unavailable" else ""
-            except (OSError, urllib.error.URLError):
+            except (OSError, urllib.error.URLError, subprocess.TimeoutExpired):
                 safety = "unavailable"
                 reason = "routing_inspection_unavailable" if inspection_unavailable else "dashboard_unavailable"
             except (UnicodeError, WatchdogError):
@@ -1524,17 +1545,37 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                     # declaring readiness; never refresh the clock without proof.
                     proof_stage = "native_services"
                     try:
-                        require(self.exact_enabled_services() == exact_enabled,
-                                "native PAC services changed during initial environment proof")
-                        proof_stage = "pac_proof"
-                        probe_started = time.monotonic()
-                        fresh_safety = self.active_pac_operator_safety(self.args.timeout_seconds)
+                        # Bound startup convergence, including native inspection.
+                        # Every newly activated service must receive a fresh PAC
+                        # proof, and readiness requires a stable final snapshot.
+                        self.safety_probe_deadline = time.monotonic() + self.args.timeout_seconds
+                        current = self.exact_enabled_services()
+                        self.validate_initial_service_transition(exact_enabled, current, initial_service_inventory)
+                        while True:
+                            proof_stage = "pac_proof"
+                            probe_started = time.monotonic()
+                            remaining = self.safety_probe_deadline - probe_started
+                            require(remaining > 0, "active PAC safety proof deadline elapsed")
+                            proved_urls = tuple(self.active_pac_urls)
+                            fresh_safety = self.active_pac_operator_safety(remaining)
+                            if fresh_safety != "safe":
+                                break
+                            proof_stage = "native_services"
+                            final = self.exact_enabled_services()
+                            self.validate_initial_service_transition(current, final, initial_service_inventory)
+                            require(time.monotonic() < self.safety_probe_deadline,
+                                    "active PAC safety proof deadline elapsed")
+                            if final == current and tuple(self.active_pac_urls) == proved_urls:
+                                break
+                            current = final
                     except (OSError, urllib.error.URLError) as error:
                         self.log_initial_routing_proof_failure(proof_stage, error)
                         return 70 if self.trip("dashboard_unavailable_unproven") else 71
                     except (UnicodeError, subprocess.TimeoutExpired, WatchdogError) as error:
                         self.log_initial_routing_proof_failure(proof_stage, error)
                         return 70 if self.trip("routing_inspection_unproven") else 71
+                    finally:
+                        self.safety_probe_deadline = None
                     if fresh_safety != "safe":
                         self.log_initial_routing_proof_failure(proof_stage, safety=fresh_safety)
                         return 70 if self.trip("unsafe_pac" if fresh_safety == "unsafe"

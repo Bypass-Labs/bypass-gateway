@@ -1332,7 +1332,7 @@ results = summary.get("results") or []
 device_id = summary.get("device_id")
 assert summary.get("ok") is True
 assert summary.get("qualification_contract") == "linux_desktop_policy_phases_v1"
-assert summary.get("app_id") == "smoke-new-app" and summary.get("tenant_id") == "tenant-new"
+assert summary.get("app_id_matches_expected") is True and summary.get("tenant_id") == "tenant-new"
 assert isinstance(device_id, str) and len(device_id) >= 8
 assert summary.get("application_policy_phases") == phases
 assert summary.get("phase_change_count") == 5 and len(changes) == 5
@@ -1412,7 +1412,7 @@ results = summary.get("results") or []
 routing = summary.get("routing_results") or []
 assert summary.get("ok") is True
 assert summary.get("qualification_contract") == "linux_desktop_role_routing_phases_v1"
-assert summary.get("app_id") == "smoke-new-app" and summary.get("tenant_id") == "tenant-new"
+assert summary.get("app_id_matches_expected") is True and summary.get("tenant_id") == "tenant-new"
 device_id = summary.get("device_id")
 assert isinstance(device_id, str) and len(device_id) >= 8
 assert summary.get("role_phases") == role_phases and summary.get("routing_phases") == routing_phases
@@ -1425,8 +1425,9 @@ for field in (
     "gateway_activity_verified", "privacy_sanitized", "pac_javascript_executed", "reset_verified",
 ):
     assert summary.get(field) is True, field
-assert summary.get("role_identity_telemetry_omission_count") == 6
-assert "structured" in summary.get("role_identity_telemetry_limitation", "")
+assert summary.get("role_identity_verified_count") == 8
+assert all(item.get("policy_role_verified") is True and item.get("policy_role") == "release-smoke"
+           for item in results)
 expected_cases = {
     "role-model-allow", "role-model-block", "role-model-monitor",
     "role-pii-ssn-block", "role-pii-ssn-monitor", "role-rpm-admission",

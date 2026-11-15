@@ -83,6 +83,37 @@ def sanitized_failure_status(status):
     return result
 
 
+def sanitized_route_activity(entries, probe_url, expected_count):
+    """Describe unexpected fixture traffic without retaining arbitrary URLs/content."""
+    parsed = urllib.parse.urlsplit(probe_url)
+    hosts = {"claude.ai", "unlisted-ai.test", "excluded-ai.test", "secure.example.test"}
+    stages = {
+        "TLS interception certificate could not be created",
+        "Client TLS handshake failed; verify WCF CA trust and restart the application",
+        "TLS interception received an invalid HTTP request",
+    }
+    rows = []
+    for entry in entries[:10]:
+        host = entry.get("host")
+        row = {
+            "host": host if isinstance(host, str) and host in hosts else "other",
+            "matches_probe_host": host == parsed.hostname,
+            "matches_probe_path": entry.get("path") == parsed.path,
+            "empty_path": entry.get("path", "") == "",
+        }
+        for field, allowed in (("method", {"GET", "POST", "CONNECT"}),
+                               ("action", {"pending", "direct", "error", "blocked"}),
+                               ("detection", stages)):
+            value = entry.get(field)
+            if isinstance(value, str) and value in allowed:
+                row[field] = value
+        status = entry.get("status_code")
+        if type(status) is int and 100 <= status <= 599:
+            row["status_code"] = status
+        rows.append(row)
+    return {"expected_count": expected_count, "observed_count": len(entries), "entries": rows}
+
+
 def routing_failure_events(path):
     """Read at most 64 KiB of the owned LaunchAgent log, returning fixed fields."""
     limit = 64 * 1024
@@ -312,6 +343,8 @@ class Driver:
             "events": [],
             "runtime_log_source": "launchagent_stderr",
         }
+        if getattr(self, "last_route_activity", None) is not None:
+            payload["route_activity"] = self.last_route_activity
         try:
             payload["events"] = routing_failure_events(
                 pathlib.Path(self.args.client_config).parent / "logs" / "wcf-client.err"
@@ -586,7 +619,8 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 item for item in self.dashboard_json("/api/requests")
                 if item.get("host") == "claude.ai" and item.get("request_id") not in previous_ids
             ]
-            if len(matches) == 1:
+            # A completed HTTP read can race replacement of the pending row.
+            if len(matches) == 1 and matches[0].get("action") != "pending":
                 return matches[0]
             if len(matches) > 1:
                 raise SmokeFailure("multiple new Claude Activity entries appeared for one role request")
@@ -665,6 +699,10 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         require(entry.get("policy_version") == bundle.get("policy_version")
                 and entry.get("bundle_version") == bundle.get("bundle_version"),
                 f"{case['id']}: local signed identity is wrong")
+        require(bundle.get("assigned_role") == "release-smoke"
+                and entry.get("policy_role") == bundle["assigned_role"]
+                and event.get("policy_role") == bundle["assigned_role"],
+                f"{case['id']}: local/gateway role identity does not match the signed role")
         require(entry.get("application_policy_version", "") == ""
                 and entry.get("application_id", "") == ""
                 and entry.get("application_intent", "") == ""
@@ -691,7 +729,8 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         if status >= 400:
             decoded = json.loads(body.decode("utf-8"))
             block_type = decoded.get("type", "")
-            require(decoded.get("rule") == "release-smoke", f"{case['id']}: block response has wrong role")
+            require(decoded.get("rule") == case.get("block_rule", "release-smoke"),
+                    f"{case['id']}: block response has wrong rule/role")
             if case.get("quota_type"):
                 require(decoded.get("type") == case["quota_type"],
                         f"{case['id']}: block response has wrong quota type")
@@ -747,10 +786,8 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             "quota_requested_tokens": (
                 requested_tokens if case.get("quota_type") == "role_token_budget_exceeded" else 0
             ),
-            "role_identity_telemetry_omitted": (
-                "release-smoke" in (entry.get("matched_rules") or [])
-                and "release-smoke" not in (event.get("matched_rules") or [])
-            ),
+            "policy_role": event["policy_role"],
+            "policy_role_verified": True,
             "local_activity_verified": True,
             "gateway_activity_verified": True,
             "privacy_sanitized": True,
@@ -784,16 +821,23 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
     def verify_route_activity(self, phase, probe_url, before_ids, before_ai_requests, expected_local_count):
         """Broad capture records ordinary web traffic locally, never as AI usage."""
         deadline = time.monotonic() + 3
+        parsed = urllib.parse.urlsplit(probe_url)
         while True:
-            entries = [item for item in self.dashboard_json("/api/requests")
-                       if item.get("request_id") not in before_ids]
+            observed = [item for item in self.dashboard_json("/api/requests")
+                        if item.get("request_id") not in before_ids]
+            # Native broad routing also sees unrelated background connections.
+            # Keep every row for the probe host (including failed CONNECTs), and
+            # every row with its unique path (including wrong-host captures).
+            entries = [item for item in observed if item.get("host") == parsed.hostname
+                       or item.get("path") == parsed.path]
+            self.last_route_activity = sanitized_route_activity(entries, probe_url, expected_local_count)
+            self.last_route_activity["unrelated_entry_count"] = len(observed) - len(entries)
             require(len(entries) <= expected_local_count,
                     f"{phase}: unexpected local capture count")
             if len(entries) == expected_local_count and all(item.get("action") != "pending" for item in entries):
                 break
             require(time.monotonic() < deadline, f"{phase}: local capture did not complete")
             time.sleep(0.05)
-        parsed = urllib.parse.urlsplit(probe_url)
         for entry in entries:
             require(isinstance(entry.get("request_id"), str) and entry["request_id"]
                     and entry.get("host") == parsed.hostname and entry.get("path") == parsed.path
@@ -1093,10 +1137,11 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             ),
         })
 
-    def run_isolated_macos_broad(self):
-        require(self.args.platform == "macos", "isolated broad routing is macOS-only")
-        self.qualification_status()
-        self.set_phase("monitor")
+    def exercise_isolated_macos_modes(self):
+        # Monitor-only application policy itself requires full coverage. Use
+        # the existing neutral denylist+inherit routing fixture so the signed
+        # macOS traffic mode is the only variable widening capture scope.
+        self.set_phase("routing-ai-only")
         try:
             for mode in ("ai_only", "all"):
                 bundle, _ = self.set_macos_routing(mode)
@@ -1109,6 +1154,11 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         finally:
             self.set_macos_routing("all_plus_exclusions", "initial")
         self.require_operator_safe_pac()
+
+    def run_isolated_macos_broad(self):
+        require(self.args.platform == "macos", "isolated broad routing is macOS-only")
+        self.qualification_status()
+        self.exercise_isolated_macos_modes()
         self.qualification_status()
         return {
             "ok": True,
@@ -1204,7 +1254,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         self.exercise_role({
             "id": "role-model-block", "phase": "role-model-block",
             "prompt": "ordinary synthetic denied model qualification", "model": "claude-wcf-linux-denied",
-            "status": 403, "upstream_delta": 0, "verdict": "block", "local_rules": ["release-smoke"],
+            "status": 403, "upstream_delta": 0, "verdict": "block", "local_rules": [],
             "gateway_rules": [], "outcomes": [],
         }, bundle)
 
@@ -1212,7 +1262,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         self.exercise_role({
             "id": "role-model-monitor", "phase": "role-model-monitor",
             "prompt": "ordinary synthetic monitored model qualification", "model": "claude-wcf-linux-denied",
-            "status": 200, "upstream_delta": 1, "verdict": "would_block", "local_rules": ["release-smoke"],
+            "status": 200, "upstream_delta": 1, "verdict": "would_block", "local_rules": [],
             "gateway_rules": [], "outcomes": [],
         }, bundle)
 
@@ -1222,11 +1272,15 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         ):
             bundle, _ = self.set_phase(phase)
             pii_outcome = self.outcome_for(bundle, "R-EN-PII-001")
+            require(pii_outcome["configured_action"] == ("block" if status == 403 else "monitor")
+                    and pii_outcome["effective_action"] == pii_outcome["configured_action"],
+                    f"{phase}: signed managed PII action does not match the intended phase")
             self.exercise_role({
                 "id": case_id, "phase": phase,
                 "prompt": "Synthetic SSN 123-45-6789 for isolated qualification", "model": "claude-wcf-linux-allowed",
                 "status": status, "upstream_delta": delta, "verdict": verdict,
-                "local_rules": ["R-EN-PII-001", "release-smoke"],
+                "local_rules": ["R-EN-PII-001"],
+                "block_rule": "R-EN-PII-001",
                 "gateway_rules": ["R-EN-PII-001"], "outcomes": [pii_outcome],
             }, bundle)
 
@@ -1243,7 +1297,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         self.exercise_role({
             "id": "role-rpm-429", "phase": "role-rpm",
             "prompt": "ordinary synthetic RPM rejection qualification", "model": "claude-wcf-linux-allowed",
-            "status": 429, "upstream_delta": 0, "verdict": "block", "local_rules": ["release-smoke"],
+            "status": 429, "upstream_delta": 0, "verdict": "block", "local_rules": [],
             "gateway_rules": [], "outcomes": [], "quota": True, "retry_after": True,
             "quota_type": "role_rate_limit_exceeded",
         }, bundle)
@@ -1257,7 +1311,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             "id": "role-token-budget-429", "phase": "role-token-budget",
             "prompt": "ordinary synthetic daily token rejection qualification", "model": "claude-wcf-linux-allowed",
             "max_tokens": 64, "status": 429, "upstream_delta": 0, "verdict": "block",
-            "local_rules": ["release-smoke"], "gateway_rules": [], "outcomes": [], "quota": True,
+            "local_rules": [], "gateway_rules": [], "outcomes": [], "quota": True,
             "quota_type": "role_token_budget_exceeded",
         }, bundle)
         self.verify_quota_state()
@@ -1272,26 +1326,9 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 self.exercise_routing(phase, mode, bundle)
         else:
             self.qualification_status()
-            # Return application/role state to neutral while routing is off,
-            # then qualify broad modes with deterministic PAC execution and
-            # explicit loopback transport rather than host PAC activation.
-            self.set_phase("monitor")
-            try:
-                for mode in ("ai_only", "all"):
-                    bundle, _ = self.set_macos_routing(mode)
-                    self.exercise_routing(
-                        "macos-routing-" + mode.replace("_", "-"),
-                        mode,
-                        bundle,
-                        native_system_routing=False,
-                    )
-            finally:
-                self.set_macos_routing("all_plus_exclusions", "initial")
-            self.require_operator_safe_pac()
+            self.exercise_isolated_macos_modes()
 
-        role_telemetry_omissions = sum(
-            1 for item in self.results if item["role_identity_telemetry_omitted"]
-        )
+        role_identities_verified = sum(1 for item in self.results if item["policy_role_verified"])
         return {
             "ok": True,
             "qualification_contract": f"{self.args.platform}_desktop_role_routing_phases_v1",
@@ -1318,11 +1355,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 ["ai_only", "all"] if self.args.platform == "macos" else []
             ),
             "native_broad_mode_activation_verified": False,
-            "role_identity_telemetry_omission_count": role_telemetry_omissions,
-            "role_identity_telemetry_limitation": (
-                "usage_schema_v2 projects only application-policy and structured managed/custom outcomes; "
-                "legacy role markers remain local-only"
-            ),
+            "role_identity_verified_count": role_identities_verified,
             "reset_verified": self.reset_verified,
             "phase_changes": self.phase_changes,
             "results": self.results,

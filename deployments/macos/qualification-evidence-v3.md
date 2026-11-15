@@ -52,9 +52,11 @@ manifest version, and extension version; the validator independently parses a
 bounded, release-shaped ZIP and compares the retained extraction record.
 
 The Chrome component qualifies only when two isolated Google Chrome profiles
-install the unpacked candidate through the normal Developer mode file picker,
-then restart without `--load-extension` or
-`--disable-extensions-except`. Each profile executes the exact 121-case
+bootstrap the unpacked candidate through their isolated DevTools endpoint and
+click the exact extension’s normal Developer mode **Reload** button. The helper
+requires an unload/load lifecycle and unchanged extension identity. Profiles
+then restart without `--enable-unsafe-extension-debugging`, `--load-extension`,
+`--disable-extensions-except`, or any repeated installation call. Each profile executes the exact 121-case
 desktop oracle: all 51 managed positives and 51 near-misses, seven custom
 positives and seven custom controls, application/rule-control facets,
 exception bypass, and priority ordering. The combined evidence must report
@@ -80,7 +82,7 @@ identities and two distinct one-way extension-device identities. Each profile
 and device identity must also differ from the production tenant identity and
 desktop-device identity; one observed identity cannot be relabeled into
 another domain. Each profile
-must record Developer-mode file-picker installation (`macos-ui`), restart,
+must record Developer-mode UI reload after scoped CDP bootstrap (`macos-ui`), restart,
 `traffic_surface=chrome_extension`, and
 `admin_activity_source=extension`. A desktop/PAC browser row whose Activity
 source is `macos` remains valid desktop evidence, but it cannot satisfy this

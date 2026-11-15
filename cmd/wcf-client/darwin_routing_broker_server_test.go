@@ -541,6 +541,115 @@ func TestDarwinRoutingBrokerAcquireRetriesTransientPendingRecovery(t *testing.T)
 	}
 }
 
+func TestDarwinRoutingBrokerWaitsForReceiptWithoutBlockingPostinstallProbe(t *testing.T) {
+	server, controller, store := newDarwinRoutingBrokerFakeServer()
+	reconciler, _ := newDarwinInstallTestReconciler(t,
+		canonicalDarwinInstallTestMarker("awaiting_receipt", strings.Repeat("3", 32), uint32(os.Getuid())))
+	waiting := make(chan struct{})
+	server.installReady = func(ctx context.Context) error {
+		close(waiting)
+		return reconciler.waitForCompletion(ctx)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	type result struct {
+		lease *darwinRoutingBrokerLease
+		err   error
+	}
+	completed := make(chan result, 1)
+	dialer := darwinRoutingBrokerPipeDialer{server: server, ctx: ctx}
+	go func() {
+		lease, err := acquireDarwinRoutingBrokerLeaseWithDialer(ctx, 501,
+			"http://127.0.0.1:8401/proxy.pac", dialer, time.Second, 2*time.Second)
+		completed <- result{lease, err}
+	}()
+	select {
+	case <-waiting:
+	case <-ctx.Done():
+		t.Fatal("acquisition did not wait for receipt reconciliation")
+	}
+	prepare, activate, _, _ := controller.counts()
+	journal, _, _ := store.snapshot()
+	if prepare != 0 || activate != 0 || journal != nil {
+		t.Fatal("routing activated before the install receipt reconciled")
+	}
+	if err := performDarwinRoutingBrokerMaintenanceWithDialer(ctx, 501,
+		darwinRoutingBrokerProbe, dialer, time.Second); err != nil {
+		t.Fatalf("pending acquisition blocked the postinstall broker probe: %v", err)
+	}
+	reconciler.validateTopology = func(context.Context, darwinInstallTransaction) error {
+		if journal, _, _ := store.snapshot(); journal != nil {
+			return errors.New("receipt cannot reconcile with active routing journal")
+		}
+		return nil
+	}
+	if done, err := reconciler.reconcile(ctx, darwinInstallTestOwner()); err != nil || !done {
+		t.Fatalf("receipt reconciliation failed: done=%t err=%v", done, err)
+	}
+	select {
+	case acquired := <-completed:
+		if acquired.err != nil {
+			t.Fatal(acquired.err)
+		}
+		prepare, activate, _, _ = controller.counts()
+		if prepare != 1 || activate != 1 {
+			t.Fatalf("receipt completion did not activate exactly once: prepare=%d activate=%d", prepare, activate)
+		}
+		if err := acquired.lease.Release(ctx); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("receipt completion did not release the waiting acquisition")
+	}
+}
+
+func TestDarwinRoutingBrokerInstallWaitFailureDoesNotMutateRouting(t *testing.T) {
+	server, controller, store := newDarwinRoutingBrokerFakeServer()
+	server.ioTimeout = 5 * time.Millisecond
+	server.installReady = func(ctx context.Context) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	ctx := context.Background()
+	dialer := darwinRoutingBrokerPipeDialer{server: server, ctx: ctx}
+	_, err := acquireDarwinRoutingBrokerLeaseWithDialer(ctx, 501,
+		"http://127.0.0.1:8401/proxy.pac", dialer, time.Second, time.Second)
+	var remote *darwinRoutingBrokerRemoteError
+	if !errors.As(err, &remote) || remote.Code != "activation_failed" {
+		t.Fatalf("pending install did not fail within its deadline: %v", err)
+	}
+	prepare, activate, _, _ := controller.counts()
+	journal, _, _ := store.snapshot()
+	if prepare != 0 || activate != 0 || journal != nil {
+		t.Fatal("failed install wait mutated routing")
+	}
+	if err := performDarwinRoutingBrokerMaintenanceWithDialer(ctx, 501,
+		darwinRoutingBrokerProbe, dialer, time.Second); err != nil {
+		t.Fatalf("failed install wait retained a lease claim: %v", err)
+	}
+}
+
+func TestDarwinRoutingBrokerReauthenticatesClientAfterInstallWait(t *testing.T) {
+	server, controller, store := newDarwinRoutingBrokerFakeServer()
+	server.authenticator = &darwinRoutingBrokerFakeAuthenticator{
+		failAt: 3, err: errors.New("client exited while waiting for install"),
+	}
+	server.installReady = func(context.Context) error { return nil }
+	ctx := context.Background()
+	_, err := acquireDarwinRoutingBrokerLeaseWithDialer(ctx, 501,
+		"http://127.0.0.1:8401/proxy.pac",
+		darwinRoutingBrokerPipeDialer{server: server, ctx: ctx}, time.Second, time.Second)
+	var remote *darwinRoutingBrokerRemoteError
+	if !errors.As(err, &remote) || remote.Code != "peer_unauthorized" {
+		t.Fatalf("client that exited during installation was accepted: %v", err)
+	}
+	prepare, activate, _, _ := controller.counts()
+	journal, _, _ := store.snapshot()
+	if prepare != 0 || activate != 0 || journal != nil {
+		t.Fatal("exited client mutated routing after install completion")
+	}
+}
+
 func TestDarwinRoutingBrokerPendingRecoveryIsBoundedAndReleasesClaim(t *testing.T) {
 	server, controller, store := newDarwinRoutingBrokerFakeServer()
 	server.ioTimeout = 5 * time.Millisecond
