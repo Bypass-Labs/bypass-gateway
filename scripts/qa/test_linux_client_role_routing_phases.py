@@ -187,6 +187,23 @@ class DesktopPhaseBundleTests(unittest.TestCase):
 
 
 class RouteActivityTests(unittest.TestCase):
+    def test_failure_diagnostic_bounds_rows_and_removes_private_fields(self):
+        entry = {"host": "private.example", "path": "/private", "request_id": "secret",
+                 "method": "private-method", "action": "private-action", "status_code": 502,
+                 "detection": "private content", "body": "secret"}
+        result = PHASES.sanitized_route_activity([entry] * 11, "https://excluded-ai.test/probe", 0)
+        self.assertEqual(result["observed_count"], 11)
+        self.assertEqual(len(result["entries"]), 10)
+        self.assertNotIn("private", json.dumps(result))
+        self.assertNotIn("secret", json.dumps(result))
+        transport = dict(entry, host="unlisted-ai.test", path="", method="CONNECT", action="error",
+                         detection="TLS interception received an invalid HTTP request")
+        row = PHASES.sanitized_route_activity([transport], "https://excluded-ai.test/probe", 0)["entries"][0]
+        self.assertEqual(row["host"], "unlisted-ai.test")
+        self.assertTrue(row["empty_path"])
+        self.assertEqual(row["method"], "CONNECT")
+        self.assertIn("detection", row)
+
     def setUp(self):
         self.driver = PHASES.Driver.__new__(PHASES.Driver)
         self.driver.args = SimpleNamespace(gateway_url="http://127.0.0.1:18431")

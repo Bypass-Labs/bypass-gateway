@@ -83,6 +83,37 @@ def sanitized_failure_status(status):
     return result
 
 
+def sanitized_route_activity(entries, probe_url, expected_count):
+    """Describe unexpected fixture traffic without retaining arbitrary URLs/content."""
+    parsed = urllib.parse.urlsplit(probe_url)
+    hosts = {"claude.ai", "unlisted-ai.test", "excluded-ai.test", "secure.example.test"}
+    stages = {
+        "TLS interception certificate could not be created",
+        "Client TLS handshake failed; verify WCF CA trust and restart the application",
+        "TLS interception received an invalid HTTP request",
+    }
+    rows = []
+    for entry in entries[:10]:
+        host = entry.get("host")
+        row = {
+            "host": host if isinstance(host, str) and host in hosts else "other",
+            "matches_probe_host": host == parsed.hostname,
+            "matches_probe_path": entry.get("path") == parsed.path,
+            "empty_path": entry.get("path", "") == "",
+        }
+        for field, allowed in (("method", {"GET", "POST", "CONNECT"}),
+                               ("action", {"pending", "direct", "error", "blocked"}),
+                               ("detection", stages)):
+            value = entry.get(field)
+            if isinstance(value, str) and value in allowed:
+                row[field] = value
+        status = entry.get("status_code")
+        if type(status) is int and 100 <= status <= 599:
+            row["status_code"] = status
+        rows.append(row)
+    return {"expected_count": expected_count, "observed_count": len(entries), "entries": rows}
+
+
 def routing_failure_events(path):
     """Read at most 64 KiB of the owned LaunchAgent log, returning fixed fields."""
     limit = 64 * 1024
@@ -312,6 +343,8 @@ class Driver:
             "events": [],
             "runtime_log_source": "launchagent_stderr",
         }
+        if getattr(self, "last_route_activity", None) is not None:
+            payload["route_activity"] = self.last_route_activity
         try:
             payload["events"] = routing_failure_events(
                 pathlib.Path(self.args.client_config).parent / "logs" / "wcf-client.err"
@@ -787,6 +820,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         while True:
             entries = [item for item in self.dashboard_json("/api/requests")
                        if item.get("request_id") not in before_ids]
+            self.last_route_activity = sanitized_route_activity(entries, probe_url, expected_local_count)
             require(len(entries) <= expected_local_count,
                     f"{phase}: unexpected local capture count")
             if len(entries) == expected_local_count and all(item.get("action") != "pending" for item in entries):
