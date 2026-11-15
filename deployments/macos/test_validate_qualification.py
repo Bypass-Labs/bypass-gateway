@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -177,6 +178,28 @@ class QualificationValidatorTests(unittest.TestCase):
         self.assertFalse(attestation["full_parity_qualified"])
         self.assertTrue(attestation["chrome_extension_full_rule_parity"])
         self.assertEqual(attestation["chrome_extension_policy_cases"], 242)
+
+    def test_root_staged_package_checksum_keeps_release_artifact_name(self):
+        package, evidence, _, args = self.fixture()
+        stage = package.parent / "root stage"
+        stage.mkdir()
+        staged = stage / "candidate.pkg"
+        staged.write_bytes(package.read_bytes())
+        smoke = (SCRIPT.parents[2] / "scripts/qa/macos-client-smoke.sh").read_text()
+        capture = next(line for line in smoke.splitlines() if line.startswith('package_filename='))
+        start = smoke.index('package_digest="$(shasum -a 256 "$package"')
+        recording = smoke[start:smoke.index('\n\nprintf', start)]
+        completed = subprocess.run(
+            ["bash", "-eu", "-o", "pipefail", "-c",
+             'package="$1"; evidence_dir="$3"\n' + capture +
+             '\npackage="$2"\n' + recording,
+             "_", str(package), str(staged), str(evidence)],
+            text=True, capture_output=True, timeout=10,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        attestation = VALIDATOR.validate(args)
+        self.assertEqual(attestation["package_sha256"], hashlib.sha256(staged.read_bytes()).hexdigest())
+        self.assertEqual(attestation["package_filename"], package.name)
 
     def test_notarized_candidate_requires_native_pass_and_explicit_external_gaps(self):
         _, evidence, result, args = self.fixture()

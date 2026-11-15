@@ -396,7 +396,9 @@ complete_install_transaction() {
       final_health="$state_file.client-final-health"
       # A launchd PID proves process creation, not that startup has acquired
       # the profile lock and opened the dashboard. Wait only for this exact
-      # process; foreign ownership or a replacement PID remains a failure.
+      # process. A fork can briefly share its CLOEXEC descriptors before exec,
+      # so require exclusive ownership at readiness rather than rejecting an
+      # intermediate snapshot. The launchd PID and executable stay fixed.
       final_client_deadline=$(( $(date +%s) + 15 ))
       while :; do
         launchctl print "$target" >"$state_file.client-final" 2>&1 && \
@@ -413,11 +415,7 @@ complete_install_transaction() {
             die "final loaded client lock is unsafe"
           final_lock_pids="$(/usr/sbin/lsof -t "$final_lock" 2>/dev/null | sort -u || true)"
         fi
-        [ -z "$final_lock_pids" ] || [ "$final_lock_pids" = "$final_client_pid" ] || \
-          die "final loaded client does not exclusively own its profile lock"
         final_listener_pids="$(/usr/sbin/lsof -nP -iTCP:"$final_dashboard_port" -sTCP:LISTEN -t 2>/dev/null | sort -u || true)"
-        [ -z "$final_listener_pids" ] || [ "$final_listener_pids" = "$final_client_pid" ] || \
-          die "final loaded client does not exclusively own its dashboard listener"
         if [ "$final_lock_pids" = "$final_client_pid" ] && \
            [ "$final_listener_pids" = "$final_client_pid" ] && \
            /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
@@ -427,8 +425,13 @@ complete_install_transaction() {
               "$candidate_package_version" ] || die "final loaded client health identity is invalid"
           break
         fi
-        [ "$(date +%s)" -lt "$final_client_deadline" ] || \
+        if [ "$(date +%s)" -ge "$final_client_deadline" ]; then
+          [ -z "$final_lock_pids" ] || [ "$final_lock_pids" = "$final_client_pid" ] || \
+            die "final loaded client does not exclusively own its profile lock"
+          [ -z "$final_listener_pids" ] || [ "$final_listener_pids" = "$final_client_pid" ] || \
+            die "final loaded client does not exclusively own its dashboard listener"
           die "timed out waiting for the final loaded client to become ready"
+        fi
         sleep 1
       done
       ;;
