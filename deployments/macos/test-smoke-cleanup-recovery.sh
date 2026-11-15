@@ -63,7 +63,12 @@ remove_owned_hosts_block() { return 0; }
 stop_sudo_keepalive() { return 0; }
 managed_removal_ok=1
 remove_managed_preferences_fixture() { ((managed_removal_ok == 1)); }
-remove_root_stage() { return 0; }
+remove_root_stage() { printf 'called\n' >>"$work/root-stage-removal.calls"; }
+upstream_trust_removal_ok=1
+remove_upstream_fixture_trust() {
+  ((upstream_trust_removal_ok == 1)) || return 1
+  upstream_fixture_trust_owned=0
+}
 source_identity_ok=1
 assert_running_smoke_source_exact() { ((source_identity_ok == 1)); }
 retain_upstream_hits() { return 0; }
@@ -86,6 +91,7 @@ sudo_keepalive_pid=""
 install_transaction_monitor_pid=""
 sudo_keepalive_failed="$work/no-sudo-failure"
 root_upstream_hits=""
+upstream_fixture_trust_owned=0
 retained_upstream_hits="$work/retained-upstream-hits.jsonl"
 dashboard_mutation_inflight=0
 hosts_changed=0
@@ -240,11 +246,12 @@ wait() {
   [[ "$*" == "$watchdog_pid" || "$*" == "$gateway_pid" ]]
 }
 
-for scenario in ordered remove_failed source_changed mutation_inflight managed_failed lifecycle_pending \
+for scenario in ordered remove_failed trust_failed source_changed mutation_inflight managed_failed lifecycle_pending \
     post_failed inactive_unproven finish_failed; do
   rm -f "$work/client.calls" "$work/uninstaller.calls" "$work/sudo.calls" \
     "$work/service.stopped" "$work/teardown.calls" "$work/restarted" \
-    "$work/routing.disabled" "$work/graceful.calls"
+    "$work/routing.disabled" "$work/graceful.calls" "$work/root-stage-removal.calls"
+  mkdir -p "$work_dir"
   watchdog_pid=910001
   gateway_pid=910002
   graceful_post_ok=1
@@ -255,9 +262,12 @@ for scenario in ordered remove_failed source_changed mutation_inflight managed_f
   managed_removal_ok=1
   lifecycle_recovery_present=0
   cleanup_failed=0
+  upstream_trust_removal_ok=1
+  upstream_fixture_trust_owned=0
   unset WCF_TEST_FAIL_CLIENT_COMMAND
   case "$scenario" in
     remove_failed) export WCF_TEST_FAIL_CLIENT_COMMAND=--remove ;;
+    trust_failed) upstream_trust_removal_ok=0; upstream_fixture_trust_owned=1 ;;
     source_changed) source_identity_ok=0 ;;
     mutation_inflight) dashboard_mutation_inflight=1 ;;
     managed_failed) managed_removal_ok=0 ;;
@@ -289,6 +299,15 @@ for scenario in ordered remove_failed source_changed mutation_inflight managed_f
       [[ "$(cat "$work/client.calls")" == --remove ]] || exit 1
       [[ ! -e "$work/service.stopped" && ! -e "$work/uninstaller.calls" && \
          ! -e "$work/sudo.calls" ]] || exit 1
+      ;;
+    trust_failed)
+      [[ "$(cat "$work/client.calls")" == --remove && -e "$work/service.stopped" ]] || exit 1
+      [[ ! -e "$work/uninstaller.calls" && ! -e "$work/sudo.calls" && \
+         ! -e "$work/root-stage-removal.calls" && -d "$work_dir" ]] || {
+        echo "cleanup destroyed recovery assets after fixture trust removal failed" >&2
+        exit 1
+      }
+      grep -Fq 'retained exact upstream certificate assets for trust cleanup' "$work/$scenario.out" || exit 1
       ;;
     *)
       [[ ! -e "$work/client.calls" && ! -e "$work/uninstaller.calls" && \
