@@ -119,9 +119,15 @@ process_executable_path() { if [ "$FAULT" = foreign-image ]; then echo /foreign/
 lsof() {
   case " $* " in
     *' -iTCP:'*)
+      if [ "$FAULT" = transient-shared-listener ] && [ "$(date)" -lt 3 ]; then
+        printf '6161\\n7171\\n'; return
+      fi
       [ "$FAULT" != foreign-listener ] || { echo 7171; return; }
       [ "$(date)" -ge 2 ] || return 0 ;;
     *)
+      if [ "$FAULT" = transient-shared-lock ] && [ "$(date)" -lt 3 ]; then
+        printf '6161\\n7171\\n'; return
+      fi
       [ "$FAULT" != foreign-lock ] || { echo 7171; return; }
       [ "$FAULT" != shared-lock ] || { printf '6161\\n7171\\n'; return; }
       [ "$(date)" -ge 1 ] || return 0 ;;
@@ -156,6 +162,13 @@ plutil() {
                 result = self.postinstall(fault)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(error, result.stderr)
+
+    def test_loaded_client_waits_for_transient_shared_descriptors(self):
+        for fault in ("transient-shared-lock", "transient-shared-listener"):
+            with self.subTest(fault=fault):
+                result = self.postinstall(fault)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr.count("health attempted"), 1)
 
     def test_foreground_replacement_waits_for_listener_and_health(self):
         result = self.postinstall(foreground=True)
