@@ -5778,7 +5778,15 @@ if event.get("usage_schema_version") != 2 or event.get("source") != "macos" or \
 for field in ("host", "path", "status_code", "provider", "verdict", "matched_rules",
               "rule_outcomes", "policy_version", "bundle_version"):
     empty = [] if field in {"matched_rules", "rule_outcomes"} else ""
-    if event.get(field, empty) != local.get(field, empty):
+    local_value, event_value = local.get(field, empty), event.get(field, empty)
+    if field in {"matched_rules", "rule_outcomes"}:
+        # The gateway report emits nil Go slices as null; local Activity can
+        # omit empty slices. Normalize only absence, retaining strict list types.
+        local_value = [] if local_value is None else local_value
+        event_value = [] if event_value is None else event_value
+        if not isinstance(local_value, list) or not isinstance(event_value, list):
+            raise SystemExit(f"automatic broker recovery {field} is not a list")
+    if event_value != local_value:
         raise SystemExit(f"automatic broker recovery gateway {field} differs from local Activity")
 for field, expected in expected_application.items():
     if event.get(field, "") != expected:

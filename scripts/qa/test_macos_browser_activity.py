@@ -122,6 +122,40 @@ class BrowserActivityTests(unittest.TestCase):
         filename = re.search(r'roleQuotaStateFile\s*=\s*"([^"]+)"', product).group(1)
         self.assertIn('quota_state="$wcf_dir/' + filename + '"', SMOKE)
 
+    def broker_telemetry_comparison(self, local, event):
+        start = SMOKE.index('for field in ("host", "path", "status_code", "provider", "verdict", "matched_rules",')
+        end = SMOKE.index('for field, expected in expected_application.items():', start)
+        exec(compile(SMOKE[start:end], 'broker-recovery-telemetry-comparison', 'exec'),
+             dict(local=local, event=event))
+
+    def test_broker_telemetry_accepts_empty_outcomes_wire_representations(self):
+        for local in ({}, {'rule_outcomes': None}, {'rule_outcomes': []}):
+            for event in ({}, {'rule_outcomes': None}, {'rule_outcomes': []}):
+                with self.subTest(local=local, event=event):
+                    self.broker_telemetry_comparison(
+                        dict(local, matched_rules=['application-policy']),
+                        dict(event, matched_rules=['application-policy']))
+
+    def test_broker_telemetry_rejects_changed_or_malformed_evidence(self):
+        local = dict(host='claude.ai', path='/probe/v1/messages', status_code=200,
+                     provider='Claude', verdict='observe', matched_rules=['application-policy'],
+                     rule_outcomes=[], policy_version='p', bundle_version='b')
+        for field, value in (
+            ('rule_outcomes', [{'rule_id': 'forged'}]), ('rule_outcomes', ''),
+            ('rule_outcomes', False), ('rule_outcomes', 0), ('rule_outcomes', {}),
+            ('matched_rules', None), ('matched_rules', []), ('matched_rules', 'application-policy'),
+            ('host', 'wrong.test'), ('path', '/wrong'), ('status_code', 403),
+            ('provider', 'wrong'), ('verdict', 'block'), ('policy_version', 'wrong'),
+            ('bundle_version', 'wrong'),
+        ):
+            event = dict(local, **{field: value})
+            with self.subTest(field=field, value=value), self.assertRaises(SystemExit):
+                self.broker_telemetry_comparison(local, event)
+        for value in ('', False, 0, {}):
+            with self.subTest(matching_malformed=value), self.assertRaises(SystemExit):
+                self.broker_telemetry_comparison(
+                    dict(local, rule_outcomes=value), dict(local, rule_outcomes=value))
+
 
 class FixtureTLSCompatibilityTests(unittest.TestCase):
     def test_exact_native_fixture_passes_strict_python_tls_validation(self):
