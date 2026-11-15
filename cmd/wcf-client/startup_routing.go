@@ -122,6 +122,13 @@ func (d *Dashboard) reconcileSystemProxyPolicy(next systemProxyPolicy) error {
 		}
 		setErr = fmt.Errorf("native routing policy rotation ended in %s: %s", after.State, after.Detail)
 	}
+	// A failed background lease may be observed by policy reconciliation before
+	// its monitor runs. Transfer that generation's cleanup/restart responsibility
+	// before clearProxy retires it; otherwise the stale monitor cannot restart it.
+	var restart interface{ CommitRoutingRestart() bool }
+	if errors.As(setErr, &restart) && restart.CommitRoutingRestart() {
+		defer reportRoutingLifecycleFailure(setErr)
+	}
 
 	clearErr := hooks.clearProxy(snap.ProxyAddr, snap.DashboardAddr, d.caCertPath())
 	after := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
