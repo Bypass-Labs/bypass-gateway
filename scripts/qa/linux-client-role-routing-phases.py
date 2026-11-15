@@ -619,7 +619,8 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 item for item in self.dashboard_json("/api/requests")
                 if item.get("host") == "claude.ai" and item.get("request_id") not in previous_ids
             ]
-            if len(matches) == 1:
+            # A completed HTTP read can race replacement of the pending row.
+            if len(matches) == 1 and matches[0].get("action") != "pending":
                 return matches[0]
             if len(matches) > 1:
                 raise SmokeFailure("multiple new Claude Activity entries appeared for one role request")
