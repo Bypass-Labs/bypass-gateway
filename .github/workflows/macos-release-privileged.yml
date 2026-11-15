@@ -194,6 +194,8 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+          # Persistent runners already retain the local Go caches.
+          cache: false
 
       - name: Verify isolated macOS release runner
         run: ./scripts/qa/macos-runner-preflight.sh build
@@ -474,6 +476,8 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+          # Persistent runners already retain the local Go caches.
+          cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'

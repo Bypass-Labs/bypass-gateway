@@ -252,7 +252,7 @@ class DesktopEvidenceImporterTests(unittest.TestCase):
             ),
             "go_mod_sha256": self.file_digest(REPO_ROOT / "go.mod"),
             "go_executable_sha256": IMPORTER.sha256_text("test-go-executable"),
-            "go_version": "go1.26.10",
+            "go_version": "go1.26.11",
         }
 
     @staticmethod
@@ -629,7 +629,7 @@ class DesktopEvidenceImporterTests(unittest.TestCase):
         tooling, verified = IMPORTER.verify_evidence_proofs(
             self.jwks, self.tenant_id, self.device_id, self.bundle_wires
         )
-        self.assertEqual(tooling["go_version"], "go1.26.10")
+        self.assertEqual(tooling["go_version"], "go1.26.11")
         self.assertEqual(len(verified), len(self.bundle_wires))
         forged = copy.deepcopy(self.bundle_wires)
         raw = base64.urlsafe_b64decode(forged[0] + "=" * (-len(forged[0]) % 4))
