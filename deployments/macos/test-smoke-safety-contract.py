@@ -48,6 +48,8 @@ def require(condition, message):
 # Verify the exact browser/transport telemetry and quota persistence contracts.
 subprocess.run([sys.executable, str(ROOT / "scripts/qa/test_macos_browser_activity.py")],
                check=True, timeout=30)
+subprocess.run([sys.executable, str(ROOT / "scripts/qa/test_macos_installer_readiness.py")],
+               check=True, timeout=30)
 
 # Exercise the exact inline ownership logic with disposable native API doubles.
 # The platform adapter is compiled separately; no test opens or quits an app.
