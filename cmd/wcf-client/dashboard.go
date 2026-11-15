@@ -181,13 +181,20 @@ func (d *Dashboard) beginRoutingOperation(operation string) bool {
 	if !d.routingMu.TryLock() {
 		return false
 	}
+	d.markRoutingOperationLocked(operation)
+	return true
+}
+
+// markRoutingOperationLocked publishes a mutation only after the caller has
+// acquired routingMu. Read-only policy reconciliation keeps the lock without
+// claiming that inactive native routing is being changed.
+func (d *Dashboard) markRoutingOperationLocked(operation string) {
 	d.routingStatusMu.Lock()
 	d.routingStatus.Busy = true
 	d.routingStatus.Operation = operation
 	d.routingStatus.TrustCode = ""
 	d.routingStatus.TrustDetail = ""
 	d.routingStatusMu.Unlock()
-	return true
 }
 
 func (d *Dashboard) finishRoutingOperation() {
