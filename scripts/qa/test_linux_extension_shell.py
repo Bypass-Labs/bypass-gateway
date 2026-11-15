@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Exercise the actual extension launch functions with stock Bash nounset."""
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+SCRIPT = pathlib.Path(__file__).with_name('linux-extension-native-smoke.sh')
+
+
+class ExtensionShellTests(unittest.TestCase):
+    def test_empty_and_spaced_arguments_survive_both_install_modes(self):
+        source = SCRIPT.read_text()
+        validation = 'for browser_arg in ' + source.split('for browser_arg in ', 1)[1].split('\ndone', 1)[0] + '\ndone\n'
+        functions = 'install_macos_ui_extensions() {' + source.split('install_macos_ui_extensions() {', 1)[1].split('\nif [[ "$extension_install_mode" == macos-ui ]]; then', 1)[0]
+        shells = {str(pathlib.Path('/bin/bash').resolve())}
+        if shutil.which('bash'):
+            shells.add(str(pathlib.Path(shutil.which('bash')).resolve()))
+        for shell in sorted(shells):
+            for mode in ('macos-ui', 'command-line'):
+                for extras in ([], ['--host-resolver-rules=MAP fixture.test 127.0.0.1']):
+                    with self.subTest(shell=shell, mode=mode, extras=extras), tempfile.TemporaryDirectory() as temporary:
+                        root = pathlib.Path(temporary)
+                        browser = root / 'fake-browser'
+                        browser.write_text('''#!/usr/bin/env python3
+import json,os,pathlib,sys
+profile=next(a.split('=',1)[1] for a in sys.argv[1:] if a.startswith('--user-data-dir='))
+(pathlib.Path(os.environ['CAPTURE_DIR'])/(pathlib.Path(profile).name+'.json')).write_text(json.dumps(sys.argv[1:]))
+''')
+                        browser.chmod(0o700)
+                        helper = root / 'install-helper.py'
+                        helper.write_text('raise SystemExit(0)\n')
+                        shell_script = '''set -euo pipefail
+browser_mode=native
+profile_prefix=test
+expected_version=0.2.0
+run_root="$CAPTURE_DIR"
+evidence_dir="$CAPTURE_DIR"
+extension_dir="$CAPTURE_DIR/extension"
+browser="$CAPTURE_DIR/fake-browser"
+macos_install_helper="$CAPTURE_DIR/install-helper.py"
+extension_install_mode="$TEST_MODE"
+browser_pids=()
+browser_extra_args=()
+if [[ -n "$TEST_EXTRA" ]]; then browser_extra_args+=("$TEST_EXTRA"); fi
+die() { printf '%s\\n' "$*" >&2; exit 1; }
+prepare_profile() { mkdir -p "$run_root/profile-$1"; printf '%s\\n' "$run_root/profile-$1"; }
+stop_browsers() { for pid in "${browser_pids[@]:-}"; do [[ -z "$pid" ]] || wait "$pid"; done; browser_pids=(); }
+''' + validation + functions + '''
+if [[ "$extension_install_mode" == macos-ui ]]; then install_macos_ui_extensions; fi
+launch_browsers initial
+stop_browsers
+'''
+                        environment = dict(os.environ, CAPTURE_DIR=str(root), TEST_MODE=mode, TEST_EXTRA=extras[0] if extras else '')
+                        result = subprocess.run([shell, '-c', shell_script], env=environment, capture_output=True, text=True, timeout=20)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        for number in (1, 2):
+                            arguments = json.loads((root / f'profile-{number}.json').read_text())
+                            self.assertNotIn('', arguments)
+                            self.assertIn('--no-proxy-server', arguments)
+                            self.assertIn('--headless=new', arguments)
+                            for extra in extras:
+                                self.assertIn(extra, arguments)
+                            loaders = [a for a in arguments if a.startswith(('--load-extension=', '--disable-extensions-except='))]
+                            self.assertEqual(len(loaders), 2 if mode == 'command-line' else 0)
+
+
+if __name__ == '__main__':
+    unittest.main()
