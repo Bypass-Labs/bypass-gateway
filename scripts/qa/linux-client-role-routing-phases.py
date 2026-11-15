@@ -1136,10 +1136,11 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             ),
         })
 
-    def run_isolated_macos_broad(self):
-        require(self.args.platform == "macos", "isolated broad routing is macOS-only")
-        self.qualification_status()
-        self.set_phase("monitor")
+    def exercise_isolated_macos_modes(self):
+        # Monitor-only application policy itself requires full coverage. Use
+        # the existing neutral denylist+inherit routing fixture so the signed
+        # macOS traffic mode is the only variable widening capture scope.
+        self.set_phase("routing-ai-only")
         try:
             for mode in ("ai_only", "all"):
                 bundle, _ = self.set_macos_routing(mode)
@@ -1152,6 +1153,11 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         finally:
             self.set_macos_routing("all_plus_exclusions", "initial")
         self.require_operator_safe_pac()
+
+    def run_isolated_macos_broad(self):
+        require(self.args.platform == "macos", "isolated broad routing is macOS-only")
+        self.qualification_status()
+        self.exercise_isolated_macos_modes()
         self.qualification_status()
         return {
             "ok": True,
@@ -1319,22 +1325,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 self.exercise_routing(phase, mode, bundle)
         else:
             self.qualification_status()
-            # Return application/role state to neutral while routing is off,
-            # then qualify broad modes with deterministic PAC execution and
-            # explicit loopback transport rather than host PAC activation.
-            self.set_phase("monitor")
-            try:
-                for mode in ("ai_only", "all"):
-                    bundle, _ = self.set_macos_routing(mode)
-                    self.exercise_routing(
-                        "macos-routing-" + mode.replace("_", "-"),
-                        mode,
-                        bundle,
-                        native_system_routing=False,
-                    )
-            finally:
-                self.set_macos_routing("all_plus_exclusions", "initial")
-            self.require_operator_safe_pac()
+            self.exercise_isolated_macos_modes()
 
         role_identities_verified = sum(1 for item in self.results if item["policy_role_verified"])
         return {

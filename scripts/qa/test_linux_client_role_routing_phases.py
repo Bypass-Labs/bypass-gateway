@@ -18,6 +18,35 @@ PHASES = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PHASES)
 
 
+class IsolatedMacOSModeTests(unittest.TestCase):
+    def driver(self):
+        driver = PHASES.Driver.__new__(PHASES.Driver)
+        driver.set_phase = mock.Mock()
+        driver.set_macos_routing = mock.Mock(return_value=({}, {}))
+        driver.exercise_routing = mock.Mock()
+        driver.require_operator_safe_pac = mock.Mock()
+        return driver
+
+    def test_mode_checks_use_neutral_application_policy_and_explicit_transport(self):
+        driver = self.driver()
+        driver.exercise_isolated_macos_modes()
+        driver.set_phase.assert_called_once_with("routing-ai-only")
+        self.assertEqual(driver.set_macos_routing.call_args_list, [
+            mock.call("ai_only"), mock.call("all"), mock.call("all_plus_exclusions", "initial")])
+        self.assertEqual(driver.exercise_routing.call_args_list, [
+            mock.call("macos-routing-ai-only", "ai_only", {}, native_system_routing=False),
+            mock.call("macos-routing-all", "all", {}, native_system_routing=False)])
+        driver.require_operator_safe_pac.assert_called_once_with()
+
+    def test_failed_mode_check_still_restores_operator_exclusions(self):
+        driver = self.driver()
+        driver.exercise_routing.side_effect = PHASES.SmokeFailure("probe failed")
+        with self.assertRaisesRegex(PHASES.SmokeFailure, "probe failed"):
+            driver.exercise_isolated_macos_modes()
+        self.assertEqual(driver.set_macos_routing.call_args_list[-1],
+                         mock.call("all_plus_exclusions", "initial"))
+
+
 class MacOSRoutingBundleTests(unittest.TestCase):
     def setUp(self):
         self.driver = PHASES.Driver.__new__(PHASES.Driver)
