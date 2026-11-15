@@ -5,6 +5,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -12,6 +13,44 @@ SCRIPT = pathlib.Path(__file__).with_name('linux-extension-native-smoke.sh')
 
 
 class ExtensionShellTests(unittest.TestCase):
+    def sanitize_report(self, root, report):
+        source = SCRIPT.read_text()
+        marker = 'python3 - "$evidence_dir" "$app_id" "$gateway_url" <<\'PY\'\n'
+        program = source.split(marker, 1)[1].split('\nPY\n', 1)[0]
+        (root / 'report.json').write_text(json.dumps(report))
+        return subprocess.run(
+            [sys.executable, '-c', program, str(root), 'private-app', 'https://gateway.test'],
+            capture_output=True, text=True, timeout=10,
+        )
+
+    def test_sanitizer_replaces_scenario_keys_and_preserves_counters(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            result = self.sanitize_report(root, {
+                'scenarios': {'private-app': {'attempts': 2}, 'another-private-app': {'attempts': 1}},
+                'nested': [{'app_id': 'private-app', 'gateway_url': 'https://gateway.test/'}],
+            })
+            self.assertEqual(result.returncode, 0, result.stderr)
+            encoded = (root / 'report.json').read_text()
+            self.assertNotIn('private-app', encoded)
+            report = json.loads(encoded)
+            counts = {row['app_id_matches_expected']: row['counters']['attempts'] for row in report['scenarios']}
+            self.assertEqual(counts, {True: 2, False: 1})
+            self.assertEqual(report['nested'], [{'app_id_matches_expected': True, 'gateway_url_matches_expected': True}])
+            self.assertEqual((root / 'report.json').stat().st_mode & 0o777, 0o600)
+            self.assertTrue(json.loads((root / 'retained-evidence-sanitization.json').read_text())['app_id_absent'])
+
+    def test_sanitizer_rejects_unexpected_identity_or_unhandled_leak(self):
+        for report, error in (
+            ({'app_id': 'different-app'}, 'unexpected App ID'),
+            ({'unknown': 'embedded private-app value'}, 'App ID survived'),
+            ({'scenarios': []}, 'not an App ID map'),
+        ):
+            with self.subTest(report=report), tempfile.TemporaryDirectory() as temporary:
+                result = self.sanitize_report(pathlib.Path(temporary), report)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+
     def test_empty_and_spaced_arguments_survive_both_install_modes(self):
         source = SCRIPT.read_text()
         validation = 'for browser_arg in ' + source.split('for browser_arg in ', 1)[1].split('\ndone', 1)[0] + '\ndone\n'

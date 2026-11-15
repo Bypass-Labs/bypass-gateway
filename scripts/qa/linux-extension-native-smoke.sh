@@ -959,6 +959,17 @@ def sanitize(value):
                 raise SystemExit("retained extension evidence contains an unexpected gateway URL")
             output["gateway_url_matches_expected"] = True
             changed_fields += 1
+        elif key == "scenarios":
+            if not isinstance(item, dict):
+                raise SystemExit("retained gateway scenarios are not an App ID map")
+            # Enrollment counters use App IDs as map keys, not app_id fields.
+            # Preserve the counters and expected-identity witness, never keys.
+            output[key] = [
+                {"app_id_matches_expected": scenario_id == expected_app_id,
+                 "counters": sanitize(counters)}
+                for scenario_id, counters in sorted(item.items())
+            ]
+            changed_fields += len(item)
         else:
             output[key] = sanitize(item)
     return output
