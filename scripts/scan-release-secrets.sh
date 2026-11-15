@@ -68,6 +68,6 @@ git -C "$repo_root" ls-files -co --exclude-standard -z \
 if (( scan_history )); then
   (
     cd "$repo_root"
-    run_gitleaks git --no-banner --redact .
+    run_gitleaks git --no-banner --redact --log-opts="--all" .
   )
 fi

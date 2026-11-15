@@ -1,5 +1,11 @@
 # macOS client QA handoff
 
+> This is the **production-parity** target. The separate unsigned-alpha lane
+> can publish after exact-candidate native qualification without Developer ID
+> signing/notarization. [v1.0.273](releases.md) passed that native alpha gate;
+> it did not establish every production gate below. Do not turn this checklist
+> into a signing requirement for the explicitly labeled alpha lane.
+
 This is the release-acceptance checklist for bringing the macOS endpoint client
 to Windows functional parity. It covers the exact signed and notarized package,
 native macOS behavior, the admin portal, and enrollment into a dedicated

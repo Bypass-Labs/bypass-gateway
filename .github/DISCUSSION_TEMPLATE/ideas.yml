@@ -1,0 +1,16 @@
+title: ""
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or opportunity
+      description: Describe who this helps and what is difficult today; link related issues or roadmap items.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Proposed outcome
+      description: Include alternatives, coverage/security implications, and a way to validate success.
+    validations:
+      required: true

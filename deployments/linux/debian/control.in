@@ -3,7 +3,7 @@ Version: @VERSION@
 Section: net
 Priority: optional
 Architecture: @DEB_ARCH@
-Maintainer: Bypass Labs <info@bypasslabs.ai>
+Maintainer: Bypass Labs <opensource@bypasslabs.ai>
 Depends: systemd, init-system-helpers (>= 1.65.2), ca-certificates, pkexec, libnss3-tools, xdg-utils
 Description: Bypass Gateway Client for local AI visibility and gateway policy
  Local AI traffic visibility with optional Bypass Gateway policy.

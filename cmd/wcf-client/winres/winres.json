@@ -23,11 +23,11 @@
         },
         "info": {
           "0409": {
-            "CompanyName": "WebCook Technologies",
+            "CompanyName": "Bypass Labs",
             "FileDescription": "Bypass Gateway Client - AI Traffic Visibility",
             "FileVersion": "0.0.0",
             "InternalName": "wcf-client",
-            "LegalCopyright": "Copyright WebCook Technologies",
+            "LegalCopyright": "Copyright 2024-2026 Bypass Labs and contributors",
             "OriginalFilename": "wcf-client.exe",
             "ProductName": "Bypass Gateway Client",
             "ProductVersion": "0.0.0"

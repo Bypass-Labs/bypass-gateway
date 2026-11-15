@@ -25,6 +25,11 @@ caveats, and sealed acceptance results.
 
 ## Published artifacts and qualified reference lanes
 
+The current audited release is [v1.0.273](releases.md). Its Linux binaries and
+packages passed build/package checks. The detailed native reference evidence
+below belongs to **v1.0.223** and must not be relabeled as native acceptance of
+every subsequent artifact. See [remaining acceptance work](known-limitations.md).
+
 | Installation | Architectures | Availability and qualification |
 |---|---|---|
 | Debian/Ubuntu `.deb` | `amd64`, `arm64` | Published evaluation package; v1.0.223 was natively qualified only as Ubuntu 24.04 `amd64` with GNOME |

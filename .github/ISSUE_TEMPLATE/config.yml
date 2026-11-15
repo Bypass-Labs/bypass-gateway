@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/webcook-ai/walter/discussions
+    about: Ask for help or discuss a proposal before a substantial change.
+  - name: Private security report
+    url: mailto:opensource@bypasslabs.ai
+    about: Report vulnerabilities privately; never include sensitive exploit details in a public issue.
