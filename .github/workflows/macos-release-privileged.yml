@@ -449,8 +449,8 @@ jobs:
         run: ./scripts/qa/scrub-persistent-macos-runner.sh build
 
   qualify-macos-candidate:
-    # Installed-client acceptance runs only in the separate QA VM. The build
-    # VM never installs the candidate or changes system trust/routing.
+    # The QA role runs in the dedicated account's Aqua session. Both roles may
+    # share a host; the concurrency group serializes system-mutating work.
     if: ${{ vars.MACOS_RELEASE_ENABLED == 'true' }}
     continue-on-error: ${{ vars.APPLE_SIGNING_ENABLED != 'true' }}
     needs: [authorize-macos-runner, build-macos]
@@ -463,6 +463,8 @@ jobs:
     timeout-minutes: 60
     env:
       PYTHONDONTWRITEBYTECODE: '1'
+      WCF_MACOS_BACKGROUND_QA: ${{ vars.APPLE_SIGNING_ENABLED != 'true' && '1' || '0' }}
+      WCF_MACOS_SMOKE_ALLOW_ADHOC: ${{ vars.APPLE_SIGNING_ENABLED != 'true' && '1' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -603,6 +605,7 @@ jobs:
         id: harness_tests
         run: |
           python3 -m unittest \
+            scripts/qa/test_macos_install_owner_request.py \
             scripts/qa/test_macos_production_extension_evidence.py \
             scripts/qa/test_macos_chrome_extension_install.py \
             scripts/qa/test_macos_dashboard_enrollment.py \

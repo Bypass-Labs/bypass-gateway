@@ -157,6 +157,7 @@ jobs:
           ./scripts/lint-store.sh
           python3 -m unittest \
             scripts/qa/test_release_workflow_contract.py \
+            scripts/qa/test_macos_install_owner_request.py \
             scripts/qa/test_validate_macos_runner_authority.py \
             scripts/qa/test_validate_macos_artifact_handoff.py \
             -v

@@ -1636,8 +1636,18 @@ install_exact_package_with_lifecycle_evidence() {
     sleep 0.05
   done
   installer_started="$(date +%s)"
-  /usr/bin/sudo -n /usr/sbin/installer -verboseR -dumplog \
-    -pkg "$root_package" -target / >"$installer_log" 2>&1 || installer_status=$?
+  if [[ "${WCF_MACOS_BACKGROUND_QA:-0}" == 1 ]]; then
+    [[ "${WCF_MACOS_SMOKE_ALLOW_ADHOC:-0}" == 1 && "$(id -un)" == webcook-runner ]] ||
+      die 'background installation requires the dedicated ad-hoc QA account'
+    assert_root_source_identity || die 'immutable installer handoff source changed'
+    /usr/bin/sudo -n /usr/bin/python3 -I \
+      "$root_source_dir/scripts/qa/macos-install-owner-request.py" \
+      --package "$root_package" --package-sha256 "$root_package_sha256" \
+      --expected-version "$expected_version" >"$installer_log" 2>&1 || installer_status=$?
+  else
+    /usr/bin/sudo -n /usr/sbin/installer -verboseR -dumplog \
+      -pkg "$root_package" -target / >"$installer_log" 2>&1 || installer_status=$?
+  fi
   installer_finished="$(date +%s)"
   if ((installer_status == 0)); then
     package_installed=1
