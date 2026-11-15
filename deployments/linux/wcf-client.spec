@@ -5,12 +5,15 @@ Name:           wcf-client
 Version:        %{wcf_version}
 Release:        1
 Summary:        Bypass Gateway Client for local AI visibility and gateway policy
-License:        LicenseRef-Proprietary
+License:        Apache-2.0
 URL:            https://bypasslabs.ai
 Source0:        wcf-client
 Source1:        wcf-client.service
 Source2:        wcf-client.desktop
 Source3:        README.Linux
+Source4:        LICENSE
+Source5:        NOTICE
+Source6:        THIRD_PARTY_NOTICES.md
 Requires:       systemd
 Requires:       ca-certificates
 Requires:       polkit
@@ -30,6 +33,9 @@ install -D -m 0755 %{SOURCE0} %{buildroot}%{_bindir}/wcf-client
 install -D -m 0644 %{SOURCE1} %{buildroot}%{_prefix}/lib/systemd/user/wcf-client.service
 install -D -m 0644 %{SOURCE2} %{buildroot}%{_datadir}/applications/wcf-client.desktop
 install -D -m 0644 %{SOURCE3} %{buildroot}%{_docdir}/wcf-client/README.Linux
+install -D -m 0644 %{SOURCE4} %{buildroot}%{_docdir}/wcf-client/LICENSE
+install -D -m 0644 %{SOURCE5} %{buildroot}%{_docdir}/wcf-client/NOTICE
+install -D -m 0644 %{SOURCE6} %{buildroot}%{_docdir}/wcf-client/THIRD_PARTY_NOTICES.md
 
 %post
 # Reload existing user managers without enabling or restarting any service.
@@ -47,3 +53,6 @@ fi
 %{_datadir}/applications/wcf-client.desktop
 %dir %{_docdir}/wcf-client
 %{_docdir}/wcf-client/README.Linux
+%license %{_docdir}/wcf-client/LICENSE
+%license %{_docdir}/wcf-client/NOTICE
+%license %{_docdir}/wcf-client/THIRD_PARTY_NOTICES.md

@@ -1,0 +1,37 @@
+name: Bug report
+description: Report a reproducible problem using redacted or synthetic evidence.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For vulnerabilities, email opensource@bypasslabs.ai; do not disclose them here.
+        Check docs/known-limitations.md first. Never attach secrets, enrollment profiles, private conversations, or raw browser captures.
+  - type: input
+    id: version
+    attributes:
+      label: Version or full commit
+      description: Include the downloaded artifact name or source build method.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Component and environment
+      description: OS/version/CPU, desktop/browser version, installation method, and relevant proxy mode.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Numbered steps with synthetic inputs and any necessary configuration, with credentials removed.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include exact errors and redacted diagnostics. Say whether a prior release worked.
+    validations:
+      required: true

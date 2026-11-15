@@ -1,5 +1,11 @@
 # Follow-up to the 6 August 2026 QA report
 
+> Historical verification record from October. The later
+> [v1.0.273 release](releases.md) shipped with successful Windows release QA,
+> Mac native alpha qualification, and public-download verification. Those results
+> supersede the old release-runner/publication status at the end of this document,
+> but do not close the original-device incidents marked unverified below.
+
 This records the source changes and verification performed on 24 October 2026.
 It is not a declaration that a new desktop release has shipped or that the
 original QA incidents are closed. The public desktop release at the start of

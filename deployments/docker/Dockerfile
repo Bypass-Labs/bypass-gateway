@@ -67,13 +67,15 @@ FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c
 
 # OCI metadata — only the two labels container registries actually index on.
 LABEL org.opencontainers.image.title="aifw" \
-      org.opencontainers.image.source="https://github.com/drawrowfly/walter"
+      org.opencontainers.image.source="https://github.com/webcook-ai/walter" \
+      org.opencontainers.image.licenses="Apache-2.0"
 
 # Both binaries live on PATH. `aifw-admin` is included so operators can
 # `docker exec` / `kubectl exec` into the pod and run migrations, seed, or
 # audit queries without pulling a second image.
 COPY --from=build /out/aifw        /usr/local/bin/aifw
 COPY --from=build /out/aifw-admin  /usr/local/bin/aifw-admin
+COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md /usr/share/licenses/bypass-gateway/
 
 # Default proxy listener. Orchestrators can publish this port as they see fit.
 EXPOSE 8080

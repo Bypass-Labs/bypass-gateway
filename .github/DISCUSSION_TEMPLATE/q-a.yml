@@ -1,0 +1,18 @@
+title: ""
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read the README and docs/known-limitations.md first. For vulnerabilities or private community reports, use opensource@bypasslabs.ai.
+  - type: input
+    id: environment
+    attributes:
+      label: Version and environment
+      description: Component, release/commit, OS, and installation method.
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: Describe your goal, what you tried, and the relevant documentation. Use synthetic/redacted examples only.
+    validations:
+      required: true

@@ -14,14 +14,33 @@ package. It runs a local inspection proxy and dashboard in the enrolled user's
 session, receives signed organization policy, publishes a PAC for browser
 traffic, and reports policy evidence to the organization Activity view.
 
-This document describes the intended supported deployment contract. A package
+## Current release: unsigned native alpha
+
+[v1.0.273](releases.md) includes a universal package with
+`native_alpha_smoke_passed` evidence. It was tested under a dedicated signed-in
+host account for install, routing, restart, reinstall, and cleanup. Its binary
+is ad-hoc signed; the installer is not Developer ID signed or notarized.
+Apple production signing is not required for this explicitly labeled alpha lane.
+
+Verify its immutable release checksum and qualification/provenance files before
+evaluation. The production signature/Gatekeeper/stapler checks below are not
+expected to pass for this alpha, and `scripts/install.sh` intentionally requires
+a Developer ID package: it is not an alpha installer. Use the downloaded package
+only in a dedicated evaluation account with the OS's explicit user approval;
+do not disable Gatekeeper globally or remove unrelated trust/routing settings.
+Full production enrollment, Safari, prior-release upgrades, and all OS/CPU/user
+combinations remain unqualified by this native alpha run.
+
+## Production deployment target
+
+The rest of this document describes the intended production deployment contract. A package
 is not a production-qualified macOS release merely because it builds or
 installs. The exact package must also have a valid Developer ID signature,
 Apple notarization ticket, native product-journey evidence, and production
 enrollment evidence bound to its version, commit, and SHA-256 digest. See the
 [macOS QA handoff](macos-client-qa-handoff.md) for those gates.
 
-## Supported systems
+## Target systems and qualification scope
 
 | Item | Contract |
 |---|---|
@@ -73,7 +92,7 @@ spctl --assess --type install --verbose=2 wcf-client-macos-universal.pkg
 xcrun stapler validate wcf-client-macos-universal.pkg
 ```
 
-The digest must equal the manifest entry. `pkgutil` must identify the expected
+For production-qualified packages, the digest must equal the manifest entry. `pkgutil` must identify the expected
 Developer ID Installer signer, Gatekeeper must accept the package, and stapler
 must find a valid ticket. Stop if any check fails; bypassing Gatekeeper is not a
 supported installation procedure.
