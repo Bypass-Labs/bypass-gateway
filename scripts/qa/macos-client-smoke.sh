@@ -4997,7 +4997,23 @@ assert o["keychain"] == sys.argv[2] and o["identity"]["sha256"]
 print(o["keychain"], o["identity"]["sha256"])
 PY
 )
-security find-certificate -a -Z "$owned_keychain" | tr -d ':' | grep -qi "$ca_fingerprint" || \
+keychain_has_owned_ca() {
+  local certificates
+  certificates="$(security find-certificate -a -Z "$owned_keychain")" || \
+    die 'could not inspect the recorded CA keychain'
+  # Consume the complete listing. grep -q can close its pipe after the hash
+  # while security is still writing attributes, turning presence into SIGPIPE
+  # under pipefail. Inspection errors must also never prove uninstall absence.
+  LC_ALL=C /usr/bin/awk -v expected="$ca_fingerprint" '
+    $1 == "SHA-256" && $2 == "hash:" {
+      candidate = $3
+      gsub(":", "", candidate)
+      if (toupper(candidate) == toupper(expected)) found = 1
+    }
+    END { exit !found }
+  ' <<<"$certificates"
+}
+keychain_has_owned_ca || \
   die 'owned CA fingerprint is absent from the recorded keychain'
 security verify-cert -q -L -l -p basic -c "$ca_cert" -N -k "$owned_keychain" || \
   die 'native trust evaluation rejected the owned CA'
@@ -5945,7 +5961,7 @@ for sensitive in "$client_config" "$policy_cache" "$quota_state" "$wcf_dir/ca" \
   "$wcf_dir/ca-trust-cleanup-required.json"; do
   [[ ! -e "$sensitive" && ! -L "$sensitive" ]] || die "uninstall retained sensitive state: $sensitive"
 done
-! security find-certificate -a -Z "$owned_keychain" | tr -d ':' | grep -qi "$ca_fingerprint" || \
+! keychain_has_owned_ca || \
   die 'packaged uninstall retained the owned CA certificate'
 [[ -z "$(security find-certificate -a -c 'WebCook Firewall CA' \
   /Library/Keychains/System.keychain 2>/dev/null)" ]] || \

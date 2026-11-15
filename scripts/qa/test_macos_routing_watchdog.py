@@ -663,6 +663,22 @@ class ProbeTimingTests(unittest.TestCase):
                 self.assertEqual(watchdog.fetch_pac.call_count, 2)
                 self.assertEqual(watchdog.pac_operator_safety.call_count, 2)
 
+    def test_native_pac_probe_timeout_uses_fail_closed_cleanup(self):
+        for proved in [False, True]:
+            with self.subTest(proved=proved):
+                clock = [119.5]
+                watchdog, _ = self.run_loop_fixture(clock)
+                watchdog.safe_probe_count = int(proved)
+                def timeout(_remaining):
+                    clock[0] = 120
+                    raise subprocess.TimeoutExpired(["native-identity-probe"], 0.5)
+                watchdog.active_pac_operator_safety = timeout
+                with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]):
+                    self.assertEqual(watchdog.run(), 70)
+                watchdog.trip.assert_called_once_with(
+                    "dashboard_unavailable_timeout" if proved else "dashboard_unavailable_unproven")
+                watchdog.mark_ready.assert_not_called()
+
     def test_initial_reproof_diagnostics_keep_exception_branches_and_cleanup_results(self):
         cases = [
             (OSError("PRIVATE-path"), "OSError", "os_error", "dashboard_unavailable_unproven"),
