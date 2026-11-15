@@ -773,7 +773,7 @@ def verifier_tooling() -> tuple[dict[str, str], str, dict[str, str]]:
         {
             "GOENV": "off",
             "GOWORK": "off",
-            "GOTOOLCHAIN": "go1.26.10",
+            "GOTOOLCHAIN": "go1.26.11",
             "GOFLAGS": "-mod=readonly",
         }
     )
@@ -786,8 +786,8 @@ def verifier_tooling() -> tuple[dict[str, str], str, dict[str, str]]:
         timeout=30,
         check=False,
     )
-    if completed.returncode != 0 or completed.stdout.strip() != "go1.26.10":
-        raise ImportFailure("pinned Go toolchain go1.26.10 is unavailable")
+    if completed.returncode != 0 or completed.stdout.strip() != "go1.26.11":
+        raise ImportFailure("pinned Go toolchain go1.26.11 is unavailable")
     if not same_file_identity(metadata, go_path.stat()):
         raise ImportFailure("Go executable changed during toolchain verification")
     identity = {
@@ -798,7 +798,7 @@ def verifier_tooling() -> tuple[dict[str, str], str, dict[str, str]]:
         "verifier_dependencies_sha256": verifier_dependency_digest_from_files(),
         "go_mod_sha256": sha256_file(REPO_ROOT / "go.mod"),
         "go_executable_sha256": sha256_file(go_path),
-        "go_version": "go1.26.10",
+        "go_version": "go1.26.11",
     }
     return identity, str(go_path), environment
 

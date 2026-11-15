@@ -148,6 +148,26 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn('/usr/bin/sudo -n /usr/bin/true', browser)
         self.assertTrue(browser.rstrip().endswith('fi'))
 
+    def test_macos_qualification_toolchain_matches_committed_go_module(self) -> None:
+        versions = re.findall(r'^go (1\.[0-9]+\.[0-9]+)$',
+                              (REPO_ROOT / 'go.mod').read_text(), re.MULTILINE)
+        self.assertEqual(len(versions), 1, 'go.mod must pin one exact patch release')
+        version = versions[0]
+        for relative in (
+            'scripts/qa/macos-client-smoke.sh',
+            'scripts/qa/macos-production-extension-evidence.py',
+            'scripts/qa/macos-production-desktop-evidence.py',
+            'deployments/macos/aggregate-qualification.py',
+        ):
+            with self.subTest(path=relative):
+                source = (REPO_ROOT / relative).read_text()
+                self.assertEqual(set(re.findall(r'\bgo(1\.[0-9]+\.[0-9]+)\b', source)), {version})
+        smoke = (REPO_ROOT / 'scripts/qa/macos-client-smoke.sh').read_text()
+        self.assertIn(f'source_go_version" == \'{version}\'', smoke)
+        self.assertIn(f'committed_source.get("go_mod_version") != "{version}"', smoke)
+        fixture = (REPO_ROOT / 'scripts/qa/test_macos_production_extension_evidence.py').read_text()
+        self.assertIn('"GOTOOLCHAIN": EVIDENCE.EXACT_GO_VERSION', fixture)
+
     def _run_build_preflight_fixture(self, failure="", mode="build", runner_name="webcook-macos-release-01", groups="staff"):
         # Only fixture executables run; the actual helper programs are never run.
         with tempfile.TemporaryDirectory() as directory:

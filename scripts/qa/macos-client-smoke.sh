@@ -1278,8 +1278,8 @@ if len(matches) != 1:
 print(matches[0])
 PY
 )"
-  [[ "$source_go_version" == '1.26.10' ]] || \
-    die "committed gateway toolchain pin is not the required Go 1.26.10: $source_go_version"
+  [[ "$source_go_version" == '1.26.11' ]] || \
+    die "committed gateway toolchain pin is not the required Go 1.26.11: $source_go_version"
   source_go_toolchain="go$source_go_version"
   go_binary="$(canonical_path "$(command -v go)")"
   [[ -x "$go_binary" && -f "$go_binary" && ! -L "$go_binary" ]] || \
@@ -6190,8 +6190,8 @@ if (
     committed_source.get("ok") is not True
     or committed_source.get("qualification_contract") != "macos_committed_source_gateway_v1"
     or committed_source.get("source_commit") != sys.argv[6]
-    or committed_source.get("go_mod_version") != "1.26.10"
-    or committed_source.get("compiler_go_version") != "go1.26.10"
+    or committed_source.get("go_mod_version") != "1.26.11"
+    or committed_source.get("compiler_go_version") != "go1.26.11"
     or committed_source.get("gateway_sha256") != sys.argv[30]
     or str(committed_source.get("source_tree_device", "")) !=
        str(root_stage.get("directory_device", ""))
