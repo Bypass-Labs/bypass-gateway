@@ -2259,6 +2259,72 @@ func TestSmokeGatewayAcceptsApplicationOnlyBlockWithExactActivityContext(t *test
 	}
 }
 
+func TestSmokeGatewayExtensionAllowUsageRequiresExactApplicationEvidence(t *testing.T) {
+	gateway := newSmokeGateway("", "")
+	credentials := enrollSmokeExtension(t, gateway, "smoke-new-app", "ext-device-allow")
+	request := httptest.NewRequest(http.MethodPost, "/test/policy-phase", bytes.NewReader(mustSmokeJSON(t, smokePolicyPhaseRequest{
+		AppID: credentials.AppID, DeviceID: credentials.DeviceID, Phase: "allowlist",
+	})))
+	request.RemoteAddr = "127.0.0.1:41234"
+	request.Header.Set("Authorization", "Bearer "+credentials.AccessToken)
+	response := httptest.NewRecorder()
+	gateway.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("allowlist phase = %d %s", response.Code, response.Body.String())
+	}
+	_, _, payload, _ := fetchSmokeSensorBundle(t, gateway, credentials, "")
+	decision, err := applicationpolicy.Evaluate(payload.ApplicationPolicy, "claude.ai")
+	if err != nil || decision.Disposition != applicationpolicy.DispositionAllow {
+		t.Fatalf("allowlist decision = %+v err=%v", decision, err)
+	}
+	event := smokeUsageEvent{
+		UsageSchemaVersion: smokeUsageSchemaVersion, RequestID: uuid.NewString(),
+		DeviceID: credentials.DeviceID, AppID: credentials.AppID, Source: smokeExtensionUsageSource, Version: "0.2.0",
+		Host: "claude.ai", Provider: "claude.ai", Model: "claude-smoke", Path: "/v1/chat/completions",
+		StatusCode: http.StatusOK, InputTokens: 3, OutputTokens: 2, TotalTokens: 5, Verdict: "allow",
+		PolicyVersion: payload.PolicyVersion, BundleVersion: payload.BundleVersion, EvidenceProof: payload.EvidenceProof,
+		ApplicationPolicyVersion: payload.ApplicationPolicy.Version,
+		ApplicationID:            decision.ServiceID, ApplicationIntent: decision.Intent,
+		ApplicationDisposition: decision.Disposition, ApplicationReason: decision.ReasonCode,
+	}
+	post := func(value smokeUsageEvent) *httptest.ResponseRecorder {
+		return smokeJSONRequest(t, gateway, http.MethodPost, "/api/client/usage", value, credentials.AccessToken)
+	}
+	if response := post(event); response.Code != http.StatusOK {
+		t.Fatalf("valid allowlisted extension usage = %d %s", response.Code, response.Body.String())
+	}
+	for name, mutate := range map[string]func(*smokeUsageEvent){
+		"policy version": func(e *smokeUsageEvent) { e.ApplicationPolicyVersion = "forged" },
+		"application":    func(e *smokeUsageEvent) { e.ApplicationID = "chatgpt" },
+		"intent":         func(e *smokeUsageEvent) { e.ApplicationIntent = applicationpolicy.IntentBlock },
+		"disposition":    func(e *smokeUsageEvent) { e.ApplicationDisposition = applicationpolicy.DispositionMonitor },
+		"reason":         func(e *smokeUsageEvent) { e.ApplicationReason = "application_monitor_only" },
+		"missing evidence": func(e *smokeUsageEvent) {
+			e.ApplicationPolicyVersion, e.ApplicationID, e.ApplicationIntent = "", "", ""
+			e.ApplicationDisposition, e.ApplicationReason = "", ""
+		},
+		"false marker": func(e *smokeUsageEvent) { e.MatchedRules = []string{"application-policy"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			invalid := event
+			invalid.RequestID = uuid.NewString()
+			mutate(&invalid)
+			if response := post(invalid); response.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("forged allowlisted usage = %d %s", response.Code, response.Body.String())
+			}
+		})
+	}
+	var report struct {
+		Usage []smokeUsageEvent `json:"usage_events"`
+	}
+	if err := json.NewDecoder(smokeJSONRequest(t, gateway, http.MethodGet, "/report", nil, "").Body).Decode(&report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Usage) != 1 || report.Usage[0].RequestID != event.RequestID || report.Usage[0].TotalTokens != 5 {
+		t.Fatalf("allowlisted usage was not retained exactly once: %+v", report.Usage)
+	}
+}
+
 func TestSmokeGatewayExtensionUsageRequiresSchemaTwoDeviceAndExactSensorEvidence(t *testing.T) {
 	gateway := newSmokeGateway("9.9.9-native", "native-build")
 	credentials := enrollSmokeExtension(t, gateway, "smoke-new-app", "ext-device-a")

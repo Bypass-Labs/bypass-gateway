@@ -220,7 +220,7 @@ capture_failure_gateway_report() {
   destination="$evidence_dir/${profile_prefix}-gateway-report-failure.json"
   [[ ! -e "$destination" && ! -L "$destination" ]] || return 1
   temporary="$(mktemp "$evidence_dir/.${profile_prefix}-gateway-report-failure.XXXXXX")" || return 1
-  chmod 600 -- "$temporary" || { rm -f -- "$temporary"; return 1; }
+  chmod 600 "$temporary" || { rm -f -- "$temporary"; return 1; }
   if ! curl --noproxy '*' --silent --show-error --fail --max-time 10 \
       --output "$temporary" "$gateway_url/report"; then
     rm -f -- "$temporary"
