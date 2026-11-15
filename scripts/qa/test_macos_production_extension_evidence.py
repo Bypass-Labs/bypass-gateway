@@ -142,7 +142,7 @@ def sign_fixture_bundles(specification: dict) -> dict:
         source.write_text(textwrap.dedent(FIXTURE_SIGNER_SOURCE), encoding="utf-8")
         environment = os.environ.copy()
         environment.update(
-            {"GOTOOLCHAIN": "go1.26.10", "GOENV": "off", "GOWORK": "off", "CGO_ENABLED": "0"}
+            {"GOTOOLCHAIN": EVIDENCE.EXACT_GO_VERSION, "GOENV": "off", "GOWORK": "off", "CGO_ENABLED": "0"}
         )
         result = subprocess.run(
             ["go", "run", source],
