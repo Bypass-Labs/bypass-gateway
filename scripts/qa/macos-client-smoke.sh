@@ -1827,6 +1827,17 @@ remove_owned_hosts_block() {
     --token "$hosts_token" --require-root-owner "${hosts_entry_args[@]}"
 }
 
+capture_hosts_baseline() {
+  cp /etc/hosts "$hosts_before"
+  chmod 0600 "$hosts_before"
+  hosts_baseline_sha256="$(shasum -a 256 "$hosts_before" | awk '{print $1}')"
+  [[ "$hosts_baseline_sha256" =~ ^[0-9a-f]{64}$ ]] || die 'could not identify the /etc/hosts baseline'
+  if grep -Eq '(^|[[:space:]])(claude\.ai|unlisted-ai\.test|excluded-ai\.test|secure\.example\.test|wcf-http\.api\.cohere\.ai|wcf-operator-probe\.(openai|chatgpt|oaistatic|oaiusercontent)\.com)([[:space:]]|$)' \
+    "$hosts_before"; then
+    die 'deterministic smoke hostnames already exist in /etc/hosts'
+  fi
+}
+
 assert_managed_preferences_parent_protected() {
   local protected_identity
   protected_identity="$(/usr/bin/python3 - "$managed_preferences_dir" <<'PY'
@@ -3697,14 +3708,7 @@ capture_routing "$routing_before"
 assert_pristine_routing
 routing_snapshot_accepted=1
 shasum -a 256 "$routing_before" >"$evidence_dir/routing-before.sha256"
-cp /etc/hosts "$hosts_before"
-chmod 0600 "$hosts_before"
-hosts_baseline_sha256="$(shasum -a 256 "$hosts_before" | awk '{print $1}')"
-[[ "$hosts_baseline_sha256" =~ ^[0-9a-f]{64}$ ]] || die 'could not identify the /etc/hosts baseline'
-if grep -Eq '(^|[[:space:]])(claude\.ai|unlisted-ai\.test|excluded-ai\.test|secure\.example\.test|wcf-http\.api\.cohere\.ai|wcf-operator-probe\.(openai|chatgpt|oaistatic|oaiusercontent)\.com)([[:space:]]|$)' \
-  "$hosts_before"; then
-  die 'deterministic smoke hostnames already exist in /etc/hosts'
-fi
+capture_hosts_baseline
 
 create_root_stage
 create_committed_source_stage
@@ -4913,6 +4917,10 @@ for hostname in claude.ai unlisted-ai.test excluded-ai.test secure.example.test 
   openssl verify -CAfile "$ca_cert" -verify_hostname "$hostname" "$work_dir/upstream.crt" >/dev/null
 done
 stage_upstream_runtime_assets "$work_dir/upstream.crt" "$work_dir/upstream.key"
+# Enrollment and managed-preference tests take several minutes. Preserve benign
+# host/VM updates made meanwhile, then bind insertion to this fresh snapshot.
+# The helper still rejects any further change before its locked write.
+capture_hosts_baseline
 /usr/bin/sudo -n /usr/bin/python3 -I "$hosts_helper" add --path /etc/hosts \
   --token "$hosts_token" --baseline-sha256 "$hosts_baseline_sha256" \
   --require-root-owner "${hosts_entry_args[@]}"
