@@ -1111,7 +1111,7 @@ for installer_page_name, installer_page in (
     )
 require('chmod 0775 "$applications"' in BUILD_PACKAGE and
         'new = "./Applications\\t40775\\t0/80"' in BUILD_PACKAGE and
-        'archive[offset + 30 : offset + 36] = b"000120"' in BUILD_PACKAGE,
+        'record[30:36] = b"000120"' in BUILD_PACKAGE,
         "package payload does not declare canonical root:admin 0775 Applications metadata")
 for script_name, script, variable in (
     ("install wrapper", INSTALL_WRAPPER, "APPLICATIONS_METADATA_BEFORE"),

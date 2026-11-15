@@ -234,6 +234,32 @@ else echo 'x86_64 arm64'; fi''',
         self.assertIn("fixture-GUI-boundary", result.stderr)
         self.assertEqual(commands, [])
 
+    def test_background_qa_requires_adhoc_and_own_aqua_session(self) -> None:
+        boundary = self.macos_preflight.split('common_tools=(', 1)[0]
+        fixtures = '''
+function uname() { if [[ "$1" == -s ]]; then echo Darwin; else echo arm64; fi; }
+function id() { case "$1" in -u) echo 504;; -Gn) echo 'staff admin';; *) echo webcook-runner;; esac; }
+function /usr/bin/stat() { echo stepan; }
+function /bin/launchctl() {
+  if [[ "$1" == print ]]; then [[ "$FIXTURE_GUI" == present ]];
+  else echo "$FIXTURE_MANAGER"; fi
+}
+'''
+        for background, adhoc, gui, manager, success in (
+            ('1', '1', 'present', 'Aqua', True),
+            ('0', '1', 'present', 'Aqua', False),
+            ('1', '0', 'present', 'Aqua', False),
+            ('1', '1', 'missing', 'Aqua', False),
+            ('1', '1', 'present', 'System', False),
+        ):
+            with self.subTest(background=background, adhoc=adhoc, gui=gui, manager=manager):
+                env = dict(os.environ, RUNNER_OS='macOS', RUNNER_ARCH='ARM64',
+                           RUNNER_NAME='webcook-macos-qa-01', WCF_MACOS_BACKGROUND_QA=background,
+                           WCF_MACOS_SMOKE_ALLOW_ADHOC=adhoc, FIXTURE_GUI=gui, FIXTURE_MANAGER=manager)
+                result = subprocess.run(['/bin/bash', '-c', fixtures + boundary, 'fixture', 'qualification'],
+                                        env=env, text=True, capture_output=True)
+                self.assertEqual(result.returncode == 0, success, result.stderr)
+
     def test_build_preflight_runs_without_gui_browser_or_sudo(self) -> None:
         result, commands = self._run_build_preflight_fixture()
         self.assertEqual(result.returncode, 0, result.stderr)
