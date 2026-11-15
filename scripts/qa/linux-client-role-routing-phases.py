@@ -820,17 +820,23 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
     def verify_route_activity(self, phase, probe_url, before_ids, before_ai_requests, expected_local_count):
         """Broad capture records ordinary web traffic locally, never as AI usage."""
         deadline = time.monotonic() + 3
+        parsed = urllib.parse.urlsplit(probe_url)
         while True:
-            entries = [item for item in self.dashboard_json("/api/requests")
-                       if item.get("request_id") not in before_ids]
+            observed = [item for item in self.dashboard_json("/api/requests")
+                        if item.get("request_id") not in before_ids]
+            # Native broad routing also sees unrelated background connections.
+            # Keep every row for the probe host (including failed CONNECTs), and
+            # every row with its unique path (including wrong-host captures).
+            entries = [item for item in observed if item.get("host") == parsed.hostname
+                       or item.get("path") == parsed.path]
             self.last_route_activity = sanitized_route_activity(entries, probe_url, expected_local_count)
+            self.last_route_activity["unrelated_entry_count"] = len(observed) - len(entries)
             require(len(entries) <= expected_local_count,
                     f"{phase}: unexpected local capture count")
             if len(entries) == expected_local_count and all(item.get("action") != "pending" for item in entries):
                 break
             require(time.monotonic() < deadline, f"{phase}: local capture did not complete")
             time.sleep(0.05)
-        parsed = urllib.parse.urlsplit(probe_url)
         for entry in entries:
             require(isinstance(entry.get("request_id"), str) and entry["request_id"]
                     and entry.get("host") == parsed.hostname and entry.get("path") == parsed.path

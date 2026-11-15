@@ -279,6 +279,23 @@ class RouteActivityTests(unittest.TestCase):
         with self.assertRaisesRegex(PHASES.SmokeFailure, "unexpected local capture count"):
             self.verify(0)
 
+    def test_unrelated_background_handshake_does_not_change_probe_evidence(self):
+        background = {"request_id": "background", "host": "background.test", "path": "",
+                      "method": "CONNECT", "status_code": 502, "action": "error"}
+        self.entries = [background, self.entry]
+        self.assertEqual(self.verify()["local_capture_count"], 1)
+        self.assertEqual(self.driver.last_route_activity["unrelated_entry_count"], 1)
+        self.entries = [background]
+        self.assertEqual(self.verify(0)["local_capture_count"], 0)
+
+    def test_probe_host_handshake_failure_and_wrong_host_probe_path_still_fail(self):
+        for host, path in ((self.entry["host"], ""), ("wrong-host.test", self.entry["path"])):
+            self.entries = [self.entry, {"request_id": "failure", "host": host, "path": path,
+                                        "method": "CONNECT", "status_code": 502, "action": "error"}]
+            with self.subTest(host=host, path=path), self.assertRaisesRegex(
+                    PHASES.SmokeFailure, "unexpected local capture count"):
+                self.verify()
+
     def test_pending_record_must_complete_before_success(self):
         self.entries = [{**self.entry, "action": "pending"}]
         with mock.patch.object(PHASES.time, "sleep", side_effect=lambda _: setattr(self, "entries", [self.entry])):
