@@ -50,12 +50,22 @@ if [[ "$mode" == qualification ]]; then
 fi
 if [[ "$mode" == qualification ]]; then
   console_user="$(/usr/bin/stat -f '%Su' /dev/console)"
-  [[ -n "$console_user" && "$console_user" != "root" &&
-     "$console_user" != "loginwindow" && "$console_user" == "$runner_user" ]] || {
+  if [[ "${WCF_MACOS_BACKGROUND_QA:-0}" == 1 ]]; then
+    [[ "${WCF_MACOS_SMOKE_ALLOW_ADHOC:-0}" == 1 ]] || {
+      echo 'Background GUI qualification is limited to the ad-hoc alpha.' >&2
+      exit 1
+    }
+    /bin/launchctl print "gui/$(id -u)" >/dev/null &&
+      [[ "$(/bin/launchctl managername)" == Aqua ]] || {
+      echo 'The QA runner must execute inside its own logged-in Aqua session.' >&2
+      exit 1
+    }
+    echo "Using logged-in runner GUI session (foreground user=$console_user)."
+  elif [[ -z "$console_user" || "$console_user" != "$runner_user" ]]; then
     echo "The runner account must own the active GUI session." >&2
     echo "runner=$runner_user console=$console_user" >&2
     exit 1
-  }
+  fi
 fi
 
 common_tools=(
@@ -164,7 +174,10 @@ runner_home="$(dscl . -read "/Users/$runner_user" NFSHomeDirectory |
   exit 1
 }
 runner_workspace="${RUNNER_WORKSPACE:-}"
-[[ "$runner_workspace" == "$runner_home/actions-runner/_work/"* ]] || {
+expected_root="$runner_home/actions-runner/_work/"
+[[ "$mode" == qualification ]] && expected_root="$runner_home/actions-runner-qa/_work/"
+[[ "$runner_workspace" == "$expected_root"* ||
+   ( "$mode" == qualification && "$runner_workspace" == "$runner_home/actions-runner/_work/"* ) ]] || {
   echo "RUNNER_WORKSPACE is outside the isolated runner home." >&2
   exit 1
 }
