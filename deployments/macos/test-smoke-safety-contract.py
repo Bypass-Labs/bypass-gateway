@@ -1148,4 +1148,37 @@ for script_name, script in (("preinstall", PREINSTALL), ("uninstaller", UNINSTAL
             "/usr/sbin/pkgutil --lsbom" in script,
             f"{script_name} does not bind the supported receipt inventory trio")
 
+# Run the real shell assertion against a streaming native-command double. A
+# match followed by more output must not become SIGPIPE, and failed inspection
+# must fail even in the negated post-uninstall absence check.
+keychain_check = "keychain_has_owned_ca() {" + SMOKE.split(
+    "keychain_has_owned_ca() {", 1)[1].split("\n}", 1)[0] + "\n}\n"
+with tempfile.TemporaryDirectory(prefix="wcf-keychain-assertion-") as temporary:
+    fake_security = pathlib.Path(temporary) / "security"
+    fake_security.write_text(
+        "#!" + sys.executable + "\n"
+        "import os, sys, time\n"
+        "assert sys.argv[1:] == ['find-certificate', '-a', '-Z', '/fixture/login keychain-db']\n"
+        "mode = os.environ['CERTIFICATE_FIXTURE']\n"
+        "print('SHA-256 hash: ' + ('ab' if mode != 'absent' else 'cd') * 32, flush=True)\n"
+        "time.sleep(0.02)\n"
+        "sys.stdout.write('certificate attributes\\n' * 8192)\n"
+        "sys.exit(23 if mode == 'error' else 0)\n",
+        encoding="utf-8",
+    )
+    fake_security.chmod(0o700)
+    for mode in ("present", "absent", "error"):
+        for uninstall in (False, True):
+            command = "! keychain_has_owned_ca" if uninstall else "keychain_has_owned_ca"
+            script = ("set -Eeuo pipefail\ndie() { exit 97; }\n"
+                      "owned_keychain='/fixture/login keychain-db'\n"
+                      "ca_fingerprint=" + "AB" * 32 + "\n" + keychain_check + command + "\n")
+            environment = dict(os.environ, PATH=temporary + os.pathsep + os.environ["PATH"],
+                               CERTIFICATE_FIXTURE=mode)
+            result = subprocess.run(["/bin/bash", "-c", script], env=environment,
+                                    capture_output=True, timeout=5)
+            expected = 97 if mode == "error" else int((mode == "absent") != uninstall)
+            require(result.returncode == expected,
+                    f"native keychain assertion mishandled {mode}, uninstall={uninstall}")
+
 print("test-smoke-safety-contract: PASS")

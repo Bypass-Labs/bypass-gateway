@@ -1486,7 +1486,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                     raise WatchdogError("routing inspection unavailable")
                 safety = self.active_pac_operator_safety(remaining)
                 reason = "routing_inspection_unavailable" if safety == "unavailable" else ""
-            except (OSError, urllib.error.URLError):
+            except (OSError, urllib.error.URLError, subprocess.TimeoutExpired):
                 safety = "unavailable"
                 reason = "routing_inspection_unavailable" if inspection_unavailable else "dashboard_unavailable"
             except (UnicodeError, WatchdogError):
