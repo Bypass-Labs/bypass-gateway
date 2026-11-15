@@ -165,7 +165,9 @@ PY
 )" || die 'page base URL must be the canonical HTTPS claude.ai extension-e2e fixture'
 [[ "$app_id" == smoke-new-app ]] || die 'native parity qualification requires app ID smoke-new-app'
 [[ "$profile_prefix" =~ ^[a-zA-Z0-9_-]+$ ]] || die 'profile prefix contains unsafe characters'
-for browser_arg in "${browser_extra_args[@]}"; do
+# Bash 3.2 treats an empty array as unset under nounset. Preserve zero
+# arguments (not one empty argument) on the stock macOS shell.
+for browser_arg in ${browser_extra_args[@]+"${browser_extra_args[@]}"}; do
   [[ -n "$browser_arg" && "$browser_arg" != *$'\n'* && "$browser_arg" != *$'\r'* ]] || \
     die 'browser argument is empty or contains a control line break'
   case "$browser_arg" in
@@ -394,7 +396,7 @@ install_macos_ui_extensions() {
       --no-first-run \
       --no-default-browser-check \
       --user-data-dir="$profile" \
-      "${browser_extra_args[@]}" \
+      ${browser_extra_args[@]+"${browser_extra_args[@]}"} \
       --no-proxy-server \
       about:blank >"$stdout_log" 2>"$stderr_log" &
     pid="$!"
@@ -441,9 +443,9 @@ launch_browsers() {
       --disable-sync
       --no-first-run
       --no-default-browser-check
-      "${extension_launch_args[@]}"
+      ${extension_launch_args[@]+"${extension_launch_args[@]}"}
       --user-data-dir="$profile"
-      "${browser_extra_args[@]}"
+      ${browser_extra_args[@]+"${browser_extra_args[@]}"}
       --no-proxy-server
       about:blank
     )
