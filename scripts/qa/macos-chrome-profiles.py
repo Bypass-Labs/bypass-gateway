@@ -252,26 +252,32 @@ class Journey:
         return path, host
 
     def wait_activity(self, path):
+        # Browser GETs remain local Activity, but are not AI generations. Observe
+        # the negative gateway contract after the local request has completed.
         deadline = time.monotonic() + 10
+        observed_since = None
         while time.monotonic() < deadline:
             matches = [
                 item for item in self.dashboard.json("/api/requests")
                 if item.get("request_id") not in self.before_ids and item.get("path") == path
             ]
-            if len(matches) > 1:
-                raise JourneyFailure(f"local Activity duplicated Chrome path {path}")
-            if len(matches) == 1:
-                request_id = matches[0].get("request_id")
-                events = [
-                    item for item in (self.gateway_json("/report").get("usage_events") or [])
-                    if item.get("request_id") == request_id
-                ]
-                if len(events) > 1:
-                    raise JourneyFailure(f"gateway Activity duplicated Chrome request {request_id}")
-                if len(events) == 1:
-                    return matches[0], events[0]
+            require(len(matches) <= 1, f"local Activity duplicated Chrome path {path}")
+            events = [
+                item for item in (self.gateway_json("/report").get("usage_events") or [])
+                if item.get("path") == path or any(
+                    item.get("request_id") == row.get("request_id") for row in matches)
+            ]
+            require(not events, f"browser page visit incorrectly entered AI usage: {path}")
+            if len(matches) == 1 and matches[0].get("action") != "pending":
+                require(bool(matches[0].get("request_id")), "Chrome Activity has no request ID")
+                if observed_since is None:
+                    observed_since = time.monotonic()
+                if time.monotonic() - observed_since >= 1.5:
+                    return matches[0]
+            else:
+                observed_since = None
             time.sleep(0.05)
-        raise JourneyFailure(f"Chrome path {path} did not produce exact local and gateway Activity")
+        raise JourneyFailure(f"Chrome path {path} did not produce exact completed local Activity")
 
     def assert_no_activity(self, path):
         deadline = time.monotonic() + 1.5
@@ -294,7 +300,7 @@ class Journey:
 
     def record_proxied(self, profile, cycle, case_name, bundle, expected_status, expected_hits):
         path, host = self.run_chrome(profile, cycle, case_name)
-        local, event = self.wait_activity(path)
+        local = self.wait_activity(path)
         expected = {
             "monitor": {
                 "verdict": "observe", "matched_rules": ["application-policy"],
@@ -323,19 +329,6 @@ class Journey:
         require(local.get("application_id") == "claude" and local.get("application_policy_version") ==
                 (bundle.get("application_policy") or {}).get("version"),
                 f"{case_name}: local Chrome application identity is wrong")
-        for field in (
-                "host", "path", "method", "status_code", "provider", "verdict", "matched_rules",
-                "rule_outcomes", "policy_version", "bundle_version", "application_policy_version",
-                "application_id", "application_intent", "application_disposition", "application_reason"):
-            default = [] if field in ("matched_rules", "rule_outcomes") else ""
-            require(event.get(field, default) == local.get(field, default),
-                    f"{case_name}: gateway Chrome {field} differs from local Activity")
-        require(event.get("source") == "macos" and event.get("usage_schema_version") == 2,
-                f"{case_name}: gateway Chrome schema/source is wrong")
-        require(event.get("evidence_proof") == bundle.get("evidence_proof"),
-                f"{case_name}: gateway Chrome signed proof is wrong")
-        require(not event.get("user_prompt") and not event.get("ai_response"),
-                f"{case_name}: gateway Chrome evidence retained protected content")
         require(self.upstream_count(path) == expected_hits,
                 f"{case_name}: Chrome upstream count is not exactly {expected_hits}")
         self.cases.append({
@@ -347,7 +340,7 @@ class Journey:
             "request_id": local.get("request_id"),
             "upstream_hit_count": expected_hits,
             "local_activity_verified": True,
-            "gateway_activity_verified": True,
+            "gateway_activity_absence_verified": True,
             "privacy_sanitized": True,
             "routing_qualification": "isolated_explicit_proxy",
         })
