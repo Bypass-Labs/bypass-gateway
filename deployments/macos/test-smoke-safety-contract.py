@@ -344,7 +344,7 @@ require("/usr/bin/sudo -n /usr/bin/true" in SMOKE,
         "initial non-interactive sudo proof is absent")
 require(SMOKE.index("/usr/bin/sudo -n /usr/bin/true") < SMOKE.index("start_sudo_keepalive\n"),
         "sudo keepalive starts before initial authorization proof")
-require("stop_sudo_keepalive\n  rm -rf \"$work_dir\"" in SMOKE,
+require('stop_sudo_keepalive\n  if ((upstream_fixture_trust_owned == 0)); then\n    rm -rf "$work_dir"' in SMOKE,
         "cleanup does not stop the tracked sudo keepalive")
 # Run the exact embedded keepalive against an authorization boundary, without
 # real sudo or a 20-second wait. A command-scoped grant must work even though
@@ -1180,5 +1180,46 @@ with tempfile.TemporaryDirectory(prefix="wcf-keychain-assertion-") as temporary:
             expected = 97 if mode == "error" else int((mode == "absent") != uninstall)
             require(result.returncode == expected,
                     f"native keychain assertion mishandled {mode}, uninstall={uninstall}")
+
+require('security add-trusted-cert -r trustAsRoot -p ssl -k "$login_keychain" "$root_upstream_cert"' in SMOKE,
+        "isolated upstream trust is not constrained to the exact SSL leaf and login keychain")
+require(SMOKE.index("upstream_fixture_trust_owned=1\n") <
+        SMOKE.index("security add-trusted-cert -r trustAsRoot"),
+        "partial upstream trust mutation is not tracked for cleanup")
+require('remove_upstream_fixture_trust || die' in SMOKE and
+        SMOKE.index('remove_upstream_fixture_trust || die') <
+        SMOKE.index('start_routing_watchdog post-isolation-safe'),
+        "isolated leaf trust survives restoration of native product routing")
+remove_fixture_trust = "remove_upstream_fixture_trust() {" + SMOKE.split(
+    "remove_upstream_fixture_trust() {", 1)[1].split("\n}", 1)[0] + "\n}\n"
+for failure in ("none", "identity", "remove", "delete", "present", "inspect"):
+    script = """set -Eeuo pipefail
+upstream_fixture_trust_owned=1
+root_upstream_cert=/fixture/upstream.crt
+root_upstream_cert_sha256=abc
+upstream_fixture_sha256=""" + "AB" * 32 + """
+login_keychain='/fixture/login keychain-db'
+assert_root_stage_identity() { [[ "$FAILURE" != identity ]]; }
+shasum() { printf 'abc  /fixture/upstream.crt\n'; }
+security() {
+  printf '%s\n' "$1"
+  [[ "$FAILURE" != remove || "$1" != remove-trusted-cert ]] || return 23
+  [[ "$FAILURE" != delete || "$1" != delete-certificate ]] || return 23
+}
+keychain_has_owned_ca() {
+  case "$FAILURE" in present) return 0;; inspect) exit 97;; *) return 1;; esac
+}
+""" + remove_fixture_trust + """
+if remove_upstream_fixture_trust; then
+  [[ "$upstream_fixture_trust_owned" == 0 && "$FAILURE" == none ]]
+else
+  [[ "$upstream_fixture_trust_owned" == 1 && "$FAILURE" != none ]]
+fi
+"""
+    result = subprocess.run(["/bin/bash", "-c", script], env=dict(os.environ, FAILURE=failure),
+                            capture_output=True, timeout=5)
+    require(result.returncode == 0, f"upstream leaf cleanup lost ownership after {failure}")
+    if failure == "identity":
+        require(not result.stdout, "changed upstream fixture identity reached a trust mutation")
 
 print("test-smoke-safety-contract: PASS")
