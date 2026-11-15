@@ -1414,6 +1414,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
                 return 0 if self.trip("parent_exited") else 1
 
             inspection_unavailable = False
+            inspection_started = time.monotonic()
             try:
                 exact_enabled = self.exact_enabled_services()
                 initial_service_inventory = self.observed_network_services
@@ -1453,6 +1454,22 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
             if not exact_enabled:
                 if self.args.mode == "production" and self.observed_enabled:
                     return 70 if self.trip("production_route_identity_lost") else 71
+                # Fixture lifecycle tests deliberately stop routing while
+                # launchd waits to restart the client. A complete native
+                # inspection proving no owned PAC is enabled ends that outage;
+                # dashboard availability is irrelevant while that route is off.
+                # Never erase an overdue or failed inspection, and require a
+                # fresh PAC evaluation as soon as the route returns.
+                inactive_observed = time.monotonic()
+                if self.safe_probe_count > 0:
+                    _, remaining = self.safety_probe_window(inactive_observed, unsafe_since)
+                    if remaining <= 0:
+                        return 70 if self.trip((unsafe_reason or "routing_inspection_unavailable") + "_timeout") else 71
+                    if unsafe_since is not None:
+                        self.log("operator_safety_inactive", reason="exact_pac_no_longer_enabled")
+                    unsafe_since = None
+                    unsafe_reason = ""
+                    self.last_safe_probe = inspection_started
                 if finish_requested and self.observed_enabled:
                     self.log(
                         "watchdog_completed",
