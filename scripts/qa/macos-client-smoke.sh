@@ -5656,13 +5656,14 @@ broker_recovery_upstream_before="$(wc -l <"$upstream_hits" | tr -d ' ')"
   >"$work_dir/broker-recovery-response.txt" \
   2>"$evidence_dir/routing-broker-native-chrome.stderr.log" || \
   die 'native Chrome traffic failed after automatic broker recovery'
-grep -Fq 'WCF Linux browser upstream OK' "$work_dir/broker-recovery-response.txt" || \
+grep -Fq '>WCF native generation recovery OK</output>' "$work_dir/broker-recovery-response.txt" || \
   die 'native PAC-routed traffic did not recover after the automatic client restart'
 python3 - "$dashboard_url/api/requests" "$gateway_url/report" \
   "$work_dir/broker-recovery-before.json" "$policy_cache" "$client_config" \
   "$expected_version" "$upstream_hits" "$broker_recovery_upstream_before" \
   "$evidence_dir/routing-broker-activity-continuity.json" \
   "$broker_journal_before_sha256" "$broker_journal_after_sha256" <<'PY'
+import hashlib
 import json
 import re
 import sys
@@ -5686,7 +5687,7 @@ while True:
     rows = [row for row in read_url(sys.argv[1])
             if row.get("request_id") not in before and
             row.get("host") == "claude.ai" and
-            row.get("path") == "/routing-broker-auto-recovery"]
+            row.get("path") == "/routing-broker-auto-recovery/v1/messages"]
     if len(rows) > 1:
         raise SystemExit("automatic broker recovery duplicated local Activity")
     events = []
@@ -5711,7 +5712,7 @@ while time.monotonic() < stability_deadline:
     rows = [row for row in read_url(sys.argv[1])
             if row.get("request_id") not in before and
             row.get("host") == "claude.ai" and
-            row.get("path") == "/routing-broker-auto-recovery"]
+            row.get("path") == "/routing-broker-auto-recovery/v1/messages"]
     events = [event for event in (read_url(sys.argv[2]).get("usage_events") or [])
               if event.get("request_id") == request_id]
     if len(rows) != 1 or rows[0].get("request_id") != request_id or len(events) != 1:
@@ -5728,8 +5729,8 @@ expected_application = {
     "application_reason": "application_monitor_only",
 }
 if local.get("host") != "claude.ai" or \
-        local.get("path") != "/routing-broker-auto-recovery" or \
-        local.get("method") != "GET" or local.get("status_code") != 200 or \
+        local.get("path") != "/routing-broker-auto-recovery/v1/messages" or \
+        local.get("method") != "POST" or local.get("status_code") != 200 or \
         local.get("action") != "direct" or local.get("provider") != "Claude" or \
         local.get("verdict") != "observe" or \
         (local.get("matched_rules") or []) != ["application-policy"] or \
@@ -5756,9 +5757,25 @@ if event.get("evidence_proof") != proof or event.get("user_prompt", "") or \
         event.get("ai_response", ""):
     raise SystemExit("automatic broker recovery gateway Activity has wrong proof or privacy evidence")
 hits = [json.loads(line) for line in open(sys.argv[7], encoding="utf-8")]
-if len(hits) != int(sys.argv[8]) + 1 or \
-        len([hit for hit in hits if hit.get("path") == "/routing-broker-auto-recovery"]) != 1:
+probe_hits = [hit for hit in hits if hit.get("path") == "/routing-broker-auto-recovery/v1/messages"]
+page_hits = [hit for hit in hits if hit.get("path") == "/routing-broker-auto-recovery"]
+if len(hits) != int(sys.argv[8]) + 2 or len(probe_hits) != 1 or len(page_hits) != 1:
     raise SystemExit("automatic broker recovery traffic did not reach the controlled upstream exactly once")
+payload = json.dumps({"model": "claude-smoke", "messages": [
+    {"role": "user", "content": "native broker recovery probe"}]}, separators=(",", ":")).encode()
+if probe_hits[0].get("method") != "POST" or probe_hits[0].get("body_bytes") != len(payload) or \
+        probe_hits[0].get("body_sha256") != hashlib.sha256(payload).hexdigest() or \
+        page_hits[0].get("method") != "GET" or page_hits[0].get("body_bytes") != 0:
+    raise SystemExit("automatic broker recovery did not send the exact native generation")
+page_rows = [row for row in read_url(sys.argv[1]) if row.get("request_id") not in before and
+             row.get("host") == "claude.ai" and row.get("path") == "/routing-broker-auto-recovery"]
+if len(page_rows) != 1 or page_rows[0].get("method") != "GET" or \
+        page_rows[0].get("status_code") != 200 or page_rows[0].get("action") != "direct":
+    raise SystemExit("automatic broker recovery page has no exact successful local Activity")
+if any(event.get("path") == "/routing-broker-auto-recovery" or
+       event.get("request_id") == page_rows[0].get("request_id")
+       for event in read_url(sys.argv[2]).get("usage_events") or []):
+    raise SystemExit("automatic broker recovery page incorrectly entered AI usage")
 with open(sys.argv[9], "x", encoding="utf-8") as stream:
     if not all(re.fullmatch(r"[0-9a-f]{64}", value) for value in sys.argv[10:12]) or \
             sys.argv[10] == sys.argv[11]:
@@ -5773,7 +5790,9 @@ with open(sys.argv[9], "x", encoding="utf-8") as stream:
         "gateway_activity_verified": True,
         "signed_evidence_verified": True,
         "privacy_sanitized": True,
-        "upstream_hits": 1,
+        "upstream_hits": 2,
+        "native_generation_verified": True,
+        "page_gateway_activity_absence_verified": True,
         "activity_exact_once_dwell_seconds": 6,
         "post_retry_window_exact_once_verified": True,
         "journal_phase": "active",
@@ -6130,7 +6149,9 @@ if (
     or broker_recovery.get("gateway_activity_verified") is not True
     or broker_recovery.get("signed_evidence_verified") is not True
     or broker_recovery.get("privacy_sanitized") is not True
-    or broker_recovery.get("upstream_hits") != 1
+    or broker_recovery.get("upstream_hits") != 2
+    or broker_recovery.get("native_generation_verified") is not True
+    or broker_recovery.get("page_gateway_activity_absence_verified") is not True
     or broker_recovery.get("activity_exact_once_dwell_seconds") != 6
     or broker_recovery.get("post_retry_window_exact_once_verified") is not True
     or broker_recovery.get("journal_phase") != "active"

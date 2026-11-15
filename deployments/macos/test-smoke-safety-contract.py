@@ -705,6 +705,11 @@ for activity_check in (
 ):
     require(activity_check in broker_crash,
             f"broker-recovery Activity proof omits {activity_check!r}")
+require('local.get("method") != "POST"' in broker_crash and
+        '"native_generation_verified": True' in broker_crash and
+        'probe_hits[0].get("body_sha256") != hashlib.sha256(payload).hexdigest()' in broker_crash and
+        '"page_gateway_activity_absence_verified": True' in broker_crash,
+        "broker recovery confuses browser page visits with a native AI generation")
 require("broker_active_journal_sha256" in broker_crash and
         '"$broker_journal_after_sha256" != "$broker_journal_before_sha256"' in broker_crash and
         '"fresh_journal_verified": True' in broker_crash and

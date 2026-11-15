@@ -150,6 +150,24 @@ class SmokeHandler(http.server.BaseHTTPRequestHandler):
         if self.path == "/health":
             self._write(200, "application/json", b'{"ok":true,"upstream":"wcf-linux-smoke"}\n')
             return
+        if self.path == "/routing-broker-auto-recovery":
+            # This test-only page submits one actual generation. Synchronous XHR
+            # makes --dump-dom wait for the result without virtual-time races.
+            payload = (
+                '<!doctype html><html><head><link rel="icon" href="data:,"></head><body>'
+                '<output id="result">pending</output><script>'
+                'const request=new XMLHttpRequest();'
+                'request.open("POST",location.pathname+"/v1/messages",false);'
+                'request.setRequestHeader("Content-Type","application/json");'
+                'request.send(JSON.stringify({model:"claude-smoke",messages:['
+                '{role:"user",content:"native broker recovery probe"}]}));'
+                'const response=JSON.parse(request.responseText);'
+                'if(request.status===200&&response.content[0].text==="synthetic upstream response")'
+                'document.getElementById("result").textContent="WCF native generation recovery OK";'
+                '</script></body></html>'
+            ).encode("utf-8")
+            self._write(200, "text/html; charset=utf-8", payload)
+            return
         if self.path.startswith("/extension-e2e/"):
             marker = html.escape(self.path[:256], quote=True)
             payload = (
