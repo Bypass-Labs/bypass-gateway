@@ -1179,7 +1179,10 @@ func deriveSmokeDesktopRoleObservation(
 				break
 			}
 		}
-		if !allowed && event.Detection == role.Name {
+		// Current clients describe the denial; older clients used the role name.
+		// Both are accepted only after reconstructing the same signed decision.
+		if !allowed && (event.Detection == role.Name ||
+			event.Detection == "Model denied: no applicable policy role allows this model") {
 			if verdict, valid := verdictForMode(role.Mode); valid {
 				return smokeDesktopRoleObservation{active: true, marker: role.Name, verdict: verdict}
 			}
@@ -2380,6 +2383,13 @@ func newSmokePolicyBundlePhaseForClientWithDesktopTrafficRouting(
 			ID: id, Version: ruleSet.Version, Status: "active",
 			ConfiguredAction: action, EffectiveAction: action,
 			OverrideLocked: legacySafetyFloor && failClosed, Priority: priority,
+		}
+		// Governed PII outcomes take precedence over the legacy role PII flag.
+		// The blocking phase must therefore sign an actual managed SSN block;
+		// the monitoring phase retains the default managed Monitor outcome.
+		if priorityAdmin && phase == "role-pii-block" && id == "R-EN-PII-001" {
+			control.ConfiguredAction = "block"
+			control.EffectiveAction = "block"
 		}
 		if priorityAdmin && phase == "rule-controls" {
 			switch id {

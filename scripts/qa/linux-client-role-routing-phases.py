@@ -698,6 +698,10 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         require(entry.get("policy_version") == bundle.get("policy_version")
                 and entry.get("bundle_version") == bundle.get("bundle_version"),
                 f"{case['id']}: local signed identity is wrong")
+        require(bundle.get("assigned_role") == "release-smoke"
+                and entry.get("policy_role") == bundle["assigned_role"]
+                and event.get("policy_role") == bundle["assigned_role"],
+                f"{case['id']}: local/gateway role identity does not match the signed role")
         require(entry.get("application_policy_version", "") == ""
                 and entry.get("application_id", "") == ""
                 and entry.get("application_intent", "") == ""
@@ -724,7 +728,8 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         if status >= 400:
             decoded = json.loads(body.decode("utf-8"))
             block_type = decoded.get("type", "")
-            require(decoded.get("rule") == "release-smoke", f"{case['id']}: block response has wrong role")
+            require(decoded.get("rule") == case.get("block_rule", "release-smoke"),
+                    f"{case['id']}: block response has wrong rule/role")
             if case.get("quota_type"):
                 require(decoded.get("type") == case["quota_type"],
                         f"{case['id']}: block response has wrong quota type")
@@ -780,10 +785,8 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             "quota_requested_tokens": (
                 requested_tokens if case.get("quota_type") == "role_token_budget_exceeded" else 0
             ),
-            "role_identity_telemetry_omitted": (
-                "release-smoke" in (entry.get("matched_rules") or [])
-                and "release-smoke" not in (event.get("matched_rules") or [])
-            ),
+            "policy_role": event["policy_role"],
+            "policy_role_verified": True,
             "local_activity_verified": True,
             "gateway_activity_verified": True,
             "privacy_sanitized": True,
@@ -1238,7 +1241,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         self.exercise_role({
             "id": "role-model-block", "phase": "role-model-block",
             "prompt": "ordinary synthetic denied model qualification", "model": "claude-wcf-linux-denied",
-            "status": 403, "upstream_delta": 0, "verdict": "block", "local_rules": ["release-smoke"],
+            "status": 403, "upstream_delta": 0, "verdict": "block", "local_rules": [],
             "gateway_rules": [], "outcomes": [],
         }, bundle)
 
@@ -1246,7 +1249,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         self.exercise_role({
             "id": "role-model-monitor", "phase": "role-model-monitor",
             "prompt": "ordinary synthetic monitored model qualification", "model": "claude-wcf-linux-denied",
-            "status": 200, "upstream_delta": 1, "verdict": "would_block", "local_rules": ["release-smoke"],
+            "status": 200, "upstream_delta": 1, "verdict": "would_block", "local_rules": [],
             "gateway_rules": [], "outcomes": [],
         }, bundle)
 
@@ -1256,11 +1259,15 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         ):
             bundle, _ = self.set_phase(phase)
             pii_outcome = self.outcome_for(bundle, "R-EN-PII-001")
+            require(pii_outcome["configured_action"] == ("block" if status == 403 else "monitor")
+                    and pii_outcome["effective_action"] == pii_outcome["configured_action"],
+                    f"{phase}: signed managed PII action does not match the intended phase")
             self.exercise_role({
                 "id": case_id, "phase": phase,
                 "prompt": "Synthetic SSN 123-45-6789 for isolated qualification", "model": "claude-wcf-linux-allowed",
                 "status": status, "upstream_delta": delta, "verdict": verdict,
-                "local_rules": ["R-EN-PII-001", "release-smoke"],
+                "local_rules": ["R-EN-PII-001"],
+                "block_rule": "R-EN-PII-001",
                 "gateway_rules": ["R-EN-PII-001"], "outcomes": [pii_outcome],
             }, bundle)
 
@@ -1277,7 +1284,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
         self.exercise_role({
             "id": "role-rpm-429", "phase": "role-rpm",
             "prompt": "ordinary synthetic RPM rejection qualification", "model": "claude-wcf-linux-allowed",
-            "status": 429, "upstream_delta": 0, "verdict": "block", "local_rules": ["release-smoke"],
+            "status": 429, "upstream_delta": 0, "verdict": "block", "local_rules": [],
             "gateway_rules": [], "outcomes": [], "quota": True, "retry_after": True,
             "quota_type": "role_rate_limit_exceeded",
         }, bundle)
@@ -1291,7 +1298,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
             "id": "role-token-budget-429", "phase": "role-token-budget",
             "prompt": "ordinary synthetic daily token rejection qualification", "model": "claude-wcf-linux-allowed",
             "max_tokens": 64, "status": 429, "upstream_delta": 0, "verdict": "block",
-            "local_rules": ["release-smoke"], "gateway_rules": [], "outcomes": [], "quota": True,
+            "local_rules": [], "gateway_rules": [], "outcomes": [], "quota": True,
             "quota_type": "role_token_budget_exceeded",
         }, bundle)
         self.verify_quota_state()
@@ -1323,9 +1330,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 self.set_macos_routing("all_plus_exclusions", "initial")
             self.require_operator_safe_pac()
 
-        role_telemetry_omissions = sum(
-            1 for item in self.results if item["role_identity_telemetry_omitted"]
-        )
+        role_identities_verified = sum(1 for item in self.results if item["policy_role_verified"])
         return {
             "ok": True,
             "qualification_contract": f"{self.args.platform}_desktop_role_routing_phases_v1",
@@ -1352,11 +1357,7 @@ process.stdout.write(String(FindProxyForURL(args[0], args[1])));
                 ["ai_only", "all"] if self.args.platform == "macos" else []
             ),
             "native_broad_mode_activation_verified": False,
-            "role_identity_telemetry_omission_count": role_telemetry_omissions,
-            "role_identity_telemetry_limitation": (
-                "usage_schema_v2 projects only application-policy and structured managed/custom outcomes; "
-                "legacy role markers remain local-only"
-            ),
+            "role_identity_verified_count": role_identities_verified,
             "reset_verified": self.reset_verified,
             "phase_changes": self.phase_changes,
             "results": self.results,

@@ -36,6 +36,61 @@ func currentDesktopUsagePayload(t *testing.T, credentials smokeDesktopTestCreden
 	return payload
 }
 
+func TestSmokeGatewayCurrentModelDenialLabelsMatchSignedRole(t *testing.T) {
+	gateway := newSmokeGateway("1.2.3", "build-abc")
+	credentials := enrollSmokeDesktop(t, gateway, "smoke-new-app", "current-model", "1.2.3", "build-abc")
+	for _, phase := range []string{"role-model-block", "role-model-monitor"} {
+		t.Run(phase, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/test/desktop-policy-phase", strings.NewReader(string(mustSmokeJSON(t,
+				smokePolicyPhaseRequest{AppID: credentials.AppID, DeviceID: credentials.DeviceID, Phase: phase}))))
+			request.RemoteAddr = "127.0.0.1:41234"
+			request.Header.Set("Authorization", "Bearer "+credentials.Token)
+			response := httptest.NewRecorder()
+			gateway.ServeHTTP(response, request)
+			if response.Code != http.StatusOK {
+				t.Fatalf("set model phase = %d %s", response.Code, response.Body.String())
+			}
+			_, bundle := fetchSmokeDesktopBundle(t, gateway, credentials, true)
+			payload := currentDesktopUsagePayload(t, credentials, bundle)
+			payload["model"] = "claude-wcf-linux-denied"
+			payload["detection"] = "Model denied: no applicable policy role allows this model"
+			payload["verdict"] = "would_block"
+			if phase == "role-model-block" {
+				payload["status_code"], payload["verdict"] = http.StatusForbidden, "block"
+				payload["capture_response_status"], payload["ai_response"] = "http_error", ""
+			}
+			if got := smokeJSONRequest(t, gateway, http.MethodPost, "/api/client/usage", payload, credentials.Token); got.Code != http.StatusAccepted {
+				t.Fatalf("current denial label = %d %s", got.Code, got.Body.String())
+			}
+			for _, change := range []struct{ field, value string }{
+				{"model", "claude-wcf-linux-allowed"}, {"detection", "unverified denial"},
+				{"policy_role", "forged-role"},
+			} {
+				original := payload[change.field]
+				payload["request_id"] = uuid.NewString()
+				payload[change.field] = change.value
+				if got := smokeJSONRequest(t, gateway, http.MethodPost, "/api/client/usage", payload, credentials.Token); got.Code != http.StatusUnprocessableEntity {
+					t.Fatalf("forged %s = %d %s", change.field, got.Code, got.Body.String())
+				}
+				payload[change.field] = original
+			}
+		})
+	}
+}
+
+func TestSmokePIIPhasesSignTheirGovernedAction(t *testing.T) {
+	for phase, action := range map[string]string{"role-pii-block": "block", "role-pii-monitor": "monitor"} {
+		bundle, err := newSmokePolicyBundlePhase("tenant-new", "pii-action", true, phase)
+		if err != nil {
+			t.Fatal(err)
+		}
+		outcome := smokeDesktopOutcomeFor(t, bundle, "R-EN-PII-001")
+		if outcome.ConfiguredAction != action || outcome.EffectiveAction != action {
+			t.Fatalf("%s did not sign its governed PII action: %+v", phase, outcome)
+		}
+	}
+}
+
 func TestSmokeGatewayCurrentRoleBudgetUsesIssuedLimits(t *testing.T) {
 	gateway := newSmokeGateway("1.2.3", "build-abc")
 	credentials := enrollSmokeDesktop(t, gateway, "smoke-new-app", "current-quota", "1.2.3", "build-abc")

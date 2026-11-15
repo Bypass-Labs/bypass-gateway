@@ -186,6 +186,53 @@ class DesktopPhaseBundleTests(unittest.TestCase):
             self.driver.validate_bundle("routing-all-plus-exclusions", bundle)
 
 
+class CurrentRoleEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.driver = PHASES.Driver.__new__(PHASES.Driver)
+        self.driver.args = SimpleNamespace(platform="macos", expected_version="1.2.3", upstream_hits="unused")
+        self.driver.device_id = "fixture-device"
+        self.driver.results = []
+        self.bundle = {"policy_version": "pv_fixture", "bundle_version": "pb_fixture",
+                       "assigned_role": "release-smoke", "evidence_proof": {"signature": "fixture"}}
+        self.entry = {"request_id": "fixture-request", "status_code": 403, "verdict": "block",
+                      "matched_rules": [], "rule_outcomes": [], "policy_role": "release-smoke",
+                      "policy_version": "pv_fixture", "bundle_version": "pb_fixture",
+                      "provider": "Claude", "detection": "Model denied: no applicable policy role allows this model"}
+        self.event = dict(self.entry, usage_schema_version=2, source="macos", version="1.2.3",
+                          device_id="fixture-device", host="claude.ai", path="/v1/messages",
+                          evidence_proof=self.bundle["evidence_proof"])
+        self.case = {"id": "model-block", "phase": "role-model-block", "prompt": "synthetic",
+                     "model": "claude-wcf-linux-denied", "status": 403, "verdict": "block",
+                     "upstream_delta": 0, "local_rules": [], "gateway_rules": [], "outcomes": []}
+        self.driver.recent_request_ids = mock.Mock(return_value=set())
+        self.driver.send_prompt = mock.Mock(return_value=(403, {}, b'{"rule":"release-smoke"}', 32))
+        self.driver.wait_for_local_entry = mock.Mock(return_value=self.entry)
+        self.driver.wait_for_gateway_event = mock.Mock(return_value=self.event)
+
+    def exercise(self):
+        with mock.patch.object(PHASES, "line_count", return_value=0):
+            self.driver.exercise_role(self.case, self.bundle)
+
+    def test_current_role_identity_is_verified_without_pseudo_rules(self):
+        self.exercise()
+        self.assertTrue(self.driver.results[0]["policy_role_verified"])
+        self.assertEqual(self.driver.results[0]["policy_role"], "release-smoke")
+
+    def test_missing_or_forged_local_and_gateway_roles_are_rejected(self):
+        for location in (self.entry, self.event):
+            for value in (None, "forged-role"):
+                with self.subTest(location=location is self.entry, value=value):
+                    location["policy_role"] = value
+                    with self.assertRaisesRegex(PHASES.SmokeFailure, "role identity"):
+                        self.exercise()
+            location["policy_role"] = "release-smoke"
+
+    def test_legacy_pseudo_rule_cannot_substitute_for_role_identity(self):
+        self.entry["matched_rules"] = ["release-smoke"]
+        with self.assertRaisesRegex(PHASES.SmokeFailure, "role/rule markers"):
+            self.exercise()
+
+
 class RouteActivityTests(unittest.TestCase):
     def test_failure_diagnostic_bounds_rows_and_removes_private_fields(self):
         entry = {"host": "private.example", "path": "/private", "request_id": "secret",
