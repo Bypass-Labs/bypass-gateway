@@ -64,7 +64,7 @@ VERIFIER_SOURCE = REPO_ROOT / "cmd/sensor-evidence-verifier/main.go"
 GO_MOD = REPO_ROOT / "go.mod"
 GO_SUM = REPO_ROOT / "go.sum"
 IMPORTER_SOURCE = Path(__file__).resolve()
-EXACT_GO_VERSION = "go1.26.10"
+EXACT_GO_VERSION = "go1.26.11"
 PROTECTED_TOOL_PATHS = (
     "scripts/qa/macos-production-extension-evidence.py",
     "cmd/sensor-evidence-verifier/main.go",
