@@ -1181,6 +1181,34 @@ wait_for_client_service_absence() {
   done
 }
 
+wait_for_foreground_client_readiness() {
+  restart_deadline=$(( $(date +%s) + 15 ))
+  restart_expected_pid=""
+  while :; do
+    foreground_holders="$(postinstall_lock_pids)" || return 1
+    if [ -n "$foreground_holders" ]; then
+      case "$foreground_holders" in *[!0-9]*) return 1 ;; esac
+      [ -n "$restart_expected_pid" ] || restart_expected_pid="$foreground_holders"
+      [ "$foreground_holders" = "$restart_expected_pid" ] && \
+        [ "$(ps -p "$foreground_holders" -o uid= 2>/dev/null | tr -d ' ')" = "$console_uid" ] && \
+        [ "$(process_executable_path "$foreground_holders")" = "$binary" ] || return 1
+      restart_listener="$(/usr/sbin/lsof -nP -iTCP:"${dashboard_addr##*:}" -sTCP:LISTEN -t 2>/dev/null | sort -u || true)"
+      [ -z "$restart_listener" ] || [ "$restart_listener" = "$foreground_holders" ] || return 1
+      if [ "$restart_listener" = "$foreground_holders" ] && \
+         /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
+           --output "$health_file" "http://$dashboard_addr/api/health" >/dev/null; then
+        [ "$(plutil -extract status raw -o - "$health_file" 2>/dev/null || true)" = "ok" ] && \
+          [ "$(plutil -extract version raw -o - "$health_file" 2>/dev/null || true)" = "$candidate_package_version" ] || return 1
+        return 0
+      fi
+    elif [ -n "$restart_expected_pid" ] || ! kill -0 "$restart_launcher_pid" >/dev/null 2>&1; then
+      return 1
+    fi
+    [ "$(date +%s)" -lt "$restart_deadline" ] || return 1
+    sleep 1
+  done
+}
+
 start_recorded_foreground_client() {
   dashboard_addr="$(read_client_address dashboard_addr)" || return 1
   proxy_addr="$(read_client_address proxy_addr)" || return 1
@@ -1197,24 +1225,7 @@ start_recorded_foreground_client() {
       "$binary" >/dev/null 2>&1 &
   restart_launcher_pid=$!
   new_runtime_started=1
-  restart_deadline=$(( $(date +%s) + 15 ))
-  while :; do
-    foreground_holders="$(postinstall_lock_pids)"
-    if [ -n "$foreground_holders" ]; then break; fi
-    if ! kill -0 "$restart_launcher_pid" >/dev/null 2>&1; then
-      foreground_holders="$(postinstall_lock_pids)"
-      [ -n "$foreground_holders" ] || { wait "$restart_launcher_pid" 2>/dev/null || true; return 1; }
-      break
-    fi
-    [ "$(date +%s)" -lt "$restart_deadline" ] || return 1
-    sleep 1
-  done
-  [ "$(printf '%s\n' "$foreground_holders" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] && \
-    postinstall_validate_runtime_pid "$foreground_holders" 0 || return 1
-  /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
-    --output "$health_file" "http://$dashboard_addr/api/health" >/dev/null || return 1
-  [ "$(plutil -extract status raw -o - "$health_file" 2>/dev/null || true)" = "ok" ] && \
-    [ "$(plutil -extract version raw -o - "$health_file" 2>/dev/null || true)" = "$candidate_package_version" ] || return 1
+  wait_for_foreground_client_readiness || return 1
   foreground_was_running=0
   foreground_shutdown_requested=0
   new_runtime_started=0
@@ -1275,28 +1286,7 @@ if [ "$config_only" = "1" ]; then
         "$binary" >/dev/null 2>&1 &
     restart_launcher_pid=$!
     new_runtime_started=1
-    restart_deadline=$(( $(date +%s) + 15 ))
-    while :; do
-      holders="$(postinstall_lock_pids)"
-      if [ -n "$holders" ]; then break; fi
-      if ! kill -0 "$restart_launcher_pid" >/dev/null 2>&1; then
-        # Recheck after observing the launcher exit; a wrapper may hand off
-        # the client just before it disappears.
-        holders="$(postinstall_lock_pids)"
-        [ -n "$holders" ] || { wait "$restart_launcher_pid" 2>/dev/null || true; exit 1; }
-        break
-      fi
-      [ "$(date +%s)" -lt "$restart_deadline" ] || exit 1
-      sleep 1
-    done
-    [ "$(printf '%s\n' "$holders" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] || exit 1
-    postinstall_validate_runtime_pid "$holders" 0 || exit 1
-    /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
-      --output "$health_file" "http://$dashboard_addr/api/health" >/dev/null || exit 1
-    [ "$(plutil -extract status raw -o - "$health_file" 2>/dev/null || true)" = "ok" ] || exit 1
-    expected_version="$("$binary" --version 2>/dev/null | sed -n 's/^wcf-client //p')"
-    [ -n "$expected_version" ] && \
-      [ "$(plutil -extract version raw -o - "$health_file" 2>/dev/null || true)" = "$expected_version" ] || exit 1
+    wait_for_foreground_client_readiness || exit 1
     foreground_was_running=0
     foreground_shutdown_requested=0
     new_runtime_started=0

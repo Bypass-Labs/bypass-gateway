@@ -177,6 +177,12 @@ func (server *darwinRoutingBrokerServer) handleConnection(ctx context.Context, c
 			server.writeErrorResponse(connection, "activation_failed")
 			return
 		}
+		// Package installation may have stopped this client while it waited.
+		identity, err = server.authenticator.Authenticate(connection, server.ownerUID)
+		if err != nil || identity.UID != server.ownerUID {
+			server.writeErrorResponse(connection, "peer_unauthorized")
+			return
+		}
 	}
 	if !server.claimLease(request.SessionID, connection) {
 		server.writeErrorResponse(connection, "lease_busy")

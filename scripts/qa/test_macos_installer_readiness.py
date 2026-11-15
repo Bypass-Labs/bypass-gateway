@@ -72,11 +72,16 @@ request_owned_shutdown() {
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("foreign runtime" if fault == "foreign" else "timed out", result.stderr)
 
-    def postinstall(self, fault=""):
+    def postinstall(self, fault="", foreground=False):
         script = (REPO / "deployments/macos/postinstall").read_text()
         function = script.split("complete_install_transaction() {", 1)[1]
         branches = function.split('case "$tx_prior_client_state" in', 1)[1]
         body = branches.split("    loaded)\n", 1)[1].split("      ;;", 1)[0]
+        if foreground:
+            body = "wait_for_foreground_client_readiness() {" + script.split(
+                "wait_for_foreground_client_readiness() {", 1
+            )[1].split("\nstart_recorded_foreground_client() {", 1)[0]
+            body += "\nwait_for_foreground_client_readiness\n"
         for command in ("lsof", "curl"):
             body = body.replace(f"/usr/{'sbin' if command == 'lsof' else 'bin'}/{command}", command)
         return self.run_shell(body, """
@@ -90,6 +95,18 @@ console_uid=504
 candidate_package_version=1.0.271
 final_client_loaded=1
 final_client_pid=6161
+restart_launcher_pid=8181
+dashboard_addr=127.0.0.1:8401
+health_file=$FIXTURE/health
+kill() { [ "$FAULT" != dead-launcher ]; }
+postinstall_lock_pids() {
+  [ "$FAULT" != unsafe-lock ] || return 1
+  [ "$(date)" -ge 1 ] || return 0
+  [ "$FAULT" != never-ready ] || return 0
+  [ "$FAULT" != shared-lock ] || { printf '6161\\n7171\\n'; return; }
+  [ "$FAULT" != foreign-lock ] || { echo 7171; return; }
+  if [ "$FAULT" = changed-pid ] && [ "$(date)" -ge 2 ]; then echo 7171; else echo 6161; fi
+}
 exists() { [ "$1" != "$user_home/.wcf/.client-instance.lock" ] || [ "$(date)" -gt 0 ]; }
 stat() { if [ "$FAULT" = unsafe-lock ] && [ "$3" != "$config" ]; then echo 504:644; else echo 504:600; fi; }
 read_client_address() { echo 127.0.0.1:8401; }
@@ -97,7 +114,7 @@ launchctl() {
   echo 'path = /fixture/client.plist'; echo 'program = /fixture/client'
   if [ "$FAULT" = changed-pid ]; then echo 'pid = 7171'; else echo 'pid = 6161'; fi
 }
-ps() { if [ "$FAULT" = foreign-user ]; then echo 999; else echo 504; fi; }
+ps() { if [ "$FAULT" = foreign-user ] || [ "$2" = 7171 ]; then echo 999; else echo 504; fi; }
 process_executable_path() { if [ "$FAULT" = foreign-image ]; then echo /foreign/client; else echo /fixture/client; fi; }
 lsof() {
   case " $* " in
@@ -139,6 +156,18 @@ plutil() {
                 result = self.postinstall(fault)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(error, result.stderr)
+
+    def test_foreground_replacement_waits_for_listener_and_health(self):
+        result = self.postinstall(foreground=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.count("health attempted"), 2)
+
+    def test_foreground_replacement_rejects_changed_identity_and_times_out(self):
+        for fault in ("foreign-lock", "shared-lock", "foreign-listener", "unsafe-lock",
+                      "changed-pid", "foreign-user", "foreign-image", "wrong-version",
+                      "never-ready", "health-unavailable", "dead-launcher"):
+            with self.subTest(fault=fault):
+                self.assertNotEqual(self.postinstall(fault, foreground=True).returncode, 0)
 
 
 if __name__ == "__main__":

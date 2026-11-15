@@ -629,6 +629,27 @@ func TestDarwinRoutingBrokerInstallWaitFailureDoesNotMutateRouting(t *testing.T)
 	}
 }
 
+func TestDarwinRoutingBrokerReauthenticatesClientAfterInstallWait(t *testing.T) {
+	server, controller, store := newDarwinRoutingBrokerFakeServer()
+	server.authenticator = &darwinRoutingBrokerFakeAuthenticator{
+		failAt: 3, err: errors.New("client exited while waiting for install"),
+	}
+	server.installReady = func(context.Context) error { return nil }
+	ctx := context.Background()
+	_, err := acquireDarwinRoutingBrokerLeaseWithDialer(ctx, 501,
+		"http://127.0.0.1:8401/proxy.pac",
+		darwinRoutingBrokerPipeDialer{server: server, ctx: ctx}, time.Second, time.Second)
+	var remote *darwinRoutingBrokerRemoteError
+	if !errors.As(err, &remote) || remote.Code != "peer_unauthorized" {
+		t.Fatalf("client that exited during installation was accepted: %v", err)
+	}
+	prepare, activate, _, _ := controller.counts()
+	journal, _, _ := store.snapshot()
+	if prepare != 0 || activate != 0 || journal != nil {
+		t.Fatal("exited client mutated routing after install completion")
+	}
+}
+
 func TestDarwinRoutingBrokerPendingRecoveryIsBoundedAndReleasesClaim(t *testing.T) {
 	server, controller, store := newDarwinRoutingBrokerFakeServer()
 	server.ioTimeout = 5 * time.Millisecond
