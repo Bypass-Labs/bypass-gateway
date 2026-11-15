@@ -864,7 +864,10 @@ func validateSmokeUsageEvidenceForSource(
 	if applicationMarkerCount > 1 || (applicationMarkerCount == 1) != wantApplicationMarker {
 		return errors.New("usage event application-policy marker does not match the signed decision")
 	}
-	if wantApplicationMarker {
+	// The extension reports the signed application decision for allowed usage
+	// too, without claiming an application-policy rule match. Desktop usage
+	// omits that observation for Allow; validate each producer's real contract.
+	if wantApplicationMarker || expectedSource == smokeExtensionUsageSource {
 		if event.ApplicationPolicyVersion != bundle.ApplicationPolicy.Version ||
 			event.ApplicationID != applicationDecision.ServiceID || event.ApplicationIntent != applicationDecision.Intent ||
 			event.ApplicationDisposition != applicationDecision.Disposition || event.ApplicationReason != applicationDecision.ReasonCode {
