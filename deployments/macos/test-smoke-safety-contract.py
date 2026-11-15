@@ -1222,4 +1222,24 @@ fi
     if failure == "identity":
         require(not result.stdout, "changed upstream fixture identity reached a trust mutation")
 
+# launchctl can stream a large job description after its PID. The exact shell
+# probes must drain that output under pipefail while retaining only the first PID.
+with tempfile.TemporaryDirectory(prefix="wcf-launchctl-stream-") as temporary:
+    emitter = pathlib.Path(temporary) / "emit.py"
+    emitter.write_text("import sys, time\nprint('    pid = 123', flush=True)\n"
+                       "time.sleep(0.02)\nsys.stdout.write('job attribute\\n' * 8192)\n"
+                       "print('    pid = 456')\n", encoding="utf-8")
+    for function in ("broker_pid", "launchagent_pid"):
+        prefix = function + "() {"
+        body = prefix + SMOKE.split(prefix, 1)[1].split("\n}", 1)[0] + "\n}\n"
+        script = ('set -Eeuo pipefail\nlaunch_target=fixture\nbroker_target=fixture\n'
+                  'launchctl() { "$PYTHON" "$EMITTER"; }\n' + body + function + "\n")
+        result = subprocess.run(["/bin/bash", "-c", script],
+                                env=dict(os.environ, PYTHON=sys.executable, EMITTER=str(emitter)),
+                                capture_output=True, timeout=5)
+        require(result.returncode == 0 and result.stdout == b"123\n",
+                f"{function} failed to drain streamed launchctl output")
+require("{print $3; exit}" not in SMOKE,
+        "a native PID observation still closes launchctl's pipe early")
+
 print("test-smoke-safety-contract: PASS")
