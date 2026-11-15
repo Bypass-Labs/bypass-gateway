@@ -903,6 +903,7 @@ func TestMacOSQualificationValidatorContractsUseHostAppropriateRunners(t *testin
 	}
 	nativeStep := macOSJob[nativeStart : nativeStart+1+nativeEndOffset]
 	nativeContracts := []string{
+		"scripts/qa/test_macos_install_owner_request.py",
 		"scripts/qa/test_macos_production_extension_evidence.py",
 		"scripts/qa/test_macos_chrome_extension_install.py",
 		"scripts/qa/test_macos_dashboard_enrollment.py",
