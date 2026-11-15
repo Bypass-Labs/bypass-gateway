@@ -2,6 +2,7 @@
 # Destructive, fail-closed qualification of the exact macOS installer package.
 # Run only as the normal signed-in user of a disposable macOS machine.
 set -Eeuo pipefail
+trap 'printf "macos-client-smoke: command failed at line %s (exit %s)\n" "$LINENO" "$?" >&2' ERR
 
 umask 077
 
@@ -78,7 +79,7 @@ case "${WCF_MACOS_SAFARI_WEBDRIVER:-0}" in
 esac
 [[ "$(uname -s)" == "Darwin" ]] || die 'this qualification requires macOS'
 ((EUID != 0)) || die 'run as the signed-in desktop user, never as root'
-id -Gn | tr ' ' '\n' | grep -qx admin || die 'the signed-in user must be a macOS administrator'
+id -Gn | tr ' ' '\n' | grep -x admin >/dev/null || die 'the signed-in user must be a macOS administrator'
 
 for command_name in bash codesign curl file git go launchctl lipo lsof networksetup node openssl \
   pgrep pkgutil plutil python3 rg security shasum sudo xcrun; do
@@ -805,7 +806,7 @@ stop_install_transaction_monitor() {
   if [[ "$cancel" == cancel ]] || ((status != 0)); then
     # Bash tracks this child even after it exits. Avoid sending a signal to a
     # completed observer's numeric PID, which could have been reused.
-    if jobs -pr | grep -Fxq -- "$install_transaction_monitor_pid"; then
+    if jobs -pr | grep -Fx -- "$install_transaction_monitor_pid" >/dev/null; then
       kill -TERM "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
     fi
   fi
@@ -2408,7 +2409,7 @@ wait_until() {
 }
 
 broker_pid() {
-  launchctl print "$broker_target" 2>/dev/null | awk '/^[[:space:]]*pid = [0-9]+/{print $3; exit}'
+  launchctl print "$broker_target" 2>/dev/null | awk '/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'
 }
 
 broker_ready() {
@@ -2706,7 +2707,7 @@ PY
 }
 
 launchagent_pid() {
-  launchctl print "$launch_target" 2>/dev/null | awk '/^[[:space:]]*pid = [0-9]+/{print $3; exit}'
+  launchctl print "$launch_target" 2>/dev/null | awk '/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'
 }
 
 dashboard_response_code_is() {
@@ -4287,7 +4288,7 @@ managed_disabled_before_restart="$(managed_log_event_count update_check_disabled
   die 'valid managed UpdateCheck opt-out has no first-run evidence'
 launchctl kill SIGTERM "$launch_target"
 wait_until 'valid managed-preferences LaunchAgent restart' 45 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$launch_target" "$managed_valid_pid"
 wait_until 'valid managed preferences after LaunchAgent restart' 30 dashboard_status
 wait_until 'managed UpdateCheck opt-out reapplication after LaunchAgent restart' 15 \
@@ -5621,7 +5622,7 @@ client_before_broker_crash="$(launchagent_pid)"
 # reused between inspection and the privileged operation.
 /usr/bin/sudo -n /bin/launchctl kill SIGKILL "$broker_target"
 wait_until 'routing broker crash restart' 30 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$broker_target" "$broker_before_crash"
 # Do not require a transient journal-absent/probe sample: the replacement
 # client may legitimately reacquire immediately, and broker maintenance probes
@@ -5631,7 +5632,7 @@ wait_until 'routing broker crash restart' 30 bash -c \
 wait_until 'routing broker socket publication after crash' 30 broker_ready
 broker_after_crash="$(broker_pid)"
 wait_until 'automatic client restart after broker crash' 75 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$launch_target" "$client_before_broker_crash"
 wait_until 'routing reacquisition after broker crash' 45 remote_policy_ready
 wait_until 'fresh protected broker journal after reacquisition' 20 broker_journal_present
@@ -5799,7 +5800,7 @@ first_pid="$(launchagent_pid)"
 [[ "$first_pid" =~ ^[0-9]+$ ]] || die 'LaunchAgent has no running PID'
 launchctl kill SIGTERM "$launch_target"
 wait_until 'LaunchAgent restart' 30 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$launch_target" "$first_pid"
 wait_until 'remote policy after LaunchAgent restart' 45 remote_policy_ready
 
@@ -5809,7 +5810,7 @@ gateway_pid=""
 online_pid="$(launchagent_pid)"
 launchctl kill SIGTERM "$launch_target"
 wait_until 'offline LaunchAgent restart' 30 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$launch_target" "$online_pid"
 wait_until 'persisted last-known-good policy' 45 persisted_lkg_ready
 offline_before="$(wc -l <"$upstream_hits" | tr -d ' ')"
@@ -5944,7 +5945,7 @@ install_exact_package_with_lifecycle_evidence \
   "$evidence_dir/install-lifecycle-same-version.json" same-version || \
   die 'same-version reinstall did not publish and reconcile an exact lifecycle transaction'
 wait_until 'package postinstall LaunchAgent restart' 30 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$launch_target" "$pre_reinstall_pid"
 wait_until 'enforcement after package reinstall' 45 remote_policy_ready
 wait_until 'routing broker after package reinstall' 30 broker_ready
@@ -5981,7 +5982,7 @@ if ! wait "$foreground_upgrade_pid"; then
 fi
 foreground_upgrade_pid=""
 wait_until 'package postinstall service after foreground replacement' 30 bash -c \
-  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/{print $3; exit}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
+  'pid="$(launchctl print "$1" 2>/dev/null | awk '\''/^[[:space:]]*pid = [0-9]+/ && !found {print $3; found=1}'\'')"; [[ "$pid" =~ ^[0-9]+$ && "$pid" != "$2" ]]' \
   _ "$launch_target" "$foreground_preinstall_pid"
 wait_until 'enforcement after foreground-active package replacement' 45 remote_policy_ready
 [[ "$(shasum -a 256 "$client_config" | awk '{print $1}')" == "$config_hash_before_foreground_reinstall" ]] || \
