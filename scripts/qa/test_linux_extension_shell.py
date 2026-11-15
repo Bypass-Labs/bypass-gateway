@@ -28,7 +28,8 @@ class ExtensionShellTests(unittest.TestCase):
                         browser.write_text('''#!/usr/bin/env python3
 import json,os,pathlib,sys
 profile=next(a.split('=',1)[1] for a in sys.argv[1:] if a.startswith('--user-data-dir='))
-(pathlib.Path(os.environ['CAPTURE_DIR'])/(pathlib.Path(profile).name+'.json')).write_text(json.dumps(sys.argv[1:]))
+phase='headless' if '--headless=new' in sys.argv else 'install'
+(pathlib.Path(os.environ['CAPTURE_DIR'])/(pathlib.Path(profile).name+'-'+phase+'.json')).write_text(json.dumps(sys.argv[1:]))
 ''')
                         browser.chmod(0o700)
                         helper = root / 'install-helper.py'
@@ -58,14 +59,20 @@ stop_browsers
                         result = subprocess.run([shell, '-c', shell_script], env=environment, capture_output=True, text=True, timeout=20)
                         self.assertEqual(result.returncode, 0, result.stderr)
                         for number in (1, 2):
-                            arguments = json.loads((root / f'profile-{number}.json').read_text())
+                            arguments = json.loads((root / f'profile-{number}-headless.json').read_text())
                             self.assertNotIn('', arguments)
                             self.assertIn('--no-proxy-server', arguments)
                             self.assertIn('--headless=new', arguments)
+                            self.assertNotIn('--enable-unsafe-extension-debugging', arguments)
                             for extra in extras:
                                 self.assertIn(extra, arguments)
                             loaders = [a for a in arguments if a.startswith(('--load-extension=', '--disable-extensions-except='))]
                             self.assertEqual(len(loaders), 2 if mode == 'command-line' else 0)
+                            if mode == 'macos-ui':
+                                initial = json.loads((root / f'profile-{number}-install.json').read_text())
+                                self.assertIn('--enable-unsafe-extension-debugging', initial)
+                                self.assertNotIn('--headless=new', initial)
+                                self.assertFalse(any(a.startswith(('--load-extension=', '--disable-extensions-except=')) for a in initial))
 
 
 if __name__ == '__main__':

@@ -100,7 +100,6 @@ fi
 if [[ "$extension_install_mode" == macos-ui ]]; then
   [[ "$browser_mode" == native && "$(uname -s)" == Darwin ]] || \
     die 'macos-ui extension installation requires native mode on Darwin'
-  [[ -x /usr/bin/osascript ]] || die 'macos-ui extension installation requires osascript'
 fi
 
 [[ ! -L "$extension_zip" ]] || die 'extension ZIP must not be a symlink'
@@ -386,6 +385,7 @@ install_macos_ui_extensions() {
     env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u ALL_PROXY -u all_proxy \
       -u NO_PROXY -u no_proxy "$browser" \
       --password-store=basic \
+      --enable-unsafe-extension-debugging \
       --allow-chrome-scheme-url \
       --remote-debugging-port=0 \
       --remote-allow-origins=http://127.0.0.1 \
@@ -629,7 +629,7 @@ for number in (1, 2):
         installed = installation.get("extension") or {}
         if not installation.get("ok") or \
                 installation.get("installation_method") != \
-                "chrome_developer_mode_load_unpacked_file_picker" or \
+                "chrome_developer_mode_reload_after_cdp_bootstrap" or \
                 installed.get("name") != "Bypass Gateway Sensor" or \
                 installed.get("version") != expected_extension_version or \
                 installed.get("location") != "UNPACKED" or \
