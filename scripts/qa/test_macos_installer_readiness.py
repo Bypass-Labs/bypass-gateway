@@ -1,0 +1,145 @@
+"""Execute the production installer waits against deterministic lifecycle races."""
+
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+class InstallerReadinessTests(unittest.TestCase):
+    def run_shell(self, body, fixture, **values):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".wcf").mkdir()
+            (root / ".wcf/.client-instance.lock").touch()
+            (root / "config").touch()
+            (root / "tick").write_text("0\n")
+            env = dict(os.environ, FIXTURE=directory, **values)
+            return subprocess.run(
+                ["/bin/sh", "-eu"],
+                input="""
+die() { echo "$*" >&2; exit 1; }
+date() { cat "$FIXTURE/tick"; }
+sleep() { tick=$(cat "$FIXTURE/tick"); echo $((tick + 1)) >"$FIXTURE/tick"; }
+""" + fixture + body,
+                text=True, capture_output=True, env=env, timeout=10,
+            )
+
+    def preinstall(self, **values):
+        script = (REPO / "deployments/macos/preinstall").read_text()
+        start = script.index("deadline=$(( $(date +%s) + 15 ))\nshutdown_requested=0")
+        end = script.index('\nfor address in "$proxy_addr" "$dashboard_addr";', start)
+        return self.run_shell(script[start:end], """
+service_stopped=$STOPPED
+service_runtime_pid=6161
+lock_pids() {
+  if [ "$FAULT" = forever ] || [ "$FAULT" = vanished ] || [ "$(date)" -lt 2 ]; then
+    echo "$HOLDER"
+  fi
+}
+validate_owned_runtime_pid() {
+  [ "$FAULT" != foreign ] || die 'foreign runtime'
+  [ "$FAULT" != vanished ]
+}
+request_owned_shutdown() {
+  echo 'dashboard shutdown requested'
+  [ "$STOPPED" != 1 ] || die 'dashboard already closed'
+}
+""", STOPPED=values.get("STOPPED", "1"),
+            HOLDER=values.get("HOLDER", "6161"), FAULT=values.get("FAULT", ""))
+
+    def test_bootout_waits_for_lock_after_dashboard_closes(self):
+        result = self.preinstall()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("dashboard shutdown requested", result.stdout)
+
+    def test_foreground_holder_still_requires_authenticated_shutdown(self):
+        result = self.preinstall(STOPPED="0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count("dashboard shutdown requested"), 1)
+        result = self.preinstall(HOLDER="7171")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("dashboard shutdown requested", result.stdout)
+
+    def test_shutdown_rejects_foreign_holder_and_bounds_disappearing_snapshots(self):
+        for fault in ("foreign", "forever", "vanished"):
+            with self.subTest(fault=fault):
+                result = self.preinstall(FAULT=fault)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("foreign runtime" if fault == "foreign" else "timed out", result.stderr)
+
+    def postinstall(self, fault=""):
+        script = (REPO / "deployments/macos/postinstall").read_text()
+        function = script.split("complete_install_transaction() {", 1)[1]
+        branches = function.split('case "$tx_prior_client_state" in', 1)[1]
+        body = branches.split("    loaded)\n", 1)[1].split("      ;;", 1)[0]
+        for command in ("lsof", "curl"):
+            body = body.replace(f"/usr/{'sbin' if command == 'lsof' else 'bin'}/{command}", command)
+        return self.run_shell(body, """
+user_home=$FIXTURE
+config=$FIXTURE/config
+state_file=$FIXTURE/state
+binary=/fixture/client
+plist=/fixture/client.plist
+target=gui/504/fixture
+console_uid=504
+candidate_package_version=1.0.271
+final_client_loaded=1
+final_client_pid=6161
+exists() { [ "$1" != "$user_home/.wcf/.client-instance.lock" ] || [ "$(date)" -gt 0 ]; }
+stat() { if [ "$FAULT" = unsafe-lock ] && [ "$3" != "$config" ]; then echo 504:644; else echo 504:600; fi; }
+read_client_address() { echo 127.0.0.1:8401; }
+launchctl() {
+  echo 'path = /fixture/client.plist'; echo 'program = /fixture/client'
+  if [ "$FAULT" = changed-pid ]; then echo 'pid = 7171'; else echo 'pid = 6161'; fi
+}
+ps() { if [ "$FAULT" = foreign-user ]; then echo 999; else echo 504; fi; }
+process_executable_path() { if [ "$FAULT" = foreign-image ]; then echo /foreign/client; else echo /fixture/client; fi; }
+lsof() {
+  case " $* " in
+    *' -iTCP:'*)
+      [ "$FAULT" != foreign-listener ] || { echo 7171; return; }
+      [ "$(date)" -ge 2 ] || return 0 ;;
+    *)
+      [ "$FAULT" != foreign-lock ] || { echo 7171; return; }
+      [ "$FAULT" != shared-lock ] || { printf '6161\\n7171\\n'; return; }
+      [ "$(date)" -ge 1 ] || return 0 ;;
+  esac
+  [ "$FAULT" = never-ready ] || echo 6161
+}
+curl() {
+  echo 'health attempted' >&2
+  [ "$(date)" -ge 3 ] && [ "$FAULT" != health-unavailable ]
+}
+plutil() {
+  if [ "$2" = status ]; then echo ok
+  elif [ "$FAULT" = wrong-version ]; then echo 1.0.270
+  else echo 1.0.271; fi
+}
+""", FAULT=fault)
+
+    def test_loaded_client_waits_for_lock_listener_and_health(self):
+        result = self.postinstall()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.count("health attempted"), 2)
+
+    def test_startup_wait_preserves_identity_checks_and_timeout(self):
+        for fault, error in (
+            ("foreign-lock", "profile lock"), ("shared-lock", "profile lock"),
+            ("foreign-listener", "dashboard listener"), ("unsafe-lock", "lock is unsafe"),
+            ("changed-pid", "identity changed"), ("foreign-user", "identity changed"),
+            ("foreign-image", "identity changed"), ("wrong-version", "health identity"),
+            ("never-ready", "timed out"), ("health-unavailable", "timed out"),
+        ):
+            with self.subTest(fault=fault):
+                result = self.postinstall(fault)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
