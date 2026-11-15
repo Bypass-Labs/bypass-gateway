@@ -606,6 +606,79 @@ class ProbeTimingTests(unittest.TestCase):
         watchdog.fetch_pac.assert_not_called()
         watchdog.trip.assert_called_once_with("routing_inspection_unavailable_timeout")
 
+    def test_fixture_restart_bounds_outage_until_verified_pac_disable(self):
+        clock = [101.0]
+        watchdog, records = self.run_loop_fixture(clock)
+        times = iter([102, 119, 136, 137, 138])
+        watchdog.exact_enabled_services = lambda: ["Wi-Fi"] if clock[0] in (101, 137) else []
+        def sleep(_seconds):
+            clock[0] = next(times)
+        watchdog.finish_requested = lambda: clock[0] == 138
+        watchdog.fetch_pac.side_effect = [urllib.error.URLError("restart"), SAFE_PAC]
+        with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]), \
+                mock.patch.object(self.watchdog.time, "sleep", side_effect=sleep):
+            self.assertEqual(watchdog.run(), 0)
+        watchdog.trip.assert_not_called()
+        self.assertEqual(watchdog.fetch_pac.call_count, 2)
+        self.assertEqual(watchdog.safe_probe_count, 2)
+        inactive = [row for row in records if row["event"] == "operator_safety_inactive"]
+        self.assertEqual(inactive, [{"event": "operator_safety_inactive", "monotonic_seconds": 102,
+                                    "reason": "exact_pac_no_longer_enabled"}])
+
+    def test_fixture_inactive_route_does_not_bypass_reactivation_proof(self):
+        clock = [101.0]
+        watchdog, _ = self.run_loop_fixture(clock)
+        watchdog.exact_enabled_services = mock.Mock(side_effect=[[], ["Wi-Fi"]])
+        watchdog.pac_operator_safety.return_value = "unsafe"
+        def sleep(_seconds):
+            clock[0] = 102
+        with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]), \
+                mock.patch.object(self.watchdog.time, "sleep", side_effect=sleep):
+            self.assertEqual(watchdog.run(), 70)
+        watchdog.trip.assert_called_once_with("unsafe_pac")
+
+    def test_fixture_failed_inspection_after_disable_still_has_a_deadline(self):
+        clock = [101.0]
+        watchdog, _ = self.run_loop_fixture(clock)
+        watchdog.exact_enabled_services = mock.Mock(side_effect=[[], OSError("inspection failed")])
+        def sleep(_seconds):
+            clock[0] = 121
+        with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]), \
+                mock.patch.object(self.watchdog.time, "sleep", side_effect=sleep):
+            self.assertEqual(watchdog.run(), 70)
+        watchdog.trip.assert_called_once_with("routing_inspection_unavailable_timeout")
+
+    def test_fixture_late_pac_disable_cannot_erase_unverified_interval(self):
+        for finishing in (False, True):
+            with self.subTest(finishing=finishing):
+                clock = [119.0]
+                watchdog, records = self.run_loop_fixture(clock)
+                def inspect():
+                    clock[0] = 120
+                    return []
+                watchdog.exact_enabled_services = inspect
+                watchdog.finish_requested = lambda: finishing
+                with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]):
+                    self.assertEqual(watchdog.run(), 70)
+                watchdog.trip.assert_called_once_with("routing_inspection_unavailable_timeout")
+                self.assertEqual([row["event"] for row in records], ["watchdog_started"])
+
+    def test_fixture_verifier_accepts_only_bounded_observed_pac_disable(self):
+        records = self.records(False)
+        records[4] = {"event": "operator_safety_inactive", "monotonic_seconds": 61.905835,
+                      "reason": "exact_pac_no_longer_enabled"}
+        summary = self.verify_records(records, False)
+        self.assertEqual(summary["unavailability_interval_count"], 1)
+        self.assertEqual(summary["max_unavailability_interval"], 3.645583)
+        for case in ("late", "unknown_reason", "no_interval"):
+            with self.subTest(case=case):
+                changed = [dict(record) for record in records]
+                if case == "late": changed[4]["monotonic_seconds"] = 78.260252
+                elif case == "unknown_reason": changed[4]["reason"] = "dashboard_unavailable"
+                else: del changed[3]
+                with self.assertRaises(self.verifier.EvidenceError):
+                    self.verify_records(changed, False)
+
     def test_run_loop_never_counts_a_late_safe_result_as_recovery(self):
         clock = [119.0]
         watchdog, records = self.run_loop_fixture(clock)
