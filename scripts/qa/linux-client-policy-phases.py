@@ -276,7 +276,9 @@ class Driver:
                 item for item in entries
                 if item.get("host") == host and item.get("request_id") not in previous_ids
             ]
-            if len(matches) == 1:
+            # Keep pending rows in duplicate detection, but await completion
+            # before checking the response status and usage projection.
+            if len(matches) == 1 and matches[0].get("action") != "pending":
                 return matches[0]
             if len(matches) > 1:
                 raise SmokeFailure(f"multiple new local Activity entries appeared for {host}")
