@@ -87,7 +87,7 @@ func (d *Dashboard) reconcileSystemProxyPolicy(next systemProxyPolicy) error {
 	if !systemProxySupported() {
 		return nil
 	}
-	if !d.beginRoutingOperation("reconciling_policy_routing") {
+	if !d.routingMu.TryLock() {
 		return errors.New("another routing or CA trust operation is already in progress")
 	}
 	defer d.finishRoutingOperation()
@@ -102,6 +102,7 @@ func (d *Dashboard) reconcileSystemProxyPolicy(next systemProxyPolicy) error {
 		current.State == routingStateUnsupported {
 		return fmt.Errorf("inspect routing before policy rotation: %s", current.Detail)
 	}
+	d.markRoutingOperationLocked("reconciling_policy_routing")
 
 	// Stage the exact immutable body before the OS can fetch its versioned URL.
 	// The snapshot survives the gap between this return and enforcer publication.

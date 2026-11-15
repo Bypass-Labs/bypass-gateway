@@ -16,6 +16,61 @@ const (
 	startupTestCAPath        = "ca.pem"
 )
 
+func TestPolicyReconciliationInactiveInspectionDoesNotReportMutation(t *testing.T) {
+	if !systemProxySupported() {
+		t.Skip("native routing is unavailable")
+	}
+	harness := &dashboardRoutingHarness{routing: inactiveDashboardRoutingHealth()}
+	dashboard := newDashboardRoutingTest(t, harness)
+	dashboard.recordTrustResult("previous-trust-result", "preserved diagnostic", false)
+	dashboard.routingHooks.inspect = func(string, string) systemProxyHealth {
+		status := dashboard.routingStatusSnapshot()
+		if status.Busy || status.Operation != "" || status.TrustCode != "previous-trust-result" {
+			t.Fatalf("read-only policy inspection changed mutation status: %+v", status)
+		}
+		if dashboard.beginRoutingOperation("enabling_routing") {
+			dashboard.finishRoutingOperation()
+			t.Fatal("policy inspection did not serialize concurrent routing changes")
+		}
+		return inactiveDashboardRoutingHealth()
+	}
+	if err := dashboard.reconcileSystemProxyPolicy(systemProxyPolicy{TrafficMode: "all"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(harness.calls) != 0 {
+		t.Fatalf("inactive policy reconciliation mutated native state: %v", harness.calls)
+	}
+	if !dashboard.beginRoutingOperation("enabling_routing") {
+		t.Fatal("read-only reconciliation retained the routing lock")
+	}
+	dashboard.finishRoutingOperation()
+}
+
+func TestPolicyReconciliationReportsMutationBeforeChangingActiveRouting(t *testing.T) {
+	if !systemProxySupported() {
+		t.Skip("native routing is unavailable")
+	}
+	harness := &dashboardRoutingHarness{routing: readyDashboardRoutingHealth()}
+	dashboard := newDashboardRoutingTest(t, harness)
+	setProxy := dashboard.routingHooks.setProxy
+	dashboard.routingHooks.setProxy = func(proxyAddr, dashboardAddr, certPath string) error {
+		status := dashboard.routingStatusSnapshot()
+		if !status.Busy || status.Operation != "reconciling_policy_routing" {
+			t.Fatalf("native policy mutation was not reported: %+v", status)
+		}
+		return setProxy(proxyAddr, dashboardAddr, certPath)
+	}
+	if err := dashboard.reconcileSystemProxyPolicy(systemProxyPolicy{TrafficMode: "all"}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(harness.calls, []string{"set-proxy"}) {
+		t.Fatalf("active policy reconciliation calls: %v", harness.calls)
+	}
+	if status := dashboard.routingStatusSnapshot(); status.Busy || status.Operation != "" {
+		t.Fatalf("policy reconciliation retained mutation status: %+v", status)
+	}
+}
+
 func activateDashboardForTest(t *testing.T, harness *dashboardRoutingHarness,
 	mayInstallTrust bool,
 ) (*Dashboard, bool, error) {
