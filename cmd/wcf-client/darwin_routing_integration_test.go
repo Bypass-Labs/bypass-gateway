@@ -455,6 +455,73 @@ func TestDarwinRoutingLossRestartsBackgroundLifecycle(t *testing.T) {
 	}
 }
 
+func TestDarwinPolicyReconcileCannotConsumeBackgroundRoutingLoss(t *testing.T) {
+	for _, background := range []string{"1", ""} {
+		t.Run("background="+background, func(t *testing.T) {
+			t.Setenv(darwinBackgroundServiceEnvironment, background)
+			host := newFakeDarwinRoutingHost("Wi-Fi")
+			installDarwinRoutingTestHook(t, host)
+			fixture := installTestDarwinBrokerLifecycle(t, host)
+			cfg := &Config{ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401"}
+			proxy := NewProxy(cfg, nil)
+			enforcer := NewPolicyEnforcer(cfg)
+			bundle := validDesktopPolicyBundle()
+			if err := enforcer.applyPolicyBundleAt(bundle, time.Unix(1, 0), "test"); err != nil {
+				t.Fatal(err)
+			}
+			proxy.SetEnforcer(enforcer)
+			t.Cleanup(proxy.ClearEnforcer)
+			dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+			if err := dashboard.resolvedRoutingHooks().setProxy(cfg.ProxyAddr, cfg.DashboardAddr, localCACertPath()); err != nil {
+				t.Fatal(err)
+			}
+			clearProxy := dashboard.resolvedRoutingHooks().clearProxy
+			dashboard.routingHooks = &dashboardRoutingHooks{
+				clearProxy: func(proxyAddr, dashboardAddr, certPath string) error {
+					err := clearProxy(proxyAddr, dashboardAddr, certPath)
+					select {
+					case failure := <-routingLifecycleFailures:
+						t.Fatalf("restart was reported before reconciliation cleanup returned: %v", failure)
+					default:
+					}
+					return err
+				},
+			}
+			dashboard.bindSystemProxyPolicyReconciler(enforcer)
+			lease, watchdog := fixture.leases[0], fixture.watchdogs[0]
+			generation := darwinActiveRoutingGeneration
+			// Reconciliation observes the failed lease before its monitor runs. Real
+			// lease exchanges publish their error before closing Done, and a monitor
+			// can also wait behind the reconciliation's native routing lock.
+			lease.err = errors.New("broker connection ended")
+			if err := enforcer.applyPolicyBundleAt(bundle, time.Unix(2, 0), "test"); err == nil {
+				t.Fatal("failed native lease unexpectedly accepted a policy refresh")
+			}
+			close(lease.done)
+			monitorDarwinRoutingGeneration(lease, watchdog, generation)
+			if darwinActiveRoutingLease != nil {
+				t.Fatal("failed policy reconciliation retained the native lease")
+			}
+			if darwinRoutingRestartCommitted != (background == "1") {
+				t.Fatal("restart commitment does not match background lifecycle")
+			}
+			select {
+			case err := <-routingLifecycleFailures:
+				if background != "1" {
+					t.Fatalf("foreground reconciliation requested an automatic restart: %v", err)
+				}
+				if !errors.Is(err, lease.err) {
+					t.Fatalf("restart lost its original routing failure: %v", err)
+				}
+			default:
+				if background == "1" {
+					t.Fatal("policy cleanup consumed routing loss without restarting the background client")
+				}
+			}
+		})
+	}
+}
+
 func TestDarwinRoutingLossKeepsForegroundProcessDirect(t *testing.T) {
 	t.Setenv(darwinBackgroundServiceEnvironment, "")
 	drainRoutingLifecycleFailures()
