@@ -580,6 +580,8 @@ class ProbeTimingTests(unittest.TestCase):
         watchdog.stop_reason = ""
         watchdog.probe_contract = self.verifier.PROBE_CONTRACT
         watchdog.active_pac_urls = [EXACT_PAC]
+        watchdog.observed_network_services = ("Ethernet", "Wi-Fi", "iPhone USB")
+        watchdog.manual_proxies_disabled = mock.Mock(return_value=True)
         watchdog.ensure_event_log_bound = lambda: None
         watchdog.parent_alive = lambda: True
         watchdog.finish_requested = lambda: False
@@ -710,6 +712,78 @@ class ProbeTimingTests(unittest.TestCase):
         self.assertEqual(records[-1]["failure_category"], "native_services_changed")
         self.assertNotIn("PRIVATE-", json.dumps(records))
         watchdog.mark_ready.assert_not_called()
+
+    def test_initial_reproof_allows_sequential_fixture_activation_with_fresh_proofs(self):
+        watchdog, _ = self.run_loop_fixture([100.0])
+        watchdog.safe_probe_count = watchdog.proxy_environment_probe_count = 0
+        watchdog.verify_proxy_environment = mock.Mock()
+        watchdog.exact_enabled_services = mock.Mock(side_effect=[
+            ["Ethernet"], ["Ethernet", "Wi-Fi"],
+            ["Ethernet", "Wi-Fi", "iPhone USB"],
+            ["Ethernet", "Wi-Fi", "iPhone USB"],
+        ])
+        class Ready(Exception): pass
+        watchdog.mark_ready.side_effect = Ready
+        with mock.patch.object(self.watchdog.time, "monotonic", return_value=100):
+            with self.assertRaises(Ready): watchdog.run()
+        self.assertEqual(watchdog.fetch_pac.call_count, 3)
+        self.assertEqual(watchdog.safe_probe_count, 1)
+        self.assertEqual(watchdog.manual_proxies_disabled.call_count, 2)
+        watchdog.trip.assert_not_called()
+
+    def test_initial_activation_rejects_removed_reordered_or_unknown_services(self):
+        for current in [["Wi-Fi"], ["Wi-Fi", "Ethernet"], ["Ethernet", "Wi-Fi", "foreign"]]:
+            with self.subTest(current=current):
+                watchdog, _ = self.run_loop_fixture([100.0])
+                with self.assertRaises(self.watchdog.WatchdogError):
+                    watchdog.validate_initial_service_transition(
+                        ["Ethernet", "Wi-Fi"], current, watchdog.observed_network_services)
+        watchdog, _ = self.run_loop_fixture([100.0])
+        with self.assertRaises(self.watchdog.WatchdogError):
+            watchdog.validate_initial_service_transition(["Wi-Fi"], ["Wi-Fi"], ("Wi-Fi",))
+        watchdog.args.mode = "production"
+        with self.assertRaises(self.watchdog.WatchdogError):
+            watchdog.validate_initial_service_transition(
+                ["Ethernet"], ["Ethernet", "Wi-Fi"], watchdog.observed_network_services)
+        watchdog.args.mode = "fixture"
+        watchdog.manual_proxies_disabled.return_value = False
+        with self.assertRaises(self.watchdog.WatchdogError):
+            watchdog.validate_initial_service_transition(
+                ["Ethernet"], ["Ethernet", "Wi-Fi"], watchdog.observed_network_services)
+
+    def test_initial_activation_never_accepts_a_late_proof(self):
+        clock = [100.0]
+        watchdog, _ = self.run_loop_fixture(clock)
+        watchdog.safe_probe_count = watchdog.proxy_environment_probe_count = 0
+        watchdog.verify_proxy_environment = mock.Mock()
+        # The environment proof must still run after the first PAC proof.
+        calls = [0]
+        def timed_proof(remaining):
+            calls[0] += 1
+            if calls[0] > 1:
+                clock[0] += 20
+            return "safe"
+        watchdog.active_pac_operator_safety = timed_proof
+        with mock.patch.object(self.watchdog.time, "monotonic", side_effect=lambda: clock[0]):
+            self.assertEqual(watchdog.run(), 70)
+        watchdog.mark_ready.assert_not_called()
+        watchdog.trip.assert_called_once_with("routing_inspection_unproven")
+
+    def test_initial_activation_rejects_unsafe_new_pac_and_final_service_loss(self):
+        for failure in ["unsafe", "service_loss"]:
+            with self.subTest(failure=failure):
+                watchdog, _ = self.run_loop_fixture([100.0])
+                watchdog.safe_probe_count = watchdog.proxy_environment_probe_count = 0
+                watchdog.verify_proxy_environment = mock.Mock()
+                watchdog.exact_enabled_services = mock.Mock(side_effect=[
+                    ["Ethernet"], ["Ethernet", "Wi-Fi"], ["Wi-Fi"],
+                ])
+                watchdog.pac_operator_safety.side_effect = ["safe", "unsafe" if failure == "unsafe" else "safe"]
+                with mock.patch.object(self.watchdog.time, "monotonic", return_value=100):
+                    self.assertEqual(watchdog.run(), 70)
+                watchdog.mark_ready.assert_not_called()
+                watchdog.trip.assert_called_once_with(
+                    "unsafe_pac" if failure == "unsafe" else "routing_inspection_unproven")
 
     def test_initial_reproof_result_diagnostics_do_not_change_readiness(self):
         for fresh_safety in ["safe", "unsafe", "unavailable"]:
