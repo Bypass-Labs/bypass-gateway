@@ -2,7 +2,7 @@
   "name": "ai-firewall",
   "version": "1.0.0",
   "private": true,
-  "description": "Identity-aware, rule-based, hybrid-detection security proxy for LLM applications.",
+  "description": "Bypass Gateway: policy enforcement and visibility for AI applications, desktops, and browsers.",
   "directories": {
     "doc": "docs",
     "test": "tests"
@@ -17,15 +17,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/drawrowfly/walter.git"
+    "url": "git+https://github.com/webcook-ai/walter.git"
   },
   "keywords": [],
-  "author": "",
-  "license": "UNLICENSED",
+  "author": "Bypass Labs <opensource@bypasslabs.ai>",
+  "license": "Apache-2.0",
   "bugs": {
-    "url": "https://github.com/drawrowfly/walter/issues"
+    "url": "https://github.com/webcook-ai/walter/issues"
   },
-  "homepage": "https://github.com/drawrowfly/walter#readme",
+  "homepage": "https://github.com/webcook-ai/walter#readme",
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },

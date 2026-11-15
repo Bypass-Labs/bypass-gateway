@@ -1,4 +1,10 @@
 # Technical Requirements Document
+
+> Historical target/design document. Use the [README](../README.md),
+> [current architecture](TECHNICAL-ARCHITECTURE.md), and
+> [known limitations](known-limitations.md) for shipped behavior. Planned controls,
+> compliance targets, and performance numbers below are not release guarantees.
+
 ## AI Gateway — Hybrid Rule-Based & LLM-Assisted Security Proxy for LLM Applications
 
 | Field | Value |

@@ -128,6 +128,9 @@ build_deb() {
   install -D -m 0644 "$script_dir/wcf-client.service" "$root/usr/lib/systemd/user/wcf-client.service"
   install -D -m 0644 "$script_dir/wcf-client.desktop" "$root/usr/share/applications/wcf-client.desktop"
   install -D -m 0644 "$script_dir/README.Linux" "$root/usr/share/doc/wcf-client/README.Linux"
+  for notice in LICENSE NOTICE THIRD_PARTY_NOTICES.md; do
+    install -D -m 0644 "$repo_dir/$notice" "$root/usr/share/doc/wcf-client/$notice"
+  done
   mkdir -p -- "$root/DEBIAN"
   sed -e "s/@VERSION@/$version/g" -e "s/@DEB_ARCH@/$arch/g" \
     "$script_dir/debian/control.in" >"$root/DEBIAN/control"
@@ -153,6 +156,9 @@ build_rpm() {
   install -m 0644 "$script_dir/wcf-client.service" "$topdir/SOURCES/wcf-client.service"
   install -m 0644 "$script_dir/wcf-client.desktop" "$topdir/SOURCES/wcf-client.desktop"
   install -m 0644 "$script_dir/README.Linux" "$topdir/SOURCES/README.Linux"
+  for notice in LICENSE NOTICE THIRD_PARTY_NOTICES.md; do
+    install -m 0644 "$repo_dir/$notice" "$topdir/SOURCES/$notice"
+  done
   install -m 0644 "$script_dir/wcf-client.spec" "$topdir/SPECS/wcf-client.spec"
   touch_tree "$topdir"
   SOURCE_DATE_EPOCH="$source_date_epoch" rpmbuild -bb "$topdir/SPECS/wcf-client.spec" \

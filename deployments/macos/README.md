@@ -56,7 +56,8 @@ The offline
 documents exact signed bundle wires, local/admin Activity correlation, and the
 controlled-upstream hit/no-hit gate.
 
-For local, non-distributable qualification:
+For local ad-hoc qualification (also the signing mode used by explicitly
+qualified unsigned-alpha candidates; see the [release model](../../docs/releases.md)):
 
 ```sh
 deployments/macos/build-package.sh \
