@@ -2,7 +2,7 @@
 # Destructive, fail-closed qualification of the exact macOS installer package.
 # Run only as the normal signed-in user of a disposable macOS machine.
 set -Eeuo pipefail
-trap 'printf "macos-client-smoke: command failed at line %s (exit %s)\n" "$LINENO" "$?" >&2' ERR
+trap 'smoke_error_status=$?; if [[ $- == *e* ]]; then printf "macos-client-smoke: command failed at line %s (exit %s)\n" "$LINENO" "$smoke_error_status" >&2; fi' ERR
 
 umask 077
 
