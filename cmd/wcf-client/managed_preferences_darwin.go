@@ -383,13 +383,25 @@ func probeDarwinManagedPreferencesACL(ctx context.Context, path string) (bool, e
 	if output.exceeded {
 		return false, errors.New("ACL inspection output exceeded its bound")
 	}
-	firstLine, _, _ := strings.Cut(output.payload.String(), "\n")
+	firstLine, aclEntries, _ := strings.Cut(output.payload.String(), "\n")
 	fields := strings.Fields(firstLine)
 	if len(fields) < 2 || len(fields[0]) < 10 ||
 		(fields[0][0] != '-' && fields[0][0] != 'd') {
 		return false, errors.New("ACL inspection output is invalid")
 	}
-	return strings.Contains(fields[0], "+"), nil
+	if strings.Contains(fields[0], "+") {
+		return true, nil
+	}
+	// Extended attributes take precedence over the '+' marker: ls prints '@'
+	// even when an ACL is present. With -e, the ACL entries still follow the
+	// first line. Inspect those entries instead of accepting the header alone.
+	if entries := strings.Fields(aclEntries); len(entries) != 0 {
+		if entries[0] != "0:" || len(entries) < 2 {
+			return false, errors.New("ACL inspection entries are invalid")
+		}
+		return true, nil
+	}
+	return false, nil
 }
 
 func sameDarwinManagedPreferenceFile(left, right unix.Stat_t) bool {

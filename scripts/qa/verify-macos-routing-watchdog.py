@@ -398,6 +398,9 @@ def verify_event_log(
         "operator_safety_recovered": {
             "event", "monotonic_seconds", "probe_contract", "direct_host_families",
         },
+        "operator_safety_inactive": {
+            "event", "monotonic_seconds", "reason",
+        },
         "watchdog_completed": {
             "event", "monotonic_seconds", "reason", "probe_contract", "safe_probe_count",
             "proxy_environment_probe_count",
@@ -474,9 +477,13 @@ def verify_event_log(
                 "watchdog unsafe interval has an invalid reason",
             )
             active_interval = unavailable_interval_start(record, max_unsafe_seconds)
-        elif event == "operator_safety_recovered":
+        elif event in {"operator_safety_recovered", "operator_safety_inactive"}:
             require(active_interval is not None, "watchdog recovered without an unsafe interval")
-            validate_contract(record)
+            if event == "operator_safety_recovered":
+                validate_contract(record)
+            else:
+                require(record["reason"] == "exact_pac_no_longer_enabled",
+                        "watchdog inactive routing reason is wrong")
             duration = elapsed_interval(active_interval, timestamp)
             require(0 <= duration < max_unsafe_seconds, "watchdog unsafe interval exceeded the bound")
             max_interval = max(max_interval, duration)
