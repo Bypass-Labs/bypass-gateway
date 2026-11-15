@@ -4912,11 +4912,41 @@ openssl req -new -newkey rsa:2048 -nodes -sha256 -subj '/CN=claude.ai' \
 openssl x509 -req -sha256 -days 2 -in "$work_dir/upstream.csr" -CA "$ca_cert" -CAkey "$ca_key" \
   -CAcreateserial -out "$work_dir/upstream.crt" \
   -extfile <(printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' \
-    'extendedKeyUsage=serverAuth' \
+    'extendedKeyUsage=serverAuth' 'subjectKeyIdentifier=hash' 'authorityKeyIdentifier=keyid,issuer' \
     'subjectAltName=DNS:claude.ai,DNS:unlisted-ai.test,DNS:excluded-ai.test,DNS:secure.example.test,DNS:wcf-http.api.cohere.ai')
-for hostname in claude.ai unlisted-ai.test excluded-ai.test secure.example.test wcf-http.api.cohere.ai; do
-  openssl verify -CAfile "$ca_cert" -verify_hostname "$hostname" "$work_dir/upstream.crt" >/dev/null
-done
+# Exercise strict chain and hostname verification with the runner's Python TLS
+# library before changing native trust or opening the upstream listener.
+python3 - "$ca_cert" "$work_dir/upstream.crt" "$work_dir/upstream.key" <<'PY'
+import ssl
+import sys
+
+client_context = ssl.create_default_context(cafile=sys.argv[1])
+client_context.verify_flags |= ssl.VERIFY_X509_STRICT
+server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+server_context.load_cert_chain(sys.argv[2], sys.argv[3])
+for hostname in ("claude.ai", "unlisted-ai.test", "excluded-ai.test", "secure.example.test",
+                 "wcf-http.api.cohere.ai"):
+    client_in, client_out, server_in, server_out = [ssl.MemoryBIO() for _ in range(4)]
+    peers = [client_context.wrap_bio(client_in, client_out, server_hostname=hostname),
+             server_context.wrap_bio(server_in, server_out, server_side=True)]
+    completed = set()
+    for _ in range(16):
+        for index, peer in enumerate(peers):
+            if index in completed:
+                continue
+            try:
+                peer.do_handshake()
+                completed.add(index)
+            except (ssl.SSLWantReadError, ssl.SSLWantWriteError):
+                pass
+        for source, destination in ((client_out, server_in), (server_out, client_in)):
+            if source.pending:
+                destination.write(source.read())
+        if len(completed) == 2:
+            break
+    else:
+        raise SystemExit("strict upstream fixture TLS handshake did not converge")
+PY
 stage_upstream_runtime_assets "$work_dir/upstream.crt" "$work_dir/upstream.key"
 # Enrollment and managed-preference tests take several minutes. Preserve benign
 # host/VM updates made meanwhile, then bind insertion to this fresh snapshot.

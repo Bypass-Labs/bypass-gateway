@@ -2,8 +2,14 @@
 """Native browser QA must retain local transport proof without inventing AI usage."""
 import copy
 import importlib.util
+import os
 import pathlib
 import re
+import socket
+import ssl
+import subprocess
+import tempfile
+import threading
 import types
 import unittest
 import uuid
@@ -115,6 +121,51 @@ class BrowserActivityTests(unittest.TestCase):
         product = (ROOT / 'cmd/wcf-client/quota.go').read_text()
         filename = re.search(r'roleQuotaStateFile\s*=\s*"([^"]+)"', product).group(1)
         self.assertIn('quota_state="$wcf_dir/' + filename + '"', SMOKE)
+
+
+class FixtureTLSCompatibilityTests(unittest.TestCase):
+    def test_exact_native_fixture_passes_strict_python_tls_validation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            config = root / 'ca.cnf'
+            config.write_text("[req]\ndistinguished_name=dn\nx509_extensions=ca\nprompt=no\n"
+                              "[dn]\nCN=Fixture CA\n[ca]\nbasicConstraints=critical,CA:TRUE,pathlen:0\n"
+                              "keyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n")
+            subprocess.run(['openssl', 'req', '-new', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                            '-sha256', '-days', '1', '-config', str(config),
+                            '-keyout', str(root/'ca.key'), '-out', str(root/'ca.crt')],
+                           capture_output=True, check=True, timeout=10)
+            start = SMOKE.index("openssl req -new -newkey rsa:2048 -nodes -sha256 -subj '/CN=claude.ai'")
+            script = SMOKE[start:SMOKE.index('stage_upstream_runtime_assets', start)]
+            generated = subprocess.run(['/bin/bash', '-euc', script], capture_output=True, timeout=10,
+                           env={**os.environ, 'work_dir': str(root), 'ca_cert': str(root/'ca.crt'),
+                                'ca_key': str(root/'ca.key')})
+            self.assertEqual(generated.returncode, 0, generated.stderr.decode())
+            client = ssl.create_default_context(cafile=str(root/'ca.crt'))
+            client.verify_flags |= ssl.VERIFY_X509_STRICT
+            server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server.load_cert_chain(str(root/'upstream.crt'), str(root/'upstream.key'))
+            left, right = socket.socketpair()
+            left.settimeout(5)
+            right.settimeout(5)
+            errors = []
+            def serve():
+                try:
+                    with server.wrap_socket(left, server_side=True) as secure:
+                        secure.sendall(b'OK')
+                except Exception as error:
+                    errors.append(error)
+            thread = threading.Thread(target=serve)
+            thread.start()
+            try:
+                with client.wrap_socket(right, server_hostname='unlisted-ai.test') as secure:
+                    self.assertEqual(secure.recv(2), b'OK')
+            finally:
+                left.close()
+                right.close()
+                thread.join(timeout=6)
+            self.assertFalse(thread.is_alive())
+            self.assertFalse(errors)
 
 
 if __name__ == '__main__':
