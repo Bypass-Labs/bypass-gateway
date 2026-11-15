@@ -83,12 +83,19 @@ class BrowserIdentityTests(unittest.TestCase):
             arguments = [
                 str(browser),
                 "--remote-debugging-port=0",
+                "--enable-unsafe-extension-debugging",
                 f"--user-data-dir={profile}",
                 "--no-proxy-server",
             ]
             with mock.patch.object(self.module, "process_executable", return_value=browser.resolve()), \
                     mock.patch.object(self.module, "process_arguments", return_value=arguments):
                 self.module.validate_browser_process(123, browser, profile.resolve())
+
+            without_bootstrap = [a for a in arguments if a != "--enable-unsafe-extension-debugging"]
+            with mock.patch.object(self.module, "process_executable", return_value=browser.resolve()), \
+                    mock.patch.object(self.module, "process_arguments", return_value=without_bootstrap):
+                with self.assertRaisesRegex(self.module.InstallFailure, "scoped CDP bootstrap"):
+                    self.module.validate_browser_process(123, browser, profile.resolve())
 
             forbidden = [*arguments, "--load-extension=/tmp/untrusted"]
             with mock.patch.object(self.module, "process_executable", return_value=browser.resolve()), \
@@ -127,16 +134,32 @@ class ExtensionEvidenceTests(unittest.TestCase):
                 "a" * 32,
             )
 
-    def test_picker_is_pid_scoped_and_never_names_the_global_chrome_app(self) -> None:
-        source = SCRIPT.read_text(encoding="utf-8")
-        picker = self.module.PICKER_APPLESCRIPT
-        self.assertIn("unix id of candidateProcess", picker)
-        self.assertIn("if (count of windows) is not 1", picker)
-        self.assertIn("UI elements enabled", picker)
-        self.assertNotIn('tell application "Google Chrome"', picker)
-        self.assertIn("--load-extension", source)
-        self.assertIn("--disable-extensions-except", source)
-        self.assertIn("forbidden command-line extension loading", source)
+    def test_reload_waits_for_unload_then_load_and_removes_listener(self) -> None:
+        session = mock.Mock()
+        session.evaluate.side_effect = [True, True, ["UNLOADED"], ["UNLOADED", "LOADED"], True]
+        with mock.patch.object(self.module.time, "sleep"):
+            self.module.drive_developer_reload(session, "a" * 32)
+        calls = session.evaluate.call_args_list
+        self.assertIn("element.data?.id===id", calls[0].args[0])
+        self.assertIn("#dev-reload-button", calls[1].args[0])
+        self.assertTrue(calls[1].kwargs["user_gesture"])
+        self.assertIn("removeListener", calls[-1].args[0])
+
+    def test_reload_rejects_reversed_lifecycle_and_still_cleans_up(self) -> None:
+        session = mock.Mock()
+        session.evaluate.side_effect = [True, True, ["LOADED", "UNLOADED"], True]
+        with self.assertRaisesRegex(self.module.InstallFailure, "out of order"):
+            self.module.drive_developer_reload(session, "a" * 32)
+        self.assertIn("removeListener", session.evaluate.call_args.args[0])
+
+    def test_bootstrap_load_alone_cannot_satisfy_reload(self) -> None:
+        session = mock.Mock()
+        session.evaluate.side_effect = [True, True, ["LOADED"], True]
+        with mock.patch.object(self.module.time, "monotonic", side_effect=[0, 0, 0, 0, 0, 0, 100]), \
+                mock.patch.object(self.module.time, "sleep"):
+            with self.assertRaisesRegex(self.module.InstallFailure, "did not complete"):
+                self.module.drive_developer_reload(session, "a" * 32)
+        self.assertIn("removeListener", session.evaluate.call_args.args[0])
 
     def test_manifest_must_be_exact_mv3_release_identity(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

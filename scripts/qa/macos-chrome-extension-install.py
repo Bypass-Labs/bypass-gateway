@@ -2,9 +2,10 @@
 """Install an unpacked release extension through Google Chrome's macOS UI.
 
 Google-branded desktop Chrome no longer honors ``--load-extension``.  This
-helper drives the supported Developer Mode "Load unpacked" picker in one
-disposable, owner-marked profile.  The caller owns the browser process and is
-responsible for terminating it after this helper returns.
+helper bootstraps the package through CDP, then clicks its normal Developer
+Mode Reload button in one disposable, owner-marked profile. Chrome persists
+the UI reload; the caller independently restarts without installation flags.
+The caller owns the browser process and terminates it after this helper returns.
 """
 
 from __future__ import annotations
@@ -17,14 +18,14 @@ import os
 import pathlib
 import platform
 import struct
-import subprocess
 import sys
 import time
 from typing import Any
 
 
 EXPECTED_NAME = "Bypass Gateway Sensor"
-PICKER_TIMEOUT_SECONDS = 15
+RELOAD_TIMEOUT_SECONDS = 15
+INSTALLATION_METHOD = "chrome_developer_mode_reload_after_cdp_bootstrap"
 
 
 class InstallFailure(RuntimeError):
@@ -129,6 +130,8 @@ def validate_browser_process(pid: int, browser: pathlib.Path, profile: pathlib.P
             pathlib.Path(profile_arguments[0]).resolve(strict=True) == profile,
             "browser process does not own the disposable profile")
     require("--remote-debugging-port=0" in arguments, "browser process has no isolated DevTools endpoint")
+    require("--enable-unsafe-extension-debugging" in arguments,
+            "installation browser does not enable the scoped CDP bootstrap")
     require("--no-proxy-server" in arguments, "extension installation browser is not explicitly direct")
     require(not any(argument.startswith(("--load-extension", "--disable-extensions-except"))
                     for argument in arguments),
@@ -146,67 +149,66 @@ def load_cdp_support() -> Any:
     return module
 
 
-PICKER_APPLESCRIPT = r'''
-on run argv
-  if (count of argv) is not 2 then error "expected browser PID and extension directory"
-  set targetPID to (item 1 of argv) as integer
-  set extensionDirectory to item 2 of argv
-  set deadline to (current date) + 15
-  tell application "System Events"
-    if UI elements enabled is false then error "Accessibility UI automation is unavailable"
-    set chromeProcess to missing value
-    repeat with candidateProcess in application processes
-      if (unix id of candidateProcess) = (my targetPID) then
-        set chromeProcess to candidateProcess
-        exit repeat
-      end if
-    end repeat
-    if chromeProcess is missing value then error "owned Google Chrome process is missing"
-    tell chromeProcess
-      set frontmost to true
-      if (count of windows) is not 1 then error "owned Chrome window is missing or ambiguous"
-      perform action "AXRaise" of window 1
-      repeat until exists sheet 1 of window 1
-        if (current date) > (my deadline) then error "Load unpacked picker did not appear"
-        delay 0.05
-      end repeat
-      keystroke "g" using {command down, shift down}
-      repeat until exists sheet 1 of sheet 1 of window 1
-        if (current date) > (my deadline) then error "Go to Folder prompt did not appear"
-        delay 0.05
-      end repeat
-      tell text field 1 of sheet 1 of sheet 1 of window 1 to perform action "AXPress"
-      keystroke "a" using {command down}
-      keystroke (my extensionDirectory)
-      key code 36
-      repeat while exists sheet 1 of sheet 1 of window 1
-        if (current date) > (my deadline) then error "Go to Folder prompt did not close"
-        delay 0.05
-      end repeat
-      if not (exists sheet 1 of window 1) then error "Load unpacked picker closed before selection"
-      key code 36
-      repeat while exists sheet 1 of window 1
-        if (current date) > (my deadline) then error "Load unpacked picker did not close"
-        delay 0.05
-      end repeat
-    end tell
-  end tell
-  return "ok"
-end run
-'''
-
-
-def drive_picker(pid: int, extension: pathlib.Path) -> None:
-    completed = subprocess.run(
-        ["/usr/bin/osascript", "-e", PICKER_APPLESCRIPT, str(pid), str(extension)],
-        check=False,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        timeout=PICKER_TIMEOUT_SECONDS + 5,
+def drive_developer_reload(session: Any, extension_id: str) -> None:
+    # Drive the real page control, not Chrome preferences. A CDP-only install
+    # is deliberately transient; the normal Developer Mode reload must finish
+    # before the caller restarts with no bootstrap flag or installation call.
+    identity = json.dumps(extension_id)
+    locate = (
+        "const id=" + identity + ";"
+        "const list=document.querySelector('extensions-manager')?.shadowRoot"
+        ".querySelector('extensions-item-list');"
+        "const item=[...(list?.shadowRoot.querySelectorAll('extensions-item')??[])]"
+        ".find(element=>element.data?.id===id);"
+        "const button=item?.shadowRoot.querySelector('#dev-reload-button');"
     )
-    require(completed.returncode == 0 and completed.stdout.strip() == "ok",
-            "macOS Load unpacked picker automation failed")
+    deadline = time.monotonic() + RELOAD_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        ready = session.evaluate(
+            "(()=>{" + locate +
+            "const rect=button?.getBoundingClientRect();"
+            "return !!button && !button.disabled && rect.width>0 && rect.height>0 && "
+            "getComputedStyle(button).visibility==='visible'})()",
+            response_timeout=min(2, max(0.01, deadline - time.monotonic())),
+        )
+        if ready is True:
+            break
+        time.sleep(0.05)
+    else:
+        raise InstallFailure("exact extension Developer Mode Reload button is unavailable")
+
+    try:
+        clicked = session.evaluate(
+            "(()=>{" + locate +
+            "if(!button||button.disabled)return false;"
+            "window.__wcfReloadEvents=[];"
+            "window.__wcfReloadListener=event=>{if(event.item_id===id)"
+            "window.__wcfReloadEvents.push(event.event_type)};"
+            "chrome.developerPrivate.onItemStateChanged.addListener(window.__wcfReloadListener);"
+            "button.click();return true})()",
+            user_gesture=True,
+            response_timeout=2,
+        )
+        require(clicked is True, "Chrome did not click the exact extension Reload button")
+        deadline = time.monotonic() + RELOAD_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            events = session.evaluate(
+                "window.__wcfReloadEvents",
+                response_timeout=min(2, max(0.01, deadline - time.monotonic())),
+            )
+            if isinstance(events, list) and "UNLOADED" in events and "LOADED" in events:
+                require(events.index("UNLOADED") < events.index("LOADED"),
+                        "Chrome reload lifecycle is out of order")
+                return
+            time.sleep(0.05)
+        raise InstallFailure("Chrome Developer Mode reload did not complete")
+    finally:
+        session.evaluate(
+            "(()=>{if(window.__wcfReloadListener)chrome.developerPrivate.onItemStateChanged"
+            ".removeListener(window.__wcfReloadListener);delete window.__wcfReloadListener;"
+            "delete window.__wcfReloadEvents;return true})()",
+            response_timeout=2,
+        )
 
 
 def extension_manifest(extension: pathlib.Path, expected_version: str) -> dict[str, Any]:
@@ -237,7 +239,8 @@ def installed_extension(cdp: Any, extension: pathlib.Path, expected_version: str
     require(installed_path.is_dir() and os.path.samefile(installed_path, extension),
             "installed extension path does not match the release extraction")
     extension_id = selected.get("id")
-    require(isinstance(extension_id, str) and len(extension_id) == 32 and extension_id.isalpha(),
+    require(isinstance(extension_id, str) and len(extension_id) == 32 and
+            all(character in "abcdefghijklmnop" for character in extension_id),
             "installed extension ID is invalid")
     return {
         "id": extension_id,
@@ -274,6 +277,7 @@ def main() -> int:
     support = load_cdp_support()
     endpoint = support.BrowserEndpoint.from_profile(profile)
     target, session = support.target_session(endpoint, "chrome://extensions/")
+    browser_session = None
     try:
         support.wait_document(session)
         profile_info = session.evaluate(
@@ -293,39 +297,28 @@ def main() -> int:
             "{inDeveloperMode:true});return true})()",
             user_gesture=True,
         )
-        started = session.evaluate(
-            "(()=>{window.__wcfLoadState={state:'pending'};"
-            "chrome.developerPrivate.loadUnpacked({failQuietly:true,populateError:true})"
-            ".then(value=>window.__wcfLoadState={state:'resolved',value})"
-            ".catch(error=>window.__wcfLoadState={state:'rejected',error:String(error)});"
-            "return 'started'})()",
-            user_gesture=True,
-        )
-        require(started == "started", "Chrome did not start the Load unpacked flow")
-        drive_picker(args.browser_pid, extension)
-        deadline = time.monotonic() + 15
-        selected: dict[str, str] | None = None
-        while time.monotonic() < deadline:
-            state = session.evaluate("window.__wcfLoadState")
-            if isinstance(state, dict) and state.get("state") == "rejected":
-                raise InstallFailure("Chrome rejected the selected extension directory")
-            try:
-                selected = installed_extension(session, extension, args.expected_version)
-                break
-            except InstallFailure:
-                time.sleep(0.1)
-        require(selected is not None, "Chrome did not enable the selected unpacked extension")
+        browser_info = support.http_json(endpoint.base + "/json/version")
+        browser_session = support.CDP(browser_info["webSocketDebuggerUrl"])
+        bootstrap = browser_session.call("Extensions.loadUnpacked", {"path": str(extension)})
+        selected = installed_extension(session, extension, args.expected_version)
+        require(isinstance(bootstrap, dict) and bootstrap.get("id") == selected["id"],
+                "CDP bootstrap returned a different extension identity")
+        drive_developer_reload(session, selected["id"])
+        reloaded = installed_extension(session, extension, args.expected_version)
+        require(reloaded == selected, "Developer Mode reload changed the extension identity")
         profile_info = session.evaluate(
             "(async()=>await chrome.developerPrivate.getProfileConfiguration())()"
         )
         require(profile_info.get("inDeveloperMode") is True, "Chrome Developer Mode did not persist")
         write_exclusive_json(args.output, {
             "extension": selected,
-            "installation_method": "chrome_developer_mode_load_unpacked_file_picker",
+            "installation_method": INSTALLATION_METHOD,
             "ok": True,
             "profile": profile.name,
         })
     finally:
+        if browser_session is not None:
+            browser_session.close()
         session.close()
         endpoint.close_target(target["id"])
     return 0

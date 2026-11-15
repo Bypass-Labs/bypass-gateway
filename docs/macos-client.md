@@ -392,10 +392,12 @@ profile enrolls as a separate device, even when two profiles join the same
 organization.
 
 Google-branded Chrome does not qualify through `--load-extension` or
-`--disable-extensions-except`. Release QA uses the visible Developer mode file
-picker in two disposable profiles, verifies the exact enabled unpacked path,
-version, and device identity, then closes and restarts both profiles without
-those flags. It compares all 51 managed positive/near-miss pairs, seven custom
+`--disable-extensions-except`. Release QA bootstraps the exact unpacked package
+through each disposable profile’s DevTools endpoint, then clicks its normal
+Developer mode **Reload** button and observes unloading and loading. It verifies
+the exact enabled path, version, and ID, then restarts both profiles without
+`--enable-unsafe-extension-debugging`, extension-loading flags, or another
+installation call. A transient CDP-only load cannot satisfy this check. It compares all 51 managed positive/near-miss pairs, seven custom
 positive/control pairs, application modes, exception behavior, and priority
 ordering with the desktop oracle. Admin **Activity** must identify these
 events as **Browser extension**, not macOS client, with the same signed policy
