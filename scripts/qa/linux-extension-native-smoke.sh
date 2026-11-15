@@ -825,9 +825,6 @@ for event in usage_events:
         "application_intent": application.get("intent", ""),
         "application_disposition": application.get("disposition", ""),
         "application_reason": application.get("reason_code", ""),
-    } if application.get("disposition") != "allow" else {
-        "application_policy_version": "", "application_id": "", "application_intent": "",
-        "application_disposition": "", "application_reason": "",
     }
     if any(event.get(field, "") != value for field, value in expected_application_fields.items()):
         fail(f"gateway Activity application evidence diverged for {case.get('id')}")
