@@ -1,163 +1,53 @@
-# Bypass Gateway
+<p align="center">
+  <a href="https://gateway.webcook.app">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="cmd/aifw-demo/webdemo/logo-shield-dark.svg">
+      <img src="cmd/aifw-demo/webdemo/logo-shield.svg" width="64" alt="Bypass Gateway logo">
+    </picture>
+  </a>
+</p>
 
-**Policy enforcement and visibility for AI applications, desktops, and browsers.**
+<h1 align="center">Bypass Gateway</h1>
 
-Bypass Gateway combines an authenticated LLM proxy, a policy and enrollment
-control plane, a local desktop proxy, and a Chromium extension. It can apply
-model, application, role, and content rules to traffic that passes through a
-supported enforcement path, then report decisions and usage to administrators.
+<p align="center"><strong>AI policy enforcement across applications, desktops, and browsers.</strong></p>
 
-[Get started](#try-it-locally) · [Documentation](docs/README.md) ·
-[Known limitations](docs/known-limitations.md) · [Roadmap](ROADMAP.md) ·
-[Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/webcook-ai/walter/discussions)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+  <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26.11%2B-00ADD8" alt="Go 1.26.11 or newer"></a>
+  <a href="#project-status"><img src="https://img.shields.io/badge/status-active_development-orange" alt="Status: active development"></a>
+</p>
 
-## Project status
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="https://gateway.webcook.app/demo">Try the demo</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="https://github.com/webcook-ai/walter/releases/latest">Downloads</a> ·
+  <a href="https://github.com/webcook-ai/walter/discussions">Discussions</a>
+</p>
 
-Active development; evaluate against your own environment before deployment.
-The latest audited desktop release is
-[**v1.0.273**](https://github.com/webcook-ai/walter/releases/tag/v1.0.273)
-(2026-11-15). Use [Releases](https://github.com/webcook-ai/walter/releases/latest)
-for subsequent versions and their exact qualification metadata.
+Bypass Gateway helps teams govern AI use in their own applications and on
+employee devices. It combines an authenticated API proxy, a policy and enrollment
+control plane, desktop clients, and a Chromium extension. Run the components
+you need on your own infrastructure.
 
-- Windows release QA and macOS native **unsigned-alpha** qualification passed
-  for v1.0.273. Mac is not Developer ID signed or notarized.
-- Linux amd64/arm64 binaries, DEBs, and RPMs are published. Package/build checks
-  do not imply native acceptance of every distribution or architecture.
-- Public download routes and artifact checksums were verified. Some historical
-  production/QA incidents still need acceptance evidence; see
-  [known limitations](docs/known-limitations.md).
-- This source revision is **Apache-2.0**. Previously published installers retain
-  the license text embedded when they were built; this documentation change
-  does not replace those immutable release files.
+- **Set access rules.** Choose which applications, models, and tools a role can use.
+- **Apply content controls.** Inspect covered requests and responses, block rule
+  matches, and redact supported secret, payment-card, and SSN patterns.
+- **Understand AI activity.** Review reported usage, policy decisions, and fleet
+  state in the admin console.
 
-## Components and connections
+[![Bypass Gateway Activity view showing synthetic users, AI applications, policy decisions, and usage in the Meridian demo workspace](docs/images/readme-demo.png)](https://gateway.webcook.app/demo)
 
-The component relationships below use UML-style Mermaid diagrams, rendered by
-GitHub. Solid relationships identify runtime connections; the labels distinguish
-policy/telemetry from actual model traffic.
+*The local demo uses the fictional Meridian workspace and synthetic data.
+Its counts illustrate the UI; they are not production usage or detection benchmarks.*
 
-```mermaid
-classDiagram
-    class Application {
-        <<external>>
-        Chat Completions client
-    }
-    class GatewayDaemon {
-        <<server>>
-        cmd/aifw
-        authenticate()
-        evaluatePolicy()
-        inspectAndForward()
-    }
-    class ControlPlane {
-        <<server>>
-        cmd/aifw-demo
-        enrollDevice()
-        publishSignedPolicy()
-        receiveTelemetry()
-        serveAdminUI()
-    }
-    class DesktopClient {
-        <<endpoint>>
-        cmd/wcf-client
-        localProxy : 127.0.0.1:8400
-        dashboardAndPAC : 127.0.0.1:8401
-    }
-    class BrowserExtension {
-        <<endpoint>>
-        Chromium MV3
-        grantedHostsOnly
-    }
-    class ModelProvider {
-        <<external>>
-        modelAPI
-        providerWebsite
-    }
-    class PostgreSQL {
-        <<storage>>
-        policyAndFleetData
-        auditAndActivity
-    }
-    Application --> GatewayDaemon : authenticated chat request
-    GatewayDaemon --> ModelProvider : allowed request
-    DesktopClient --> ModelProvider : routed and inspected request
-    BrowserExtension --> ModelProvider : permitted browser interaction
-    DesktopClient --> ControlPlane : enrollment, policy sync, telemetry
-    BrowserExtension --> ControlPlane : enrollment, policy sync, telemetry
-    ControlPlane --> PostgreSQL : configured persistence
-    GatewayDaemon --> PostgreSQL : optional tenant and audit storage
-```
+**Active development.** macOS is an unsigned alpha. Enforcement depends on the
+[configured coverage](#coverage); see [platform status](#project-status) before deployment.
 
-`cmd/aifw-demo` is the historical binary name of the combined control plane and
-scripted demo. It is distinct from `cmd/aifw`: the standalone daemon does **not**
-provide the desktop enrollment APIs. Endpoint requests normally reach their
-provider through the local enforcement path; reporting to the control plane
-does not mean the request passed through the central gateway proxy.
+## Quick start
 
-### Endpoint policy and request flow
-
-```mermaid
-sequenceDiagram
-    actor Admin
-    participant CP as Control plane
-    participant Endpoint as Endpoint
-    participant App as Application
-    participant Provider as Model provider
-    Admin->>CP: Review and publish policy
-    Endpoint->>CP: Authenticate and sync policy
-    CP-->>Endpoint: Signed policy bundle
-    Endpoint->>Endpoint: Verify bundle and apply supported controls
-    App->>Endpoint: Request within configured coverage
-    Endpoint->>Endpoint: Evaluate local policy and supported detection
-    alt Policy denies the request
-        Endpoint-->>App: Block response or browser overlay
-    else Policy permits or monitors the request
-        Endpoint->>Provider: Forward request / permit submission
-        Provider-->>Endpoint: Response on covered path
-        Endpoint-->>App: Deliver through applicable client path
-    end
-    Endpoint->>CP: Device-authenticated decision and usage telemetry
-    CP-->>Admin: Activity and reported enforcement evidence
-    Note over CP,Endpoint: Device telemetry is reported evidence.<br/>it does not prove central inspection.
-```
-
-### What is covered?
-
-| Path | What it can inspect/enforce | What it does not establish |
-| --- | --- | --- |
-| **Gateway daemon** | Authenticated `POST /v1/chat/completions` explicitly sent to its listener; role/model/tool/content policy | General OpenAI API replacement, direct-to-provider traffic, or universal provider compatibility |
-| **Desktop client** | Supported HTTP(S) traffic actually routed through its local proxy, with appropriate CA trust and signed policy | Traffic from apps that ignore PAC/proxy settings, unsupported transports, certificate-pinned clients, or hostile local administrators |
-| **Linux process mode** | A child process launched with `wcf-client run -- …` using its proxy and CA settings | Whole-host or desktop routing; the child must honor the supplied proxy/trust configuration |
-| **Chromium extension** | Granted browser hosts, supported composer/fetch transports, and signed application network controls | Other browsers/processes, ungranted hosts, or complete capture for every application in the catalog |
-| **Control plane** | Enrollment, policy publication, fleet state, and received audit/usage evidence | Proof that every device request was inspected, or recovery of content that was never captured |
-
-See the [provider matrix](docs/provider-capture-qualification.md) and platform
-contracts for prerequisites. A running process, catalog entry, or downloaded
-bundle is not proof of complete enforcement coverage.
-
-## Implemented capabilities
-
-| Area | Current behavior |
-| --- | --- |
-| Identity and policy | JWT/JWKS and tenant-scoped static keys; role/catalog policy; model, tool, scope, topic, and budget checks; Go and OPA policy implementations |
-| Detection | Text normalization, managed/custom rules, session scoring, optional model judge, and redaction of supported secret/card/SSN formats |
-| Responses | Output/tool-call checks; `stream: true` uses SSE framing but the daemon holds output until upstream completion and checks finish |
-| Control plane | Organization onboarding, device enrollment, application policy, signed endpoint bundles, rule drafts/review/publication, and Activity |
-| Evidence | Optional PostgreSQL audit persistence, hash-chain verification, report renderers, and endpoint usage/capture metadata |
-| Clients | Windows interactive-user client, Linux desktop/process modes, macOS native alpha, and a Chromium MV3 extension |
-
-Detection is not a guarantee against all prompt injection or data loss.
-The daemon's runtime counters and replay state are process-local. Activity
-content capture is enabled by default on the control plane unless explicitly
-disabled. Compliance mappings are report templates, **not certifications**.
-Read [known limitations and privacy boundaries](docs/known-limitations.md)
-before connecting sensitive workloads.
-
-## Try it locally
-
-Requirements: Git, **Go 1.26.11 or newer** (see [go.mod](go.mod)), and `make`.
-Use Node.js **24** for web/extension development; supported alternatives are
-listed in [package.json](package.json). Python 3 is used by QA helpers.
+Explore policy decisions locally without a model-provider key or database.
+You need Git, [Go 1.26.11 or newer](go.mod), and `make`.
 
 ```sh
 git clone https://github.com/webcook-ai/walter.git
@@ -167,55 +57,207 @@ AIFW_DEMO_IGNORE_ENV_FILE=1 AIFW_DEMO_SCRIPTED_ONLY=1 \
   ./bin/aifw-demo -addr 127.0.0.1:8081 -configs configs/demo
 ```
 
-Open **http://127.0.0.1:8081/demo**. This is a synthetic, scripted local workspace;
-no model-provider key is needed. Stop it with Ctrl-C. Run it from a shell without
-production `AIFW_*`, `DEMO_*`, or Firebase environment variables: ignoring
-`.env.demo` does not clear variables already exported by your shell.
+Open **http://127.0.0.1:8081/demo**. The scripted walkthrough shows an allowed
+request, a role-based denial, and a blocked prompt-injection example. Use the
+pause/next controls to inspect each decision, or switch to the **Security** lens
+for its explanation. The **Dashboard** link opens the illustrative admin workspace.
+Stop the server with Ctrl-C.
 
-For the standalone proxy, use the tested
-[daemon quick start and configuration guide](docs/gateway-daemon.md).
-For builds, tests, browser tooling, and a local database, see
-[Development](docs/development.md). Compose templates require configuration and
-use development settings; they are not ready-made production deployments.
+Run this in a shell without production `AIFW_*`, `DEMO_*`, or Firebase variables;
+ignoring `.env.demo` does not clear exported variables. The demo uses scripted
+responses and does not call a live model or execute database tools.
 
-## Install an endpoint client
+For an authenticated API example, follow the
+[gateway daemon guide](docs/gateway-daemon.md) for a local mock upstream,
+authenticated `curl` requests, and expected allow/block responses before
+configuring your own upstream.
 
-Download an immutable release asset and its `checksums.txt` from
-[GitHub Releases](https://github.com/webcook-ai/walter/releases/latest), or use
-the [hosted download page](https://gateway.webcook.app/get-started). Verify its
-SHA-256 before installation. The hosted service is optional for source builds;
-you can run the control plane yourself.
+## Choose your integration
 
-| Platform | Artifact / guide |
-| --- | --- |
-| Windows x64 | `wcf-client-windows-amd64.msi` or `.exe`; [Windows guide](docs/windows-client.md) |
-| Linux amd64 / arm64 | `.deb`, `.rpm`, or raw binary; [Linux guide](docs/linux-client.md) |
-| macOS Intel / Apple silicon | Universal `.pkg`; [Mac alpha and production distinctions](docs/macos-client.md) |
-| Chromium | `wcf-sensor-chrome.zip`; [extension setup](docs/development.md#browser-extension) |
+| You want to… | Start with | Setup |
+| --- | --- | --- |
+| Apply policy to requests from an application you build | **Gateway daemon** — authenticated `POST /v1/chat/completions` | [API proxy and configuration](docs/gateway-daemon.md) |
+| Manage AI use on employee devices | **Control plane + desktop client** — enrollment, signed policy, local proxy, and telemetry | [Windows](docs/windows-client.md) · [Linux](docs/linux-client.md) · [macOS alpha](docs/macos-client.md) |
+| Apply controls to supported AI websites | **Control plane + Chromium extension** — granted-host policy and supported browser transports | [Extension setup](docs/development.md#browser-extension) |
 
-The active hosted origin is **https://gateway.webcook.app**. Product branding is
-Bypass Gateway / Bypass Labs. Existing `wcf-*` filenames, `AIFW_*`/`WCF_*`
-variables, Go imports, package IDs, and trust-store names are retained to preserve
-upgrades and ownership. The proposed Bypass hostname is not an active replacement;
+The hosted service is optional. The combined control plane is currently built
+as `cmd/aifw-demo`; the standalone `cmd/aifw` daemon does not serve device
+enrollment APIs. See the [operational model](docs/operational-model.md) for
+component ownership and deployment boundaries.
+
+## How it works
+
+The API proxy inspects requests explicitly sent to it. Desktop and browser
+clients enforce supported controls locally and send policy/usage telemetry to
+the control plane. Their model traffic follows the endpoint's provider path.
+
+### Components and connections
+
+```mermaid
+classDiagram
+    direction LR
+    class Application {
+        <<external>>
+        Chat Completions client
+    }
+    class GatewayDaemon {
+        <<server>>
+        cmd/aifw
+    }
+    class ControlPlane {
+        <<server>>
+        cmd/aifw-demo
+    }
+    class DesktopClient {
+        <<endpoint>>
+        cmd/wcf-client
+    }
+    class BrowserExtension {
+        <<endpoint>>
+        Chromium MV3
+    }
+    class ModelProvider {
+        <<external>>
+        API or website
+    }
+    class PostgreSQL {
+        <<storage>>
+        configured persistence
+    }
+    Application --> GatewayDaemon : chat request
+    GatewayDaemon --> ModelProvider : allowed request
+    DesktopClient --> ModelProvider : routed traffic
+    BrowserExtension --> ModelProvider : permitted interaction
+    DesktopClient --> ControlPlane : enrollment, policy, telemetry
+    BrowserExtension --> ControlPlane : enrollment, policy, telemetry
+    ControlPlane --> PostgreSQL : fleet, policy, activity
+    GatewayDaemon --> PostgreSQL : optional tenant and audit storage
+```
+
+<details>
+<summary><strong>Follow an endpoint request: policy publication, enforcement, and reporting</strong></summary>
+
+```mermaid
+sequenceDiagram
+    actor Admin
+    participant CP as Control plane
+    participant Endpoint
+    participant App as Application
+    participant Provider as Model provider
+    Admin->>CP: Publish policy
+    Endpoint->>CP: Authenticate and sync
+    CP-->>Endpoint: Signed policy bundle
+    Endpoint->>Endpoint: Verify and apply supported controls
+    App->>Endpoint: Request within configured coverage
+    Endpoint->>Endpoint: Evaluate policy and detection
+    alt Request denied
+        Endpoint-->>App: Block response or browser overlay
+    else Request permitted or monitored
+        Endpoint->>Provider: Forward request / permit submission
+        Provider-->>Endpoint: Response on covered path
+        Endpoint-->>App: Deliver through applicable client path
+    end
+    Endpoint->>CP: Device-authenticated decisions and usage
+    CP-->>Admin: Activity and reported evidence
+    Note over CP,Endpoint: Telemetry does not prove central inspection.
+```
+
+</details>
+
+For runtime details, see [technical architecture](docs/TECHNICAL-ARCHITECTURE.md)
+and [signed policy / desktop enforcement](docs/desktop-enforcement-runtime.md).
+
+## Coverage
+
+| Enforcement path | Covered when configured | Boundary |
+| --- | --- | --- |
+| **API proxy** | Chat Completions requests sent to its authenticated listener; role/model/tool/content policy | No general Responses, Embeddings, or Anthropic Messages translation; direct-to-provider traffic is outside this path |
+| **Desktop client** | Supported HTTP(S) routed through its local proxy, with required CA trust and signed policy | Apps that ignore proxy/PAC settings, certificate pinning, unsupported transports, and privileged local users limit coverage |
+| **Linux process mode** | A child launched with `wcf-client run -- …` that honors the supplied proxy/trust settings | Does not establish whole-host routing |
+| **Chromium extension** | Granted hosts, signed application controls, and supported composer/fetch transports | Does not cover other processes, ungranted hosts, or every proprietary website transport |
+
+ChatGPT, Claude, and Gemini website transports have regression fixtures and prior
+live qualification. Other providers have different levels of public-protocol or
+website support: check the [provider matrix](docs/provider-capture-qualification.md).
+A catalog entry is a policy target, not a guarantee of full capture. Control-plane
+Activity is received device evidence, not proof that every request was inspected.
+
+## Project status
+
+The audited release baseline is [**v1.0.273**](https://github.com/webcook-ai/walter/releases/tag/v1.0.273)
+(2026-11-15). [Release notes](docs/releases.md) record the exact qualification;
+[GitHub Releases](https://github.com/webcook-ai/walter/releases/latest) lists later versions.
+
+| Platform | Distribution | Qualification at this baseline |
+| --- | --- | --- |
+| Windows x64 | EXE / MSI | Release QA passed; [interactive installation owner only](docs/windows-client.md) |
+| Linux amd64 / arm64 | DEB / RPM / binary | Build and package checks passed; [native coverage varies by environment](docs/linux-client.md) |
+| macOS Intel / Apple silicon | Universal PKG | [Native unsigned-alpha qualification passed](docs/macos-client.md); no Developer ID signature or notarization |
+| Chromium | Extension ZIP | [Sideloaded MV3 extension](docs/development.md#browser-extension); granted-host coverage |
+
+Get installers from [Releases](https://github.com/webcook-ai/walter/releases/latest)
+or the [download page](https://gateway.webcook.app/get-started), and verify the
+artifact against `checksums.txt`. Original-device QA follow-up and broader
+platform/provider acceptance remain open in [known limitations](docs/known-limitations.md).
+
+Existing `wcf-*` filenames, `AIFW_*`/`WCF_*` variables, and package/trust identities
+are retained for compatibility. The active hosted origin is `gateway.webcook.app`;
 see [branding and compatibility](docs/bypass-rebrand.md).
 
-## Contribute, get help, and report problems
+### Security and privacy
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md),
-and the [roadmap](ROADMAP.md). Use
-[Issues](https://github.com/webcook-ai/walter/issues) for reproducible defects and
-[Discussions](https://github.com/webcook-ai/walter/discussions) for questions and
-ideas. Current fork PRs cannot run on trusted self-hosted CI; contributors should
-run local checks and follow the maintainer review path in the contribution guide.
+- **Content capture:** control-plane Activity retains conversation content by
+  default. `AIFW_DEMO_CAPTURE_CONTENT=0` disables retention of incoming content;
+  it does not delete old content or stop endpoint-local inspection.
+- **Streaming:** the daemon supports SSE framing but holds output until upstream
+  completion and output checks finish; it does not forward tokens in real time.
+- **Enforcement state:** daemon counters, budgets, replay, and session state are
+  process-local. Cross-replica consistency and restart persistence are not provided.
+- **Detection and evidence:** rules can miss attacks or block legitimate content.
+  Supported redaction is not comprehensive DLP, and compliance reports are not certifications.
 
-Report vulnerabilities privately to **opensource@bypasslabs.ai** following
-[SECURITY.md](SECURITY.md). Do not attach secrets or private conversations to
-public reports. Community support has no guaranteed response time.
+Read the [full limitations and privacy boundaries](docs/known-limitations.md)
+before using sensitive workloads. Report vulnerabilities privately through
+[SECURITY.md](SECURITY.md).
+
+## Documentation
+
+| Task | Guide |
+| --- | --- |
+| Configure authentication, policy, and the API proxy | [Gateway daemon](docs/gateway-daemon.md) |
+| Enroll devices and publish application policy | [Policy lifecycle and onboarding](docs/policy-lifecycle-and-onboarding.md) |
+| Understand provider capture and endpoint routing | [Provider matrix](docs/provider-capture-qualification.md) · [Desktop enforcement](docs/desktop-enforcement-runtime.md) |
+| Build, test, or extend the project | [Development](docs/development.md) · [Architecture](docs/TECHNICAL-ARCHITECTURE.md) |
+| Find operator guides and release evidence | [Documentation index](docs/README.md) |
+
+## Roadmap
+
+Current priorities are closing installed-client acceptance gaps, qualifying more
+provider transports, and preparing macOS production distribution alongside the
+unsigned-alpha lane. Shared daemon state and broader observability follow.
+See [ROADMAP.md](ROADMAP.md) for priorities and completion criteria; these are
+planned improvements, not shipped features or delivery promises.
+
+## Contributing and community
+
+Documentation fixes, redacted provider fixtures, reproducible platform reports,
+and code contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md)
+and the [development guide](docs/development.md). Web and extension development
+uses Node.js 24; the guide lists build and test commands.
+
+- [Discussions](https://github.com/webcook-ai/walter/discussions) — questions, ideas, and design proposals.
+- [Issues](https://github.com/webcook-ai/walter/issues) — reproducible bugs and scoped feature requests.
+- [Code of Conduct](CODE_OF_CONDUCT.md) — community expectations and reporting.
+- **opensource@bypasslabs.ai** — project contact and private security reports.
+
+Fork PRs do not run on trusted self-hosted CI; follow the maintainer review path
+in the contribution guide. Community support has no guaranteed response time.
 
 ## License
 
 Copyright 2024–2026 **Bypass Labs and contributors**.
-Licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and
-[third-party notices](THIRD_PARTY_NOTICES.md) for attribution and separately
-licensed dependencies/fonts. The license does not grant trademark endorsement
-or access to hosted services, provider accounts, or signing credentials.
+Source is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and
+[third-party notices](THIRD_PARTY_NOTICES.md) for dependency/font attribution.
+Previously published installers retain their embedded license text; this source
+update does not replace immutable release files. The license does not grant
+trademark endorsement or access to hosted services or provider accounts.
