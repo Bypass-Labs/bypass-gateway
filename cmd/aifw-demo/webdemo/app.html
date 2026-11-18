@@ -11456,8 +11456,8 @@ async function wcOverview(){
   target.innerHTML=("<div class=\"wc\"><div class=\"loading\" style=\"padding:40px;color:var(--muted)\">"+esc(tr('d.common.loading'))+"</div></div>");
   try{
     const [statsR,prevR,policyR,actR,modeR]=await Promise.allSettled([
-      isRealOrg?getDashboardStats({from:FROM,to:TO}):Promise.resolve(null),
-      isRealOrg?getDashboardStats({from:wcPrevFrom(),to:FROM}):Promise.resolve(null),
+      getDashboardStats({from:FROM,to:TO}),
+      getDashboardStats({from:wcPrevFrom(),to:FROM}),
       getTenantPolicy().catch(()=>null),
       fetchAllProcessActivity(),
       getEnforcementMode(),
