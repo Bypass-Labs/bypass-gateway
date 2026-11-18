@@ -8,6 +8,7 @@ Current runtime behavior takes precedence over historical designs and plans.
 | Guide | Covers |
 | --- | --- |
 | [Known limitations](known-limitations.md) | Coverage, privacy, unsupported behavior, and unresolved acceptance |
+| [Server configuration](server-configuration.md) | Central `.env` template, Firebase, LLM keys, PostgreSQL, and environment-only hosting |
 | [Gateway daemon](gateway-daemon.md) | Local proxy quick start, authentication, configuration, and deployment |
 | [Linux client](linux-client.md) | Desktop/process modes, DEB/RPM installation, trust, routing, and cleanup |
 | [Windows client](windows-client.md) | Interactive-owner installation, enrollment, and support boundaries |
