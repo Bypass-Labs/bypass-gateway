@@ -64,13 +64,38 @@ for its explanation. The **Dashboard** link opens the illustrative admin workspa
 Stop the server with Ctrl-C.
 
 Run this in a shell without production `AIFW_*`, `DEMO_*`, or Firebase variables;
-ignoring `.env.demo` does not clear exported variables. The demo uses scripted
+ignoring environment files does not clear exported variables. The demo uses scripted
 responses and does not call a live model or execute database tools.
 
 For an authenticated API example, follow the
 [gateway daemon guide](docs/gateway-daemon.md) for a local mock upstream,
 authenticated `curl` requests, and expected allow/block responses before
 configuring your own upstream.
+
+### Run with your own server settings
+
+Use the root [`.env.example`](.env.example) as the single configuration template
+for the control plane: server addresses, Firebase Authentication, LLM keys,
+PostgreSQL, audit secrets, and optional admin login.
+
+```sh
+cp .env.example .env
+chmod 600 .env
+# Edit .env; the supplied defaults work without external services.
+make demo-build
+./bin/aifw-demo
+```
+
+The server loads `.env` automatically. For a file outside the checkout, run
+`AIFW_ENV_FILE=/etc/bypass-gateway.env ./bin/aifw-demo`. You can instead supply
+the same names as server environment variables; exported values override file
+values, and `AIFW_DEMO_IGNORE_ENV_FILE=1` disables file loading. Existing
+`.env.demo` installations remain supported as a fallback.
+
+Follow the [server configuration guide](docs/server-configuration.md) for
+Firebase setup, live-provider requirements, database persistence, precedence,
+and a systemd example. The combined server still includes the fictional demo;
+review its deployment boundaries before exposing it beyond loopback.
 
 ## Choose your integration
 
