@@ -1,0 +1,23 @@
+[Unit]
+Description=Bypass Gateway control plane
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bypass
+Group=bypass
+WorkingDirectory=/opt/bypass-gateway
+# The application reads the private file itself using the same parser as local
+# development. Environment= entries or injected variables override its values.
+Environment=AIFW_ENV_FILE=/etc/bypass-gateway.env
+ExecStart=/opt/bypass-gateway/bin/aifw-demo
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=35
+
+[Install]
+WantedBy=multi-user.target

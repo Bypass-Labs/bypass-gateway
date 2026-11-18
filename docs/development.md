@@ -31,17 +31,22 @@ AIFW_DEMO_IGNORE_ENV_FILE=1 AIFW_DEMO_SCRIPTED_ONLY=1 \
 ```
 
 Open `http://127.0.0.1:8081/demo`; Ctrl-C stops the process. The demo is bound to
-loopback and seeds synthetic data. `AIFW_DEMO_IGNORE_ENV_FILE=1` skips `.env.demo`
+loopback and seeds synthetic data. `AIFW_DEMO_IGNORE_ENV_FILE=1` skips environment files
 but does not clear variables already exported by the parent shell. The standalone
 daemon has a separate [quick start](gateway-daemon.md).
 
-For configured control-plane development, copy `.env.example` to `.env.demo`,
-restrict it with `chmod 600 .env.demo`, and set only the features you need. Never
+For configured control-plane development, copy `.env.example` to `.env`,
+restrict it with `chmod 600 .env`, and set only the features you need. Never
 commit it. Database-backed operation requires a stable audit HMAC key in addition
 to the database URL. Live provider calls require your own provider credentials
 and can incur charges. The default scripted path does not call a model provider.
 Neither a provider account nor the project's hosted service is required to build
 the source or run local unit tests.
+
+The [server configuration guide](server-configuration.md) covers Firebase,
+provider keys, database settings, environment-only hosting, and file selection.
+Existing `.env.demo` deployments remain compatible; `.env` takes precedence
+when present, and exported values take precedence over either file.
 
 ## Checks
 

@@ -27,29 +27,35 @@ import (
 )
 
 func main() {
-	var (
-		addr         = flag.String("addr", "127.0.0.1:8081", "demo UI + API listen address")
-		firewallAddr = flag.String("firewall-addr", "127.0.0.1:0", "firewall proxy listen address (0 = random)")
-		fakeLLMAddr  = flag.String("fake-llm-addr", "127.0.0.1:0", "fake upstream LLM listen address (0 = random)")
-		configsDir   = flag.String("configs", "configs/demo", "directory containing demo YAML configs")
-	)
-	flag.Parse()
-
-	// Auto-load .env.demo from the repo root (two levels up from the binary,
-	// or next to go.mod) so operators don't have to remember `source .env.demo`.
-	// Already-present env vars take precedence, including explicitly empty ones.
+	// Load one private configuration file before resolving flag defaults.
+	// Exported environment values always win, including explicitly empty ones.
 	if err := loadEnvFile(); err != nil {
-		fmt.Fprintln(os.Stderr, "aifw-demo: load .env.demo:", err)
+		fmt.Fprintln(os.Stderr, "aifw-demo: load environment file:", err)
 		os.Exit(1)
 	}
+	trustedProxyPrefixes = configuredTrustedProxyPrefixes()
+	var (
+		addr         = flag.String("addr", demoEnvDefault("AIFW_DEMO_ADDR", "127.0.0.1:8081"), "demo UI + API listen address (AIFW_DEMO_ADDR)")
+		firewallAddr = flag.String("firewall-addr", demoEnvDefault("AIFW_DEMO_FIREWALL_ADDR", "127.0.0.1:0"), "firewall proxy listen address; 0 = random (AIFW_DEMO_FIREWALL_ADDR)")
+		fakeLLMAddr  = flag.String("fake-llm-addr", demoEnvDefault("AIFW_DEMO_FAKE_LLM_ADDR", "127.0.0.1:0"), "fake upstream listen address; 0 = random (AIFW_DEMO_FAKE_LLM_ADDR)")
+		configsDir   = flag.String("configs", demoEnvDefault("AIFW_DEMO_CONFIGS_DIR", "configs/demo"), "demo YAML directory (AIFW_DEMO_CONFIGS_DIR)")
+	)
+	flag.Parse()
 
 	if code := run(*addr, *firewallAddr, *fakeLLMAddr, *configsDir); code != 0 {
 		os.Exit(code)
 	}
 }
 
+func demoEnvDefault(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
+
 const (
-	demoEnvFileName     = ".env.demo"
+	demoEnvFileName     = ".env"
 	maxDemoEnvFileBytes = int64(1 << 20)
 	maxDemoEnvLineBytes = 64 << 10
 )
@@ -59,12 +65,15 @@ type demoEnvEntry struct {
 	value string
 }
 
-// loadEnvFile looks for .env.demo relative to the binary location and the
-// current directory (up to two parent dirs each). A missing file is optional;
-// a discovered file is treated as security-sensitive configuration.
+// loadEnvFile selects AIFW_ENV_FILE, or discovers .env with .env.demo as a
+// compatibility fallback. Files are never merged. An explicit path is required
+// to exist; auto-discovery is optional for environment-only deployments.
 func loadEnvFile() error {
 	if os.Getenv("AIFW_DEMO_IGNORE_ENV_FILE") == "1" {
 		return nil
+	}
+	if path := strings.TrimSpace(os.Getenv("AIFW_ENV_FILE")); path != "" {
+		return loadDemoEnvFile(path)
 	}
 	return loadEnvFileFromRoots(demoEnvSearchRoots())
 }
@@ -89,19 +98,21 @@ func loadEnvFileFromRoots(roots []string) error {
 }
 
 func findDemoEnvFile(roots []string) (string, error) {
-	for _, root := range roots {
-		if strings.TrimSpace(root) == "" {
-			continue
-		}
-		dir := root
-		for range 3 { // dir, parent, grandparent
-			candidate := filepath.Join(dir, demoEnvFileName)
-			if _, err := os.Lstat(candidate); err == nil {
-				return candidate, nil
-			} else if !errors.Is(err, os.ErrNotExist) {
-				return "", fmt.Errorf("inspect %s: %w", candidate, err)
+	for _, name := range []string{demoEnvFileName, ".env.demo"} {
+		for _, root := range roots {
+			if strings.TrimSpace(root) == "" {
+				continue
 			}
-			dir = filepath.Dir(dir)
+			dir := root
+			for range 3 { // dir, parent, grandparent
+				candidate := filepath.Join(dir, name)
+				if _, err := os.Lstat(candidate); err == nil {
+					return candidate, nil
+				} else if !errors.Is(err, os.ErrNotExist) {
+					return "", fmt.Errorf("inspect %s: %w", candidate, err)
+				}
+				dir = filepath.Dir(dir)
+			}
 		}
 	}
 	return "", nil
@@ -161,7 +172,7 @@ func loadDemoEnvFileWithOpen(path string, openFile func(string) (*os.File, error
 
 func validateDemoEnvFile(path string, info os.FileInfo) error {
 	if !info.Mode().IsRegular() || (info.Mode().Perm() != 0o600 && info.Mode().Perm() != 0o400) {
-		return fmt.Errorf("inspect %s: .env.demo must be a private regular file (0600 or 0400)", path)
+		return fmt.Errorf("inspect %s: environment file must be a private regular file (0600 or 0400)", path)
 	}
 	if info.Size() > maxDemoEnvFileBytes {
 		return fmt.Errorf("inspect %s: file exceeds %d bytes", path, maxDemoEnvFileBytes)
@@ -181,24 +192,30 @@ func parseDemoEnvFile(r io.Reader) ([]demoEnvEntry, error) {
 		}
 		key, value, ok := strings.Cut(line, "=")
 		if !ok {
-			return nil, fmt.Errorf("parse .env.demo line %d: expected KEY=VALUE", lineNumber)
+			return nil, fmt.Errorf("parse environment file line %d: expected KEY=VALUE", lineNumber)
 		}
 		key = strings.TrimSpace(key)
 		value = strings.TrimSpace(value)
 		if !validDemoEnvKey(key) {
-			return nil, fmt.Errorf("parse .env.demo line %d: invalid environment key %q", lineNumber, key)
+			return nil, fmt.Errorf("parse environment file line %d: invalid environment key %q", lineNumber, key)
 		}
 		if strings.IndexByte(value, 0) >= 0 {
-			return nil, fmt.Errorf("parse .env.demo line %d: value contains a NUL byte", lineNumber)
+			return nil, fmt.Errorf("parse environment file line %d: value contains a NUL byte", lineNumber)
 		}
 		if _, duplicate := seen[key]; duplicate {
-			return nil, fmt.Errorf("parse .env.demo line %d: duplicate environment key %q", lineNumber, key)
+			return nil, fmt.Errorf("parse environment file line %d: duplicate environment key %q", lineNumber, key)
+		}
+		if len(value) > 0 && (value[0] == '\'' || value[0] == '"') {
+			if len(value) < 2 || value[len(value)-1] != value[0] {
+				return nil, fmt.Errorf("parse environment file line %d: unclosed quoted value", lineNumber)
+			}
+			value = value[1 : len(value)-1]
 		}
 		seen[key] = struct{}{}
 		entries = append(entries, demoEnvEntry{key: key, value: value})
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("scan .env.demo: %w", err)
+		return nil, fmt.Errorf("scan environment file: %w", err)
 	}
 	return entries, nil
 }

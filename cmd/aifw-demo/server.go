@@ -2033,7 +2033,9 @@ func isSafeDemoSessionID(value string) bool {
 // trustedProxyPrefixes lists peer addresses that are allowed to set
 // X-Forwarded-For. Defaults to loopback only; override with
 // AIFW_TRUSTED_PROXIES (comma-separated CIDR prefixes or IPs).
-var trustedProxyPrefixes = func() []string {
+var trustedProxyPrefixes = configuredTrustedProxyPrefixes()
+
+func configuredTrustedProxyPrefixes() []string {
 	if v := os.Getenv("AIFW_TRUSTED_PROXIES"); v != "" {
 		var out []string
 		for _, s := range strings.Split(v, ",") {
@@ -2044,7 +2046,7 @@ var trustedProxyPrefixes = func() []string {
 		return out
 	}
 	return []string{"127.0.0.1", "::1"}
-}()
+}
 
 // isTrustedProxy returns true when peer is a known trusted reverse proxy.
 func isTrustedProxy(peer string) bool {

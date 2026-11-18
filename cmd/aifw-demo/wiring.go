@@ -322,7 +322,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	var detJudge detection.Judge
 	k := os.Getenv("AIFW_JUDGE_GROQ_KEY")
 	if k == "" && !scriptedOnly {
-		return nil, fmt.Errorf("AIFW_JUDGE_GROQ_KEY is required; source .env.demo before starting the demo")
+		return nil, fmt.Errorf("AIFW_JUDGE_GROQ_KEY is required in live mode; set it in .env or the server environment, or use AIFW_DEMO_SCRIPTED_ONLY=1")
 	}
 	if !scriptedOnly {
 		jlc, err := llmclient.New(llmclient.Options{
@@ -432,7 +432,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	if !scriptedOnly {
 		anthKey := os.Getenv("AIFW_DEMO_ANTHROPIC_KEY")
 		if anthKey == "" {
-			return nil, fmt.Errorf("AIFW_DEMO_ANTHROPIC_KEY is required; source .env.demo before starting the demo")
+			return nil, fmt.Errorf("AIFW_DEMO_ANTHROPIC_KEY is required in live mode; set it in .env or the server environment, or use AIFW_DEMO_SCRIPTED_ONLY=1")
 		}
 		budget := envFloat("AIFW_DEMO_DAILY_SPEND_USD", 1.00)
 		rpm := envInt("AIFW_DEMO_PER_IP_RPM", 6)

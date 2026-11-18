@@ -2565,3 +2565,40 @@ Files: normal main integration; conflict resolutions in `cmd/aifw-demo/onboardin
 - [v] Preserve why the original predicate is unproven: the installed watchdog discarded its exception and child stderr. Retain fixed validation diagnostics and child exit status without raw output; keep fail-closed routing behavior unchanged.
 - [v] Full watchdog suite:39 passed; focused onboarding/locale Go tests passed; secret scan clean. Native prerequisites remain Go1.26.9 against required1.26.10, with no fresh source-bound package/extension.
 - [ ] Publish the exact candidate to PR293 and collect bounded native reproduction evidence; the original installed run remains FAIL.
+
+## Task: Restore populated and consistent Meridian demo widgets (2026-11-17)
+
+Files: `cmd/aifw-demo/fleet.go`, `cmd/aifw-demo/fleet_seed.go`,
+`cmd/aifw-demo/fleet_seed_test.go`, `cmd/aifw-demo/fleet_usage_integration_test.go`,
+`cmd/aifw-demo/webdemo/app.html`, `cmd/aifw-demo/webdemo/test/presentation.spec.ts`,
+`tasks/todo.md`, and `tasks/lessons.md`. Dependency lockfiles may require a separately
+verified patch if the newly reported picomatch advisory blocks required CI.
+
+- [v] Reproduce live: 210 durable fixture events are from July and fall outside the 30-day UI window; Overview audit totals disagree with Activity.
+- [v] Establish existing demo Go and frontend unit-test baselines before edits.
+- [v] Add regressions using an isolated PostgreSQL database with aged seed rows, checking real events and other tenants remain unchanged.
+- [v] Refresh only reserved Meridian fixtures at startup; provide a representative 30-day event distribution, consistent decisions, and demo device totals.
+- [v] Derive demo Overview totals, trends, rankings, and credential alert drill-downs from the Activity dataset.
+- [v] Verify API/UI consistency, filters, detail panels, CSV export, mobile, and populated related demo views; retain real-tenant error behavior.
+- [ ] Pass relevant local suites and required CI, merge without human review, deploy the web app, and verify the exact live demo URL. No desktop release.
+
+CI prerequisite: the newly updated GHSA-fc5q-39xc-vjpf has no patched release. Add a documented, expiring development-only exception with a fail-closed audit wrapper and regression tests in scripts/audit-npm{,.test}.mjs; wire root npm audits in CI/deploy/release. No dependency downgrade or blanket audit exclusion. Extension audits remain unchanged.
+
+Validation before publication: aged-PostgreSQL regression failed on the original code and passes after the fix; full demo integration suite passes; 370 frontend unit tests pass; focused PostgreSQL-backed browser consistency regression passes, including drill-downs, CSV, details, and mobile overflow; audit exception tests and live registry check pass. Full browser acceptance and required remote CI remain pending.
+
+### Same-PR follow-up: central server environment setup (2026-11-17)
+
+Files: `.env.example`, `cmd/aifw-demo/main.go`, `cmd/aifw-demo/env_file_test.go`,
+`cmd/aifw-demo/wiring.go`, `README.md`, `docs/development.md`, `docs/README.md`,
+`docs/server-configuration.md`, `deployments/systemd/bypass-gateway.service.example`,
+and task notes. Existing hosted `.env.demo` deployment remains compatible.
+
+- [v] Test canonical `.env` discovery, explicit `AIFW_ENV_FILE`, legacy fallback, environment precedence, literal quoted values, and private-file/error boundaries.
+- [v] Load one selected file without merging; retain exported variables and optional file-free startup; make listener/config defaults configurable from the same environment.
+- [v] Organize one runnable template by feature, including Firebase, live LLM/judge/setup keys, persistence, auth, retention, and network settings.
+- [v] Document copy/run, environment-only hosting, stable secrets, Firebase setup, and a portable service example; verify the documented startup paths without real credentials or provider calls.
+- [ ] Add changes to PR340 and complete CI, deployment, and live demo verification together.
+
+The environment trace also found `AIFW_TRUSTED_PROXIES` was read during package initialization, before any file could load. Include `cmd/aifw-demo/server.go` to re-read this setting once at startup after the selected file; retain the existing request-time trust checks and cover the file-supplied proxy configuration.
+
+Environment follow-up validation: new discovery/path/quote regressions fail on the prior loader and pass after implementation; full short demo Go suite and 370 frontend unit tests pass. Five real-process smoke cases verify `.env`, explicit file, legacy file, environment-only, and CLI override startup, Firebase web configuration, and exported-value precedence without live credentials. Full-browser acceptance initially exposed the removed dashboard auth probe; restoring it makes both the revoked-Firebase-session and Meridian regression tests pass. The complete browser suite is rerunning.

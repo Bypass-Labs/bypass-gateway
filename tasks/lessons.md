@@ -153,3 +153,19 @@ platform identity boundary, check out validator code from protected
 bind candidate source separately to `github.sha`. This also stays compatible
 with the repository's pinned actionlint schema, which does not yet recognize
 newer `job.workflow_*` context properties.
+
+## Verify demo fixtures against aged durable data and cross-widget invariants
+A fresh in-memory demo can look populated while a long-lived PostgreSQL demo is
+empty: fixed seed IDs plus `ON CONFLICT DO NOTHING` preserve timestamps outside
+the UI window. Test an aged persistent seed before reseeding, and compare Overview
+KPIs, rankings, chart buckets, Activity rows, and drill-down counts from the same
+records. Preserve genuine events, other tenants, and immutable audit history when
+refreshing explicitly fictional demo data.
+
+### Central configuration must reach settings evaluated before startup (2026-11-17)
+
+A consolidated environment template is not sufficient if a setting is read during package initialization before the file loader runs. Trace consumers such as trusted-proxy configuration, load files before resolving CLI defaults, and verify file/environment/flag precedence with an actual process. Keep one selected file and preserve legacy installations without merging conflicting secret sources.
+
+### Keep authentication behavior when changing demo metric sources (2026-11-17)
+
+Demo-only display statistics can use Activity while authenticated demo sessions still depend on existing API error handling. Removing an apparently redundant stats request broke the revoked-Firebase-session regression. Retain the authentication probe and change which successful values drive the widgets.

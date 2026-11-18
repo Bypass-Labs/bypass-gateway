@@ -8,6 +8,7 @@
     "test": "tests"
   },
   "scripts": {
+    "audit:ci": "node --test scripts/audit-npm.test.mjs && node scripts/audit-npm.mjs",
     "test:unit": "vitest run --dir cmd/aifw-demo/webdemo/test .spec.js",
     "test:e2e": "playwright test",
     "test:e2e:controls": "playwright test cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts",
