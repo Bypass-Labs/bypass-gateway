@@ -11388,15 +11388,15 @@ function wcComputeAlerts(policy,events){
     // its seeded 30-day directory, application, and detection fixtures so the
     // demo opens with a realistic SecOps review queue even if no live API event
     // happened during the visitor's session.
-    const credentialDetections=(donutSlices.find(item=>item.label==='Secrets & credentials')||{}).val||0;
+    const credentialDetections=activityEventsInRange(events||[]).filter(e=>e.detection==='Secrets & credentials').length;
     const shadowApps=sampleApps.filter(app=>app.status==='shadow'||app.status==='unsanctioned');
     const highRiskIdentities=sampleUsers.filter(user=>user.risk>=75);
     const exceptionGroup=AD_GROUPS.find(group=>group.sam==='SG-AI-Exception-Temp');
-    out.push(
-      {id:'demo-credential-review',sev:'critical',
+    if(credentialDetections) out.push({id:'demo-credential-review',sev:'critical',
         title:dynamicMessage('d.remaining.alerts.credentials',{n:fmtNum(credentialDetections)}),
         sub:tr('d.remaining.alerts.demo_dataset'),
-        action:tr('d.remaining.alerts.audit_review'),go:()=>{wcState.activity.search='Secrets & credentials';nav('activity');}},
+        action:tr('d.remaining.alerts.audit_review'),go:()=>{wcState.pendingActivity={search:'Secrets & credentials'};nav('activity');}});
+    out.push(
       {id:'demo-shadow-apps',sev:'warning',
         title:dynamicMessage('d.remaining.alerts.shadow_apps',{n:fmtNum(shadowApps.length)}),
         sub:shadowApps.map(app=>app.name).join(' · '),
@@ -11470,16 +11470,18 @@ async function wcOverview(){
     const rangeEvents=activityEventsInRange(events);
     const previousRangeEvents=activityEventsInRange(events,wcPrevFrom(),FROM);
     const dashboardUnavailable=statsR.status==='rejected'&&statsR.reason?.code==='dashboard_unavailable';
-    const usingActivityStats=dashboardUnavailable&&Boolean(activityAvailable);
+    // The fictional demo has a separate synthetic audit stream. Use the same
+    // Activity records for its KPIs, chart, rankings, and drill-downs.
+    const usingActivityStats=(!isRealOrg||dashboardUnavailable)&&Boolean(activityAvailable);
     const activityStats=records=>({
       total_requests:records.length,
       block_count:records.filter(activityIsBlocked).length,
       avg_latency_ms:records.length?records.reduce((sum,event)=>sum+event.latency*1000,0)/records.length:0,
     });
     const statsAvailable=(statsR.status==='fulfilled'&&Boolean(statsR.value))||usingActivityStats;
-    const stats=statsR.status==='fulfilled'&&statsR.value?statsR.value:(usingActivityStats?activityStats(rangeEvents):null);
+    const stats=usingActivityStats?activityStats(rangeEvents):(statsR.status==='fulfilled'?statsR.value:null);
     const statsError=statsR.status==='rejected'&&!dashboardUnavailable?statsR.reason:null;
-    const prev=prevR.status==='fulfilled'&&prevR.value?prevR.value:(usingActivityStats?activityStats(previousRangeEvents):{});
+    const prev=usingActivityStats?activityStats(previousRangeEvents):(prevR.status==='fulfilled'&&prevR.value?prevR.value:{});
     wcState.events=events; wcState.policy=policy;
     const alerts=wcComputeAlerts(policy,events); wcState.alerts=alerts; wcUpdateAlertsBadge();
     const active=wcActiveAlerts(alerts);
@@ -11522,9 +11524,9 @@ async function wcOverview(){
         :`<div class="widget-empty"><b style="color:var(--allowed)">✓</b>${esc(tr('d.overview.clear'))}</div>`}
       ${active.length>3?`<button class="alert-row" data-nav="alerts" style="justify-content:center;color:var(--accent);font-weight:600;font-size:13px;cursor:pointer">${esc(dynamicMessage('d.remaining.alerts.more',{n:fmtNum(active.length-3)}))}</button>`:''}</div>`;
 
-    // 14-day buckets from fleet events
-    const days=Array.from({length:14},(_,i)=>{
-      const hi=Date.now()-i*86400000, lo=hi-86400000;
+    const chartNow=Date.now();
+    const days=Array.from({length:isRealOrg?14:30},(_,i)=>{
+      const hi=chartNow-i*86400000, lo=hi-86400000;
       const d=rangeEvents.filter(e=>e.ts>lo&&e.ts<=hi);
       return {n:d.length,b:d.filter(e=>e.vcls==='Blocked').length,ts:hi,label:i===0?t('d.account.today'):new Date(hi).toLocaleDateString(currentLang,{month:'short',day:'numeric'})};
     }).reverse();
@@ -11580,10 +11582,11 @@ function wcDrawChart(box,days){
   if(!box) return;
   const W=Math.max(240,Math.floor(box.clientWidth||560)),H=190,PAD=8,LB=32;
   const max=Math.max(1,...days.map(d=>d.n));
-  const X=i=>LB+PAD+i*((W-LB-PAD*2)/13);
+  const last=Math.max(1,days.length-1);
+  const X=i=>LB+PAD+i*((W-LB-PAD*2)/last);
   const Y=v=>H-18-(v/max)*(H-30);
   const pathFor=key=>days.map((d,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Y(d[key]).toFixed(1)}`).join(' ');
-  const area=key=>pathFor(key)+` L${X(13).toFixed(1)},${Y(0)} L${X(0).toFixed(1)},${Y(0)} Z`;
+  const area=key=>pathFor(key)+` L${X(last).toFixed(1)},${Y(0)} L${X(0).toFixed(1)},${Y(0)} Z`;
   const grid=[0,.5,1].map(f=>{const y=Y(max*f);return `<line x1="${LB}" y1="${y}" x2="${W-PAD}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text direction="ltr" x="${LB-5}" y="${y+3.5}" text-anchor="end" font-size="10" fill="var(--faint)" font-family="var(--mono)">${Math.round(max*f)}</text>`;}).join('');
   window.wcChartDays=days;
   window.wcChartX=days.map((d,i)=>X(i)/W*100);
@@ -11595,7 +11598,7 @@ function wcDrawChart(box,days){
     ${grid}<path d="${area('n')}" fill="url(#wcGa)"/><path d="${pathFor('n')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
     <path d="${pathFor('b')}" fill="none" stroke="var(--blocked)" stroke-width="1.6" stroke-linejoin="round"/>
     ${days.map((d,i)=>`<circle cx="${X(i)}" cy="${Y(d.n)}" r="2.5" fill="var(--accent)" opacity="0"/>`).join('')}
-    <text direction="ltr" x="${LB}" y="${H-4}" font-size="10" fill="var(--faint)" font-family="var(--mono)">${esc(formatTimeAgoCount(14,'day'))}</text>
+    <text direction="ltr" x="${LB}" y="${H-4}" font-size="10" fill="var(--faint)" font-family="var(--mono)">${esc(formatTimeAgoCount(days.length,'day'))}</text>
     <text direction="ltr" x="${W-PAD}" y="${H-4}" text-anchor="end" font-size="10" fill="var(--faint)" font-family="var(--mono)">${esc(tr('d.common.today'))}</text></svg><div class="ts-guide" hidden></div><div class="ts-tip" hidden></div><div class="ts-hover-layer">${hcols}</div>`;
 }
 window.wcChartHover=(i)=>{
@@ -11702,6 +11705,7 @@ async function wcActivity(){
   const A=wcState.activity;
   if(wcState.pendingActivity){
     const pa=wcState.pendingActivity; wcState.pendingActivity=null; wcActClearFilters();
+    if(pa.search) A.search=pa.search;
     if(pa.provider) A.filters.provider.add(pa.provider);
     if(pa.user) A.filters.user.add(pa.user);
     if(Array.isArray(pa.users)) pa.users.forEach(u=>u&&A.filters.user.add(u));

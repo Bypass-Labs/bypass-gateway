@@ -50,3 +50,25 @@ See [known limitations](docs/known-limitations.md), the
 [operational model](docs/operational-model.md), and platform guides for the
 exact coverage and unsupported cases. Compliance report templates are not
 certifications or a determination of regulatory compliance.
+
+## Temporary development dependency exception
+
+Until **2026-12-01 00:00 UTC**, root frontend test tooling accepts
+[GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)
+for **picomatch 4.0.7** and findings derived solely from that advisory.
+Owner: Bypass Labs, opensource@bypasslabs.ai. The advisory was updated on
+2026-11-17 and lists no patched version. This is an accepted development-tool
+risk, not a vulnerability fix.
+
+The affected matcher is used by Vitest/Vite to discover repository test files.
+These commands use repository-controlled patterns; they do not accept visitor
+input or run a public Vite server. Root npm dependencies are development-only;
+the deployed Go application does not load them, and container build contexts
+exclude `node_modules`. Untrusted contributions still require runner admission
+under the CI trust policy. Do not expose this tooling to untrusted glob patterns.
+
+`npm run audit:ci` prints the full npm report and rejects other high/critical
+findings, unknown dependency paths, production dependencies, changed picomatch
+versions, malformed reports, and this exception after its expiry. Extension
+audits remain unchanged. Replace the dependency and remove this exception as
+soon as an upstream fix is published; do not renew it without reassessment.

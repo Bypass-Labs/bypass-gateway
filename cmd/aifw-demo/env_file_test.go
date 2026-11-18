@@ -65,8 +65,81 @@ func TestLoadEnvFileFromRootsFindsGrandparent(t *testing.T) {
 
 func TestLoadEnvFileIgnoreOptOut(t *testing.T) {
 	t.Setenv("AIFW_DEMO_IGNORE_ENV_FILE", "1")
+	t.Setenv("AIFW_ENV_FILE", filepath.Join(t.TempDir(), "missing"))
 	if err := loadEnvFile(); err != nil {
 		t.Fatalf("loadEnvFile: %v", err)
+	}
+}
+
+func TestCentralEnvFileDiscoveryAndLegacyFallback(t *testing.T) {
+	const key = "AIFW_ENV_FILE_TEST_CENTRAL"
+	unsetEnvForTest(t, key)
+	root := t.TempDir()
+	legacy := filepath.Join(root, ".env.demo")
+	canonical := filepath.Join(root, ".env")
+	if err := os.WriteFile(legacy, []byte(key+"=legacy\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := findDemoEnvFile([]string{root}); err != nil || got != legacy {
+		t.Fatalf("legacy fallback=%q, %v", got, err)
+	}
+	if err := os.WriteFile(canonical, []byte(key+"=canonical\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := loadEnvFileFromRoots([]string{root}); err != nil {
+		t.Fatal(err)
+	}
+	if got := os.Getenv(key); got != "canonical" {
+		t.Fatalf("selected %q, want canonical .env", got)
+	}
+}
+
+func TestExplicitEnvFileIsRequiredAndNeverFallsBack(t *testing.T) {
+	const key = "AIFW_ENV_FILE_TEST_EXPLICIT"
+	unsetEnvForTest(t, key)
+	t.Setenv("AIFW_DEMO_IGNORE_ENV_FILE", "0")
+	path := writeDemoEnvTestFile(t, []byte(key+"=selected\n"), 0o600)
+	t.Setenv("AIFW_ENV_FILE", path)
+	if err := loadEnvFile(); err != nil {
+		t.Fatal(err)
+	}
+	if got := os.Getenv(key); got != "selected" {
+		t.Fatalf("explicit value=%q", got)
+	}
+	t.Setenv("AIFW_ENV_FILE", path+"-missing")
+	if err := loadEnvFile(); err == nil {
+		t.Fatal("explicit missing file silently fell back")
+	}
+}
+
+func TestEnvFileQuotesAreLiteralAndDoNotExecuteOrExpand(t *testing.T) {
+	entries, err := parseDemoEnvFile(strings.NewReader("SINGLE='$literal # text'\nDOUBLE=\"$(not-a-command)\"\nEMPTY=''\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"$literal # text", "$(not-a-command)", ""}
+	for i, entry := range entries {
+		if entry.value != want[i] {
+			t.Fatalf("value %d=%q, want %q", i, entry.value, want[i])
+		}
+	}
+	if _, err := parseDemoEnvFile(strings.NewReader("SECRET='unterminated\n")); err == nil || strings.Contains(err.Error(), "unterminated") {
+		t.Fatalf("missing or secret-bearing quote error: %v", err)
+	}
+}
+
+func TestEnvFileSuppliesListenerAndProxyConfiguration(t *testing.T) {
+	unsetEnvForTest(t, "AIFW_DEMO_ADDR")
+	unsetEnvForTest(t, "AIFW_TRUSTED_PROXIES")
+	path := writeDemoEnvTestFile(t, []byte("AIFW_DEMO_ADDR=127.0.0.1:48099\nAIFW_TRUSTED_PROXIES=192.0.2.10, 2001:db8::/32\n"), 0o600)
+	if err := loadDemoEnvFile(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := demoEnvDefault("AIFW_DEMO_ADDR", "127.0.0.1:8081"); got != "127.0.0.1:48099" {
+		t.Fatalf("listener=%q", got)
+	}
+	if got := strings.Join(configuredTrustedProxyPrefixes(), ","); got != "192.0.2.10,2001:db8::/32" {
+		t.Fatalf("proxies=%q", got)
 	}
 }
 
@@ -167,7 +240,7 @@ func TestLoadDemoEnvFilePropagatesOpenError(t *testing.T) {
 func TestLoadDemoEnvFilePropagatesScannerError(t *testing.T) {
 	line := "VALID=" + strings.Repeat("x", maxDemoEnvLineBytes) + "\n"
 	path := writeDemoEnvTestFile(t, []byte(line), 0o600)
-	if err := loadDemoEnvFile(path); err == nil || !strings.Contains(err.Error(), "scan .env.demo") {
+	if err := loadDemoEnvFile(path); err == nil || !strings.Contains(err.Error(), "scan environment file") {
 		t.Fatalf("error = %v", err)
 	}
 }

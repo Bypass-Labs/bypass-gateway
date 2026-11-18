@@ -145,6 +145,76 @@ async function issueAdminToken(page: Page): Promise<string> {
 }
 
 test.describe('presentation readiness', () => {
+  test('Meridian overview, rankings, alerts, and Fleet Activity agree with current durable events', async ({ page, request }) => {
+    await page.addInitScript(() => localStorage.setItem('wcf-visited', '1'));
+    const response = await request.get('/api/admin/activity?tenant_id=meridian&limit=500');
+    expect(response.ok()).toBeTruthy();
+    const data = await response.json();
+    const events = data.events.filter((event: { timestamp: string }) => Date.parse(event.timestamp) >= Date.now() - 30 * 86400000);
+    expect(events.length).toBeGreaterThanOrEqual(210);
+    const blocked = events.filter((event: { verdict: string }) => event.verdict === 'block').length;
+    const people = new Set(events.map((event: { username: string }) => event.username)).size;
+    const credentials = events.filter((event: { detection: string }) => event.detection === 'Secrets & credentials').length;
+    expect(blocked).toBeGreaterThan(0);
+    expect(people).toBeGreaterThanOrEqual(24);
+    expect(credentials).toBeGreaterThan(0);
+
+    await page.goto('/app?tenant=meridian&demo=1&view=overview');
+    for (const [metric, count] of Object.entries({ requests: events.length, blocked, people })) {
+      await expect(page.locator(`[data-overview-metric="${metric}"] .v`)).toHaveText(String(count));
+    }
+    const chart = await page.evaluate(() => (window as any).wcChartDays);
+    expect(chart).toHaveLength(30);
+    expect(chart.reduce((sum: number, day: { n: number }) => sum + day.n, 0)).toBe(events.length);
+    expect(chart.filter((day: { n: number }) => day.n > 0).length).toBeGreaterThanOrEqual(28);
+    await expect(page.locator('.overview-ranking [data-prov]')).toHaveCount(5);
+    await expect(page.locator('.overview-ranking [data-user]')).toHaveCount(5);
+    const appRows = await page.locator('.overview-ranking [data-prov]').evaluateAll(rows => rows.map(row => ({
+      provider: row.getAttribute('data-prov'), count: Number(row.querySelector('.tv.req b')!.textContent),
+    })));
+    for (const row of appRows) {
+      expect(row.count).toBe(events.filter((event: { provider: string }) => event.provider === row.provider).length);
+    }
+    const user = page.locator('.overview-ranking [data-user]').first();
+    const userCount = await user.locator('.tv.req b').innerText();
+    await user.click();
+    await expect(page.locator('#wcActRoot .an-stat .v').nth(0)).toHaveText(userCount);
+    await page.locator('.side-link[data-view="overview"]').click();
+    await page.locator('.overview-ranking [data-prov]').first().click();
+    await expect(page.locator('#wcActRoot .an-stat .v').nth(0)).toHaveText(String(appRows[0].count));
+
+    // Alert navigation must reset a prior provider filter, then show exactly
+    // the evidence counted by the alert rather than an unrelated static total.
+    await page.locator('.side-link[data-view="alerts"]').click();
+    const credentialAlert = page.locator('[data-go="demo-credential-review"]');
+    await expect(credentialAlert).toContainText(String(credentials));
+    await credentialAlert.click();
+    await expect(page.locator('#wcSearch')).toHaveValue('Secrets & credentials');
+    await expect(page.locator('#wcActRoot .an-stat .v').nth(0)).toHaveText(String(credentials));
+    await page.locator('#wcSearch').fill('');
+    await expect(page.locator('#wcActRoot .an-stat .v').nth(0)).toHaveText(String(events.length));
+    await expect(page.locator('#wcActRoot .an-stat .v').nth(1)).toHaveText(String(people));
+    await expect(page.locator('#wcActRoot .an-stat .v').nth(2)).toHaveText(String(blocked));
+    await expect(page.locator('#wcProviders .pchip')).toHaveCount(6);
+    const downloadPromise = page.waitForEvent('download');
+    await page.locator('#wcActExport').click();
+    const download = await downloadPromise;
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream!) chunks.push(chunk);
+    expect(Buffer.concat(chunks).toString('utf8').split('\n')).toHaveLength(events.length + 1);
+    await page.locator('#wcRows .card').first().click();
+    await expect(page.locator('#wcSheet.open')).toBeVisible();
+    await expect(page.locator('#wcSheetBody')).toContainText('Summarize');
+    await page.keyboard.press('Escape');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoHorizontalOverflow(page, 'populated Fleet Activity');
+    await page.goto('/app?tenant=meridian&demo=1&view=overview');
+    await expect(page.locator('[data-overview-metric="requests"] .v')).toHaveText(String(events.length));
+    await expectNoHorizontalOverflow(page, 'populated Overview');
+  });
+
   test('route headers, security policy, and public-demo auth boundaries are enforced', async ({ request }) => {
     const root = await request.get('/');
     expect(root.status()).toBe(200);

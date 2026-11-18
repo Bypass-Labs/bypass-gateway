@@ -193,7 +193,7 @@ jobs:
             deployments/macos/test_aggregate_qualification.py
 
       - name: Web demo unit tests
-        run: npm ci && npm audit --audit-level=high && npm run test:unit
+        run: npm ci && npm run audit:ci && npm run test:unit
 
       - name: Web demo presentation tests
         env:
