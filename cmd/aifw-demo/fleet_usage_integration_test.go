@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -307,5 +308,120 @@ func TestPGFleetUsageReceiptMigrationDownAndUp(t *testing.T) {
 		(tenant_id, request_id, device_id, observed_at, source, event_payload)
 		VALUES ('tenant-a', '00000000-0000-4000-8000-000000000002', 'device-123', now(), 'extension', '[]'::jsonb)`); err == nil {
 		t.Fatal("database accepted a non-object fleet Activity payload")
+	}
+}
+
+// Old durable demo IDs must not leave all Activity outside the dashboard window.
+func TestPGMeridianSeedRefreshesOnlyDemoFixtures(t *testing.T) {
+	_, db := newPGRefreshTestStore(t)
+	if _, err := db.Exec(`TRUNCATE demo.fleet_usage_receipts`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = db.Exec(`TRUNCATE demo.fleet_usage_receipts`) })
+	store := NewPGFleetStore(db)
+	employees := make([]demoEmployee, 24)
+	for i := range employees {
+		employees[i] = demoEmployee{Slug: fmt.Sprintf("demo-%d", i), FullName: fmt.Sprintf("Demo Person %d", i), Email: fmt.Sprintf("demo-%d@example.test", i)}
+	}
+	if err := seedFleetActivity(store, employees); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().UTC().AddDate(0, 0, -120)
+	if _, err := db.Exec(`UPDATE demo.fleet_activity_events SET observed_at=$1 WHERE tenant_id='meridian'`, old); err != nil {
+		t.Fatal(err)
+	}
+	real := UsageEvent{RequestID: "aaaaaaaa-0000-4000-8000-000000000001", DeviceID: "actual-device", TenantID: "meridian", Source: "windows", Timestamp: old, Provider: "Actual provider", TotalTokens: 17}
+	other := UsageEvent{RequestID: "00000000-0000-4000-8000-000000000001", DeviceID: "seed-device-01", TenantID: "another-tenant", Source: "extension", Timestamp: old, Provider: "Other tenant"}
+	if err := store.RecordUsage(real); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SeedActivityEvents([]UsageEvent{other}); err != nil {
+		t.Fatal(err)
+	}
+	if err := seedFleetActivity(NewPGFleetStore(db), employees); err != nil {
+		t.Fatal(err)
+	}
+	events, err := store.RecentActivityContext(context.Background(), "meridian", maxFleetEvents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 211 {
+		t.Fatalf("event count=%d, want 210 fixtures and one genuine event", len(events))
+	}
+	days := map[string]bool{}
+	fixtureRequests, fixtureTokens := 0, 0
+	for _, event := range events {
+		if event.RequestID == real.RequestID {
+			if event.Provider != real.Provider || !event.Timestamp.Equal(old.Truncate(time.Microsecond)) || event.TotalTokens != real.TotalTokens {
+				t.Fatalf("genuine event changed: %+v", event)
+			}
+			continue
+		}
+		if event.Timestamp.Before(time.Now().AddDate(0, 0, -30)) {
+			t.Fatalf("demo event remains outside the 30-day window: %s", event.Timestamp)
+		}
+		days[event.Timestamp.UTC().Format("2006-01-02")] = true
+		fixtureRequests++
+		fixtureTokens += event.TotalTokens
+	}
+	if len(days) < 28 {
+		t.Fatalf("demo spans %d dates, want a populated 30-day trend", len(days))
+	}
+	devices, err := store.DevicesContext(context.Background(), "meridian")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests, tokens := 0, 0
+	for _, device := range devices {
+		if device.AppID == "meridian-demo" {
+			requests += device.TotalRequests
+			tokens += device.TotalTokensIn + device.TotalTokensOut
+		}
+	}
+	if requests != fixtureRequests || tokens != fixtureTokens {
+		t.Fatalf("demo device totals=%d/%d, activity=%d/%d", requests, tokens, fixtureRequests, fixtureTokens)
+	}
+	otherEvents, err := store.RecentActivityContext(context.Background(), other.TenantID, 10)
+	if err != nil || len(otherEvents) != 1 || !otherEvents[0].Timestamp.Equal(old.Truncate(time.Microsecond)) || otherEvents[0].Provider != other.Provider {
+		t.Fatalf("other tenant changed: %+v, %v", otherEvents, err)
+	}
+}
+
+func TestPGMeridianSeedPreservesRequestIDCollisions(t *testing.T) {
+	for _, tc := range []struct {
+		name, tenant, device string
+		receipt              bool
+	}{
+		{"real device", "meridian", "actual-device", false},
+		{"genuine receipt", "meridian", "seed-device-01", true},
+		{"other tenant", "another-tenant", "seed-device-01", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, db := newPGRefreshTestStore(t)
+			if _, err := db.Exec(`TRUNCATE demo.fleet_usage_receipts`); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _, _ = db.Exec(`TRUNCATE demo.fleet_usage_receipts`) })
+			store := NewPGFleetStore(db)
+			original := UsageEvent{RequestID: "00000000-0000-4000-8000-000000000001", DeviceID: tc.device, TenantID: tc.tenant, Source: "windows", Timestamp: time.Now().UTC().AddDate(0, 0, -120).Truncate(time.Microsecond), Provider: "Original", InputTokens: 17, TotalTokens: 17}
+			var err error
+			if tc.receipt {
+				err = store.RecordUsage(original)
+			} else {
+				err = store.SeedActivityEvents([]UsageEvent{original})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			replacement := original
+			replacement.DeviceID, replacement.Provider, replacement.Timestamp = "seed-device-01", "Fixture", time.Now()
+			if err := store.SeedActivityEvents([]UsageEvent{replacement}); err != nil {
+				t.Fatal(err)
+			}
+			events, err := store.RecentActivityContext(context.Background(), tc.tenant, 10)
+			if err != nil || len(events) != 1 || events[0].Provider != original.Provider || !events[0].Timestamp.Equal(original.Timestamp) {
+				t.Fatalf("non-fixture event overwritten: %+v, %v", events, err)
+			}
+		})
 	}
 }

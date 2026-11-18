@@ -153,3 +153,11 @@ platform identity boundary, check out validator code from protected
 bind candidate source separately to `github.sha`. This also stays compatible
 with the repository's pinned actionlint schema, which does not yet recognize
 newer `job.workflow_*` context properties.
+
+## Verify demo fixtures against aged durable data and cross-widget invariants
+A fresh in-memory demo can look populated while a long-lived PostgreSQL demo is
+empty: fixed seed IDs plus `ON CONFLICT DO NOTHING` preserve timestamps outside
+the UI window. Test an aged persistent seed before reseeding, and compare Overview
+KPIs, rankings, chart buckets, Activity rows, and drill-down counts from the same
+records. Preserve genuine events, other tenants, and immutable audit history when
+refreshing explicitly fictional demo data.

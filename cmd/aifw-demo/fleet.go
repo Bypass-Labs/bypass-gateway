@@ -491,6 +491,8 @@ func (fs *FleetStore) RecordUsageContext(ctx context.Context, ev UsageEvent) err
 // SeedActivityEvents adds trusted demo-only Activity without changing device
 // counters or usage receipts. PostgreSQL seeds share the same durable,
 // tenant-scoped history as real client events and are idempotent by request ID.
+// Only the reserved Meridian fixtures without genuine usage receipts refresh
+// on conflict, keeping the fictional demo inside its rolling display window.
 func (fs *FleetStore) SeedActivityEvents(events []UsageEvent) error {
 	if fs == nil || len(events) == 0 {
 		return nil
@@ -577,10 +579,21 @@ func (fs *FleetStore) seedTenantActivityEventsPG(ctx context.Context, tenantID s
 		args = append(args, ev.TenantID, ev.RequestID, ev.DeviceID, ev.Timestamp, ev.Source, string(eventPayload))
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO demo.fleet_activity_events
+		INSERT INTO demo.fleet_activity_events AS existing
 			(tenant_id, request_id, device_id, observed_at, source, event_payload)
 		VALUES `+strings.Join(values, ",")+`
-		ON CONFLICT (tenant_id, request_id) DO NOTHING`,
+		ON CONFLICT (tenant_id, request_id) DO UPDATE SET
+			observed_at = EXCLUDED.observed_at,
+			source = EXCLUDED.source,
+			event_payload = EXCLUDED.event_payload
+		WHERE existing.tenant_id = 'meridian'
+		  AND existing.request_id::text LIKE '00000000-0000-4000-8000-%'
+		  AND existing.device_id LIKE 'seed-device-%'
+		  AND existing.device_id = EXCLUDED.device_id
+		  AND NOT EXISTS (
+			SELECT 1 FROM demo.fleet_usage_receipts r
+			WHERE r.tenant_id = existing.tenant_id AND r.request_id = existing.request_id
+		  )`,
 		args...,
 	); err != nil {
 		return fmt.Errorf("persist fleet activity seed: %w", err)
