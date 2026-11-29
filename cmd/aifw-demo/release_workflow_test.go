@@ -195,7 +195,7 @@ func TestWindowsReleaseUsesReviewedReusableWorkflow(t *testing.T) {
 	for _, required := range []string{
 		"if: github.event_name == 'push'",
 		"needs: test",
-		"uses: webcook-ai/walter/.github/workflows/windows-release.yml@main",
+		"uses: Bypass-Labs/bypass-gateway/.github/workflows/windows-release.yml@main",
 		"secrets: inherit",
 	} {
 		if !strings.Contains(job, required) {

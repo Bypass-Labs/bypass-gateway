@@ -67,7 +67,7 @@ FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c
 
 # OCI metadata — only the two labels container registries actually index on.
 LABEL org.opencontainers.image.title="aifw" \
-      org.opencontainers.image.source="https://github.com/webcook-ai/walter" \
+      org.opencontainers.image.source="https://github.com/Bypass-Labs/bypass-gateway" \
       org.opencontainers.image.licenses="Apache-2.0"
 
 # Both binaries live on PATH. `aifw-admin` is included so operators can

@@ -39,7 +39,7 @@ RUN go build -trimpath \
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 
 LABEL org.opencontainers.image.title="aifw-admin" \
-      org.opencontainers.image.source="https://github.com/webcook-ai/walter" \
+      org.opencontainers.image.source="https://github.com/Bypass-Labs/bypass-gateway" \
       org.opencontainers.image.licenses="Apache-2.0"
 
 COPY --from=build /out/aifw-admin /usr/local/bin/aifw-admin

@@ -1,7 +1,7 @@
 # Windows endpoint client
 
 Use the x64 MSI or EXE from an immutable
-[release](https://github.com/webcook-ai/walter/releases/latest), verify its
+[release](https://github.com/Bypass-Labs/bypass-gateway/releases/latest), verify its
 SHA-256 against that release's `checksums.txt`, and check the digital signature.
 The current release pipeline signs Windows artifacts; the source license does
 not grant use of the project's signing identity.

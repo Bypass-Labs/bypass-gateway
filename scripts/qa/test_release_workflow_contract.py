@@ -472,7 +472,7 @@ function /bin/launchctl() {
         for required in (
             "if: github.event_name == 'push'",
             "needs: test",
-            "uses: webcook-ai/walter/.github/workflows/windows-release.yml@main",
+            "uses: Bypass-Labs/bypass-gateway/.github/workflows/windows-release.yml@main",
             "secrets: inherit",
         ):
             self.assertIn(required, self.windows_caller_job)
@@ -493,7 +493,7 @@ function /bin/launchctl() {
         )
         self.assertLess(authority, checkout)
         for required in (
-            "github.repository == 'webcook-ai/walter'",
+            "github.repository == 'Bypass-Labs/bypass-gateway'",
             "github.event_name == 'push'",
             "startsWith(github.ref, 'refs/tags/v')",
             "$apiRoot/git/ref/tags/$env:SOURCE_TAG",
@@ -512,7 +512,7 @@ function /bin/launchctl() {
             self.assertNotIn(forbidden, self.windows_smoke_workflow)
         for required in (
             "permissions:\n  contents: read",
-            "github.repository == 'webcook-ai/walter'",
+            "github.repository == 'Bypass-Labs/bypass-gateway'",
             "github.event_name == 'workflow_dispatch'",
             "github.ref == 'refs/heads/main'",
             "windows-runner-smoke.yml@refs/heads/main",
@@ -691,7 +691,7 @@ function /bin/launchctl() {
         self.assertIn(reusable_permissions, self.macos_call_job)
         self.assertIn(reusable_permissions, authority)
         self.assertIn(
-            "uses: webcook-ai/walter/.github/workflows/"
+            "uses: Bypass-Labs/bypass-gateway/.github/workflows/"
             "macos-release-privileged.yml@main",
             self.macos_call_job,
         )

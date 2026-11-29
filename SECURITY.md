@@ -14,6 +14,21 @@ disclosure. Send a description first if evidence needs a secure transfer method.
 Do not test against the hosted service or another person's endpoint without
 their authorization.
 
+## Credentials in source
+
+Never hardcode live provider keys, access tokens, or signing credentials. Load
+them through the documented environment settings or credential store. The
+optional local pre-commit hook scans staged changes, and required CI scans the
+current tree plus all commits introduced by a push or PR. See
+[Contributing](CONTRIBUTING.md#local-development) to enable the hook.
+
+If a credential is committed, revoke or rotate it immediately, even when the
+repository is private. Removing it from current files is insufficient: old
+commits, tags, pull requests, cached views, clones, and release artifacts may
+retain it. Coordinate history cleanup with maintainers before sharing the
+repository. After a history rewrite, clone afresh or carefully rebase clean
+local changes; do not merge or push the old history back.
+
 ## Supported versions and disclosure
 
 The project is in active development. Security fixes target current `main` and

@@ -5,8 +5,8 @@
 The Windows release build runner belongs to the
 `webcook-windows-release` organization runner group. The group:
 
-- is available only to `webcook-ai/walter`;
-- does not allow public repositories;
+- is available only to `Bypass-Labs/bypass-gateway`;
+- allows public access only for that selected repository;
 - is restricted to the reviewed `windows-release.yml` and
   `windows-runner-smoke.yml` workflows on `main`;
 - uses the required `webcook-windows-release` custom label.
@@ -71,7 +71,7 @@ on `main` after host maintenance or runner upgrades.
 
 Do not register general pull-request runners on the privileged release
 machine. The `webcook-windows-ci` organization runner group already exists,
-is limited to `webcook-ai/walter`, and is restricted to an empty workflow
+is limited to `Bypass-Labs/bypass-gateway`, and is restricted to an empty workflow
 allowlist so it fails closed. Two runners should be registered into that group
 from two separate Windows VM endpoints, without release signing secrets. This
 preserves concurrent CI capacity without allowing general build workloads to

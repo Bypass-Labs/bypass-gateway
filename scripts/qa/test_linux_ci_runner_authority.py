@@ -20,7 +20,7 @@ class LinuxCIRunnerAuthorityTests(unittest.TestCase):
         self.assertIn("pull_request:\n    branches: [main, develop]", self.entrypoint)
         self.assertIn("push:\n    branches: [main, develop]", self.entrypoint)
         self.assertIn(
-            "uses: webcook-ai/walter/.github/workflows/ci-engine.yml@main",
+            "uses: Bypass-Labs/bypass-gateway/.github/workflows/ci-engine.yml@main",
             self.entrypoint,
         )
         self.assertNotIn("runs-on:", self.entrypoint)
@@ -43,7 +43,7 @@ class LinuxCIRunnerAuthorityTests(unittest.TestCase):
 
     def test_engine_rejects_unrelated_and_fork_callers_before_scheduling(self) -> None:
         self.assertEqual(
-            self.required_ci.count("github.repository == 'webcook-ai/walter'"),
+            self.required_ci.count("github.repository == 'Bypass-Labs/bypass-gateway'"),
             4,
         )
         self.assertEqual(

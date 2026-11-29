@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Follow the [production-stability checklist](https://github.com/webcook-ai/walter/blob/main/docs/production-stability.md).
+        Follow the [production-stability checklist](https://github.com/Bypass-Labs/bypass-gateway/blob/main/docs/production-stability.md).
         Start with pending evidence; this form does not certify a release or replace protected checks.
         Do not include credentials, runner tokens, browser sessions or private conversations.
   - type: input

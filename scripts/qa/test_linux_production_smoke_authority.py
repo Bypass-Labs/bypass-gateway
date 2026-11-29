@@ -30,7 +30,7 @@ def scheduled(job_text, context):
 
 def successful_deployment():
     return {
-        "repository": "webcook-ai/walter",
+        "repository": "Bypass-Labs/bypass-gateway",
         "event_name": "workflow_run",
         "ref": "refs/heads/main",
         "base_ref": "main",
@@ -39,7 +39,7 @@ def successful_deployment():
                 "name": "Deploy demo", "conclusion": "success",
                 "head_branch": "main", "event": "workflow_run",
             },
-            "pull_request": {"head": {"repo": {"full_name": "webcook-ai/walter"}}},
+            "pull_request": {"head": {"repo": {"full_name": "Bypass-Labs/bypass-gateway"}}},
         },
     }
 
@@ -106,7 +106,7 @@ class ProductionSmokeAuthorityTests(unittest.TestCase):
         self.assertIn("workflows: [Deploy demo, Release]", self.caller)
         self.assertIn("branches: [main]", self.caller)
         self.assertIn("types: [completed]", self.caller)
-        self.assertIn("uses: webcook-ai/walter/.github/workflows/ci-engine.yml@main", self.caller)
+        self.assertIn("uses: Bypass-Labs/bypass-gateway/.github/workflows/ci-engine.yml@main", self.caller)
         for forbidden in ("runs-on:", "secrets:", "with:"):
             self.assertNotIn(forbidden, self.caller)
 

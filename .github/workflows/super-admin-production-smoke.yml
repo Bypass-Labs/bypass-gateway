@@ -19,7 +19,7 @@ jobs:
       run:
         shell: bash
     if: >-
-      github.repository == 'webcook-ai/walter' &&
+      github.repository == 'Bypass-Labs/bypass-gateway' &&
       github.event_name == 'workflow_run' &&
       github.ref == 'refs/heads/main' &&
       github.event.workflow_run.name == 'Deploy demo' &&

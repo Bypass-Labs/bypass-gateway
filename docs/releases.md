@@ -1,16 +1,16 @@
 # Releases and qualification
 
 The immutable desktop release audited on 2026-11-15 is
-[v1.0.273](https://github.com/webcook-ai/walter/releases/tag/v1.0.273), built from
+[v1.0.273](https://github.com/Bypass-Labs/bypass-gateway/releases/tag/v1.0.273), built from
 `9dca39f834c248eff954d3ac46aa57df9c84552c`. Documentation and licensing changes
 after that commit do not rebuild or change those artifacts.
 
 | Evidence | Result |
 | --- | --- |
-| [Candidate 43757387211](https://github.com/webcook-ai/walter/actions/runs/43757387211) | Tests, Windows signing/qualification, Linux packages, extension, and macOS native alpha qualification passed |
-| [Windows QA 43761199019](https://github.com/webcook-ai/walter/actions/runs/43761199019) | Passed for the candidate |
-| [Publication 43761441399](https://github.com/webcook-ai/walter/actions/runs/43761441399) | GitHub and immutable/latest mirror publication passed |
-| [Public downloads 43761791277](https://github.com/webcook-ai/walter/actions/runs/43761791277) | Active-origin UI/download qualification passed |
+| [Candidate 43757387211](https://github.com/Bypass-Labs/bypass-gateway/actions/runs/43757387211) | Tests, Windows signing/qualification, Linux packages, extension, and macOS native alpha qualification passed |
+| [Windows QA 43761199019](https://github.com/Bypass-Labs/bypass-gateway/actions/runs/43761199019) | Passed for the candidate |
+| [Publication 43761441399](https://github.com/Bypass-Labs/bypass-gateway/actions/runs/43761441399) | GitHub and immutable/latest mirror publication passed |
+| [Public downloads 43761791277](https://github.com/Bypass-Labs/bypass-gateway/actions/runs/43761791277) | Active-origin UI/download qualification passed |
 | Independent public verification | Every published asset's bytes/size/SHA-256 matched release metadata; canonical Windows, Mac, extension, and version routes resolved to this release |
 
 The Mac package SHA-256 is

@@ -11,7 +11,7 @@ class AuthorityError(ValueError):
     pass
 
 
-APPROVED_REVIEWER = ("Team", "webcook-ai", "release-maintainers")
+APPROVED_REVIEWER = ("Team", "Bypass-Labs", "release-maintainers")
 
 
 def require(value: bool, message: str) -> None:
@@ -77,18 +77,19 @@ def validate(evidence: dict) -> None:
         require(type(group_id) is int and group_id > 0, "runner group ID is missing")
         group_ids.append(group_id)
         require(group.get("name") == expected_name, "wrong runner group")
-        require(group.get("allows_public_repositories") is False, "runner group allows public repositories")
+        require(group.get("allows_public_repositories") is True,
+                "runner group cannot serve the public Bypass Gateway repository")
         require(group.get("visibility") == "selected", "runner group is not repository-restricted")
         require(group.get("restricted_to_workflows") is True,
                 "runner group is not selected-workflow-restricted")
         repositories = {repo.get("full_name") for repo in evidence.get(prefix + "runner_group_repositories", [])}
-        require(repositories == {"webcook-ai/walter"},
-                "runner group repository access is not exactly webcook-ai/walter")
+        require(repositories == {"Bypass-Labs/bypass-gateway"},
+                "runner group repository access is not exactly Bypass-Labs/bypass-gateway")
         workflows = set(evidence.get(prefix + "runner_group_workflows", []))
         require(workflows == {
-            "webcook-ai/walter/.github/workflows/release.yml@refs/heads/main",
-            "webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main",
-            "webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main",
+            "Bypass-Labs/bypass-gateway/.github/workflows/release.yml@refs/heads/main",
+            "Bypass-Labs/bypass-gateway/.github/workflows/macos-release-privileged.yml@refs/heads/main",
+            "Bypass-Labs/bypass-gateway/.github/workflows/macos-runner-smoke.yml@refs/heads/main",
         }, "runner group selected workflows are not pinned to protected main")
     require(len(set(group_ids)) == 2, "build and QA must use distinct runner groups")
 
