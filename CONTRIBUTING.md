@@ -25,6 +25,19 @@ Fork the repository, branch from `main`, and follow the tested commands in
 [Development](docs/development.md). The Go module and installed `wcf-*`
 identifiers are compatibility contracts; do not rename them for branding.
 
+Enable the repository's secret-scanning hook before committing:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+The hook scans staged changes with Gitleaks. Install Gitleaks v8.30.1 or have Go
+available for the pinned fallback. CI also scans each new commit, so adding a
+credential and deleting it in a later commit still fails. Use environment
+variables or the documented credential store for real provider keys. Examples
+and tests must use clearly synthetic values. If a real key is committed, revoke
+it immediately and report it privately; deleting a file does not remove history.
+
 Keep a PR focused. Explain the problem and resulting behavior, add a regression
 test for a behavioral fix, and update the relevant user documentation. Include
 negative cases for authorization, tenant isolation, routing, trust, and policy

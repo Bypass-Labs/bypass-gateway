@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -37,6 +38,12 @@ jobs:
 
       - name: Current-tree secret scan
         run: ./scripts/scan-release-secrets.sh
+
+      - name: Commit secret scan
+        env:
+          SECRET_SCAN_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SECRET_SCAN_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: ./scripts/scan-release-secrets.sh --range "$SECRET_SCAN_BASE..$SECRET_SCAN_HEAD"
 
       - name: Format check
         run: |
