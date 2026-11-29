@@ -212,7 +212,7 @@ jobs:
   build-windows:
     if: github.event_name == 'push'
     needs: test
-    uses: webcook-ai/walter/.github/workflows/windows-release.yml@main
+    uses: Bypass-Labs/bypass-gateway/.github/workflows/windows-release.yml@main
     secrets: inherit
 
   authorize-macos-runner:
@@ -317,7 +317,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: webcook-ai/walter/.github/workflows/macos-release-privileged.yml@main
+    uses: Bypass-Labs/bypass-gateway/.github/workflows/macos-release-privileged.yml@main
     with:
       release_tag: ${{ github.ref_name }}
       extension_artifact_id: ${{ needs.build-extension.outputs.artifact_id }}

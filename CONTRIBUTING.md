@@ -7,8 +7,8 @@ the [README](README.md), [known limitations](docs/known-limitations.md), and
 
 ## Choose the right channel
 
-- Report reproducible bugs through [Issues](https://github.com/webcook-ai/walter/issues).
-- Use [Discussions](https://github.com/webcook-ai/walter/discussions) for setup
+- Report reproducible bugs through [Issues](https://github.com/Bypass-Labs/bypass-gateway/issues).
+- Use [Discussions](https://github.com/Bypass-Labs/bypass-gateway/discussions) for setup
   questions and proposals. An issue is optional for a small, obvious fix;
   discuss substantial behavior or architecture changes before implementing them.
 - Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
@@ -38,6 +38,12 @@ results in the PR. The [development guide](docs/development.md#checks) lists Go,
 web, extension, database, and native-platform checks. A cross-compiled binary
 does not prove that installation, routing, browser capture, or cleanup works on
 the target OS. Distinguish fixture coverage from native and live-provider tests.
+
+The original maintainers — @akifev99, @drawrowfly, and @stepanbrown — own every
+path through [CODEOWNERS](.github/CODEOWNERS). Changes to `main` require approval
+from at least one of them and the required CI checks. New commits dismiss stale
+approvals; the latest push must be approved by another maintainer. Administrators
+are subject to the same protection.
 
 Maintainers review correctness, security boundaries, compatibility, tests, and
 documentation before merging. Required repository checks apply; there is no

@@ -50,6 +50,7 @@ coverage.html
 *.png
 !cmd/aifw-demo/webdemo/test/**/*.png
 !extension/icons/*.png
+!docs/images/bypass-icon-512.png
 node_modules/
 playwright-report/
 test-results/

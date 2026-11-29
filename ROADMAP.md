@@ -2,7 +2,7 @@
 
 Status reviewed against source `9dca39f` and release `v1.0.273` on 2026-11-15.
 This is a prioritized direction, not a delivery schedule. Changes and proposals
-belong in [Discussions](https://github.com/webcook-ai/walter/discussions) or a
+belong in [Discussions](https://github.com/Bypass-Labs/bypass-gateway/discussions) or a
 linked issue. [Known limitations](docs/known-limitations.md) describe what users
 must account for today.
 

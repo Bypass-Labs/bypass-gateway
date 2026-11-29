@@ -2,18 +2,18 @@
 
 The Hetzner Linux worker is an organization-scoped GitHub Actions runner in
 the `webcook-ci-linux` runner group. It is dedicated to build, test, package,
-browser, extension, and deployment-validation work for `webcook-ai/walter`.
+browser, extension, and deployment-validation work for `Bypass-Labs/bypass-gateway`.
 It is not a production deployment host.
 
 ## Authorization boundary
 
 The organization runner group must remain configured with:
 
-- repository access limited to `webcook-ai/walter`;
-- public-repository access disabled; and
+- repository access limited to `Bypass-Labs/bypass-gateway`;
+- public-repository access enabled only for that selected repository; and
 - workflow access limited to:
-  - `webcook-ai/walter/.github/workflows/ci-engine.yml@refs/heads/main`
-  - `webcook-ai/walter/.github/workflows/deploy.yml@refs/heads/main`
+  - `Bypass-Labs/bypass-gateway/.github/workflows/ci-engine.yml@refs/heads/main`
+  - `Bypass-Labs/bypass-gateway/.github/workflows/deploy.yml@refs/heads/main`
 
 `.github/workflows/ci.yml` is the build and test entrypoint. It calls the
 reviewed reusable workflow at `main`; all runner jobs are defined directly in
@@ -40,7 +40,7 @@ organization registration token:
 ```bash
 cd /opt/actions-runner
 ./config.sh \
-  --url https://github.com/webcook-ai \
+  --url https://github.com/Bypass-Labs \
   --token "$RUNNER_REGISTRATION_TOKEN" \
   --runnergroup webcook-ci-linux \
   --name webcook-hetzner-ci-01 \

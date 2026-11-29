@@ -7,7 +7,7 @@ readiness decision after reviewing the evidence below. A queued check, merged
 fix, successful deployment, or historical native test is not that decision.
 
 This checklist implements the process requirements in
-[#127](https://github.com/webcook-ai/walter/issues/127). It does not itself add
+[#127](https://github.com/Bypass-Labs/bypass-gateway/issues/127). It does not itself add
 protected workflow gates, assign people, or qualify an artifact. Preserve those
 distinctions when auditing the retrospective's remaining actions.
 

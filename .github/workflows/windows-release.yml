@@ -10,7 +10,7 @@ permissions:
 jobs:
   build-windows:
     if: >-
-      github.repository == 'webcook-ai/walter' &&
+      github.repository == 'Bypass-Labs/bypass-gateway' &&
       github.event_name == 'push' &&
       startsWith(github.ref, 'refs/tags/v')
     runs-on:
@@ -423,7 +423,7 @@ jobs:
   qualify-windows:
     needs: [build-windows, sign-windows]
     if: >-
-      github.repository == 'webcook-ai/walter' &&
+      github.repository == 'Bypass-Labs/bypass-gateway' &&
       github.event_name == 'push' &&
       startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-2025

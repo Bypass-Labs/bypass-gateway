@@ -18,15 +18,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/webcook-ai/walter.git"
+    "url": "git+https://github.com/Bypass-Labs/bypass-gateway.git"
   },
   "keywords": [],
   "author": "Bypass Labs <opensource@bypasslabs.ai>",
   "license": "Apache-2.0",
   "bugs": {
-    "url": "https://github.com/webcook-ai/walter/issues"
+    "url": "https://github.com/Bypass-Labs/bypass-gateway/issues"
   },
-  "homepage": "https://github.com/webcook-ai/walter#readme",
+  "homepage": "https://github.com/Bypass-Labs/bypass-gateway#readme",
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },

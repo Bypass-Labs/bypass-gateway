@@ -9,7 +9,7 @@ permissions:
 jobs:
   ci:
     if: >-
-      github.repository == 'webcook-ai/walter' &&
+      github.repository == 'Bypass-Labs/bypass-gateway' &&
       ((github.event_name == 'push' &&
         (github.ref == 'refs/heads/main' ||
          github.ref == 'refs/heads/develop')) ||
@@ -154,7 +154,7 @@ jobs:
 
   integration:
     if: >-
-      github.repository == 'webcook-ai/walter' &&
+      github.repository == 'Bypass-Labs/bypass-gateway' &&
       ((github.event_name == 'push' &&
         (github.ref == 'refs/heads/main' ||
          github.ref == 'refs/heads/develop')) ||
@@ -202,7 +202,7 @@ jobs:
 
   webdemo:
     if: >-
-      github.repository == 'webcook-ai/walter' &&
+      github.repository == 'Bypass-Labs/bypass-gateway' &&
       ((github.event_name == 'push' &&
         (github.ref == 'refs/heads/main' ||
          github.ref == 'refs/heads/develop')) ||
@@ -285,7 +285,7 @@ jobs:
 
   extension:
     if: >-
-      github.repository == 'webcook-ai/walter' &&
+      github.repository == 'Bypass-Labs/bypass-gateway' &&
       ((github.event_name == 'push' &&
         (github.ref == 'refs/heads/main' ||
          github.ref == 'refs/heads/develop')) ||
@@ -331,7 +331,7 @@ jobs:
       run:
         shell: bash
     if: >-
-      github.repository == 'webcook-ai/walter' &&
+      github.repository == 'Bypass-Labs/bypass-gateway' &&
       github.event_name == 'workflow_run' &&
       github.ref == 'refs/heads/main' &&
       (github.event.workflow_run.name == 'Deploy demo' ||

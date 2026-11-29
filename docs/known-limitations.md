@@ -78,10 +78,10 @@ their original incidents. Remaining evidence includes:
   conversation/token attribution; historical content cannot be reconstructed
   from a report if it was never stored.
 - The open Linux enrollment handoff and Activity-content reports
-  ([#184](https://github.com/webcook-ai/walter/issues/184),
-  [#183](https://github.com/webcook-ai/walter/issues/183)), plus outstanding
+  ([#184](https://github.com/Bypass-Labs/bypass-gateway/issues/184),
+  [#183](https://github.com/Bypass-Labs/bypass-gateway/issues/183)), plus outstanding
   provider/Windows routing and policy acceptance reports. Consult the current
-  [issue tracker](https://github.com/webcook-ai/walter/issues); old labels can lag
+  [issue tracker](https://github.com/Bypass-Labs/bypass-gateway/issues); old labels can lag
   merged fixes and must not be used as a release-status oracle.
 
 These gaps are separate from the exact v1.0.273 release qualification that passed.

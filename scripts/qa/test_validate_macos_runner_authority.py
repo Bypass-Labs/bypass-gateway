@@ -36,7 +36,7 @@ def valid_evidence():
                     "type": "Team",
                     "reviewer": {
                         "slug": "release-maintainers",
-                        "organization_url": "https://api.github.com/orgs/webcook-ai",
+                        "organization_url": "https://api.github.com/orgs/Bypass-Labs",
                     },
                 }],
             }],
@@ -46,15 +46,15 @@ def valid_evidence():
         "runner_group": {
             "name": "webcook-macos-release",
             "id": 3,
-            "allows_public_repositories": False,
+            "allows_public_repositories": True,
             "visibility": "selected",
             "restricted_to_workflows": True,
         },
-        "runner_group_repositories": [{"full_name": "webcook-ai/walter"}],
+        "runner_group_repositories": [{"full_name": "Bypass-Labs/bypass-gateway"}],
         "runner_group_workflows": [
-            "webcook-ai/walter/.github/workflows/release.yml@refs/heads/main",
-            "webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main",
-            "webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main",
+            "Bypass-Labs/bypass-gateway/.github/workflows/release.yml@refs/heads/main",
+            "Bypass-Labs/bypass-gateway/.github/workflows/macos-release-privileged.yml@refs/heads/main",
+            "Bypass-Labs/bypass-gateway/.github/workflows/macos-runner-smoke.yml@refs/heads/main",
         ],
     }
 
@@ -120,7 +120,7 @@ class AuthorityTests(unittest.TestCase):
     def test_rejects_workflow_ref_not_pinned_to_protected_main(self):
         evidence = valid_evidence()
         evidence["runner_group_workflows"][0] = (
-            f"webcook-ai/walter/.github/workflows/release.yml@{'a' * 40}"
+            f"Bypass-Labs/bypass-gateway/.github/workflows/release.yml@{'a' * 40}"
         )
         with self.assertRaisesRegex(authority.AuthorityError, "protected main"):
             authority.validate(evidence)
@@ -135,7 +135,7 @@ class AuthorityTests(unittest.TestCase):
     def test_rejects_extra_repository_or_workflow(self):
         for key, extra in (
             ("runner_group_repositories", {"full_name": "webcook-ai/other"}),
-            ("runner_group_workflows", "webcook-ai/walter/.github/workflows/ci.yml@refs/heads/main"),
+            ("runner_group_workflows", "Bypass-Labs/bypass-gateway/.github/workflows/ci.yml@refs/heads/main"),
         ):
             evidence = valid_evidence()
             evidence[key].append(extra)
@@ -148,15 +148,15 @@ class AuthorityTests(unittest.TestCase):
         with self.assertRaises(authority.AuthorityError):
             authority.validate(evidence)
 
-    def test_rejects_swapped_shared_or_public_qa_group(self):
-        for key, value in (("name", "webcook-macos-release"), ("id", 3), ("allows_public_repositories", True), ("restricted_to_workflows", False)):
+    def test_rejects_swapped_shared_or_public_disabled_qa_group(self):
+        for key, value in (("name", "webcook-macos-release"), ("id", 3), ("allows_public_repositories", False), ("restricted_to_workflows", False)):
             evidence = valid_evidence()
             evidence["qa_runner_group"][key] = value
             with self.subTest(key=key), self.assertRaises(authority.AuthorityError):
                 authority.validate(evidence)
 
     def test_rejects_qa_general_ci_or_extra_repository(self):
-        for key, value in (("qa_runner_group_workflows", "webcook-ai/walter/.github/workflows/ci.yml@refs/heads/main"), ("qa_runner_group_repositories", {"full_name": "webcook-ai/other"})):
+        for key, value in (("qa_runner_group_workflows", "Bypass-Labs/bypass-gateway/.github/workflows/ci.yml@refs/heads/main"), ("qa_runner_group_repositories", {"full_name": "webcook-ai/other"})):
             evidence = valid_evidence()
             evidence[key].append(value)
             with self.subTest(key=key), self.assertRaises(authority.AuthorityError):

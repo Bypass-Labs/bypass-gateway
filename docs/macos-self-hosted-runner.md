@@ -27,13 +27,13 @@ identified Safari/Chrome installations and pre-authorized non-interactive sudo.
 The host build account has no admin or
 client-QA sudo grant and does not use the operator's account, keychain or profile.
 
-Keep both organization groups limited to `webcook-ai/walter`, with
-`visibility=selected`, `allows_public_repositories=false` and
+Keep both organization groups limited to `Bypass-Labs/bypass-gateway`, with
+`visibility=selected`, `allows_public_repositories=true` and
 `restricted_to_workflows=true`. Each group must select exactly:
 
-- `webcook-ai/walter/.github/workflows/release.yml@refs/heads/main`
-- `webcook-ai/walter/.github/workflows/macos-release-privileged.yml@refs/heads/main`
-- `webcook-ai/walter/.github/workflows/macos-runner-smoke.yml@refs/heads/main`
+- `Bypass-Labs/bypass-gateway/.github/workflows/release.yml@refs/heads/main`
+- `Bypass-Labs/bypass-gateway/.github/workflows/macos-release-privileged.yml@refs/heads/main`
+- `Bypass-Labs/bypass-gateway/.github/workflows/macos-runner-smoke.yml@refs/heads/main`
 
 This selected-workflow allowlist is the platform identity boundary. No fork,
 general CI, arbitrary workflow ref or GitHub-hosted fallback is allowed. The
@@ -50,7 +50,7 @@ Before Developer ID signing or notarized production qualification, retain the
 active `macos-release-tags` ruleset for
 `refs/tags/v*`, restricting creation, update and deletion. Protect the
 `macos-production-qualification` environment with the nonempty
-`webcook-ai/release-maintainers` team as required reviewers, administrator bypass
+`Bypass-Labs/release-maintainers` team as required reviewers, administrator bypass
 disabled and protected-branch/tag deployment policy. Before signed production
 execution, the hosted authority job verifies these controls and both groups.
 HTTP 403 or missing policy is a blocker, not evidence of protection.

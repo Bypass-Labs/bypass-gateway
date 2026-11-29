@@ -5,7 +5,8 @@ name: Deploy demo
 # that box. Deployment uses an exclusive checkout so developer work in the
 # shared repository can never be overwritten or block a release.
 #
-# Private repo only — a self-hosted runner must never be exposed to fork PRs.
+# Only trusted upstream push/dispatch events may reach the deployment runner.
+# Fork PRs must never run on this host.
 # Main deploys remain automatic. A develop deployment is manual-only, must run
 # from the allowlisted main workflow revision, requires an explicit confirmation
 # phrase, and runs the same canonical checks before touching the demo runner.
@@ -188,7 +189,7 @@ jobs:
       - name: Sync isolated deployment checkout
         env:
           # Ephemeral, per-job token; the runner's own environment has no git
-          # credentials for this private repo, so authenticate the fetch with it.
+          # credentials for repository access, so authenticate the fetch with it.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_SHA: ${{ needs.test_gate.outputs.target_sha }}
         run: |
@@ -200,7 +201,7 @@ jobs:
               exit 1
               ;;
           esac
-          expected_origin="https://github.com/webcook-ai/walter.git"
+          expected_origin="https://github.com/Bypass-Labs/bypass-gateway.git"
           if [ -L "$DEPLOY_DIR" ]; then
             echo "ERROR: deployment checkout must not be a symlink" >&2
             exit 1

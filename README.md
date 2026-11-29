@@ -1,15 +1,17 @@
 <p align="center">
   <a href="https://gateway.webcook.app">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="cmd/aifw-demo/webdemo/logo-shield-dark.svg">
-      <img src="cmd/aifw-demo/webdemo/logo-shield.svg" width="64" alt="Bypass Gateway logo">
-    </picture>
+    <img src="docs/images/bypass-icon-512.png" width="72" alt="Bypass Labs">
   </a>
 </p>
 
 <h1 align="center">Bypass Gateway</h1>
 
 <p align="center"><strong>AI policy enforcement across applications, desktops, and browsers.</strong></p>
+
+<p align="center">
+  <a href="https://gateway.webcook.app/app?tenant=meridian&amp;demo=1&amp;view=overview"><strong>Open the live demo →</strong></a><br>
+  Explore the Meridian workspace with sample data. No signup required.
+</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
@@ -19,10 +21,11 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
-  <a href="https://gateway.webcook.app/demo">Try the demo</a> ·
+  <a href="https://gateway.webcook.app/login?signup=1">Managed cloud</a> ·
+  <a href="https://gateway.webcook.app/app?tenant=meridian&amp;demo=1&amp;view=overview">Live demo</a> ·
   <a href="docs/README.md">Documentation</a> ·
-  <a href="https://github.com/webcook-ai/walter/releases/latest">Downloads</a> ·
-  <a href="https://github.com/webcook-ai/walter/discussions">Discussions</a>
+  <a href="https://github.com/Bypass-Labs/bypass-gateway/releases/latest">Downloads</a> ·
+  <a href="https://github.com/Bypass-Labs/bypass-gateway/discussions">Discussions</a>
 </p>
 
 Bypass Gateway helps teams govern AI use in their own applications and on
@@ -30,15 +33,19 @@ employee devices. It combines an authenticated API proxy, a policy and enrollmen
 control plane, desktop clients, and a Chromium extension. Run the components
 you need on your own infrastructure.
 
+**Fully open source under Apache-2.0.** Self-host the gateway, control plane,
+desktop clients, and browser extension. No Bypass cloud account is required for
+self-hosting. Prefer a hosted service? [Sign up for Bypass managed cloud](https://gateway.webcook.app/login?signup=1).
+
 - **Set access rules.** Choose which applications, models, and tools a role can use.
 - **Apply content controls.** Inspect covered requests and responses, block rule
   matches, and redact supported secret, payment-card, and SSN patterns.
 - **Understand AI activity.** Review reported usage, policy decisions, and fleet
   state in the admin console.
 
-[![Bypass Gateway Activity view showing synthetic users, AI applications, policy decisions, and usage in the Meridian demo workspace](docs/images/readme-demo.png)](https://gateway.webcook.app/demo)
+[![Bypass Gateway Activity view showing synthetic users, AI applications, policy decisions, and usage in the Meridian demo workspace](docs/images/readme-demo.png)](https://gateway.webcook.app/app?tenant=meridian&demo=1&view=overview)
 
-*The local demo uses the fictional Meridian workspace and synthetic data.
+*The demo uses the fictional Meridian workspace and synthetic data.
 Its counts illustrate the UI; they are not production usage or detection benchmarks.*
 
 **Active development.** macOS is an unsigned alpha. Enforcement depends on the
@@ -50,8 +57,8 @@ Explore policy decisions locally without a model-provider key or database.
 You need Git, [Go 1.26.11 or newer](go.mod), and `make`.
 
 ```sh
-git clone https://github.com/webcook-ai/walter.git
-cd walter
+git clone https://github.com/Bypass-Labs/bypass-gateway.git
+cd bypass-gateway
 make demo-build
 AIFW_DEMO_IGNORE_ENV_FILE=1 AIFW_DEMO_SCRIPTED_ONLY=1 \
   ./bin/aifw-demo -addr 127.0.0.1:8081 -configs configs/demo
@@ -209,9 +216,9 @@ Activity is received device evidence, not proof that every request was inspected
 
 ## Project status
 
-The audited release baseline is [**v1.0.273**](https://github.com/webcook-ai/walter/releases/tag/v1.0.273)
+The audited release baseline is [**v1.0.273**](https://github.com/Bypass-Labs/bypass-gateway/releases/tag/v1.0.273)
 (2026-11-15). [Release notes](docs/releases.md) record the exact qualification;
-[GitHub Releases](https://github.com/webcook-ai/walter/releases/latest) lists later versions.
+[GitHub Releases](https://github.com/Bypass-Labs/bypass-gateway/releases/latest) lists later versions.
 
 | Platform | Distribution | Qualification at this baseline |
 | --- | --- | --- |
@@ -220,7 +227,7 @@ The audited release baseline is [**v1.0.273**](https://github.com/webcook-ai/wal
 | macOS Intel / Apple silicon | Universal PKG | [Native unsigned-alpha qualification passed](docs/macos-client.md); no Developer ID signature or notarization |
 | Chromium | Extension ZIP | [Sideloaded MV3 extension](docs/development.md#browser-extension); granted-host coverage |
 
-Get installers from [Releases](https://github.com/webcook-ai/walter/releases/latest)
+Get installers from [Releases](https://github.com/Bypass-Labs/bypass-gateway/releases/latest)
 or the [download page](https://gateway.webcook.app/get-started), and verify the
 artifact against `checksums.txt`. Original-device QA follow-up and broader
 platform/provider acceptance remain open in [known limitations](docs/known-limitations.md).
@@ -270,8 +277,8 @@ and code contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md
 and the [development guide](docs/development.md). Web and extension development
 uses Node.js 24; the guide lists build and test commands.
 
-- [Discussions](https://github.com/webcook-ai/walter/discussions) — questions, ideas, and design proposals.
-- [Issues](https://github.com/webcook-ai/walter/issues) — reproducible bugs and scoped feature requests.
+- [Discussions](https://github.com/Bypass-Labs/bypass-gateway/discussions) — questions, ideas, and design proposals.
+- [Issues](https://github.com/Bypass-Labs/bypass-gateway/issues) — reproducible bugs and scoped feature requests.
 - [Code of Conduct](CODE_OF_CONDUCT.md) — community expectations and reporting.
 - **opensource@bypasslabs.ai** — project contact and private security reports.
 

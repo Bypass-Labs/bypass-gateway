@@ -93,7 +93,7 @@ externally registered identities. These identifiers remain intentional:
 | Identity | Why it remains |
 |---|---|
 | `gateway.webcook.app` | Existing enrollment URLs and clients must continue to sync and authenticate. |
-| `webcook-ai/walter`, existing Actions runner names/groups, Go module path | Repository authority and workflow allowlists refer to actual registered resources. |
+| `Bypass-Labs/bypass-gateway`, existing Actions runner names/groups, Go module path | Repository authority and workflow allowlists refer to actual registered resources. |
 | `wcf-client`, `wcf-sensor-chrome.zip`, existing release filenames | Installers, update manifests, checksums, and download consumers use these contracts. |
 | Existing `WCF_*` settings, stored browser keys, package receipts, service labels, application-support paths, trust-store names, and installer upgrade identifiers | Renaming them without migration can lose enrollment, create duplicate installations, or leave owned proxy and certificate state behind. |
 | Firebase project `webcook-firewall` and existing provider client IDs | These identify existing accounts, tokens, and OAuth registrations; they are not display-name fields. |

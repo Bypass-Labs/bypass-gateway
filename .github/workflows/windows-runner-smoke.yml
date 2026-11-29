@@ -13,7 +13,7 @@ permissions:
 jobs:
   smoke:
     if: >-
-      github.repository == 'webcook-ai/walter' &&
+      github.repository == 'Bypass-Labs/bypass-gateway' &&
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main'
     runs-on:
@@ -25,11 +25,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:GITHUB_REPOSITORY -ne 'webcook-ai/walter' -or
+          if ($env:GITHUB_REPOSITORY -ne 'Bypass-Labs/bypass-gateway' -or
               $env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or
               $env:GITHUB_REF -ne 'refs/heads/main' -or
               $env:GITHUB_WORKFLOW_REF -ne
-                'webcook-ai/walter/.github/workflows/windows-runner-smoke.yml@refs/heads/main') {
+                'Bypass-Labs/bypass-gateway/.github/workflows/windows-runner-smoke.yml@refs/heads/main') {
             throw 'The privileged Windows runner rejected an unauthorized workflow invocation.'
           }
 
