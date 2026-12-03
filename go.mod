@@ -10,8 +10,8 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/jung-kurt/gofpdf v1.16.2
-	github.com/klauspost/compress v1.20.3
-	github.com/open-policy-agent/opa v1.22.4
+	github.com/klauspost/compress v1.20.4
+	github.com/open-policy-agent/opa v1.23.0
 	github.com/pressly/goose/v3 v3.29.0
 	golang.org/x/crypto v0.59.0
 	golang.org/x/sys v0.50.0
